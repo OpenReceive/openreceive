@@ -257,7 +257,7 @@ public sealed class AspNetCoreEngineTests
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(orders);
         var app = builder.Build();
-        Engine? engine = null;
+        global::OpenReceive.Server.Engine? engine = null;
         var configured = false;
         app.MapOpenReceive("/pay-api", async context =>
         {
@@ -265,7 +265,7 @@ public sealed class AspNetCoreEngineTests
             if (!configured) throw new ConfigurationException("no wallet code saved yet");
             if (engine is not null) return engine.Router;
             var service = await Service.CreateAsync(wallet, new ServiceOptions { PriceProvider = new StaticPriceProvider(), SwapProviders = Array.Empty<ISwapProvider>() });
-            engine = new Engine(new ShopHost(orders), db.Repository(), service, new EngineOptions { Prefix = "/pay-api" });
+            engine = new global::OpenReceive.Server.Engine(new ShopHost(orders), db.Repository(), service, new EngineOptions { Prefix = "/pay-api" });
             return engine.Router;
         });
         await app.StartAsync();
