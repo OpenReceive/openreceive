@@ -588,8 +588,7 @@ const FRAMEWORKS = [
     agent_stack: "sylius",
     adapter_package: "openreceive/sylius-plugin",
     install: "composer require openreceive/sylius-plugin",
-    requires:
-      "Sylius 2.2 or 2.3 (2.3 needs PHP 8.3), PHP ≥ 8.2 with GMP, sodium and mbstring",
+    requires: "Sylius 2.2 or 2.3 (2.3 needs PHP 8.3), PHP ≥ 8.2 with GMP, sodium and mbstring",
     demo: null,
     example_path: "packages/php/sylius",
     video: null,
