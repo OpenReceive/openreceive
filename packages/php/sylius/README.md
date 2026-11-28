@@ -72,6 +72,19 @@ also spend, is refused. Sylius encrypts the code in the database with its
 payment encryption key (`bin/console sylius:payment:generate-key` makes one
 if your shop has none), and the form never shows it again.
 
+Or from the console, with the code read from stdin (never as an argument):
+
+```sh
+bin/console openreceive:configure --nwc-uri=- < /path/to/nwc-code-file
+bin/console openreceive:configure --lsc-uri-primary=- < /path/to/swap-code-file   # optional
+bin/console openreceive:doctor
+```
+
+It runs the same receive-only check before saving, and makes the payment
+method if there is none (code `openreceive`, "Bitcoin Lightning", enabled on
+every channel) or updates the first OpenReceive method by position. It prints
+only whether each code is set.
+
 Last, add the settlement backstop to cron, so a payment whose customer closed
 the page still completes its order:
 
@@ -134,9 +147,10 @@ never prints it), the routes, and the wallet's receive-only check.
 
 | Command | What it does |
 | --- | --- |
+| `openreceive:configure` | Saves a code read from stdin (`--nwc-uri=-`, `--lsc-uri-primary=-`, `--lsc-uri-backup=-`; `--remove-lsc`, `--name`) into the payment method, encrypted, making the method if there is none |
 | `openreceive:reconcile` | One reconciliation pass, then completes orders whose payment settled. Run it from cron |
 | `openreceive:notifications` | Optional worker: NWC-02 notifications plus a periodic pass |
-| `openreceive:doctor` | The wallet code (set/unset only), routes, and the wallet's receive-only check |
+| `openreceive:doctor` | The wallet code (set/unset only), which payment method holds it, routes, and the wallet's receive-only check |
 | `openreceive:test-invoice <order id>` | Makes the Lightning invoice for an unpaid order through the checkout's own route |
 
 ## Limits

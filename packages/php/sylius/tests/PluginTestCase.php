@@ -69,7 +69,7 @@ abstract class PluginTestCase extends WebTestCase
     }
 
     /** The encryption key Sylius encrypts gateway configurations with, then Sylius's tables and the engine's. */
-    private function createSchema(): void
+    protected function createSchema(): void
     {
         $key = (string) ($_SERVER['SYLIUS_PAYMENT_ENCRYPTION_KEY_PATH'] ?? '');
         if ($key !== '' && !is_file($key)) {

@@ -6,6 +6,8 @@ namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
 use OpenReceive\Symfony\EngineFactory;
 use OpenReceive\Symfony\SettlementRepair;
+use OpenReceive\SyliusPlugin\Command\ConfigureCommand;
+use OpenReceive\SyliusPlugin\Command\DoctorMethodLine;
 use OpenReceive\SyliusPlugin\Command\TestInvoiceCommand;
 use OpenReceive\SyliusPlugin\Gateway\GatewayConfigurationType;
 use OpenReceive\SyliusPlugin\Gateway\GatewaySettings;
@@ -88,6 +90,21 @@ return static function (ContainerConfigurator $container): void {
     $services->set(CheckoutExtension::class)
         ->args([service(CheckoutView::class), service('request_stack')])
         ->tag('twig.extension');
+
+    $services->set(ConfigureCommand::class)
+        ->args([
+            service(GatewaySettings::class),
+            service(WalletCheck::class),
+            service('sylius.factory.payment_method'),
+            service('sylius.repository.channel'),
+            service('sylius.repository.locale'),
+            service('doctrine'),
+            param('sylius.model.payment_method.class'),
+        ])
+        ->tag('console.command');
+    $services->set(DoctorMethodLine::class)
+        ->args([service(GatewaySettings::class)])
+        ->tag('kernel.event_listener', ['event' => 'console.terminate']);
 
     $services->set(TestInvoiceCommand::class)
         ->args([service(EngineFactory::class), service(Completion::class), service(Host::class)])

@@ -85,34 +85,61 @@ final class GatewaySettings implements RuntimeSettings
      */
     public function codes(): array
     {
+        $method = $this->payingMethod();
+        return $method === null ? [] : self::codesOf($method);
+    }
+
+    /** The enabled OpenReceive payment method whose codes the engine reads, or null (the environment's then). */
+    public function payingMethod(): ?PaymentMethodInterface
+    {
         try {
-            $methods = $this->manager($this->paymentMethodClass)->createQueryBuilder()
-                ->select('m', 'g')
-                ->from($this->paymentMethodClass, 'm')
-                ->innerJoin('m.gatewayConfig', 'g')
-                ->where('g.factoryName = :factory')
-                ->andWhere('m.enabled = true')
-                ->setParameter('factory', OpenReceiveSyliusPlugin::GATEWAY)
-                ->orderBy('m.position', 'ASC')
-                ->addOrderBy('m.id', 'ASC')
-                ->getQuery()
-                ->getResult();
+            $methods = $this->methods();
         } catch (\Throwable $error) {
             // Before the database exists (cache:warmup in a build), there is nothing to read.
             $this->logger->warning('OpenReceive could not read its payment methods: ' . $error->getMessage());
-            return [];
+            return null;
         }
-        foreach (is_array($methods) ? $methods : [] as $method) {
-            $config = $method instanceof PaymentMethodInterface ? ($method->getGatewayConfig()?->getConfig() ?? []) : [];
-            $codes = [];
-            foreach (array_keys(self::CODES) as $key) {
-                $codes[$key] = is_string($config[$key] ?? null) ? trim($config[$key]) : '';
-            }
-            if ($codes['nwc_uri'] !== '') {
-                return $codes;
+        foreach ($methods as $method) {
+            if ($method->isEnabled() && self::codesOf($method)['nwc_uri'] !== '') {
+                return $method;
             }
         }
-        return [];
+        return null;
+    }
+
+    /**
+     * Every OpenReceive payment method, enabled or not, by position.
+     *
+     * @return list<PaymentMethodInterface>
+     */
+    public function methods(): array
+    {
+        $methods = $this->manager($this->paymentMethodClass)->createQueryBuilder()
+            ->select('m', 'g')
+            ->from($this->paymentMethodClass, 'm')
+            ->innerJoin('m.gatewayConfig', 'g')
+            ->where('g.factoryName = :factory')
+            ->setParameter('factory', OpenReceiveSyliusPlugin::GATEWAY)
+            ->orderBy('m.position', 'ASC')
+            ->addOrderBy('m.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+        return array_values(array_filter(is_array($methods) ? $methods : [], static fn (mixed $method): bool => $method instanceof PaymentMethodInterface));
+    }
+
+    /**
+     * A method's codes, decrypted (Doctrine decrypts the gateway configuration on load); '' when unset.
+     *
+     * @return array<string, string>
+     */
+    public static function codesOf(PaymentMethodInterface $method): array
+    {
+        $config = $method->getGatewayConfig()?->getConfig() ?? [];
+        $codes = [];
+        foreach (array_keys(self::CODES) as $key) {
+            $codes[$key] = is_string($config[$key] ?? null) ? trim($config[$key]) : '';
+        }
+        return $codes;
     }
 
     private function manager(string $class): EntityManagerInterface
