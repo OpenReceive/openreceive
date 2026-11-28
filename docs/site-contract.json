@@ -3360,6 +3360,14 @@
   },
   "never_publish": [
     {
+      "source": "docs/internal/drafts/quickstart-aspnetcore.md",
+      "slug": "draft-quickstart-aspnetcore"
+    },
+    {
+      "source": "docs/internal/drafts/agent-directions-aspnetcore.md",
+      "slug": "draft-agent-directions-aspnetcore"
+    },
+    {
       "source": "docs/internal/README.md",
       "slug": "internal"
     },
