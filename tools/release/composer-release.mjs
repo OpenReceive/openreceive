@@ -247,6 +247,7 @@ export function updatePhpVersions(root, targetVersion) {
     ],
     ["prestashop", "openreceive/src/Runtime.php", null],
     ["hikashop", "plg_hikashoppayment_openreceive/src/Runtime.php", null],
+    ["magento", "Model/Runtime.php", null],
   ]) {
     const extensionDir = path.join(root, "packages/php", name);
     if (!existsSync(path.join(extensionDir, "composer.json"))) continue;

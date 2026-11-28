@@ -1,0 +1,119 @@
+<?php
+/**
+ * Copyright (c) 2026 OpenReceive contributors. MIT License.
+ */
+declare(strict_types=1);
+
+namespace OpenReceive\Payment\Tests;
+
+use OpenReceive\Payment\Model\Amounts;
+use OpenReceive\Payment\Model\CronStatus;
+use OpenReceive\Payment\Model\Endpoint;
+use OpenReceive\Payment\Model\Grants;
+use OpenReceive\Payment\Model\PayToken;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The pay page's token, the session's list of orders a browser may pay, the
+ * form key check, order totals as exact decimals, the routes the module
+ * hands the engine and the cron warning.
+ */
+class PureTest extends TestCase
+{
+    private const KEY = 'a3f1c0de5b7e9a2d4c6f8b0e1a3c5d7f';
+
+    public function testAPayTokenOpensOnlyItsOwnOrder(): void
+    {
+        $token = PayToken::make(42, 'protect-42', self::KEY);
+        $this->assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', $token);
+        $this->assertTrue(PayToken::matches(42, 'protect-42', self::KEY, $token));
+        $this->assertFalse(PayToken::matches(43, 'protect-42', self::KEY, $token), 'another order');
+        $this->assertFalse(PayToken::matches(42, 'protect-other', self::KEY, $token), 'another protect code');
+        $this->assertFalse(PayToken::matches(42, 'protect-42', 'another-key', $token), 'another install');
+        $this->assertFalse(PayToken::matches(42, 'protect-42', self::KEY, strtoupper($token)));
+        $this->assertFalse(PayToken::matches(42, 'protect-42', self::KEY, null));
+        $this->assertFalse(PayToken::matches(42, 'protect-42', self::KEY, ['array']));
+        $this->assertFalse(PayToken::matches(42, '', self::KEY, $token), 'an order without a protect code has no link');
+    }
+
+    public function testThePayTokenUsesTheNewestCryptKey(): void
+    {
+        $this->assertSame('new', PayToken::newestKey("old\nnew"));
+        $this->assertSame('only', PayToken::newestKey('only'));
+        $this->assertSame('', PayToken::newestKey(''));
+        $this->expectException(\InvalidArgumentException::class);
+        PayToken::make(1, 'protect', '');
+    }
+
+    public function testAGrantListKeepsTheNewestOrdersOnce(): void
+    {
+        $value = null;
+        foreach ([3, 5, 3, 7] as $order) {
+            $value = Grants::add($value, $order);
+        }
+        $this->assertSame([5, 3, 7], $value);
+        $this->assertTrue(Grants::allows($value, 3));
+        $this->assertFalse(Grants::allows($value, 4));
+        $this->assertFalse(Grants::allows($value, 0));
+        for ($order = 100; $order < 100 + Grants::MAX + 5; $order++) {
+            $value = Grants::add($value, $order);
+        }
+        $this->assertCount(Grants::MAX, $value);
+        $this->assertFalse(Grants::allows($value, 7), 'the oldest grants fall off');
+        $this->assertSame([12, 9], Grants::parse([12, 'abc', -3, 0, 9, '4', 9]));
+        $this->assertSame([], Grants::parse('12,13'));
+    }
+
+    public function testTheFormKeyMustMatchExactly(): void
+    {
+        $key = 'AbCdEfGh12345678';
+        $this->assertTrue(Grants::tokenMatches($key, $key));
+        $this->assertFalse(Grants::tokenMatches($key, strtolower($key)));
+        $this->assertFalse(Grants::tokenMatches($key, null));
+        $this->assertFalse(Grants::tokenMatches($key, ''));
+        $this->assertFalse(Grants::tokenMatches('', ''), 'no form key matches nothing');
+    }
+
+    public function testTotalsRoundAsDecimals(): void
+    {
+        $this->assertSame('12.50', Amounts::total('12.5000'));
+        $this->assertSame('10.01', Amounts::total('10.0050'));
+        $this->assertSame('1234.00', Amounts::total('1234'));
+        $this->assertTrue(Amounts::isPositive('0.01'));
+        $this->assertFalse(Amounts::isPositive('0.00'));
+        $this->expectException(\InvalidArgumentException::class);
+        Amounts::total('-1.00');
+    }
+
+    public function testOnlyTheEnginesRoutesReachIt(): void
+    {
+        $this->assertSame('/checkouts', Endpoint::enginePath('/openreceive/checkouts'));
+        $this->assertSame('/checkouts/prepare', Endpoint::enginePath('/openreceive/checkouts/prepare/'));
+        $this->assertSame('/payments/check', Endpoint::enginePath('openreceive/payments/check'));
+        $this->assertSame('/swaps/refunds', Endpoint::enginePath('/openreceive/swaps/refunds'));
+        $this->assertSame('/rates', Endpoint::enginePath('/openreceive/rates'));
+        // An unknown route below a known name is the engine's 404 to give.
+        $this->assertSame('/payments/nope', Endpoint::enginePath('/openreceive/payments/nope'));
+        // The pay page and everything else stay Magento's.
+        $this->assertNull(Endpoint::enginePath('/openreceive/pay'));
+        $this->assertNull(Endpoint::enginePath('/openreceive'));
+        $this->assertNull(Endpoint::enginePath('/checkout/onepage/success'));
+        $this->assertNull(Endpoint::enginePath('/openreceive/checkouts/../admin'));
+        $this->assertNull(Endpoint::enginePath('/openreceive/Checkouts'));
+        $this->assertTrue(Endpoint::routeShaped('/payments/check'));
+        $this->assertFalse(Endpoint::routeShaped(''));
+        $this->assertSame('abc', Endpoint::header(['X-CSRF-Token' => ['abc']], 'x-csrf-token'));
+        $this->assertSame('json', Endpoint::header(['content-type' => 'json'], 'content-type'));
+        $this->assertNull(Endpoint::header([], 'x-csrf-token'));
+    }
+
+    public function testTheCronWarningAppearsUntilTheJobRuns(): void
+    {
+        $now = 1_800_000_000;
+        $this->assertNull(CronStatus::warning($now - 60, $now));
+        $this->assertStringContainsString('has not run the OpenReceive job yet', (string) CronStatus::warning(0, $now));
+        $this->assertStringContainsString('last ran', (string) CronStatus::warning($now - CronStatus::STALE_SECONDS, $now));
+        $this->assertStringContainsString('bin/magento cron:install', CronStatus::describe(0, $now));
+        $this->assertStringContainsString('over 15 minutes ago', CronStatus::describe($now - 3600, $now));
+    }
+}

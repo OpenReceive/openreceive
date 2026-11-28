@@ -379,6 +379,17 @@ for (const gemName of GEM_NAMES) {
     ).includes(`$this->version = '${releaseVersion}';`),
     "PrestaShop module version must match the workspace release",
   );
+  const magentoManifest = readJson("packages/php/magento/composer.json");
+  expect(
+    magentoManifest.require["openreceive/openreceive"] === composerConstraint(releaseVersion),
+    "Magento engine constraint must match the workspace release",
+  );
+  expect(
+    readFileSync(path.join(root, "packages/php/magento/Model/Runtime.php"), "utf8").includes(
+      `const VERSION = '${releaseVersion}';`,
+    ),
+    "Magento Runtime::VERSION must match the workspace release",
+  );
   const hikashopManifest = readJson("packages/php/hikashop/composer.json");
   expect(
     hikashopManifest.require["openreceive/openreceive"] === composerConstraint(releaseVersion),

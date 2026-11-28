@@ -1,0 +1,19 @@
+<?php
+/**
+ * Copyright (c) 2026 OpenReceive contributors. MIT License.
+ */
+
+/** @var \OpenReceive\Payment\Block\PayLink $block */
+/** @var \Magento\Framework\Escaper $escaper */
+$order = $block->getPendingOrder();
+?>
+<?php if ($order !== null): ?>
+    <div class="message notice openreceive-pay-now">
+        <div>
+            <?= $escaper->escapeHtml(__('Order #%1 is waiting for its payment.', $order->getIncrementId())) ?>
+            <a class="action primary" href="<?= $escaper->escapeUrl($block->getPayUrl($order)) ?>">
+                <span><?= $escaper->escapeHtml(__('Pay now')) ?></span>
+            </a>
+        </div>
+    </div>
+<?php endif; ?>

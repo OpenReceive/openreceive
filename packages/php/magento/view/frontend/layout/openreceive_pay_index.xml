@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) 2026 OpenReceive contributors. MIT License.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" layout="1column" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="content">
+            <!-- Per order and per session: never in the page cache. -->
+            <block class="OpenReceive\Payment\Block\Pay" name="openreceive.pay" template="OpenReceive_Payment::pay.phtml" cacheable="false"/>
+        </referenceContainer>
+    </body>
+</page>

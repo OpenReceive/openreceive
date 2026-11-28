@@ -1,0 +1,42 @@
+<?php
+/**
+ * Copyright (c) 2026 OpenReceive contributors. MIT License.
+ */
+
+/** @var \OpenReceive\Payment\Block\Pay $block */
+/** @var \Magento\Framework\Escaper $escaper */
+/** @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer */
+$order = $block->getOrder();
+?>
+<?php if ($order !== null && $block->isPending()): ?>
+    <meta name="csrf-token" content="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>">
+    <link rel="stylesheet" href="<?= $escaper->escapeUrl($block->getCheckoutFileUrl('openreceive-checkout.css')) ?>">
+    <?= /* @noEscape */ $secureRenderer->renderTag(
+        'script',
+        ['type' => 'module', 'src' => $block->getCheckoutFileUrl('openreceive-checkout.js')],
+        '',
+        false
+    ) ?>
+    <?= /* @noEscape */ $secureRenderer->renderTag(
+        'script',
+        ['type' => 'module', 'src' => $block->getViewFileUrl('OpenReceive_Payment::js/pay.js')],
+        '',
+        false
+    ) ?>
+    <div class="openreceive-pay">
+        <openreceive-checkout reference="<?= $escaper->escapeHtmlAttr((string) $order->getEntityId()) ?>"
+                              prefix="<?= $escaper->escapeHtmlAttr($block->getEnginePrefix()) ?>"
+                              resumable="true"></openreceive-checkout>
+    </div>
+<?php elseif ($order !== null && $block->isPaid()): ?>
+    <div class="message success">
+        <div><?= $escaper->escapeHtml(__('Payment received for order #%1. Thank you.', $order->getIncrementId())) ?></div>
+    </div>
+    <a class="action primary" href="<?= $escaper->escapeUrl($block->getContinueUrl()) ?>">
+        <span><?= $escaper->escapeHtml(__('Continue')) ?></span>
+    </a>
+<?php elseif ($order !== null): ?>
+    <div class="message notice">
+        <div><?= $escaper->escapeHtml(__('Order #%1 is no longer waiting for a payment.', $order->getIncrementId())) ?></div>
+    </div>
+<?php endif; ?>

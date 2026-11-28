@@ -28,7 +28,8 @@ import { root } from "../shared/root.mjs";
  *   holds the extension's own code and its autoload.php.
  * @param {string} options.prefix The Strauss namespace prefix, e.g. "OpenReceive\\Paymenter\\Vendor\\".
  * @param {string[]} options.ownCode The extension's own code directories, relative to `directory`, whose
- *   imports Strauss rewrites (the composer.json's extra.strauss.update_call_sites).
+ *   imports Strauss rewrites (the composer.json's extra.strauss.update_call_sites). An extension
+ *   whose own code names the prefixed classes itself (Magento's) passes [] with update_call_sites false.
  * @param {string} [options.preamble] PHP run before the release's autoload checks require autoload.php,
  *   for a host whose files exit unless the host defined a constant (Joomla's `_JEXEC`).
  * @param {"phar" | "directory"} [options.archive] "phar" packs the prefixed tree into vendor.phar;
@@ -50,7 +51,7 @@ export function bundleDependencies({
   );
   const shipped = JSON.parse(readFileSync(path.join(source, "composer.json"), "utf8"));
   assert.deepEqual(
-    shipped.extra.strauss.update_call_sites,
+    shipped.extra.strauss.update_call_sites || [],
     ownCode,
     "Strauss must rewrite exactly the extension's own code.",
   );

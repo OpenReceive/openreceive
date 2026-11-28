@@ -1,0 +1,38 @@
+{
+    "openreceive_payments": {
+        "column": {
+            "id": true,
+            "reference": true,
+            "payment_hash": true,
+            "status": true,
+            "status_reason": true,
+            "paid_at": true,
+            "expires_at": true,
+            "checkout_data": true,
+            "swap_data": true,
+            "client_ip": true,
+            "inserted_at": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "index": {
+            "OPENRECEIVE_PAYMENTS_REFERENCE_CREATED_AT": true,
+            "OPENRECEIVE_PAYMENTS_STATUS_CREATED_AT": true,
+            "OPENRECEIVE_PAYMENTS_CLIENT_IP_INSERTED_AT": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "OPENRECEIVE_PAYMENTS_PAYMENT_HASH": true
+        }
+    },
+    "openreceive_meta": {
+        "column": {
+            "key": true,
+            "value": true,
+            "rev": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    }
+}

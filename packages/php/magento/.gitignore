@@ -1,0 +1,5 @@
+# Strauss writes the prefixed engine here on composer install; the release
+# build ships it as the openreceive/magento2-engine package instead.
+/vendor-prefixed/
+# The checkout's built files are copied in by the release build.
+/view/frontend/web/checkout/

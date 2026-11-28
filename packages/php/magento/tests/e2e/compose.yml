@@ -1,0 +1,45 @@
+# Magento Open Source with MariaDB and OpenSearch, for run.sh. The storefront
+# listens on 127.0.0.1:${MAGENTO_PORT:-18580}; the staged module build is
+# mounted read-only at /module, and the engine settles against the test
+# wallet only (run.sh pipes its code in; nothing here holds one).
+name: openreceive-magento-e2e
+
+services:
+  magento:
+    image: openreceive-magento-e2e:2.4.8-p3
+    build: .
+    ports:
+      - "127.0.0.1:${MAGENTO_PORT:-18580}:80"
+    volumes:
+      - ${MODULE_BUILD:?set MODULE_BUILD to the staged module directory}:/module:ro
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: magento
+      MARIADB_USER: magento
+      MARIADB_PASSWORD: magento-local
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.1
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 60

@@ -1,0 +1,133 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) 2026 OpenReceive contributors. MIT License.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- The payment method: Magento's gateway adapter over payment/openreceive/*. -->
+    <virtualType name="OpenReceivePaymentFacade" type="Magento\Payment\Model\Method\Adapter">
+        <arguments>
+            <argument name="code" xsi:type="const">OpenReceive\Payment\Model\Runtime::METHOD</argument>
+            <argument name="formBlockType" xsi:type="string">Magento\Payment\Block\Form</argument>
+            <argument name="infoBlockType" xsi:type="string">Magento\Payment\Block\Info</argument>
+            <argument name="valueHandlerPool" xsi:type="object">OpenReceivePaymentValueHandlerPool</argument>
+            <argument name="commandPool" xsi:type="object">OpenReceivePaymentCommandPool</argument>
+            <argument name="validatorPool" xsi:type="object">OpenReceivePaymentValidatorPool</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="OpenReceivePaymentConfig" type="Magento\Payment\Gateway\Config\Config">
+        <arguments>
+            <argument name="methodCode" xsi:type="const">OpenReceive\Payment\Model\Runtime::METHOD</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="OpenReceivePaymentConfigValueHandler" type="Magento\Payment\Gateway\Config\ConfigValueHandler">
+        <arguments>
+            <argument name="configInterface" xsi:type="object">OpenReceivePaymentConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="OpenReceivePaymentValueHandlerPool" type="Magento\Payment\Gateway\Config\ValueHandlerPool">
+        <arguments>
+            <argument name="handlers" xsi:type="array">
+                <item name="default" xsi:type="string">OpenReceivePaymentConfigValueHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="OpenReceivePaymentCommandPool" type="Magento\Payment\Gateway\Command\CommandPool">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="initialize" xsi:type="string">OpenReceive\Payment\Gateway\Command\InitializeCommand</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="OpenReceivePaymentCountryValidator" type="Magento\Payment\Gateway\Validator\CountryValidator">
+        <arguments>
+            <argument name="config" xsi:type="object">OpenReceivePaymentConfig</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="OpenReceivePaymentValidatorPool" type="Magento\Payment\Gateway\Validator\ValidatorPool">
+        <arguments>
+            <argument name="validators" xsi:type="array">
+                <item name="country" xsi:type="string">OpenReceivePaymentCountryValidator</item>
+                <item name="availability" xsi:type="string">OpenReceive\Payment\Gateway\Validator\WalletConfigured</item>
+            </argument>
+        </arguments>
+    </virtualType>
+
+    <!-- The engine's log lines, in var/log/openreceive.log. -->
+    <virtualType name="OpenReceivePaymentLogHandler" type="Magento\Framework\Logger\Handler\Base">
+        <arguments>
+            <argument name="fileName" xsi:type="string">/var/log/openreceive.log</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="OpenReceivePaymentMonolog" type="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <argument name="name" xsi:type="string">openreceive</argument>
+            <argument name="handlers" xsi:type="array">
+                <item name="file" xsi:type="object">OpenReceivePaymentLogHandler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="OpenReceive\Payment\Model\Logger">
+        <arguments>
+            <argument name="log" xsi:type="object">OpenReceivePaymentMonolog</argument>
+        </arguments>
+    </type>
+
+    <!-- The sessions start only when a storefront request reads them, never in the console. -->
+    <type name="OpenReceive\Payment\Model\Host">
+        <arguments>
+            <argument name="customerSession" xsi:type="object">Magento\Customer\Model\Session\Proxy</argument>
+            <argument name="checkoutSession" xsi:type="object">Magento\Checkout\Model\Session\Proxy</argument>
+        </arguments>
+    </type>
+
+    <!-- The codes are secrets: app:config:dump never writes them to app/etc/config.php. -->
+    <type name="Magento\Config\Model\Config\TypePool">
+        <arguments>
+            <argument name="sensitive" xsi:type="array">
+                <item name="payment/openreceive/nwc_uri" xsi:type="string">1</item>
+                <item name="payment/openreceive/lsc_uri_primary" xsi:type="string">1</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- A pending_payment order with a payment that may still settle is never canceled by Magento's cleanup. -->
+    <type name="Magento\Sales\Model\CronJob\CleanExpiredOrders">
+        <plugin name="openreceive_keep_payable_orders" type="OpenReceive\Payment\Plugin\KeepPayableOrders"/>
+    </type>
+
+    <type name="Magento\Framework\Console\CommandListInterface">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="openreceiveConfigure" xsi:type="object">OpenReceive\Payment\Console\Command\Configure</item>
+                <item name="openreceiveDoctor" xsi:type="object">OpenReceive\Payment\Console\Command\Doctor</item>
+                <item name="openreceiveReconcile" xsi:type="object">OpenReceive\Payment\Console\Command\Reconcile</item>
+                <item name="openreceiveTestInvoice" xsi:type="object">OpenReceive\Payment\Console\Command\TestInvoice</item>
+            </argument>
+        </arguments>
+    </type>
+    <!-- Console commands are built for every bin/magento run; build their services only when one runs. -->
+    <type name="OpenReceive\Payment\Console\Command\Configure">
+        <arguments>
+            <argument name="runtime" xsi:type="object">OpenReceive\Payment\Model\Runtime\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="OpenReceive\Payment\Console\Command\Doctor">
+        <arguments>
+            <argument name="runtime" xsi:type="object">OpenReceive\Payment\Model\Runtime\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="OpenReceive\Payment\Console\Command\Reconcile">
+        <arguments>
+            <argument name="runtime" xsi:type="object">OpenReceive\Payment\Model\Runtime\Proxy</argument>
+            <argument name="job" xsi:type="object">OpenReceive\Payment\Cron\Reconcile\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="OpenReceive\Payment\Console\Command\TestInvoice">
+        <arguments>
+            <argument name="runtime" xsi:type="object">OpenReceive\Payment\Model\Runtime\Proxy</argument>
+            <argument name="endpoint" xsi:type="object">OpenReceive\Payment\Model\Endpoint\Proxy</argument>
+        </arguments>
+    </type>
+</config>
