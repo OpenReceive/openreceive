@@ -57,8 +57,7 @@
     "sort-packages": true
   },
   "scripts": {
-    "post-install-cmd": "strauss",
-    "post-update-cmd": "strauss",
+    "post-autoload-dump": "strauss",
     "test": "phpunit"
   }
 }

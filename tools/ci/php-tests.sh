@@ -45,6 +45,9 @@ for manifest in "${packages[@]}"; do
   if [ -n "$copied" ]; then
     # shellcheck disable=SC2086 # one package name per word
     (cd "$dir" && composer reinstall --no-interaction --no-progress $copied)
+    # Reinstall runs no scripts; the dump runs post-autoload-dump, which
+    # prefixes the fresh copy again in a package that does (Magento's Strauss).
+    (cd "$dir" && composer dump-autoload --no-interaction)
   fi
   tests=("$dir"/tests/*Test.php "$dir"/tests/*/*Test.php)
   if [ "${#tests[@]}" -eq 0 ]; then
