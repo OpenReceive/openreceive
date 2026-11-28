@@ -47,7 +47,10 @@
       "constant_prefix": "",
       "target_directory": "vendor-prefixed",
       "update_call_sites": false,
-      "include_modified_date": false
+      "include_modified_date": false,
+      "exclude_from_copy": {
+        "file_patterns": ["#openreceive/(vendor|tests|node_modules)/#"]
+      }
     }
   },
   "config": {
