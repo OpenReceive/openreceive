@@ -196,6 +196,14 @@ const STACKS = [
       "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win, and its back-office screens are only for a PrestaShop with no shell.",
   },
   {
+    stack: "magento",
+    source: "docs/agents/src/magento.md",
+    quickstart: "docs/guides/quickstart-magento.md",
+    brief: BILLING_PANEL_BRIEF,
+    quickstartRole:
+      "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win, and its admin screens are only for a store with no shell.",
+  },
+  {
     stack: "sylius",
     source: "docs/agents/src/sylius.md",
     quickstart: "docs/guides/quickstart-sylius.md",
@@ -425,8 +433,9 @@ const UNLISTED_GUIDES = {
   "quickstart-edd": "inlined in full below, or another stack's",
   "wordpress-hosting": "WordPress hosts only; the WooCommerce quickstart links it",
   odoo: "Odoo through BTCPay Server, the other way in; the Odoo quickstart links it",
-  magento:
-    "a store that takes payments through BTCPay Server; the merchant's guide, on its integration page",
+  magento: "Magento through BTCPay Server, the other way in; the Magento quickstart links it",
+  "agent-directions-magento": "this payload's own page",
+  "quickstart-magento": "inlined in full below, or another stack's",
   prestashop:
     "PrestaShop through BTCPay Server, the other way in; the PrestaShop quickstart links it",
   vercel: "for people who hand these directions to v0; it links them, not the reverse",
@@ -634,6 +643,34 @@ const UNLISTED_GUIDES_BY_STACK = {
     supabase: "PrestaShop keeps its data in MySQL or MariaDB",
     serverless: "PrestaShop runs on an ordinary PHP host",
     "mobile-apps": "PrestaShop's own order confirmation page is the payment page",
+    "wordpress-hosting": "WordPress hosts only",
+  },
+  magento: {
+    ...Object.fromEntries(
+      [
+        "authorization",
+        "storage",
+        "frontend-checkout",
+        "checkout-ux",
+        "headless-checkout",
+        "custom-checkout-route",
+        "provider-registry",
+        "host-testing",
+        "rate-limiting",
+        "environment-variables",
+        "deploying",
+        "api-reference",
+        "payment-safety-upgrade",
+        "react-material-ui-recipe",
+        "node-orms",
+      ].map((slug) => [
+        slug,
+        "the Magento module supplies these internals; its quickstart documents the merchant setup",
+      ]),
+    ),
+    supabase: "Magento keeps its data in MySQL or MariaDB",
+    serverless: "Magento runs on an ordinary PHP host",
+    "mobile-apps": "the order's own pay page is the payment page",
     "wordpress-hosting": "WordPress hosts only",
   },
   sylius: {

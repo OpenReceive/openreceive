@@ -118,6 +118,7 @@ export const AGENT_PAYLOAD_PATHS = [
   "/agent-directions/prestashop.md",
   "/agent-directions/hikashop.md",
   "/agent-directions/sylius.md",
+  "/agent-directions/magento.md",
   "/agent-directions/odoo.md",
   "/agent-directions/medusa.md",
   "/agent-directions/vendure.md",

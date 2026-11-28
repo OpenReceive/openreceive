@@ -6,7 +6,7 @@ description: >
   SvelteKit, Nuxt, Astro, React Router, TanStack Start, Rails,
   Python, Django, FastAPI, Flask, Laravel, Symfony, plain PHP, WordPress/WooCommerce,
   Easy Digital Downloads,
-  Paymenter, FOSSBilling, PrestaShop, Sylius, HikaShop (Joomla), Odoo, Medusa, Vendure, Lovable, Bolt, Supabase, React, Vue, Svelte, Angular, or plain HTML applications,
+  Paymenter, FOSSBilling, PrestaShop, Magento, Sylius, HikaShop (Joomla), Odoo, Medusa, Vendure, Lovable, Bolt, Supabase, React, Vue, Svelte, Angular, or plain HTML applications,
   mobile apps (React Native, Expo, Flutter, Swift, Kotlin) through their
   server, or connecting BTCPay Server to a receive-only NWC wallet. A configured swap provider
   converts these payments to BTC over Lightning in the merchant's connected
@@ -63,6 +63,9 @@ connected wallet; asset and network availability depends on the provider.
    - PrestaShop: [references/prestashop.md](references/prestashop.md) — a
      payment module from the GitHub release, configured with bin/console
      commands; no Composer or npm packages.
+   - Magento: [references/magento.md](references/magento.md) — a Composer
+     module with its payment method, configured with `bin/magento openreceive:*`
+     commands.
    - Sylius: [references/sylius.md](references/sylius.md) — a Composer
      plugin with its payment method, configured with `bin/console openreceive:*`
      commands.

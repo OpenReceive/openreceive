@@ -849,6 +849,16 @@
       "bytes": 7450
     },
     {
+      "path": "/guides/quickstart-magento",
+      "markdown_path": "/guides/quickstart-magento.md",
+      "source": "docs/guides/quickstart-magento.md",
+      "kind": "guide",
+      "slug": "quickstart-magento",
+      "title": "Magento Quickstart",
+      "category": "quickstart",
+      "bytes": 6058
+    },
+    {
       "path": "/guides/quickstart-odoo",
       "markdown_path": "/guides/quickstart-odoo.md",
       "source": "docs/guides/quickstart-odoo.md",
@@ -959,6 +969,16 @@
       "bytes": 19145
     },
     {
+      "path": "/guides/agent-directions-magento",
+      "markdown_path": "/guides/agent-directions-magento.md",
+      "source": "docs/agents/magento.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-magento",
+      "title": "Agent Directions: Magento",
+      "category": "agent-directions",
+      "bytes": 16805
+    },
+    {
       "path": "/guides/agent-directions-odoo",
       "markdown_path": "/guides/agent-directions-odoo.md",
       "source": "docs/agents/odoo.md",
@@ -987,7 +1007,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 5688
+      "bytes": 5759
     },
     {
       "path": "/wordpress",
@@ -1390,6 +1410,27 @@
       "stack": "hikashop",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 26046,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/magento.md",
+      "source": "docs/agents/cover/magento.md",
+      "kind": "agent-directions-cover",
+      "stack": "magento",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 290,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/magento/full.md"
+    },
+    {
+      "path": "/agent-directions/magento/full.md",
+      "source": "docs/agents/magento.md",
+      "kind": "agent-directions-payload",
+      "stack": "magento",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 16805,
       "copy_button": true,
       "self_contained": true
     },
@@ -2235,37 +2276,31 @@
     {
       "id": "magento",
       "label": "Magento",
-      "family": "btcpay",
-      "type": "via-btcpay",
+      "family": "php",
+      "type": "plugin",
       "heading": "Accept Bitcoin & Stablecoin Payments With Magento",
-      "quickstart_slug": "magento",
-      "quickstart_path": "/guides/magento",
-      "quickstart_title": "Magento via BTCPay Server",
-      "agent_stack": "btcpay",
-      "agent_payload_path": "/agent-directions/btcpay.md",
-      "agent_full_path": "/agent-directions/btcpay/full.md",
-      "adapter_package": "btcpayserver/magento2-btcpay-module",
-      "install": "composer require btcpayserver/magento2-btcpay-module",
-      "requires": "Magento 2.4 or Mage-OS, and BTCPay Server ≥ 2.4.4 with the OpenReceive plugin",
-      "example_path": null,
-      "example_url": null,
+      "quickstart_slug": "quickstart-magento",
+      "quickstart_path": "/guides/quickstart-magento",
+      "quickstart_title": "Magento Quickstart",
+      "agent_stack": "magento",
+      "agent_payload_path": "/agent-directions/magento.md",
+      "agent_full_path": "/agent-directions/magento/full.md",
+      "adapter_package": "openreceive/magento2-module",
+      "install": "composer require openreceive/magento2-module",
+      "requires": "Magento Open Source 2.4.7 or later with the Luma checkout, PHP ≥ 8.2 with GMP and sodium, Magento's cron",
+      "example_path": "packages/php/magento",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/packages/php/magento",
       "demo_port": null,
       "video": null,
       "shared_checkout_demo": false,
       "capabilities": {
-        "runtime": "Mage-OS 3.6 (Magento 2.4.9) with btcpayserver/magento2-plugin 2.0.12, on BTCPay Server 2.4.5",
-        "databases": "Magento's MySQL or MariaDB and BTCPay Server's own PostgreSQL",
-        "secrets": "The wallet code in BTCPay's OpenReceive settings; Magento keeps only a BTCPay API key limited to invoices and webhooks",
-        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A payer reclaims a swap deposit that never converted from the BTCPay invoice page.",
+        "runtime": "Magento Open Source 2.4.8-p3 in production mode with MariaDB 11.4 and OpenSearch 2.19, in Docker",
+        "databases": "MySQL or MariaDB, Magento's own database",
+        "secrets": "Magento's configuration, encrypted with the store's own key",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
         "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
       },
-      "tested": {
-        "date": "2026-10-15",
-        "release": "0.4.13",
-        "via": "btcpay-route",
-        "store": "Mage-OS 3.6 (Magento 2.4.9) with btcpayserver/magento2-plugin 2.0.12",
-        "btcpay": "2.4.5"
-      }
+      "tested": null
     },
     {
       "id": "django",
@@ -3299,7 +3334,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 11100
+        "bytes": 11319
       },
       {
         "path": "/openapi.yaml",

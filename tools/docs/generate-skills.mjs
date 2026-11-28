@@ -51,6 +51,10 @@ const GENERATED_REFERENCES = [
     target: "skills/integrate-openreceive/references/prestashop.md",
   },
   {
+    source: "docs/agents/magento.md",
+    target: "skills/integrate-openreceive/references/magento.md",
+  },
+  {
     source: "docs/agents/sylius.md",
     target: "skills/integrate-openreceive/references/sylius.md",
   },

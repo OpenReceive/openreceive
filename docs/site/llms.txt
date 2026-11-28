@@ -38,6 +38,7 @@ markdown.
 - [PrestaShop Quickstart](https://openreceive.org/guides/quickstart-prestashop.md)
 - [HikaShop Quickstart](https://openreceive.org/guides/quickstart-hikashop.md)
 - [Sylius Quickstart](https://openreceive.org/guides/quickstart-sylius.md)
+- [Magento Quickstart](https://openreceive.org/guides/quickstart-magento.md)
 - [Odoo Quickstart](https://openreceive.org/guides/quickstart-odoo.md)
 - [Agent Directions: Node.js](https://openreceive.org/agent-directions/node/full.md): self-contained agent directions, quickstart included
 - [Agent Directions: Fastify](https://openreceive.org/agent-directions/fastify/full.md): self-contained agent directions, quickstart included
@@ -67,6 +68,7 @@ markdown.
 - [Agent directions (PrestaShop)](https://openreceive.org/agent-directions/prestashop/full.md): self-contained agent directions, quickstart included
 - [Agent directions (HikaShop)](https://openreceive.org/agent-directions/hikashop/full.md): self-contained agent directions, quickstart included
 - [Agent Directions: Sylius](https://openreceive.org/agent-directions/sylius/full.md): self-contained agent directions, quickstart included
+- [Agent Directions: Magento](https://openreceive.org/agent-directions/magento/full.md): self-contained agent directions, quickstart included
 - [Agent directions (Odoo)](https://openreceive.org/agent-directions/odoo/full.md): self-contained agent directions, quickstart included
 - [Agent directions (Medusa)](https://openreceive.org/agent-directions/medusa/full.md): self-contained agent directions, quickstart included
 - [Agent directions (Vendure)](https://openreceive.org/agent-directions/vendure/full.md): self-contained agent directions, quickstart included

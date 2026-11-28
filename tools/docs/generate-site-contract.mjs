@@ -85,6 +85,11 @@ const AGENT_PAYLOADS = [
     stack: "hikashop",
   },
   {
+    path: "/agent-directions/magento.md",
+    source: "docs/agents/magento.md",
+    stack: "magento",
+  },
+  {
     path: "/agent-directions/sylius.md",
     source: "docs/agents/sylius.md",
     stack: "sylius",
@@ -687,33 +692,32 @@ const FRAMEWORKS = [
       mobile: STORE_MOBILE,
     },
   },
-  // Stores on the BTCPay route (contract v11): the platform's own BTCPay
-  // module takes the order to BTCPay, and BTCPay takes the payment with the
-  // OpenReceive plugin. The copy button gives the BTCPay directions, for the
-  // BTCPay half; the guide covers the store's half. Tested by
-  // `npm run trial:btcpay-route`, not an agent trial.
+  // Magento's own payment method: a Composer module plus its prefixed engine
+  // package. Magento through BTCPay Server stays a guide (docs/guides/magento.md)
+  // that the quickstart links, and its BTCPay-route run stays in
+  // trials/passed.json under its own key, as Odoo's and PrestaShop's do.
   {
     id: "magento",
     label: "Magento",
-    type: "via-btcpay",
-    family: "btcpay",
-    quickstart_slug: "magento",
-    agent_stack: "btcpay",
-    adapter_package: "btcpayserver/magento2-btcpay-module",
-    install: "composer require btcpayserver/magento2-btcpay-module",
-    requires: "Magento 2.4 or Mage-OS, and BTCPay Server ≥ 2.4.4 with the OpenReceive plugin",
+    type: "plugin",
+    family: "php",
+    quickstart_slug: "quickstart-magento",
+    agent_stack: "magento",
+    adapter_package: "openreceive/magento2-module",
+    install: "composer require openreceive/magento2-module",
+    requires:
+      "Magento Open Source 2.4.7 or later with the Luma checkout, PHP ≥ 8.2 with GMP and sodium, Magento's cron",
     demo: null,
-    example_path: null,
+    example_path: "packages/php/magento",
     video: null,
     shared_checkout_demo: false,
     capabilities: {
       runtime:
-        "Mage-OS 3.6 (Magento 2.4.9) with btcpayserver/magento2-plugin 2.0.12, on BTCPay Server 2.4.5",
-      databases: "Magento's MySQL or MariaDB and BTCPay Server's own PostgreSQL",
-      secrets:
-        "The wallet code in BTCPay's OpenReceive settings; Magento keeps only a BTCPay API key limited to invoices and webhooks",
+        "Magento Open Source 2.4.8-p3 in production mode with MariaDB 11.4 and OpenSearch 2.19, in Docker",
+      databases: "MySQL or MariaDB, Magento's own database",
+      secrets: "Magento's configuration, encrypted with the store's own key",
       refunds:
-        "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A payer reclaims a swap deposit that never converted from the BTCPay invoice page.",
+        "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
       mobile: STORE_MOBILE,
     },
   },

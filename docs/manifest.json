@@ -834,6 +834,14 @@
       "public": true
     },
     {
+      "slug": "quickstart-magento",
+      "title": "Magento Quickstart",
+      "source_path": "docs/guides/quickstart-magento.md",
+      "category": "quickstart",
+      "audience": "developer",
+      "public": true
+    },
+    {
       "slug": "quickstart-odoo",
       "title": "Odoo Quickstart",
       "source_path": "docs/guides/quickstart-odoo.md",
@@ -917,6 +925,14 @@
       "slug": "agent-directions-sylius",
       "title": "Agent Directions: Sylius",
       "source_path": "docs/agents/sylius.md",
+      "category": "agent-directions",
+      "audience": "developer",
+      "public": true
+    },
+    {
+      "slug": "agent-directions-magento",
+      "title": "Agent Directions: Magento",
+      "source_path": "docs/agents/magento.md",
       "category": "agent-directions",
       "audience": "developer",
       "public": true
