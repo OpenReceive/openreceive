@@ -25,7 +25,11 @@ public static class NwcInfo
     /// or the info event when that is all the client has). <paramref name="rawServiceInfo"/>, when
     /// given, is the info event: encryption is negotiated service-wide, so its modes win.
     /// </summary>
-    public static WalletCapabilitySummary Summarize(NwcUri connection, JsonNode? rawInfo, JsonNode? rawServiceInfo = null)
+    public static WalletCapabilitySummary Summarize(NwcUri connection, JsonNode? rawInfo, JsonNode? rawServiceInfo = null) =>
+        Summarize(connection.WalletPubkey, connection.RelayUrls.ToArray(), rawInfo, rawServiceInfo);
+
+    /// <summary>The same summary for a client that knows the wallet identity without a parsed connection code.</summary>
+    public static WalletCapabilitySummary Summarize(string walletPubkey, IReadOnlyList<string> relays, JsonNode? rawInfo, JsonNode? rawServiceInfo = null)
     {
         var unwrappedInfo = NwcNormalize.Unwrap(rawInfo);
         var info = NwcNormalize.Record(unwrappedInfo);
@@ -53,8 +57,8 @@ public static class NwcInfo
 
         return new WalletCapabilitySummary
         {
-            WalletPubkey = connection.WalletPubkey,
-            Relays = connection.RelayUrls.ToArray(),
+            WalletPubkey = walletPubkey,
+            Relays = relays,
             Methods = methods,
             Encryption = encryption,
             SpendCapabilityAdvertised = spendMethods.Count > 0,
