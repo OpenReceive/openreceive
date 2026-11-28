@@ -17,7 +17,7 @@
     "openreceive/openreceive": "~0.6.3"
   },
   "require-dev": {
-    "brianhenryie/strauss": "^0.26",
+    "brianhenryie/strauss": "^0.32",
     "phpunit/phpunit": "^11.5"
   },
   "replace": {
@@ -49,7 +49,7 @@
       "update_call_sites": false,
       "include_modified_date": false,
       "exclude_from_copy": {
-        "file_patterns": ["#openreceive/(vendor|tests|node_modules)/#"]
+        "file_patterns": ["#(^|/)openreceive/openreceive/(vendor|tests|node_modules)/#"]
       }
     }
   },
