@@ -46,8 +46,12 @@ export const LARAVEL_DIR = path.join("packages", "php", "laravel");
 export const LARAVEL_COMPOSER_JSON = path.join(LARAVEL_DIR, "composer.json");
 export const SYMFONY_DIR = path.join("packages", "php", "symfony");
 export const SYMFONY_COMPOSER_JSON = path.join(SYMFONY_DIR, "composer.json");
-/** The framework adapters whose engine constraint follows the workspace version. */
-export const ADAPTER_DIRS = [LARAVEL_DIR, SYMFONY_DIR];
+export const SYLIUS_DIR = path.join("packages", "php", "sylius");
+export const SYLIUS_COMPOSER_JSON = path.join(SYLIUS_DIR, "composer.json");
+/** The framework adapters whose OpenReceive constraints follow the workspace version. */
+export const ADAPTER_DIRS = [LARAVEL_DIR, SYMFONY_DIR, SYLIUS_DIR];
+/** The OpenReceive packages an adapter may require; each pin moves with the release. */
+export const ADAPTER_SIBLINGS = ["openreceive/openreceive", "openreceive/symfony-bundle"];
 
 /**
  * Every Composer package and the split repository it publishes through.
@@ -119,13 +123,17 @@ function readAdapterConstraint(root, dir) {
   return JSON.parse(readFileSync(file, "utf8")).require?.["openreceive/openreceive"];
 }
 
-/** Each framework adapter in this checkout with its engine constraint. */
+/** Each OpenReceive pin of each framework adapter in this checkout. */
 export function readAdapterConstraints(root) {
-  return ADAPTER_DIRS.filter((dir) => existsSync(path.join(root, dir, "composer.json"))).map(
-    (dir) => ({
-      file: path.join(dir, "composer.json"),
-      constraint: readAdapterConstraint(root, dir),
-    }),
+  return ADAPTER_DIRS.filter((dir) => existsSync(path.join(root, dir, "composer.json"))).flatMap(
+    (dir) => {
+      const require =
+        JSON.parse(readFileSync(path.join(root, dir, "composer.json"), "utf8")).require ?? {};
+      return ADAPTER_SIBLINGS.filter((name) => require[name] !== undefined).map((name) => ({
+        file: `${path.join(dir, "composer.json")} (${name})`,
+        constraint: require[name],
+      }));
+    },
   );
 }
 
@@ -146,15 +154,20 @@ export function updatePhpVersions(root, targetVersion) {
     if (existsSync(adapterFile)) {
       const source = readFileSync(adapterFile, "utf8");
       const manifest = JSON.parse(source);
-      if (manifest.require?.["openreceive/openreceive"] !== undefined) {
-        manifest.require["openreceive/openreceive"] = composerConstraint(targetVersion);
-        // The monorepo path repository declares the engine's version explicitly
-        // (a path package has no tag to read it from); it must move with the
-        // constraint or `composer validate` rejects the lock.
+      const siblings = ADAPTER_SIBLINGS.filter((name) => manifest.require?.[name] !== undefined);
+      if (siblings.length > 0) {
+        for (const name of siblings) {
+          manifest.require[name] = composerConstraint(targetVersion);
+        }
+        // The monorepo path repositories declare each sibling's version
+        // explicitly (a path package has no tag to read it from); they must
+        // move with the constraint or `composer validate` rejects the lock.
         for (const repo of manifest.repositories ?? []) {
           const versions = repo?.options?.versions;
-          if (versions?.["openreceive/openreceive"] !== undefined) {
-            versions["openreceive/openreceive"] = targetVersion;
+          for (const name of ADAPTER_SIBLINGS) {
+            if (versions?.[name] !== undefined) {
+              versions[name] = targetVersion;
+            }
           }
         }
         // biome formats this file with the rest of the repo (short arrays stay
@@ -175,11 +188,10 @@ export function updatePhpVersions(root, targetVersion) {
           // entry so the rest of the lock stays byte-identical.
           const lockFile = path.join(root, adapterDir, "composer.lock");
           if (existsSync(lockFile)) {
-            execFileSync(
-              "composer",
-              ["update", "openreceive/openreceive", "--no-install", "--no-interaction"],
-              { cwd: path.join(root, adapterDir), stdio: "inherit" },
-            );
+            execFileSync("composer", ["update", ...siblings, "--no-install", "--no-interaction"], {
+              cwd: path.join(root, adapterDir),
+              stdio: "inherit",
+            });
             changed.push(path.join(adapterDir, "composer.lock"));
           }
         }
@@ -796,7 +808,7 @@ function printPlan(root, args) {
   );
   for (const { file, constraint } of readAdapterConstraints(root)) {
     console.log(
-      `- ${file}: openreceive/openreceive ${constraint ?? "(no engine constraint)"}` +
+      `- ${file}: ${constraint ?? "(no constraint)"}` +
         ` [${constraint === composerConstraint(version) ? "ok" : "DRIFT"}]`,
     );
   }

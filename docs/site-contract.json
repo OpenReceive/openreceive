@@ -839,6 +839,16 @@
       "bytes": 11781
     },
     {
+      "path": "/guides/quickstart-sylius",
+      "markdown_path": "/guides/quickstart-sylius.md",
+      "source": "docs/guides/quickstart-sylius.md",
+      "kind": "guide",
+      "slug": "quickstart-sylius",
+      "title": "Sylius Quickstart",
+      "category": "quickstart",
+      "bytes": 7450
+    },
+    {
       "path": "/guides/quickstart-odoo",
       "markdown_path": "/guides/quickstart-odoo.md",
       "source": "docs/guides/quickstart-odoo.md",
@@ -939,6 +949,16 @@
       "bytes": 26046
     },
     {
+      "path": "/guides/agent-directions-sylius",
+      "markdown_path": "/guides/agent-directions-sylius.md",
+      "source": "docs/agents/sylius.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-sylius",
+      "title": "Agent Directions: Sylius",
+      "category": "agent-directions",
+      "bytes": 19145
+    },
+    {
       "path": "/guides/agent-directions-odoo",
       "markdown_path": "/guides/agent-directions-odoo.md",
       "source": "docs/agents/odoo.md",
@@ -967,7 +987,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 5619
+      "bytes": 5688
     },
     {
       "path": "/wordpress",
@@ -1370,6 +1390,27 @@
       "stack": "hikashop",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 26046,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/sylius.md",
+      "source": "docs/agents/cover/sylius.md",
+      "kind": "agent-directions-cover",
+      "stack": "sylius",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 288,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/sylius/full.md"
+    },
+    {
+      "path": "/agent-directions/sylius/full.md",
+      "source": "docs/agents/sylius.md",
+      "kind": "agent-directions-payload",
+      "stack": "sylius",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 19145,
       "copy_button": true,
       "self_contained": true
     },
@@ -2053,6 +2094,35 @@
           "cursor/grok-4.7-medium-fast"
         ]
       }
+    },
+    {
+      "id": "sylius",
+      "label": "Sylius",
+      "family": "php",
+      "type": "plugin",
+      "heading": "Accept Bitcoin & Stablecoin Payments With Sylius",
+      "quickstart_slug": "quickstart-sylius",
+      "quickstart_path": "/guides/quickstart-sylius",
+      "quickstart_title": "Sylius Quickstart",
+      "agent_stack": "sylius",
+      "agent_payload_path": "/agent-directions/sylius.md",
+      "agent_full_path": "/agent-directions/sylius/full.md",
+      "adapter_package": "openreceive/sylius-plugin",
+      "install": "composer require openreceive/sylius-plugin",
+      "requires": "Sylius 2.2 or 2.3 (2.3 needs PHP 8.3), PHP ≥ 8.2 with GMP, sodium and mbstring",
+      "example_path": "packages/php/sylius",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/packages/php/sylius",
+      "demo_port": null,
+      "video": null,
+      "shared_checkout_demo": false,
+      "capabilities": {
+        "runtime": "Sylius 2.3.3 on MariaDB 11.4 end to end; the PHPUnit suite on PHP 8.2, 8.3 and 8.4",
+        "databases": "MySQL, MariaDB or PostgreSQL, Sylius's own database through Doctrine",
+        "secrets": "The payment method's gateway configuration, encrypted with Sylius's payment encryption key",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
+        "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
+      },
+      "tested": null
     },
     {
       "id": "odoo",
@@ -3229,7 +3299,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 10885
+        "bytes": 11100
       },
       {
         "path": "/openapi.yaml",

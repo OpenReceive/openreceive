@@ -51,6 +51,10 @@ const GENERATED_REFERENCES = [
     target: "skills/integrate-openreceive/references/prestashop.md",
   },
   {
+    source: "docs/agents/sylius.md",
+    target: "skills/integrate-openreceive/references/sylius.md",
+  },
+  {
     source: "docs/agents/hikashop.md",
     target: "skills/integrate-openreceive/references/hikashop.md",
   },

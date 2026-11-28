@@ -85,6 +85,11 @@ const AGENT_PAYLOADS = [
     stack: "hikashop",
   },
   {
+    path: "/agent-directions/sylius.md",
+    source: "docs/agents/sylius.md",
+    stack: "sylius",
+  },
+  {
     path: "/agent-directions/odoo.md",
     source: "docs/agents/odoo.md",
     stack: "odoo",
@@ -569,6 +574,33 @@ const FRAMEWORKS = [
         "HikaShop's configuration table, sealed with a key derived from the site's own secret in configuration.php",
       refunds:
         "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's page.",
+      mobile: STORE_MOBILE,
+    },
+  },
+  // A Sylius 2 shop: a Composer plugin on the Symfony bundle, its payment
+  // method on Sylius's payment requests. No agent trial has run on it yet.
+  {
+    id: "sylius",
+    label: "Sylius",
+    type: "plugin",
+    family: "php",
+    quickstart_slug: "quickstart-sylius",
+    agent_stack: "sylius",
+    adapter_package: "openreceive/sylius-plugin",
+    install: "composer require openreceive/sylius-plugin",
+    requires:
+      "Sylius 2.2 or 2.3 (2.3 needs PHP 8.3), PHP ≥ 8.2 with GMP, sodium and mbstring",
+    demo: null,
+    example_path: "packages/php/sylius",
+    video: null,
+    shared_checkout_demo: false,
+    capabilities: {
+      runtime: "Sylius 2.3.3 on MariaDB 11.4 end to end; the PHPUnit suite on PHP 8.2, 8.3 and 8.4",
+      databases: "MySQL, MariaDB or PostgreSQL, Sylius's own database through Doctrine",
+      secrets:
+        "The payment method's gateway configuration, encrypted with Sylius's payment encryption key",
+      refunds:
+        "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
       mobile: STORE_MOBILE,
     },
   },
