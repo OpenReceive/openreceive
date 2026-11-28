@@ -1,0 +1,10 @@
+{
+  "openreceive": {
+    "pay": {
+      "paid": "Zahlung für Bestellung %number% erhalten. Vielen Dank.",
+      "continue": "Weiter",
+      "closed": "Bestellung %number% wartet nicht mehr auf eine Zahlung.",
+      "order": "Bestellung anzeigen"
+    }
+  }
+}

@@ -1,0 +1,4 @@
+# The checkout's standalone script and stylesheet are copied in by the
+# release build (and by tests/e2e/run.sh); `assets:install` publishes them
+# to public/bundles/openreceivepayment/checkout/.
+/src/Resources/public/checkout/

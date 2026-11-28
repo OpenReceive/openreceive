@@ -1,0 +1,106 @@
+{
+  "name": "openreceive/shopware-plugin",
+  "description": "Accept Bitcoin Lightning payments in Shopware 6 with your own wallet and existing database. Optional USDT, USDC, SOL and ETH swaps settle as BTC over Lightning.",
+  "version": "0.6.3",
+  "type": "shopware-platform-plugin",
+  "license": "MIT",
+  "homepage": "https://openreceive.org/integrations/shopware",
+  "support": {
+    "issues": "https://github.com/OpenReceive/openreceive/issues",
+    "source": "https://github.com/OpenReceive/openreceive",
+    "docs": "https://openreceive.org/guides/quickstart-shopware"
+  },
+  "authors": [
+    {
+      "name": "OpenReceive contributors",
+      "homepage": "https://openreceive.org"
+    }
+  ],
+  "keywords": [
+    "shopware",
+    "shopware-plugin",
+    "lightning",
+    "nwc",
+    "nostr",
+    "payments",
+    "bitcoin",
+    "checkout",
+    "stablecoin",
+    "usdt",
+    "usdc",
+    "payment-gateway",
+    "self-hosted",
+    "bitcoin-payments"
+  ],
+  "require": {
+    "php": "^8.2",
+    "ext-gmp": "*",
+    "ext-sodium": "*",
+    "openreceive/openreceive": "~0.6.3",
+    "shopware/core": "~6.6.5 || ~6.7.0",
+    "shopware/storefront": "~6.6.5 || ~6.7.0"
+  },
+  "require-dev": {
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^11.5"
+  },
+  "autoload": {
+    "psr-4": {
+      "OpenReceive\\Shopware\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "OpenReceive\\Shopware\\Tests\\": "tests/"
+    }
+  },
+  "repositories": [
+    {
+      "type": "path",
+      "url": "../openreceive",
+      "options": {
+        "symlink": true,
+        "versions": {
+          "openreceive/openreceive": "0.6.3"
+        }
+      }
+    }
+  ],
+  "extra": {
+    "shopware-plugin-class": "OpenReceive\\Shopware\\OpenReceivePayment",
+    "label": {
+      "en-GB": "Bitcoin Lightning (OpenReceive)",
+      "de-DE": "Bitcoin Lightning (OpenReceive)"
+    },
+    "description": {
+      "en-GB": "Bitcoin Lightning payments straight into your own wallet, with optional USDT, USDC, SOL and ETH swaps that settle as BTC over Lightning.",
+      "de-DE": "Bitcoin-Lightning-Zahlungen direkt in die eigene Wallet, mit optionalen Swaps von USDT, USDC, SOL und ETH, die als BTC über Lightning ankommen."
+    },
+    "manufacturerLink": {
+      "en-GB": "https://openreceive.org",
+      "de-DE": "https://openreceive.org"
+    },
+    "supportLink": {
+      "en-GB": "https://github.com/OpenReceive/openreceive/issues",
+      "de-DE": "https://github.com/OpenReceive/openreceive/issues"
+    }
+  },
+  "scripts": {
+    "test": "phpunit"
+  },
+  "config": {
+    "sort-packages": true,
+    "platform-check": false,
+    "platform": {
+      "php": "8.2.0",
+      "ext-gd": "8.2.0",
+      "ext-pdo_mysql": "8.2.0"
+    },
+    "allow-plugins": {
+      "php-http/discovery": false,
+      "symfony/runtime": false
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}

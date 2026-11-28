@@ -1,0 +1,52 @@
+{% sw_extends '@Storefront/storefront/base.html.twig' %}
+
+{#
+    The order's pay page. While the order waits, the <openreceive-checkout>
+    element makes the Lightning invoice (or a swap) through the plugin's
+    routes under openreceive.prefix, shows it, and watches it settle. It shows
+    the one amount to send and no order total beside it.
+#}
+
+{% block base_head %}
+    {{ parent() }}
+    {% if openreceive.status == 'payable' %}
+        <link rel="stylesheet" href="{{ asset(openreceive.assetDir ~ 'openreceive-checkout.css', 'asset') }}?v={{ openreceive.version }}">
+    {% endif %}
+{% endblock %}
+
+{% block base_content %}
+    <div class="openreceive-pay container py-4" style="max-width: 36rem;" data-openreceive-status="{{ openreceive.status }}">
+        {% if openreceive.status == 'payable' %}
+            <openreceive-checkout reference="{{ openreceive.reference }}" prefix="{{ openreceive.prefix }}" resumable="true"></openreceive-checkout>
+        {% elseif openreceive.status == 'paid' %}
+            <div class="alert alert-success" role="status">
+                {{ 'openreceive.pay.paid'|trans({'%number%': openreceive.number})|sw_sanitize }}
+            </div>
+            <a class="btn btn-primary btn-lg w-100" href="{{ openreceive.continueUrl }}" data-openreceive-continue>
+                {{ 'openreceive.pay.continue'|trans|sw_sanitize }}
+            </a>
+        {% else %}
+            <div class="alert alert-info" role="status">
+                {{ 'openreceive.pay.closed'|trans({'%number%': openreceive.number})|sw_sanitize }}
+            </div>
+            <a class="btn btn-secondary" href="{{ openreceive.continueUrl }}">
+                {{ 'openreceive.pay.order'|trans|sw_sanitize }}
+            </a>
+        {% endif %}
+    </div>
+{% endblock %}
+
+{% block base_body_script %}
+    {{ parent() }}
+    {% if openreceive.status == 'payable' %}
+        <script type="module" src="{{ asset(openreceive.assetDir ~ 'openreceive-checkout.js', 'asset') }}?v={{ openreceive.version }}"></script>
+        <script>
+            // The transaction is paid when the checkout reports the payment
+            // settled: load the page again to show it paid. The event does not
+            // bubble; a capturing listener still sees it.
+            document.addEventListener('openreceive-settled', function () {
+                window.location.reload();
+            }, true);
+        </script>
+    {% endif %}
+{% endblock %}
