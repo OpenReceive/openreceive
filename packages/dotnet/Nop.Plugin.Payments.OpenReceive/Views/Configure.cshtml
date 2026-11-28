@@ -1,0 +1,90 @@
+@model ConfigurationModel
+@{
+    Layout = "_ConfigurePlugin";
+}
+
+<form asp-controller="PaymentOpenReceive" asp-action="Configure" method="post" autocomplete="off">
+    <div class="cards-group">
+        <div class="card card-default">
+            <div class="card-body">
+                <p>
+                    Paste a <strong>receive-only</strong> Nostr Wallet Connect (NWC) code from your wallet.
+                    Payments go straight into that wallet; the code cannot spend from it.
+                    <a href="https://openreceive.org/get_a_nwc_code_to_receive_payments" target="_blank" rel="noopener">Get a receive-only code</a>.
+                    Each code is checked, saved encrypted, and never shown again: paste a new one to replace it.
+                </p>
+                <div class="form-group row">
+                    <div class="col-md-3">
+                        <label class="col-form-label" for="NwcUri">NWC code</label>
+                    </div>
+                    <div class="col-md-9">
+                        <input class="form-control" type="password" id="NwcUri" name="NwcUri" autocomplete="off" placeholder="@(Model.NwcSaved ? "Saved. Paste a new code to replace it." : "nostr+walletconnect://…")" />
+                        <span class="openreceive-saved" data-saved="@(Model.NwcSaved ? "true" : "false")">@(Model.NwcSaved ? "A code is saved." : "No code saved yet. The payment method stays hidden at checkout until one is.")</span>
+                    </div>
+                </div>
+                <p>
+                    Optional swaps: with a Lightning Swap Connect code from a swap provider, customers can also pay
+                    in USDT, USDC, SOL or ETH. The provider converts the payment to BTC over Lightning, into the same wallet.
+                    Which assets and networks are offered depends on the provider.
+                </p>
+                <div class="form-group row">
+                    <div class="col-md-3">
+                        <label class="col-form-label" for="LscUriPrimary">Swap code (primary)</label>
+                    </div>
+                    <div class="col-md-9">
+                        <input class="form-control" type="password" id="LscUriPrimary" name="LscUriPrimary" autocomplete="off" placeholder="@(Model.LscPrimarySaved ? "Saved. Paste a new code to replace it." : "Optional")" />
+                        @if (Model.LscPrimarySaved)
+                        {
+                            <label><input type="checkbox" name="RemoveLscPrimary" value="true" /> Remove the saved code</label>
+                        }
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <div class="col-md-3">
+                        <label class="col-form-label" for="LscUriBackup">Swap code (backup)</label>
+                    </div>
+                    <div class="col-md-9">
+                        <input class="form-control" type="password" id="LscUriBackup" name="LscUriBackup" autocomplete="off" placeholder="@(Model.LscBackupSaved ? "Saved. Paste a new code to replace it." : "Optional")" />
+                        @if (Model.LscBackupSaved)
+                        {
+                            <label><input type="checkbox" name="RemoveLscBackup" value="true" /> Remove the saved code</label>
+                        }
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <div class="col-md-9 offset-md-3">
+                        <button type="submit" name="save" value="save" class="btn btn-primary">Save</button>
+                        @if (Model.NwcSaved)
+                        {
+                            <button type="submit" name="test-invoice" value="test-invoice" class="btn btn-default">Make a test invoice</button>
+                        }
+                    </div>
+                </div>
+                @if (!string.IsNullOrEmpty(Model.TestInvoice))
+                {
+                    <div class="form-group row">
+                        <div class="col-md-3"><label class="col-form-label">Test invoice (10 sats)</label></div>
+                        <div class="col-md-9"><textarea class="form-control" rows="3" readonly id="openreceive-test-invoice">@Model.TestInvoice</textarea></div>
+                    </div>
+                }
+            </div>
+        </div>
+        @if (Model.Status.Count > 0)
+        {
+            <div class="card card-default">
+                <div class="card-header">Status</div>
+                <div class="card-body">
+                    <pre id="openreceive-status">@string.Join("\n", Model.Status)</pre>
+                    <p>
+                        A customer who leaves the pay page before paying still gets the order marked paid: the
+                        scheduled task "@OpenReceiveDefaultsName" checks the wallet every five minutes (System → Schedule tasks).
+                    </p>
+                </div>
+            </div>
+        }
+    </div>
+</form>
+
+@functions {
+    private const string OpenReceiveDefaultsName = Nop.Plugin.Payments.OpenReceive.OpenReceiveDefaults.ReconcileTaskName;
+}

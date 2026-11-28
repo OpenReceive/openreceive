@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="OpenReceive/OpenReceive.csproj" />
+  <Project Path="OpenReceive.AspNetCore/OpenReceive.AspNetCore.csproj" />
+  <Project Path="Nop.Plugin.Payments.OpenReceive/Nop.Plugin.Payments.OpenReceive.csproj" />
+  <Project Path="Nop.Plugin.Payments.OpenReceive.Tests/Nop.Plugin.Payments.OpenReceive.Tests.csproj" />
+</Solution>

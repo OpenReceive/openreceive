@@ -1,0 +1,175 @@
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Nop.Services.Configuration;
+using Nop.Services.Security;
+using OpenReceive;
+using OpenReceive.Rates;
+using OpenReceive.Server;
+using OpenReceive.Storage;
+using OpenReceive.Swaps;
+using OpenReceive.Wallet;
+
+namespace Nop.Plugin.Payments.OpenReceive.Services;
+
+/// <summary>
+/// The store's one OpenReceive engine, built on first use from the saved codes and rebuilt
+/// when an admin saves different ones: the receive-only wallet client and its preflight,
+/// the engine's repository over the store's own database, and <see cref="StoreHost"/>. The
+/// JSON routes, the pay page, the scheduled task and the admin page all reach it here.
+/// </summary>
+public sealed class StoreRuntime
+{
+    private readonly IServiceProvider _root;
+    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly ILogger _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private Built? _built;
+
+    private sealed record Built(string Fingerprint, Engine Engine, IReadOnlyList<string> PriceCurrencies, IReceiveNwcClient Client);
+
+    public StoreRuntime(IServiceProvider root, IHttpContextAccessor httpContextAccessor, ILoggerFactory? loggers = null)
+    {
+        _root = root;
+        _httpContextAccessor = httpContextAccessor;
+        _logger = loggers?.CreateLogger("OpenReceive") ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+    }
+
+    /// <summary>Tests swap the relay client for <c>OpenReceive.Testing.FakeWallet</c>; also the price feed and swap providers.</summary>
+    internal Func<string, IReceiveNwcClient> WalletFactory { get; set; } = code => NwcReceiveClient.Connect(code);
+
+    internal IPriceProvider? PriceProvider { get; set; }
+
+    internal IReadOnlyList<ISwapProvider>? SwapProviders { get; set; }
+
+    internal IOpenReceiveDatabase? Database { get; set; }
+
+    /// <summary>The currencies the current engine prices in; empty before it is built.</summary>
+    public IReadOnlyList<string> PriceCurrencies => _built?.PriceCurrencies ?? Array.Empty<string>();
+
+    /// <summary>The saved codes, decrypted. Never log the values.</summary>
+    public async Task<CodeSet> CodesAsync()
+    {
+        await using var scope = _root.CreateAsyncScope();
+        var settings = await scope.ServiceProvider.GetRequiredService<ISettingService>().LoadSettingAsync<OpenReceivePaymentSettings>().ConfigureAwait(false);
+        var encryption = scope.ServiceProvider.GetRequiredService<IEncryptionService>();
+        return StoreCodes.Read(settings, cipher => encryption.DecryptText(cipher));
+    }
+
+    /// <summary>The engine for the saved codes, built (and the wallet preflighted) when they changed.</summary>
+    public async Task<Engine> GetEngineAsync(CancellationToken cancellationToken = default)
+    {
+        var codes = await CodesAsync().ConfigureAwait(false);
+        if (!codes.Configured)
+        {
+            throw new ConfigurationException("OpenReceive has no wallet yet: save a receive-only NWC code on the plugin's configuration page.");
+        }
+        if (_built is { } current && current.Fingerprint == codes.Fingerprint) return current.Engine;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_built is { } again && again.Fingerprint == codes.Fingerprint) return again.Engine;
+            var previous = _built;
+            _built = await BuildAsync(codes, cancellationToken).ConfigureAwait(false);
+            if (previous?.Client is IAsyncDisposable old) _ = DisposeLaterAsync(old);
+            return _built.Engine;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Forget the engine, so the next request builds one from the saved codes.</summary>
+    public void Invalidate() => _built = null;
+
+    private async Task<Built> BuildAsync(CodeSet codes, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> currencies;
+        await using (var scope = _root.CreateAsyncScope())
+        {
+            var orders = scope.ServiceProvider.GetRequiredService<IStoreOrders>();
+            currencies = OrderRules.PriceCurrencies(await orders.PrimaryCurrencyCodeAsync().ConfigureAwait(false), await orders.StoreCurrencyCodesAsync().ConfigureAwait(false));
+        }
+        if (currencies.Count == 0)
+        {
+            throw new ConfigurationException("OpenReceive cannot price this store: its primary currency is not one the price feed quotes.");
+        }
+        var client = WalletFactory(codes.Nwc!);
+        var service = await Service.CreateAsync(client, new ServiceOptions
+        {
+            PriceCurrencies = currencies,
+            PriceProvider = PriceProvider,
+            SwapProviders = SwapProviders,
+            Environment = codes.Environment(),
+            Logger = _logger,
+        }, cancellationToken).ConfigureAwait(false);
+        var host = new StoreHost(_root, _httpContextAccessor, () => PriceCurrencies);
+        var engine = new Engine(host, new SqlPaymentRepository(Database ?? StoreDatabase.Current()), service, new EngineOptions
+        {
+            Prefix = OpenReceiveDefaults.ApiPrefix,
+            ClientIp = request => (request as HttpContext)?.Connection.RemoteIpAddress?.ToString(),
+            Logger = _logger,
+        });
+        return new Built(codes.Fingerprint, engine, currencies, client);
+    }
+
+    /// <summary>A replaced wallet client may still serve a request in flight; close its relay session a little later.</summary>
+    private static async Task DisposeLaterAsync(IAsyncDisposable client)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
+            await client.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Closing an old relay session is best-effort.
+        }
+    }
+
+    /// <summary>The router the /openreceive routes run through.</summary>
+    public async Task<OpenReceiveRouter> GetRouterAsync(CancellationToken cancellationToken = default) =>
+        (await GetEngineAsync(cancellationToken).ConfigureAwait(false)).Router;
+
+    /// <summary>One gated reconcile pass, then the repair of orders still unpaid after a settlement. The scheduled task.</summary>
+    public async Task<(IReadOnlyList<JsonObject> Checks, int Repaired)> ReconcileAsync(IStoreOrders orders, CancellationToken cancellationToken = default)
+    {
+        var engine = await GetEngineAsync(cancellationToken).ConfigureAwait(false);
+        var checks = await engine.ReconcileAsync(cancellationToken).ConfigureAwait(false);
+        var repaired = await Completion.RepairAsync(orders, Database ?? StoreDatabase.Current(), engine.Service.Now(), null, cancellationToken).ConfigureAwait(false);
+        return (checks, repaired);
+    }
+
+    /// <summary>The repair for one order (the pay page), without a wallet scan.</summary>
+    public Task<int> RepairOrderAsync(IStoreOrders orders, int orderId, CancellationToken cancellationToken = default) =>
+        Completion.RepairAsync(orders, Database ?? StoreDatabase.Current(), DateTimeOffset.UtcNow.ToUnixTimeSeconds(), orderId, cancellationToken);
+
+    /// <summary>The engine's presence-only doctor report: no code is ever shown, only set or unset.</summary>
+    public async Task<IReadOnlyList<string>> DoctorAsync(CancellationToken cancellationToken = default)
+    {
+        var codes = await CodesAsync().ConfigureAwait(false);
+        var host = new StoreHost(_root, _httpContextAccessor, () => PriceCurrencies);
+        var lines = await Doctor.ReportAsync(codes.Environment(), host,
+            codes.Configured ? async ct => (await GetEngineAsync(ct).ConfigureAwait(false)).Service : null,
+            OpenReceiveDefaults.ApiPrefix, cancellationToken, workingDirectory: AppContext.BaseDirectory, homeDirectory: "").ConfigureAwait(false);
+        // The agent-skills line is for code projects, not a store's admin page.
+        var report = lines.Where(line => !line.StartsWith("Agent skills:", StringComparison.Ordinal)).ToList();
+        report.Add("  price currencies: " + (PriceCurrencies.Count == 0 ? "unknown until the engine is built" : string.Join(", ", PriceCurrencies)));
+        return report;
+    }
+
+    /// <summary>A small invoice straight from the wallet, to prove it mints (no order, no payment row).</summary>
+    public async Task<string> TestInvoiceAsync(CancellationToken cancellationToken = default)
+    {
+        var engine = await GetEngineAsync(cancellationToken).ConfigureAwait(false);
+        var created = await engine.Service.CreateCheckoutAsync(new JsonObject
+        {
+            ["reference"] = "nopcommerce-test-invoice",
+            ["amount"] = new JsonObject { ["sats"] = 10 },
+            ["memo"] = "OpenReceive test invoice",
+        }, cancellationToken).ConfigureAwait(false);
+        return created["bolt11"]?.GetValue<string>() ?? "";
+    }
+}

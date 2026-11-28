@@ -1,0 +1,42 @@
+@model PayModel
+@{
+    Layout = "_ColumnsOne";
+    NopHtml.AddTitleParts($"Pay for order {Model.OrderNumber}");
+    var asset = (string file) => $"{Model.ContentPath}{file}?v={Uri.EscapeDataString(Model.AssetVersion)}";
+}
+<div class="page openreceive-pay-page">
+    <div class="page-title">
+        <h1>Order @Model.OrderNumber</h1>
+    </div>
+    <div class="page-body">
+        @if (Model.Paid)
+        {
+            <p class="openreceive-paid" data-openreceive-order-paid="true">Paid. Thank you for your order.</p>
+        }
+        else if (!Model.Payable)
+        {
+            <p class="openreceive-not-payable">This order is no longer awaiting payment.</p>
+        }
+        else
+        {
+            <meta name="csrf-token" content="@Model.AntiforgeryToken" />
+            @* "!" opts these tags out of nopCommerce's link and script tag helpers, which would
+               bundle them and move them to the footer; the checkout is an ES module served as is. *@
+            <!link rel="stylesheet" href="@asset("openreceive-checkout.css")" />
+            <!script type="module" src="@asset("openreceive-checkout.js")"></!script>
+            <!script>
+                // The order is marked paid on the server once the payment settles; load
+                // the page again to show it. The event does not bubble; a capturing
+                // listener on the document still sees it.
+                document.addEventListener('openreceive-settled', function () {
+                    window.setTimeout(function () { window.location.reload(); }, 1500);
+                }, true);
+            </!script>
+            <openreceive-checkout reference="@Model.OrderId" prefix="@Model.ApiPrefix" csrf-header="@Model.AntiforgeryHeader" resumable></openreceive-checkout>
+        }
+        @if (Model.OrderDetailsUrl is not null)
+        {
+            <p class="openreceive-order-link"><a href="@Model.OrderDetailsUrl">Order details</a></p>
+        }
+    </div>
+</div>
