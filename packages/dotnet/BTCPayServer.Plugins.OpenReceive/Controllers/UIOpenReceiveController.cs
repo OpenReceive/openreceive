@@ -8,7 +8,6 @@ using BTCPayServer.Abstractions.Constants;
 using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Client;
 using BTCPayServer.Data;
-using BTCPayServer.Plugins.OpenReceive.Generated;
 using BTCPayServer.Plugins.OpenReceive.Nwc;
 using BTCPayServer.Plugins.OpenReceive.Settings;
 using BTCPayServer.Plugins.OpenReceive.Swaps;

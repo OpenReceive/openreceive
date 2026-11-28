@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../BTCPayServer.Plugins.OpenReceive/BTCPayServer.Plugins.OpenReceive.csproj" />
+    <ProjectReference Include="../OpenReceive/OpenReceive.csproj" />
     <ProjectReference Include="$(BtcPayServerRoot)BTCPayServer/BTCPayServer.csproj" />
     <ProjectReference Include="../OpenReceive.TestkitNwc/OpenReceive.TestkitNwc.csproj" />
     <ProjectReference Include="../OpenReceive.FakeLsc/OpenReceive.FakeLsc.csproj" />
@@ -30,6 +31,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="OpenReceive.Generated" />
+    <Using Include="OpenReceive.Nwc" />
+    <Using Include="OpenReceive.Swaps" />
   </ItemGroup>
 
 </Project>

@@ -26,7 +26,7 @@ const swapTablesTsPath = "packages/js/node/src/generated/swap-tables.ts";
 const swapAssetsCoreTsPath = "packages/js/core/src/generated/swap-assets.ts";
 const tablesRbPath = "packages/ruby/openreceive/lib/openreceive/generated/tables.rb";
 const tablesCsPath =
-  "packages/dotnet/BTCPayServer.Plugins.OpenReceive/Generated/OpenReceiveTables.cs";
+  "packages/dotnet/OpenReceive/Generated/OpenReceiveTables.cs";
 // The PHP and Python engines (conformance.md "Adding an engine", step 2): the
 // same tables, rendered before the engines exist so check:generated guards them
 // from day one.
@@ -558,7 +558,7 @@ function generateTablesCs() {
 
 using System.Collections.Generic;
 
-namespace BTCPayServer.Plugins.OpenReceive.Generated;
+namespace OpenReceive.Generated;
 
 /// <summary>
 /// One pay-in asset: its label, network label, coin, and address-checksum network.

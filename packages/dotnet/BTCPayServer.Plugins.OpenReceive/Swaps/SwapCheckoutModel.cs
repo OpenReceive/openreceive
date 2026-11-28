@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json.Serialization;
 using BTCPayServer.Plugins.OpenReceive.Data;
-using BTCPayServer.Plugins.OpenReceive.Generated;
 
 namespace BTCPayServer.Plugins.OpenReceive.Swaps;
 

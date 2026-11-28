@@ -1,4 +1,3 @@
-using BTCPayServer.Plugins.OpenReceive.Generated;
 using BTCPayServer.Plugins.OpenReceive.Swaps;
 using Xunit;
 

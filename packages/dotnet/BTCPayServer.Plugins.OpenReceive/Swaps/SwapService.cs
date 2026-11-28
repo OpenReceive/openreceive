@@ -6,7 +6,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BTCPayServer.Plugins.OpenReceive.Data;
-using BTCPayServer.Plugins.OpenReceive.Generated;
 using BTCPayServer.Plugins.OpenReceive.Settings;
 using Microsoft.Extensions.Logging;
 

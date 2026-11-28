@@ -6,7 +6,7 @@
 # JS twins: packages/js/core/src/generated/contracts.ts,
 #           packages/js/node/src/generated/swap-tables.ts and
 #           packages/js/node/src/generated/swap-state-table.ts
-# C# twin:  packages/dotnet/BTCPayServer.Plugins.OpenReceive/Generated/OpenReceiveTables.cs
+# C# twin:  packages/dotnet/OpenReceive/Generated/OpenReceiveTables.cs
 # Every engine reads the same vocabularies from its rendering, so none can drift.
 
 module OpenReceive

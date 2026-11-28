@@ -32,7 +32,7 @@ parallel work. Changes to shared contract files still need the lead to coordinat
 | WooCommerce plugin | `packages/php/wordpress` | WooCommerce gateway, REST mount, encrypted settings, Action Scheduler and `$wpdb` adapter; consumes the shared PHP engine | Ecosystem lane |
 | Python engine (`openreceive` with `[django]` / `[fastapi]` extras) | `packages/python/openreceive` | Implemented (vector-backed, fifth engine): kernel + framework-free handler + SQLAlchemy and Django ORM repositories + in-repo NWC transport + `openreceive.testing` fakes; `openreceive.django`, `openreceive.fastapi`, the `openreceive` CLI | Ecosystem lane |
 
-`packages/dotnet/BTCPayServer.Plugins.OpenReceive/Generated/OpenReceiveTables.cs`,
+`packages/dotnet/OpenReceive/Generated/OpenReceiveTables.cs`,
 `packages/php/openreceive/src/Generated/Tables.php` and
 `packages/python/openreceive/src/openreceive/_generated/tables.py` are generated from
 `spec/data/kernel-tables.json`. They follow the lead-owned contract files, not the engine lanes.

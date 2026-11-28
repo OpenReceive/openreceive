@@ -1,4 +1,3 @@
-using BTCPayServer.Plugins.OpenReceive.Generated;
 using BTCPayServer.Plugins.OpenReceive.Nwc;
 using Microsoft.Extensions.Logging.Abstractions;
 

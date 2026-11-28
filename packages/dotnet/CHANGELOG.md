@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The BTCPay-independent NWC and swap kernel moved into the `OpenReceive`
+  class library (`packages/dotnet/OpenReceive`), which the plugin references
+  and ships as `OpenReceive.dll` in its bundle. No behavior change.
 - The swap request guard counts calls only for FixedFloat's own host
   (`ff.io`): 200 weight a minute, of which status and refund calls may use 50,
   so open swaps being polled can no longer use up the room for new swaps.

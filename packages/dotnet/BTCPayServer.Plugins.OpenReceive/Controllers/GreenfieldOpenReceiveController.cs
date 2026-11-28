@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using BTCPayServer.Abstractions.Constants;
 using BTCPayServer.Client;
 using BTCPayServer.Data;
-using BTCPayServer.Plugins.OpenReceive.Generated;
 using BTCPayServer.Plugins.OpenReceive.Nwc;
 using BTCPayServer.Plugins.OpenReceive.Settings;
 using BTCPayServer.Plugins.OpenReceive.Swaps;

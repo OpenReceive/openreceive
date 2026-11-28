@@ -2,7 +2,6 @@
 using System;
 using System.Security.Cryptography;
 using System.Text;
-using BTCPayServer.Plugins.OpenReceive.Generated;
 
 namespace BTCPayServer.Plugins.OpenReceive.Data;
 
