@@ -17,7 +17,6 @@
 {% block base_content %}
     <div class="openreceive-pay container py-4" style="max-width: 36rem;" data-openreceive-status="{{ openreceive.status }}">
         {% if openreceive.status == 'payable' %}
-            <h1 class="h3 mb-3">{{ 'openreceive.pay.title'|trans({'%number%': openreceive.number})|sw_sanitize }}</h1>
             <openreceive-checkout reference="{{ openreceive.reference }}" prefix="{{ openreceive.prefix }}" resumable="true"></openreceive-checkout>
         {% elseif openreceive.status == 'paid' %}
             <div class="alert alert-success" role="status">
