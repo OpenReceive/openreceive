@@ -105,6 +105,7 @@ final class OpenReceiveBundle extends AbstractBundle
             'connection' => service('openreceive.connection'),
             'wallet_client' => service('openreceive.wallet_client')->nullOnInvalid(),
             'price_provider' => service('openreceive.price_provider')->nullOnInvalid(),
+            'runtime_settings' => service('openreceive.runtime_settings')->nullOnInvalid(),
             'logger' => service('logger')->nullOnInvalid(),
         ];
         if (is_string($config['cache_pool']) && $config['cache_pool'] !== '') {
@@ -128,9 +129,11 @@ final class OpenReceiveBundle extends AbstractBundle
         $services->set(DoctorCommand::class)
             ->args([service(EngineFactory::class), service('router')->nullOnInvalid()])
             ->tag('console.command');
-        foreach ([ReconcileCommand::class, NotificationsCommand::class] as $command) {
-            $services->set($command)->args([service(EngineFactory::class)])->tag('console.command');
-        }
+        $services->set(ReconcileCommand::class)
+            ->args([service(EngineFactory::class), tagged_iterator(SettlementRepair::TAG)])
+            ->tag('console.command');
+        $services->set(NotificationsCommand::class)->args([service(EngineFactory::class)])->tag('console.command');
+        $builder->registerForAutoconfiguration(SettlementRepair::class)->addTag(SettlementRepair::TAG);
         $services->set(InstallCommand::class)->args([param('kernel.project_dir')])->tag('console.command');
         $services->set(SkillsCommand::class)->tag('console.command');
 

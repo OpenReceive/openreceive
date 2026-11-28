@@ -34,10 +34,10 @@ abstract class TestCase extends PHPUnitTestCase
     }
 
     /** @param array<string, mixed> $openreceive */
-    protected function boot(array $openreceive = [], string $env = 'test', bool $mountRoutes = true): TestKernel
+    protected function boot(array $openreceive = [], string $env = 'test', bool $mountRoutes = true, bool $withSeams = false): TestKernel
     {
         $this->kernel?->shutdown();
-        $this->kernel = new TestKernel($env, $this->dir, $openreceive, $mountRoutes);
+        $this->kernel = new TestKernel($env, $this->dir, $openreceive, $mountRoutes, $withSeams);
         $this->kernel->boot();
         return $this->kernel;
     }

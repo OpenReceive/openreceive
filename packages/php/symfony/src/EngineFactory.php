@@ -36,6 +36,7 @@ use Symfony\Component\HttpFoundation\Request;
  * Seams a host (or a test) may define as services, read through the locator:
  *   openreceive.wallet_client   a ReceiveNwcClient (replaces NWC_URI)
  *   openreceive.price_provider  a PriceProvider (StaticPriceProvider in tests)
+ *   openreceive.runtime_settings  a RuntimeSettings: codes and currencies from the app's own data
  *   services tagged openreceive.swap_provider (replace the LSC_URI_* auto-build)
  */
 final class EngineFactory
@@ -75,10 +76,24 @@ final class EngineFactory
         return '/' . trim((string) ($this->config['route_prefix'] ?? 'openreceive'), '/');
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * The environment the engine reads: the process environment, the bundle
+     * config's codes over it, and then the app's runtime settings, if any.
+     *
+     * @return array<string, mixed>
+     */
     public function environment(): array
     {
-        return self::engineEnvironment($this->config);
+        $env = self::engineEnvironment($this->config);
+        return $this->runtimeSettings()?->environment($env) ?? $env;
+    }
+
+    /** @return list<string> */
+    public function priceCurrencies(): array
+    {
+        $configured = array_values(array_map('strval', (array) ($this->config['price_currencies'] ?? ['USD'])));
+        $currencies = $this->runtimeSettings()?->priceCurrencies($configured) ?? $configured;
+        return array_values(array_unique(array_map(static fn (string $code): string => strtoupper(trim($code)), $currencies)));
     }
 
     public function engine(): Engine
@@ -105,7 +120,7 @@ final class EngineFactory
             return $this->service;
         }
         $env = $this->environment();
-        $currencies = array_values(array_map('strval', (array) ($this->config['price_currencies'] ?? ['USD'])));
+        $currencies = $this->priceCurrencies();
         $priceProvider = $this->optional('price_provider', PriceProvider::class);
         $swapProviders = [];
         foreach ($this->swapProviders as $provider) {
@@ -177,6 +192,11 @@ final class EngineFactory
             return $client;
         }
         return new CachedWalletInfo($client, $pool, CachedWalletInfo::keyFor($client), $ttl, $logger);
+    }
+
+    private function runtimeSettings(): ?RuntimeSettings
+    {
+        return $this->optional('runtime_settings', RuntimeSettings::class);
     }
 
     private function logger(): LoggerInterface

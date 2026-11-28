@@ -31,6 +31,7 @@ final class TestKernel extends Kernel
         private readonly string $dir,
         private readonly array $openreceive = [],
         private readonly bool $mountRoutes = true,
+        private readonly bool $withSeams = false,
     ) {
         parent::__construct($environment, false);
     }
@@ -49,7 +50,7 @@ final class TestKernel extends Kernel
 
     public function getCacheDir(): string
     {
-        return $this->dir . '/var/cache/' . $this->environment . '-' . substr(sha1(serialize([$this->openreceive, $this->mountRoutes])), 0, 8);
+        return $this->dir . '/var/cache/' . $this->environment . '-' . substr(sha1(serialize([$this->openreceive, $this->mountRoutes, $this->withSeams])), 0, 8);
     }
 
     public function getLogDir(): string
@@ -78,6 +79,10 @@ final class TestKernel extends Kernel
         $services->set('logger', \Psr\Log\NullLogger::class);
         $services->set(ShopHost::class);
         $services->set(PlaceholderHost::class);
+        if ($this->withSeams) {
+            $services->set('openreceive.runtime_settings', ShopSettings::class);
+            $services->set(RecordingRepair::class)->public()->autoconfigure();
+        }
     }
 
     protected function configureRoutes(RoutingConfigurator $routes): void
