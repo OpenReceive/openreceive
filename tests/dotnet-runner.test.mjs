@@ -21,8 +21,16 @@ function runFixture(t, overrides = {}, args = []) {
     `
 const args = process.argv.slice(2);
 if (args[0] === "info") process.exit(Number(process.env.TEST_DOCKER_INFO_STATUS ?? 0));
-require("node:fs").writeFileSync(process.env.TEST_DOCKER_REPORT, JSON.stringify(args));
-process.exit(Number(process.env.TEST_DOCKER_STATUS ?? 0));
+// test-unit.sh also creates and removes a network (and database containers);
+// record every call, and fail only the SDK run with the scripted status.
+const fs = require("node:fs");
+const calls = fs.existsSync(process.env.TEST_DOCKER_REPORT)
+  ? JSON.parse(fs.readFileSync(process.env.TEST_DOCKER_REPORT, "utf8"))
+  : [];
+calls.push(args);
+fs.writeFileSync(process.env.TEST_DOCKER_REPORT, JSON.stringify(calls));
+const sdkRun = args[0] === "run" && args.includes(process.env.SDK_IMAGE);
+process.exit(sdkRun ? Number(process.env.TEST_DOCKER_STATUS ?? 0) : 0);
 `,
   );
   writeFileSync(
@@ -44,6 +52,8 @@ process.exit(Number(process.env.TEST_DOCKER_STATUS ?? 0));
       TEST_DOCKER_REPORT: report,
       SDK_IMAGE: "test-sdk:10",
       NUGET_VOLUME: "test-dotnet-cache",
+      // Empty: no database containers, only the in-process SQLite suites.
+      OPENRECEIVE_DOTNET_TEST_DATABASES: "",
       ...overrides,
     },
   });
@@ -55,7 +65,9 @@ test(".NET runner mounts a custom checkout and forwards filters intact without a
   const filter = "FullyQualifiedName~Vectors | FullyQualifiedName~Money";
   const { result, report, checkout } = runFixture(t, {}, ["--filter", filter]);
   assert.equal(result.status, 0, result.stderr);
-  const args = JSON.parse(readFileSync(report, "utf8"));
+  const calls = JSON.parse(readFileSync(report, "utf8"));
+  const args = calls.find((call) => call[0] === "run" && call.includes("test-sdk:10"));
+  assert.ok(args, JSON.stringify(calls));
   assert.deepEqual(args.slice(0, 2), ["run", "--rm"]);
   assert.ok(args.includes(`${checkout}:/work/packages/dotnet/submodules/btcpayserver`));
   assert.ok(args.includes("BTCPAY_SERVER_ROOT=/work/packages/dotnet/submodules/btcpayserver"));

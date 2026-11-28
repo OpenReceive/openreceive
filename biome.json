@@ -19,6 +19,8 @@
       "!**/.openreceive",
       "!**/vendor/bundle",
       "!**/vendor",
+      "!**/vendor-prefixed",
+      "!packages/php/magento/etc/db_schema_whitelist.json",
       "!**/.venv",
       "!**/__pycache__",
       "!**/.pytest_cache",
