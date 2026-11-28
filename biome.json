@@ -57,6 +57,7 @@
       "!**/*.svg",
       "!**/*.css",
       "!packages/dotnet/submodules",
+      "!packages/dotnet/external",
       "!packages/dotnet/docker/.state",
       "!**/bin",
       "!**/obj",
