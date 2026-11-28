@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/shopware/shopware/trunk/src/Core/System/SystemConfig/Schema/config.xsd">
+    <card>
+        <title>Wallet</title>
+        <title lang="de-DE">Wallet</title>
+
+        <input-field type="password">
+            <name>nwcUri</name>
+            <label>Receive-only NWC code</label>
+            <label lang="de-DE">NWC-Code (nur Empfang)</label>
+            <helpText>The nostr+walletconnect:// code from your wallet, for receiving only. It is saved only after the wallet answers as receive-only, and stored encrypted with this shop's APP_SECRET. Save it under "All Sales Channels". Get one at https://openreceive.org/get_a_nwc_code_to_receive_payments</helpText>
+            <helpText lang="de-DE">Der nostr+walletconnect://-Code aus Ihrer Wallet, nur zum Empfangen. Er wird erst gespeichert, wenn die Wallet als reine Empfangsverbindung antwortet, und mit dem APP_SECRET des Shops verschlüsselt. Für "Alle Verkaufskanäle" speichern.</helpText>
+        </input-field>
+    </card>
+
+    <card>
+        <title>Optional swaps</title>
+        <title lang="de-DE">Optionale Swaps</title>
+
+        <input-field type="password">
+            <name>lscUriPrimary</name>
+            <label>Swap provider code (LSC)</label>
+            <label lang="de-DE">Swap-Anbieter-Code (LSC)</label>
+            <helpText>Optional. With a swap provider code, customers can also pay in USDT, USDC, SOL or ETH; the provider converts the payment to BTC over Lightning into your wallet. Assets and networks depend on the provider. Stored encrypted.</helpText>
+            <helpText lang="de-DE">Optional. Mit einem Swap-Anbieter-Code können Kunden auch in USDT, USDC, SOL oder ETH zahlen; der Anbieter wandelt die Zahlung in BTC über Lightning in Ihre Wallet um. Verfügbare Assets und Netzwerke hängen vom Anbieter ab. Verschlüsselt gespeichert.</helpText>
+        </input-field>
+
+        <input-field type="password">
+            <name>lscUriBackup</name>
+            <label>Backup swap provider code (LSC)</label>
+            <label lang="de-DE">Ersatz-Swap-Anbieter-Code (LSC)</label>
+            <helpText>Optional. Used when the first swap provider cannot quote. Stored encrypted.</helpText>
+            <helpText lang="de-DE">Optional. Wird genutzt, wenn der erste Swap-Anbieter kein Angebot liefert. Verschlüsselt gespeichert.</helpText>
+        </input-field>
+    </card>
+</config>
