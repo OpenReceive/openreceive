@@ -96,6 +96,10 @@ packages/dotnet/**/bin-docker/
 packages/dotnet/**/obj-docker/
 packages/dotnet/**/TestResults/
 packages/dotnet/docker/.state/
+# nopCommerce source for the nopCommerce plugin build (docker/fetch-nopcommerce.sh)
+packages/dotnet/external/
+# The standalone checkout copied into the nopCommerce plugin (docker/fetch-standalone-checkout.sh)
+packages/dotnet/Nop.Plugin.Payments.OpenReceive/Content/
 tests/e2e-btcpay/test-results/
 tests/e2e-wordpress/test-results/
 
