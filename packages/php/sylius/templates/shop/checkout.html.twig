@@ -1,0 +1,20 @@
+{#
+    The checkout element for one order. `checkout` is openreceive_sylius_checkout(order);
+    `on_settled` is where the browser goes once the payment settled (null reloads the page).
+    The element makes the Lightning invoice or swap itself, through the OpenReceive routes.
+#}
+<link rel="stylesheet" href="{{ checkout.stylesheet }}">
+<script type="module" src="{{ checkout.script }}"></script>
+<div class="openreceive-sylius-checkout mx-auto my-4" style="max-width: 32rem;" {{ sylius_test_html_attribute('openreceive-checkout') }}>
+    <openreceive-checkout reference="{{ checkout.reference }}" prefix="{{ checkout.prefix }}" resumable="true"></openreceive-checkout>
+</div>
+<script>
+    // The settled event does not bubble; a capturing listener still sees it.
+    document.addEventListener('openreceive-settled', function () {
+        {% if on_settled|default(null) %}
+            window.location.assign({{ on_settled|json_encode|raw }});
+        {% else %}
+            window.location.reload();
+        {% endif %}
+    }, true);
+</script>

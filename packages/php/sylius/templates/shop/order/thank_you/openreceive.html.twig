@@ -1,0 +1,10 @@
+{# The order's checkout on the thank-you page while its Lightning payment is open, so a payer who left can come back and pay. #}
+{% set checkout = openreceive_sylius_checkout(hookable_metadata.context.order) %}
+
+{% if checkout is not null %}
+    {% if checkout.paid %}
+        <div class="alert alert-success my-3" {{ sylius_test_html_attribute('openreceive-paid') }}>{{ 'openreceive_sylius.ui.paid'|trans }}</div>
+    {% else %}
+        {% include '@OpenReceiveSyliusPlugin/shop/checkout.html.twig' with { checkout: checkout, on_settled: null } %}
+    {% endif %}
+{% endif %}

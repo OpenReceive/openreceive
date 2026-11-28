@@ -1,0 +1,12 @@
+# The OpenReceive Symfony bundle, as the plugin runs it: the plugin's Host
+# maps Sylius orders, and the wallet code comes from the payment method's
+# encrypted gateway configuration (NWC_URI in the environment otherwise), so
+# no page load runs the wallet preflight; the admin form does when the code
+# is saved, and `bin/console openreceive:doctor` on demand.
+openreceive:
+    host: OpenReceive\SyliusPlugin\OpenReceive\Host
+    eager_preflight: false
+
+sylius_payment:
+    gateways:
+        openreceive: 'Bitcoin Lightning (OpenReceive)'

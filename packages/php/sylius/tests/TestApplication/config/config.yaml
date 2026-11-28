@@ -1,0 +1,9 @@
+imports:
+    - { resource: "@OpenReceiveSyliusPlugin/config/config.yaml" }
+    - { resource: "services_test.php" }
+
+# PHPUnit renders shop pages without the shop's built frontend
+# (yarn build in sylius/test-application); the end-to-end run builds it.
+when@test:
+    webpack_encore:
+        strict_mode: false

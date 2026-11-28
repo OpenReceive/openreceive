@@ -1,0 +1,16 @@
+{% extends '@SyliusShop/shared/layout/base.html.twig' %}
+
+{% block title %}{{ 'openreceive_sylius.ui.pay_for_order'|trans({'%number%': order.number}) }} | {{ parent() }}{% endblock %}
+
+{% block content %}
+    {# One amount on a swap screen: the checkout shows what to send, so this page shows no order total beside it. #}
+    <div class="container text-center my-auto">
+        <div class="row flex-column my-4">
+            <h1 class="h2" {{ sylius_test_html_attribute('openreceive-pay-title') }}>{{ 'openreceive_sylius.ui.pay_for_order'|trans({'%number%': order.number}) }}</h1>
+            {% include '@OpenReceiveSyliusPlugin/shop/checkout.html.twig' with { checkout: checkout, on_settled: after_pay_url } %}
+            <div>
+                <a href="{{ path('sylius_shop_order_show', {'tokenValue': order.tokenValue}) }}" class="btn btn-link">{{ 'openreceive_sylius.ui.back_to_order'|trans }}</a>
+            </div>
+        </div>
+    </div>
+{% endblock %}

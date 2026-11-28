@@ -1,0 +1,2 @@
+openreceive_sylius:
+    resource: "@OpenReceiveSyliusPlugin/config/routes.yaml"

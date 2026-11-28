@@ -1,0 +1,6 @@
+openreceive_sylius:
+    ui:
+        pay_for_order: 'Pay for order #%number%'
+        back_to_order: 'Back to your order'
+        paid: 'Your Bitcoin payment arrived. The order is paid.'
+        admin_help: 'Codes are encrypted in the database with Sylius''s payment encryption key and never shown again. Run bin/console openreceive:reconcile from cron every minute, so a payment whose customer closed the page still completes its order.'
