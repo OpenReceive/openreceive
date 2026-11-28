@@ -1,0 +1,13 @@
+sylius_twig_hooks:
+    hooks:
+        # The order's checkout on the thank-you page while its payment is open.
+        'sylius_shop.order.thank_you.content':
+            openreceive_checkout:
+                template: '@OpenReceiveSyliusPlugin/shop/order/thank_you/openreceive.html.twig'
+                priority: 150
+
+        'sylius_admin.payment_method.create.content.form.sections.gateway_configuration.openreceive': &gateway_configuration
+            openreceive:
+                template: '@OpenReceiveSyliusPlugin/admin/payment_method/gateway_configuration.html.twig'
+                priority: 0
+        'sylius_admin.payment_method.update.content.form.sections.gateway_configuration.openreceive': *gateway_configuration

@@ -1,0 +1,5 @@
+# Import this file from your app: config/packages/openreceive_sylius.yaml
+#   imports:
+#       - { resource: "@OpenReceiveSyliusPlugin/config/config.yaml" }
+imports:
+    - { resource: "app/*.yaml" }

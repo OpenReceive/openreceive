@@ -1,0 +1,10 @@
+# Import this file from your app: config/routes/openreceive_sylius.yaml
+#   openreceive_sylius:
+#       resource: "@OpenReceiveSyliusPlugin/config/routes.yaml"
+#
+# The checkout's JSON routes under /openreceive (POST /openreceive/checkouts,
+# POST /openreceive/payments/check, GET /openreceive/rates, ...). The shop
+# firewall covers them, so the checkout's requests carry the shop session.
+openreceive:
+    resource: .
+    type: openreceive

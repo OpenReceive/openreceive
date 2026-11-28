@@ -1,0 +1,6 @@
+# The test application's cache, logs and SQLite database.
+/var/
+# The checkout's standalone script and stylesheet are copied in at release
+# (tools/release); `assets:install` publishes them to public/bundles/.
+/public/openreceive-checkout.*
+/public/MANIFEST.json

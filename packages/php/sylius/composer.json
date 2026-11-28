@@ -1,0 +1,94 @@
+{
+  "name": "openreceive/sylius-plugin",
+  "description": "Accept Bitcoin Lightning payments in Sylius with your own wallet and existing database. Optional USDT, USDC, SOL and ETH swaps settle as BTC over Lightning.",
+  "type": "sylius-plugin",
+  "license": "MIT",
+  "homepage": "https://openreceive.org/integrations/sylius",
+  "support": {
+    "issues": "https://github.com/OpenReceive/openreceive/issues",
+    "source": "https://github.com/OpenReceive/openreceive",
+    "docs": "https://openreceive.org/guides/quickstart-sylius"
+  },
+  "keywords": [
+    "sylius",
+    "sylius-plugin",
+    "lightning",
+    "nwc",
+    "nostr",
+    "payments",
+    "bitcoin",
+    "checkout",
+    "stablecoin",
+    "usdt",
+    "usdc",
+    "payment-gateway",
+    "self-hosted",
+    "bitcoin-payments"
+  ],
+  "require": {
+    "php": "^8.2",
+    "openreceive/symfony-bundle": "~0.6.3",
+    "sylius/sylius": "^2.2"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.5 || ^12.0",
+    "sylius/test-application": "^2.2.0@alpha || ^2.3.0@alpha",
+    "symfony/browser-kit": "^6.4 || ^7.4",
+    "symfony/dotenv": "^6.4 || ^7.4",
+    "symfony/http-client": "^6.4 || ^7.4",
+    "symfony/intl": "^6.4 || ^7.4",
+    "symfony/runtime": "^6.4 || ^7.4"
+  },
+  "autoload": {
+    "psr-4": {
+      "OpenReceive\\SyliusPlugin\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "OpenReceive\\SyliusPlugin\\Tests\\": "tests/"
+    }
+  },
+  "repositories": [
+    {
+      "type": "path",
+      "url": "../symfony",
+      "options": {
+        "symlink": true,
+        "versions": {
+          "openreceive/symfony-bundle": "0.6.3"
+        }
+      }
+    },
+    {
+      "type": "path",
+      "url": "../openreceive",
+      "options": {
+        "symlink": true,
+        "versions": {
+          "openreceive/openreceive": "0.6.3"
+        }
+      }
+    }
+  ],
+  "scripts": {
+    "test": "phpunit"
+  },
+  "config": {
+    "sort-packages": true,
+    "platform-check": true,
+    "platform": {
+      "php": "8.2.0"
+    },
+    "allow-plugins": {
+      "php-http/discovery": false,
+      "symfony/flex": false,
+      "symfony/runtime": true
+    }
+  },
+  "extra": {
+    "public-dir": "vendor/sylius/test-application/public"
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
