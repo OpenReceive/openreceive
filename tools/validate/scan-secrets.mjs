@@ -19,6 +19,8 @@ const ignoredDirs = new Set([
   "tmp",
   // Composer and uv output for the PHP and Python engines; rebuilt from lockfiles.
   "vendor",
+  // Strauss output: the Magento package's prefixed copy of vendor/.
+  "vendor-prefixed",
   ".venv",
   "__pycache__",
   ".pytest_cache",
