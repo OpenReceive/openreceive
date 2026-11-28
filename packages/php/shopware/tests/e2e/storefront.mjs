@@ -125,7 +125,12 @@ try {
   await field("city").fill(customer.city);
   const country = field("countryId");
   const usa = country.locator("option", { hasText: /^(USA|United States)/ });
-  if (await usa.count()) await country.selectOption(await usa.first().getAttribute("value"));
+  if (await usa.count()) {
+    await country.selectOption(await usa.first().getAttribute("value"));
+  } else if (!(await country.inputValue())) {
+    // Shopware 6.6 preselects no country: take the sales channel's first.
+    await country.selectOption({ index: 1 });
+  }
   await shot("1-register");
   await form.locator("button[type='submit']").last().click();
   await page.waitForURL(/\/checkout\/confirm/);

@@ -24,8 +24,8 @@ assets and networks depend on the provider; swaps are optional.
 
 ## Requirements
 
-- Shopware 6.6 (6.6.5 or later) or 6.7, with the Storefront; tested on
-  6.7.16.2 with MariaDB 11.4.
+- Shopware 6.6 (6.6.5 or later) or 6.7, with the Storefront; tested end
+  to end on 6.7.16.2 and 6.6.10.32 with MariaDB 11.4.
 - 64-bit PHP 8.2 or later with `ext-gmp` and `sodium`, besides what Shopware
   needs.
 - Shopware's scheduled tasks running (`bin/console scheduled-task:run` and
