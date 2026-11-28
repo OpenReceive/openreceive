@@ -15,8 +15,11 @@ assets and networks depend on the provider; swaps are optional.
 
 | Path | What it is |
 | --- | --- |
-| `BTCPayServer.Plugins.OpenReceive/` | The plugin. `Nwc/` is the receive-only NWC Lightning backend (`ReceiveOnlyNwcClient`, `ScanMemo`, listeners, preflight, URI parsing). `Swaps/` is the swap rail (LSC URI, FixedFloat-compatible provider, `SwapService`, `SwapPoller`). `Data/` is the EF DbContext and the hand-written migration for `openreceive_swaps`. `Settings/` is the per-store settings service. `Controllers/` and `Views/` are the setup page, the doctor, the checkout extensions and the two APIs. `Resources/js/` is the Vue 2 checkout component. `Generated/OpenReceiveTables.cs` is rendered from `spec/data/kernel-tables.json` by `npm run generate:models` — never edit it by hand. |
-| `BTCPayServer.Plugins.OpenReceive.Tests/` | xunit v3. `Vectors/` has one class per vector family (each names its `<family>.json`, which is how `spec/test-vectors/coverage.json` counts it). `Nwc/`, `Swaps/` and `Fakes/` are kernel tests against the in-process testkit and fake provider. Runs in the SDK container without the regtest stack. |
+| `OpenReceive/` | The BTCPay-independent .NET engine ([README](OpenReceive/README.md)). `Nwc/` is the receive-only NWC kernel (`NwcRelayTransport`, normalization, `ScanMemo`, preflight, URI parsing); `Swaps/` the swap kernel (LSC URI, FixedFloat-compatible provider, weight budget, address checksums); `Storage/`, `Server/`, `Rates/`, `Wallet/` and `Testing/` the payment-attempt engine (schema per dialect, repository, reconcile gate, service, request handler, `FakeWallet`). `Generated/OpenReceiveTables.cs` is rendered from `spec/data/kernel-tables.json` by `npm run generate:models` — never edit it by hand. |
+| `OpenReceive.AspNetCore/` | `services.AddOpenReceive<THost>()` and `app.MapOpenReceive()`: the shared HTTP route set on ASP.NET Core. |
+| `OpenReceive.Tests/` | xunit v3 suite for the engine: `Vectors/` and `Engine/` consume every `spec/test-vectors` family (each names its `<family>.json`, which is how `spec/test-vectors/coverage.json` counts it), `Http/` runs the `http-golden` files against the ASP.NET Core mount on a TestServer, and the storage tests run on SQLite plus the PostgreSQL, MySQL and SQL Server containers `docker/test-unit.sh` starts. |
+| `BTCPayServer.Plugins.OpenReceive/` | The plugin. It references `OpenReceive/` for the NWC and swap kernel and ships `OpenReceive.dll` in its bundle. `Nwc/` is the BTCPay Lightning backend (`ReceiveOnlyNwcClient`, listeners, historical recovery). `Swaps/` is the swap rail (`SwapService`, `SwapPoller`, the swap store). `Data/` is the EF DbContext and the hand-written migration for `openreceive_swaps`. `Settings/` is the per-store settings service. `Controllers/` and `Views/` are the setup page, the doctor, the checkout extensions and the two APIs. `Resources/js/` is the Vue 2 checkout component. |
+| `BTCPayServer.Plugins.OpenReceive.Tests/` | xunit v3. `Nwc/`, `Swaps/`, `Data/` and `Fakes/` test the plugin's BTCPay glue against the in-process testkit and fake provider. Runs in the SDK container without the regtest stack. |
 | `OpenReceive.TestkitNwc/` | A NIP-47 wallet service for end-to-end tests (its own request loop over NNostr's client: NIP-44 v2 and NIP-04 per request, notifications in both kinds). In-memory invoices by default, or backed by an LND node through `BTCPayServer.Lightning`. Publishes the info event, mints one receive-only connection, pushes `payment_received`, and exposes an HTTP control API (`/health`, `/uri`, `/settle/{hash}` on the memory backend, `/invoices`). |
 | `OpenReceive.FakeLsc/` | A fake FixedFloat-compatible swap provider: `/api/v2/ccies`, `/price`, `/create`, `/order`, `/emergency` with HMAC verification, plus `/__testkit/` control endpoints to script order lifecycles, force `refund_required` or attention, fail creates and burst 429s. On `completed` it pays the order's BOLT11 from a configured Lightning node. |
 | `docker/` | The regtest end-to-end stack (below). |
@@ -43,7 +46,7 @@ shares intermediates with a host build.
 ## Test
 
 ```sh
-npm run test:dotnet                                      # Docker: solution build + unit suite
+npm run test:dotnet                                      # Docker: solution build + plugin and engine suites
 npm run test:dotnet -- --filter "FullyQualifiedName~Vectors"
 bash packages/dotnet/docker/test-unit.sh                 # same runner, no Node needed
 npm run test:e2e:btcpay:smoke                            # isolated Docker stack + Chromium
@@ -60,6 +63,10 @@ mounts it at the expected path inside the container. `SDK_IMAGE` and
 scripts. Downloads persist in the `btcpay-plugin-nuget` Docker volume; separate
 `obj-docker/` and `bin-docker/` directories preserve incremental builds without
 mixing host and container output. The first build can take several minutes.
+The runner also starts throwaway PostgreSQL 17, MySQL 8.4 and SQL Server 2022
+containers for the engine's storage tests in `OpenReceive.Tests` and removes
+them when it exits; `OPENRECEIVE_DOTNET_TEST_DATABASES="pgsql"` (or `""`)
+narrows that to some (or none: SQLite only).
 
 CI uses this same Docker runner in its own `dotnet-plugin` job and caches the
 NuGet directory between runs. Native development remains possible with a

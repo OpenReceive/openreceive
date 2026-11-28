@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="OpenReceive/OpenReceive.csproj" />
+  <Project Path="OpenReceive.AspNetCore/OpenReceive.AspNetCore.csproj" />
+  <Project Path="OpenReceive.Tests/OpenReceive.Tests.csproj" />
   <Project Path="BTCPayServer.Plugins.OpenReceive/BTCPayServer.Plugins.OpenReceive.csproj" />
   <Project Path="BTCPayServer.Plugins.OpenReceive.Tests/BTCPayServer.Plugins.OpenReceive.Tests.csproj" />
   <Project Path="OpenReceive.IntegrationTests/OpenReceive.IntegrationTests.csproj" />

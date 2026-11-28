@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
-using BTCPayServer.Plugins.OpenReceive.Nwc;
 
-namespace BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
+namespace OpenReceive.Tests.Vectors;
 
 /// <summary>spec/test-vectors/make-invoice-validation.json against <see cref="NwcNormalize.ValidateMakeInvoiceRequest"/>.</summary>
 public sealed class MakeInvoiceValidationVectors

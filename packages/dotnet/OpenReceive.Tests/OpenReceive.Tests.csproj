@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The .NET engine's own suite: the shared spec/test-vectors families (kernel, money,
+    attempt state machine, reconcile progress, rate limits, HTTP golden through ASP.NET Core
+    TestServer) and the repository + gate tests on every dialect. SQLite always runs;
+    PostgreSQL, MySQL and SQL Server run when OPENRECEIVE_TEST_PGSQL / _MYSQL / _SQLSERVER
+    hold ADO.NET connection strings (docker/test-unit.sh starts throwaway containers).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>OpenReceive.Tests</RootNamespace>
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <PackageReference Include="MySqlConnector" Version="2.6.2" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../OpenReceive/OpenReceive.csproj" />
+    <ProjectReference Include="../OpenReceive.AspNetCore/OpenReceive.AspNetCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="OpenReceive.Generated" />
+    <Using Include="OpenReceive.Nwc" />
+    <Using Include="OpenReceive.Swaps" />
+  </ItemGroup>
+
+</Project>

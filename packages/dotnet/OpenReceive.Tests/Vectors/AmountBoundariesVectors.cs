@@ -1,6 +1,5 @@
-using BTCPayServer.Plugins.OpenReceive.Nwc;
 
-namespace BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
+namespace OpenReceive.Tests.Vectors;
 
 /// <summary>spec/test-vectors/amount-boundaries.json against <see cref="NwcNormalize.ValidateMakeInvoiceRequest"/> with an amount alone.</summary>
 public sealed class AmountBoundariesVectors

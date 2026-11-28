@@ -1,6 +1,5 @@
-using BTCPayServer.Plugins.OpenReceive.Nwc;
 
-namespace BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
+namespace OpenReceive.Tests.Vectors;
 
 /// <summary>spec/test-vectors/nwc-uri-parse.json against <see cref="NwcUri.Parse"/>.</summary>
 public sealed class NwcUriParseVectors

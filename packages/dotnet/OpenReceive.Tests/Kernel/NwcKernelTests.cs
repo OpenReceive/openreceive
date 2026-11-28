@@ -1,8 +1,8 @@
 using System.Text.Json.Nodes;
-using BTCPayServer.Plugins.OpenReceive.Nwc;
-using BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
 
-namespace BTCPayServer.Plugins.OpenReceive.Tests.Nwc;
+using OpenReceive.Tests.Vectors;
+
+namespace OpenReceive.Tests.Kernel;
 
 /// <summary>The kernel rules the shared vectors do not reach: exception normalization, list-shape failures, notifications, preflight order, the uncapped walk.</summary>
 public sealed class NwcKernelTests

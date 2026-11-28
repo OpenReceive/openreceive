@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
-using BTCPayServer.Plugins.OpenReceive.Swaps;
 
-namespace BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
+namespace OpenReceive.Tests.Vectors;
 
 /// <summary>spec/test-vectors/lsc-uri.json through the production LSC URI parser.</summary>
 public class LscUriVectors

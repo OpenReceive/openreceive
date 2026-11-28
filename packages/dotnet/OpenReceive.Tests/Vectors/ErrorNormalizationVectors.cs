@@ -1,6 +1,5 @@
-using BTCPayServer.Plugins.OpenReceive.Nwc;
 
-namespace BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
+namespace OpenReceive.Tests.Vectors;
 
 /// <summary>spec/test-vectors/error-normalization.json against <see cref="NwcErrors.Normalize(System.Text.Json.Nodes.JsonNode)"/>.</summary>
 public sealed class ErrorNormalizationVectors

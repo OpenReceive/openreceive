@@ -1,8 +1,6 @@
 using System.Text.Json.Nodes;
-using BTCPayServer.Plugins.OpenReceive.Swaps;
-using BTCPayServer.Plugins.OpenReceive.Tests.Swaps;
 
-namespace BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
+namespace OpenReceive.Tests.Vectors;
 
 /// <summary>
 /// spec/test-vectors/swap-provider-limits.json through the production request guard: the

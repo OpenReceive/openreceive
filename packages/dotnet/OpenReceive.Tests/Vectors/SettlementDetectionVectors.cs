@@ -1,6 +1,5 @@
-using BTCPayServer.Plugins.OpenReceive.Nwc;
 
-namespace BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
+namespace OpenReceive.Tests.Vectors;
 
 /// <summary>spec/test-vectors/settlement-detection.json against <see cref="Settlement.Classify"/> over normalized rows.</summary>
 public sealed class SettlementDetectionVectors

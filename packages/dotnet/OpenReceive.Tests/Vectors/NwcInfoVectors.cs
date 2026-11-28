@@ -1,6 +1,5 @@
-using BTCPayServer.Plugins.OpenReceive.Nwc;
 
-namespace BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
+namespace OpenReceive.Tests.Vectors;
 
 /// <summary>spec/test-vectors/nwc-info.json against <see cref="NwcInfo.Summarize"/>: raw_info is passed as the governing info.</summary>
 public sealed class NwcInfoVectors
