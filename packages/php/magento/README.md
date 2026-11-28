@@ -20,9 +20,9 @@ Docs and setup: [Magento quickstart](https://openreceive.org/guides/quickstart-m
 
 ## Install
 
-Requires Magento Open Source 2.4.7 or later (Luma checkout), 64-bit PHP 8.2+
-with GMP and sodium, and Magento's cron (`bin/magento cron:install`). Hyvä
-Checkout is not supported yet.
+Requires Magento Open Source 2.4.7 or later (Luma checkout; tested on
+2.4.8-p3), 64-bit PHP 8.2+ with GMP and sodium, and Magento's cron
+(`bin/magento cron:install`). Hyvä Checkout is not supported yet.
 
 Install the release package with Composer, then, as the web server's user:
 
@@ -39,10 +39,12 @@ Yes. The code is stored encrypted, and only after the wallet answers as
 receive-only. In production mode, run `setup:di:compile` and
 `setup:static-content:deploy` as usual.
 
-The source directory is not an installable package: the release package
-bundles the dependencies, prefixed inside `vendor.phar` (Magento 2.4 locks
-packages the engine needs newer versions of), and the checkout's script in
-`view/frontend/web/checkout`.
+The source directory is not an installable package. A release is two
+Composer packages: this module, with the checkout's script in
+`view/frontend/web/checkout`, and `openreceive/magento2-engine`, which
+Composer installs with it: the OpenReceive engine and its dependencies with
+every namespace prefixed, because Magento 2.4 locks older versions of
+packages the engine needs.
 
 ## How an order is paid
 
@@ -93,7 +95,8 @@ composer install --working-dir=packages/php/magento
 node tools/release/magento-module.mjs build
 ```
 
-This writes `dist/openreceive-magento2-module-<version>.zip`.
+This writes `dist/openreceive-magento2-module-<version>.zip` and
+`dist/openreceive-magento2-engine-<version>.zip`.
 `composer install` also writes the prefixed engine to `vendor-prefixed/`,
 which the unit tests (`vendor/bin/phpunit`) load. `tests/e2e/run.sh` installs
 the built package into Magento Open Source in Docker and pays an order with
