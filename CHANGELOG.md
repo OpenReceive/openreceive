@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Symfony: the `openreceive/symfony-bundle` Composer package.** One
+  bundle mounts the payment routes under `/openreceive` (a route import of
+  type `openreceive`) over the app's own Doctrine DBAL connection, and your
+  `authorize`, `amountFor` and `onPaid` live on one autowired service.
+  `bin/console openreceive:install` writes the config, the route import,
+  `src/OpenReceive/Host.php` and one Doctrine migration whose DDL comes from
+  the engine; the bundle hides the engine's two tables from Doctrine's schema
+  tools, so `doctrine:migrations:diff` never proposes dropping them.
+  `openreceive:doctor`, `openreceive:reconcile`, `openreceive:notifications`
+  and `openreceive:skills` match the Laravel commands. The wallet's info event
+  and the price and swap catalogs are kept in `cache.app` between requests,
+  and in `prod` the first request of each process checks the wallet. Symfony
+  6.4, 7 and 8 on PHP 8.2 or newer. Guide:
+  https://openreceive.org/guides/quickstart-symfony, with agent directions
+  and the `examples/symfony-starter` shop.
+
 ## 0.6.3 - 2026-11-27
 
 ### Changed

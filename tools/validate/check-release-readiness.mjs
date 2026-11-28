@@ -5,10 +5,9 @@ import path from "node:path";
 import { OPENRECEIVE_PUBLIC_PACKAGE_NAMES } from "../package/public-packages.mjs";
 import {
   composerConstraint,
-  LARAVEL_COMPOSER_JSON,
   PHP_ENGINE_DIR,
   PHP_VERSION_FILE,
-  readLaravelConstraint,
+  readAdapterConstraints,
   readPhpVersion,
 } from "../release/composer-release.mjs";
 import { DOTNET_PLUGIN_CSPROJ, readDotnetPluginVersion } from "../release/dotnet-plugin.mjs";
@@ -440,12 +439,11 @@ for (const gemName of GEM_NAMES) {
       `${PHP_ENGINE_DIR}: missing ${requiredFile}`,
     );
   }
-  // The Laravel adapter is checked only once it exists in the tree.
-  if (existsSync(path.join(root, LARAVEL_COMPOSER_JSON))) {
-    const constraint = readLaravelConstraint(root);
+  // Each framework adapter (Laravel, Symfony) is checked once it exists in the tree.
+  for (const { file, constraint } of readAdapterConstraints(root)) {
     expect(
       constraint === composerConstraint(releaseVersion),
-      `${LARAVEL_COMPOSER_JSON}: openreceive/openreceive must be ${composerConstraint(releaseVersion)}, got ${constraint} (run npm run release:prepare)`,
+      `${file}: openreceive/openreceive must be ${composerConstraint(releaseVersion)}, got ${constraint} (run npm run release:prepare)`,
     );
   }
   expect(

@@ -170,6 +170,14 @@
       "public": true
     },
     {
+      "slug": "quickstart-symfony",
+      "title": "Symfony Quickstart",
+      "source_path": "docs/guides/quickstart-symfony.md",
+      "category": "quickstart",
+      "audience": "developer",
+      "public": true
+    },
+    {
       "slug": "quickstart-btcpay",
       "title": "BTCPay Server Quickstart",
       "source_path": "docs/guides/quickstart-btcpay.md",
@@ -661,6 +669,14 @@
       "slug": "agent-directions-laravel",
       "title": "Agent Directions: Laravel",
       "source_path": "docs/agents/laravel.md",
+      "category": "agent-directions",
+      "audience": "developer",
+      "public": true
+    },
+    {
+      "slug": "agent-directions-symfony",
+      "title": "Agent Directions: Symfony",
+      "source_path": "docs/agents/symfony.md",
       "category": "agent-directions",
       "audience": "developer",
       "public": true

@@ -1,0 +1,5 @@
+/.env.local
+/.env.local.php
+/var/
+/vendor/
+/public/openreceive-checkout/

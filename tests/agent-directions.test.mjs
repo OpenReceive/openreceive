@@ -273,7 +273,7 @@ test("every library payload ends with setup finished and keeps the agent in the 
         "mobile",
       ].includes(stack),
   );
-  assert.equal(libraries.length, 15);
+  assert.equal(libraries.length, 16);
   for (const { stack, text } of libraries) {
     const ending = text.match(/^## After the quickstart\b[^\n]*\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
     assert.match(
@@ -327,7 +327,8 @@ test("every library payload's Step 0 sends the swap walkthrough, checks codes by
     const step = stepZero(text);
     assert.match(step, /this message IS the walkthrough below/, stack);
     assert.doesNotMatch(step, /skip the yes\/no/, stack);
-    const file = stack === "next" ? ".env.local" : ".env";
+    // Next.js and Symfony keep machine secrets in .env.local; Symfony commits .env.
+    const file = stack === "next" || stack === "symfony" ? ".env.local" : ".env";
     assert.ok(
       step.includes(`\`grep -E '^(NWC_URI|LSC_URI_PRIMARY)=.' ${file} | cut -d= -f1\``),
       `${stack}: Step 0 does not check ${file} by name`,

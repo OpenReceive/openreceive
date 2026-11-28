@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ namespace }};
+
+use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\AbstractMigration;
+use OpenReceive\Storage\PaymentsSchema;
+use OpenReceive\Symfony\Storage\DbalConnection;
+
+/**
+ * Both engine-owned tables, in one migration: `openreceive_payments` (one row
+ * per payment attempt) and `openreceive_meta` (the durable reconcile gate and
+ * the installed schema version). Same database as your app, never a second one.
+ *
+ * The DDL is the library's, rendered per platform by PaymentsSchema; this file
+ * writes none of it by hand. The bundle hides both tables from Doctrine's
+ * schema tools, so `doctrine:migrations:diff` never proposes dropping them.
+ */
+final class {{ class }} extends AbstractMigration
+{
+    public function getDescription(): string
+    {
+        return 'OpenReceive: openreceive_payments and openreceive_meta';
+    }
+
+    public function up(Schema $schema): void
+    {
+        foreach (PaymentsSchema::statements((new DbalConnection($this->connection))->dialect()) as $statement) {
+            $this->addSql($statement);
+        }
+    }
+
+    public function down(Schema $schema): void
+    {
+        foreach (PaymentsSchema::dropStatements() as $statement) {
+            $this->addSql($statement);
+        }
+    }
+
+    /** MySQL commits each CREATE TABLE on its own; a wrapping transaction would only mislead. */
+    public function isTransactional(): bool
+    {
+        return false;
+    }
+}

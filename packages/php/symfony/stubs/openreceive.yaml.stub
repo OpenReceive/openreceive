@@ -1,0 +1,23 @@
+# OpenReceive settings. Written by `bin/console openreceive:install`.
+# Every option: `bin/console config:dump-reference openreceive`.
+#
+# Secrets stay in the environment: NWC_URI (and LSC_URI_PRIMARY /
+# LSC_URI_BACKUP for optional swaps) in .env.local or the server's
+# environment. The engine redacts them in logs, and `openreceive:doctor`
+# prints set/unset only.
+openreceive:
+    # Your OpenReceive\Host service: authorize / amountFor / onPaid.
+    host: {{ host }}
+
+    # The Doctrine DBAL connection that holds openreceive_payments and
+    # openreceive_meta: your app's own database, never a second one.
+    connection: default
+
+    # Where the routes mount: POST /openreceive/checkouts, GET /openreceive/rates, …
+    # The browser packages default to the same prefix.
+    route_prefix: openreceive
+
+    # The per-IP invoice cap, counted on the engine's own rows. Turn it on for a
+    # public shop (framework.trusted_proxies decides the client IP behind a proxy):
+    # true, or { limit_per_hour: 60, limit_per_day: 500 }.
+    rate_limiting: false

@@ -1,0 +1,4 @@
+# The OpenReceive routes (POST /openreceive/checkouts, GET /openreceive/rates, …).
+openreceive:
+    resource: .
+    type: openreceive

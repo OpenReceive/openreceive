@@ -91,6 +91,10 @@ const GENERATED_REFERENCES = [
     source: "docs/agents/laravel.md",
     target: "skills/integrate-openreceive/references/laravel.md",
   },
+  {
+    source: "docs/agents/symfony.md",
+    target: "skills/integrate-openreceive/references/symfony.md",
+  },
   { source: "docs/agents/btcpay.md", target: "skills/integrate-openreceive/references/btcpay.md" },
   {
     source: "docs/agents/lovable.md",

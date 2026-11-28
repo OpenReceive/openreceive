@@ -218,6 +218,16 @@
       "bytes": 22600
     },
     {
+      "path": "/guides/quickstart-symfony",
+      "markdown_path": "/guides/quickstart-symfony.md",
+      "source": "docs/guides/quickstart-symfony.md",
+      "kind": "guide",
+      "slug": "quickstart-symfony",
+      "title": "Symfony Quickstart",
+      "category": "quickstart",
+      "bytes": 21771
+    },
+    {
       "path": "/guides/quickstart-btcpay",
       "markdown_path": "/guides/quickstart-btcpay.md",
       "source": "docs/guides/quickstart-btcpay.md",
@@ -639,6 +649,16 @@
       "bytes": 49044
     },
     {
+      "path": "/guides/agent-directions-symfony",
+      "markdown_path": "/guides/agent-directions-symfony.md",
+      "source": "docs/agents/symfony.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-symfony",
+      "title": "Agent Directions: Symfony",
+      "category": "agent-directions",
+      "bytes": 48403
+    },
+    {
       "path": "/guides/agent-directions-btcpay",
       "markdown_path": "/guides/agent-directions-btcpay.md",
       "source": "docs/agents/btcpay.md",
@@ -947,7 +967,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 5501
+      "bytes": 5619
     },
     {
       "path": "/wordpress",
@@ -1224,6 +1244,27 @@
       "stack": "laravel",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 49044,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/symfony.md",
+      "source": "docs/agents/cover/symfony.md",
+      "kind": "agent-directions-cover",
+      "stack": "symfony",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 290,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/symfony/full.md"
+    },
+    {
+      "path": "/agent-directions/symfony/full.md",
+      "source": "docs/agents/symfony.md",
+      "kind": "agent-directions-payload",
+      "stack": "symfony",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 48403,
       "copy_button": true,
       "self_contained": true
     },
@@ -2300,6 +2341,35 @@
       }
     },
     {
+      "id": "symfony",
+      "label": "Symfony",
+      "family": "php",
+      "type": "package",
+      "heading": "Accept Bitcoin & Stablecoin Payments With Symfony",
+      "quickstart_slug": "quickstart-symfony",
+      "quickstart_path": "/guides/quickstart-symfony",
+      "quickstart_title": "Symfony Quickstart",
+      "agent_stack": "symfony",
+      "agent_payload_path": "/agent-directions/symfony.md",
+      "agent_full_path": "/agent-directions/symfony/full.md",
+      "adapter_package": "openreceive/symfony-bundle",
+      "install": "composer require openreceive/symfony-bundle",
+      "requires": "PHP ≥ 8.2 (64-bit), Symfony 6.4, 7 or 8, Doctrine DBAL, ext-gmp",
+      "example_path": "examples/symfony-starter",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/examples/symfony-starter",
+      "demo_port": null,
+      "video": null,
+      "shared_checkout_demo": true,
+      "capabilities": {
+        "runtime": "PHP 8.2 to 8.4, Symfony 6.4 and 7.4",
+        "databases": "PostgreSQL, MySQL 8 and SQLite",
+        "secrets": "NWC_URI, and LSC_URI_PRIMARY for swaps, in the server's environment or .env file, never in browser code",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A swap deposit that never converted goes back to the payer through the checkout's refund form.",
+        "mobile": "No app SDK. A mobile app opens your checkout page in a browser tab, which the app stores allow for physical goods and real-world services; digital goods need a link-out program."
+      },
+      "tested": null
+    },
+    {
       "id": "php",
       "label": "PHP",
       "family": "php",
@@ -3159,7 +3229,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 10666
+        "bytes": 10885
       },
       {
         "path": "/openapi.yaml",

@@ -1,0 +1,9 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+    http_method_override: false
+    handle_all_throwables: true
+    php_errors:
+        log: true
+    # Behind a reverse proxy, name it here so Request::getClientIp() (and the
+    # per-IP invoice cap) sees the payer, not the proxy.
+    # trusted_proxies: '127.0.0.1,REMOTE_ADDR'

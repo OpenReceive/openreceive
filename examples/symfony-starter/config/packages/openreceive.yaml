@@ -1,0 +1,8 @@
+# OpenReceive settings. Every option: `bin/console config:dump-reference openreceive`.
+# NWC_URI (and LSC_URI_PRIMARY / LSC_URI_BACKUP for swaps) come from the
+# environment: .env.local, or the container's env_file.
+openreceive:
+    host: App\OpenReceive\Host
+    # The per-IP invoice cap. Turn it on for a public shop where every payer
+    # has their own address (set framework.trusted_proxies behind a proxy).
+    rate_limiting: false

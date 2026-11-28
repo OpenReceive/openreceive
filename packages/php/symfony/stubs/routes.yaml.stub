@@ -1,0 +1,5 @@
+# OpenReceive's routes, under openreceive.route_prefix. Written by
+# `bin/console openreceive:install`.
+openreceive:
+    resource: .
+    type: openreceive

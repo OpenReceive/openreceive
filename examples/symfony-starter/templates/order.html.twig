@@ -1,0 +1,26 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Your Order · Lightning Sticker Shop{% endblock %}
+
+{% block body %}
+  <section class="card">
+    <p class="muted">Your order</p>
+    <h1>{{ order.product_name }}</h1>
+    <p class="price">${{ order.amount }} {{ order.currency }}</p>
+    <p id="status" class="status{{ paid ? ' paid' : '' }}" role="status">{{ paid ? 'Paid, thank you.' : 'Awaiting payment' }}</p>
+    <p class="muted">Bookmark this page to come back to your order.</p>
+  </section>
+  {% if not paid %}
+    {# The order's own page: a payer can reload or bookmark it to come back to
+       a pending payment. `onPaid` has marked the order paid by the time the
+       checkout reports settlement, so the status line follows the event. #}
+    <openreceive-checkout id="checkout" reference="{{ order.id }}" resumable></openreceive-checkout>
+    <script type="module">
+      document.getElementById("checkout").addEventListener("openreceive-settled", () => {
+        const status = document.getElementById("status");
+        status.textContent = "Paid, thank you.";
+        status.classList.add("paid");
+      });
+    </script>
+  {% endif %}
+{% endblock %}

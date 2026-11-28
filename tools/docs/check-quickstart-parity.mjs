@@ -40,6 +40,8 @@ export const QUICKSTARTS = [
   // swap-refund paragraph with Rails. (The boot-preflight paragraphs differ:
   // a relay that does not answer stops a Laravel boot, not a Rails one.)
   "docs/guides/quickstart-laravel.md",
+  // Symfony carries the credentials block and the reading list.
+  "docs/guides/quickstart-symfony.md",
   // Plain PHP carries the credentials block and the reading list.
   "docs/guides/quickstart-php.md",
   // Flask carries the credentials block and the reading list.

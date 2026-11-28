@@ -288,6 +288,12 @@ const STACKS = [
     brief: libraryBrief(".env"),
   },
   {
+    stack: "symfony",
+    source: "docs/agents/src/symfony.md",
+    quickstart: "docs/guides/quickstart-symfony.md",
+    brief: libraryBrief(".env.local"),
+  },
+  {
     stack: "btcpay",
     source: "docs/agents/src/btcpay.md",
     quickstart: "docs/guides/quickstart-btcpay.md",
@@ -439,6 +445,7 @@ const UNLISTED_GUIDES = {
   "agent-directions-rails": "this payload's own page",
   "agent-directions-php": "this payload's own page",
   "agent-directions-laravel": "this payload's own page",
+  "agent-directions-symfony": "this payload's own page",
   "agent-directions-btcpay": "this payload's own page",
   "agent-directions-sveltekit": "this payload's own page",
   "agent-directions-nuxt": "this payload's own page",
@@ -458,6 +465,7 @@ const UNLISTED_GUIDES = {
   "quickstart-rails": "inlined in full below, or another stack's",
   "quickstart-php": "inlined in full below, or another stack's",
   "quickstart-laravel": "inlined in full below, or another stack's",
+  "quickstart-symfony": "inlined in full below, or another stack's",
   "quickstart-btcpay": "inlined in full below, or another stack's",
   "btcpay-reference":
     "the BTCPay plugin's reference; linked from the BTCPay payload, another stack's otherwise",
@@ -791,6 +799,10 @@ const UNLISTED_GUIDES_BY_STACK = {
     serverless: "the serverless guide covers Node and Python servers",
   },
   laravel: {
+    supabase: "the Supabase guide covers Node and Python servers",
+    serverless: "the serverless guide covers Node and Python servers",
+  },
+  symfony: {
     supabase: "the Supabase guide covers Node and Python servers",
     serverless: "the serverless guide covers Node and Python servers",
   },

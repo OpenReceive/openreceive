@@ -44,6 +44,10 @@ export const PHP_ENGINE_DIR = path.join("packages", "php", "openreceive");
 export const PHP_VERSION_FILE = path.join(PHP_ENGINE_DIR, "src", "Version.php");
 export const LARAVEL_DIR = path.join("packages", "php", "laravel");
 export const LARAVEL_COMPOSER_JSON = path.join(LARAVEL_DIR, "composer.json");
+export const SYMFONY_DIR = path.join("packages", "php", "symfony");
+export const SYMFONY_COMPOSER_JSON = path.join(SYMFONY_DIR, "composer.json");
+/** The framework adapters whose engine constraint follows the workspace version. */
+export const ADAPTER_DIRS = [LARAVEL_DIR, SYMFONY_DIR];
 
 /**
  * Every Composer package and the split repository it publishes through.
@@ -98,12 +102,26 @@ export function readPhpVersion(root) {
 }
 
 export function readLaravelConstraint(root) {
-  const file = path.join(root, LARAVEL_COMPOSER_JSON);
+  return readAdapterConstraint(root, LARAVEL_DIR);
+}
+
+function readAdapterConstraint(root, dir) {
+  const file = path.join(root, dir, "composer.json");
   if (!existsSync(file)) return undefined;
   return JSON.parse(readFileSync(file, "utf8")).require?.["openreceive/openreceive"];
 }
 
-/** `release:prepare` hook: Version.php and the Laravel constraint; returns the changed paths. */
+/** Each framework adapter in this checkout with its engine constraint. */
+export function readAdapterConstraints(root) {
+  return ADAPTER_DIRS.filter((dir) => existsSync(path.join(root, dir, "composer.json"))).map(
+    (dir) => ({
+      file: path.join(dir, "composer.json"),
+      constraint: readAdapterConstraint(root, dir),
+    }),
+  );
+}
+
+/** `release:prepare` hook: Version.php and each framework adapter's engine constraint; returns the changed paths. */
 export function updatePhpVersions(root, targetVersion) {
   const changed = [];
   const versionFile = path.join(root, PHP_VERSION_FILE);
@@ -115,41 +133,47 @@ export function updatePhpVersions(root, targetVersion) {
       changed.push(PHP_VERSION_FILE);
     }
   }
-  const laravelFile = path.join(root, LARAVEL_COMPOSER_JSON);
-  if (existsSync(laravelFile)) {
-    const source = readFileSync(laravelFile, "utf8");
-    const manifest = JSON.parse(source);
-    if (manifest.require?.["openreceive/openreceive"] !== undefined) {
-      manifest.require["openreceive/openreceive"] = composerConstraint(targetVersion);
-      // The monorepo path repository declares the engine's version explicitly
-      // (a path package has no tag to read it from); it must move with the
-      // constraint or `composer validate` rejects the lock.
-      for (const repo of manifest.repositories ?? []) {
-        const versions = repo?.options?.versions;
-        if (versions?.["openreceive/openreceive"] !== undefined) {
-          versions["openreceive/openreceive"] = targetVersion;
+  for (const adapterDir of ADAPTER_DIRS) {
+    const adapterFile = path.join(root, adapterDir, "composer.json");
+    if (existsSync(adapterFile)) {
+      const source = readFileSync(adapterFile, "utf8");
+      const manifest = JSON.parse(source);
+      if (manifest.require?.["openreceive/openreceive"] !== undefined) {
+        manifest.require["openreceive/openreceive"] = composerConstraint(targetVersion);
+        // The monorepo path repository declares the engine's version explicitly
+        // (a path package has no tag to read it from); it must move with the
+        // constraint or `composer validate` rejects the lock.
+        for (const repo of manifest.repositories ?? []) {
+          const versions = repo?.options?.versions;
+          if (versions?.["openreceive/openreceive"] !== undefined) {
+            versions["openreceive/openreceive"] = targetVersion;
+          }
         }
-      }
-      // biome formats this file with the rest of the repo (short arrays stay
-      // on one line), so write it and let biome settle the layout.
-      const updated = `${JSON.stringify(manifest, null, 2)}\n`;
-      if (updated !== source) {
-        writeFileSync(laravelFile, updated);
-        execFileSync("npx", ["biome", "format", "--write", LARAVEL_COMPOSER_JSON], {
-          cwd: root,
-          stdio: "ignore",
-        });
-        changed.push(LARAVEL_COMPOSER_JSON);
-        // The lock records the resolved engine version; refresh only that
-        // entry so the rest of the lock stays byte-identical.
-        const lockFile = path.join(root, LARAVEL_DIR, "composer.lock");
-        if (existsSync(lockFile)) {
+        // biome formats this file with the rest of the repo (short arrays stay
+        // on one line), so write it and let biome settle the layout.
+        const updated = `${JSON.stringify(manifest, null, 2)}\n`;
+        if (updated !== source) {
+          writeFileSync(adapterFile, updated);
           execFileSync(
-            "composer",
-            ["update", "openreceive/openreceive", "--no-install", "--no-interaction"],
-            { cwd: path.join(root, LARAVEL_DIR), stdio: "inherit" },
+            "npx",
+            ["biome", "format", "--write", path.join(adapterDir, "composer.json")],
+            {
+              cwd: root,
+              stdio: "ignore",
+            },
           );
-          changed.push(path.join(LARAVEL_DIR, "composer.lock"));
+          changed.push(path.join(adapterDir, "composer.json"));
+          // The lock records the resolved engine version; refresh only that
+          // entry so the rest of the lock stays byte-identical.
+          const lockFile = path.join(root, adapterDir, "composer.lock");
+          if (existsSync(lockFile)) {
+            execFileSync(
+              "composer",
+              ["update", "openreceive/openreceive", "--no-install", "--no-interaction"],
+              { cwd: path.join(root, adapterDir), stdio: "inherit" },
+            );
+            changed.push(path.join(adapterDir, "composer.lock"));
+          }
         }
       }
     }
@@ -458,7 +482,7 @@ function outDirFor(root, version, args) {
   return path.resolve(root, String(args.out ?? path.join(".release", "composer", version)));
 }
 
-/** Assert the engine's Version.php and the Laravel constraint follow the root version. */
+/** Assert the engine's Version.php and the framework adapters' constraints follow the root version. */
 export function assertPhpVersionsReady(root) {
   const version = rootVersion(root);
   const phpVersion = readPhpVersion(root);
@@ -467,12 +491,11 @@ export function assertPhpVersionsReady(root) {
     version,
     `${PHP_VERSION_FILE}: VERSION ${phpVersion} must match workspace version ${version} (run npm run release:prepare)`,
   );
-  const constraint = readLaravelConstraint(root);
-  if (constraint !== undefined) {
+  for (const { file, constraint } of readAdapterConstraints(root)) {
     assert.equal(
       constraint,
       composerConstraint(version),
-      `${LARAVEL_COMPOSER_JSON}: openreceive/openreceive constraint ${constraint} must be ${composerConstraint(version)} (run npm run release:prepare)`,
+      `${file}: openreceive/openreceive constraint ${constraint} must be ${composerConstraint(version)} (run npm run release:prepare)`,
     );
   }
   return version;
@@ -762,11 +785,12 @@ function printPlan(root, args) {
   console.log(
     `- ${PHP_VERSION_FILE}: ${phpVersion ?? "missing"} [${phpVersion === version ? "ok" : "DRIFT"}]`,
   );
-  const constraint = readLaravelConstraint(root);
-  console.log(
-    `- ${LARAVEL_COMPOSER_JSON}: openreceive/openreceive ${constraint ?? "(package not in this checkout)"}` +
-      `${constraint === undefined ? "" : ` [${constraint === composerConstraint(version) ? "ok" : "DRIFT"}]`}`,
-  );
+  for (const { file, constraint } of readAdapterConstraints(root)) {
+    console.log(
+      `- ${file}: openreceive/openreceive ${constraint ?? "(no engine constraint)"}` +
+        ` [${constraint === composerConstraint(version) ? "ok" : "DRIFT"}]`,
+    );
+  }
   console.log(
     `- git subtree: ${hasSubtree(root) ? "available" : "MISSING (build needs --snapshot)"}`,
   );

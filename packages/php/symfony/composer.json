@@ -1,0 +1,87 @@
+{
+  "name": "openreceive/symfony-bundle",
+  "description": "Accept Bitcoin Lightning payments in Symfony with your own wallet and existing database. Optional USDT, USDC, SOL and ETH swaps settle as BTC over Lightning.",
+  "type": "symfony-bundle",
+  "license": "MIT",
+  "homepage": "https://openreceive.org/integrations/symfony",
+  "support": {
+    "issues": "https://github.com/OpenReceive/openreceive/issues",
+    "source": "https://github.com/OpenReceive/openreceive",
+    "docs": "https://openreceive.org/guides/quickstart-symfony"
+  },
+  "keywords": [
+    "symfony",
+    "symfony-bundle",
+    "lightning",
+    "nwc",
+    "nostr",
+    "payments",
+    "bitcoin",
+    "checkout",
+    "stablecoin",
+    "usdt",
+    "usdc",
+    "payment-gateway",
+    "self-hosted",
+    "bitcoin-payments"
+  ],
+  "require": {
+    "php": "^8.2",
+    "doctrine/dbal": "^3.6 || ^4.0",
+    "doctrine/doctrine-bundle": "^2.11",
+    "nyholm/psr7": "^1.8",
+    "openreceive/openreceive": "~0.6.3",
+    "psr/cache": "^2.0 || ^3.0",
+    "symfony/config": "^6.4 || ^7.0 || ^8.0",
+    "symfony/console": "^6.4 || ^7.0 || ^8.0",
+    "symfony/dependency-injection": "^6.4 || ^7.0 || ^8.0",
+    "symfony/framework-bundle": "^6.4 || ^7.0 || ^8.0",
+    "symfony/http-foundation": "^6.4 || ^7.0 || ^8.0",
+    "symfony/filesystem": "^6.4 || ^7.0 || ^8.0",
+    "symfony/http-kernel": "^6.4 || ^7.0 || ^8.0",
+    "symfony/psr-http-message-bridge": "^6.4 || ^7.0 || ^8.0",
+    "symfony/routing": "^6.4 || ^7.0 || ^8.0"
+  },
+  "require-dev": {
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^11.5 || ^12.0",
+    "symfony/browser-kit": "^6.4 || ^7.0 || ^8.0",
+    "symfony/http-client": "^6.4 || ^7.0 || ^8.0",
+    "symfony/yaml": "^6.4 || ^7.0 || ^8.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "OpenReceive\\Symfony\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "OpenReceive\\Symfony\\Tests\\": "tests/"
+    }
+  },
+  "repositories": [
+    {
+      "type": "path",
+      "url": "../openreceive",
+      "options": {
+        "symlink": true,
+        "versions": {
+          "openreceive/openreceive": "0.6.3"
+        }
+      }
+    }
+  ],
+  "scripts": {
+    "test": "phpunit",
+    "stan": "phpstan analyse"
+  },
+  "config": {
+    "sort-packages": true,
+    "platform-check": true,
+    "platform": {
+      "php": "8.2.0"
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}

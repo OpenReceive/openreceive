@@ -24,7 +24,12 @@ import {
 import { runPackageTasks } from "../package/parallel.mjs";
 import { OPENRECEIVE_PUBLIC_PACKAGE_NAMES } from "../package/public-packages.mjs";
 import { smokePackageTarballs } from "../validate/package-smoke.mjs";
-import { LARAVEL_COMPOSER_JSON, PHP_VERSION_FILE, updatePhpVersions } from "./composer-release.mjs";
+import {
+  LARAVEL_COMPOSER_JSON,
+  PHP_VERSION_FILE,
+  SYMFONY_COMPOSER_JSON,
+  updatePhpVersions,
+} from "./composer-release.mjs";
 import { GEM_NAMES, gemDir, gemVersionFilePath } from "./gem-release.mjs";
 import { PYTHON_VERSION_FILE, pep440Version, updatePythonVersion } from "./pypi-release.mjs";
 
@@ -526,6 +531,8 @@ function dryRunPrepare(root, targetVersion) {
       PYTHON_VERSION_FILE,
       PHP_VERSION_FILE,
       LARAVEL_COMPOSER_JSON,
+      SYMFONY_COMPOSER_JSON,
+      "packages/php/symfony/composer.lock",
       "packages/php/wordpress/composer.json",
       "packages/php/wordpress/composer.lock",
       "packages/php/wordpress/openreceive.php",
