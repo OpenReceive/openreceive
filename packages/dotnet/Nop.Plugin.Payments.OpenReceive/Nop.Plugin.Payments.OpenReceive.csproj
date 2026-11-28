@@ -1,0 +1,76 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Bitcoin Lightning (OpenReceive) for nopCommerce 5.00: a redirection payment method whose
+    pay page on the store shows the <openreceive-checkout> element, the OpenReceive engine's
+    JSON routes under /openreceive, and the engine's two tables in the store's own database.
+
+    It builds against nopCommerce's own projects, as nopCommerce's bundled plugins do:
+    docker/fetch-nopcommerce.sh clones the pinned release tag into external/nopCommerce
+    (or set NOPCOMMERCE_ROOT). The host's assemblies never land in the output; the engine's
+    do (OpenReceive, OpenReceive.AspNetCore, NNostr.Client and its dependencies).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Nop.Plugin.Payments.OpenReceive</RootNamespace>
+    <AssemblyName>Nop.Plugin.Payments.OpenReceive</AssemblyName>
+    <Version>0.1.0</Version>
+    <IsPackable>false</IsPackable>
+    <Product>OpenReceive</Product>
+    <Authors>OpenReceive</Authors>
+    <Description>Bitcoin Lightning payments for nopCommerce into your own wallet with a receive-only NWC code, and optional USDT, USDC, SOL and ETH payments that a configured swap provider converts to BTC over Lightning.</Description>
+    <!-- The engine and its NuGet dependencies ship in the plugin folder; nopCommerce's do not (see the reference below). -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- nopCommerce compiles the plugin's views at runtime against its own loaded assemblies; no refs/ folder. -->
+    <PreserveCompilationContext>false</PreserveCompilationContext>
+    <PreserveCompilationReferences>false</PreserveCompilationReferences>
+    <!-- nopCommerce's own API is not nullable-annotated. -->
+    <NoWarn>$(NoWarn);NU1901;NU1902;NU1903;NU1904</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The host provides nopCommerce and everything it references at runtime. -->
+    <ProjectReference Include="$(NopCommerceRoot)src/Presentation/Nop.Web.Framework/Nop.Web.Framework.csproj" Private="false" />
+    <ProjectReference Include="../OpenReceive/OpenReceive.csproj" />
+    <ProjectReference Include="../OpenReceive.AspNetCore/OpenReceive.AspNetCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="plugin.json;logo.png;Views/**;Content/**" />
+    <Content Include="plugin.json;logo.png;Views/**/*.cshtml;Content/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    The NuGet packages the plugin ships: the engine's closure (NNostr.Client and what it
+    pulls in). Every other package in the lock file is nopCommerce's own and stays out of
+    the plugin folder, which is what nopCommerce's ClearPluginAssemblies step does for its
+    bundled plugins. A new engine dependency is added here.
+  -->
+  <PropertyGroup>
+    <OpenReceiveShippedPackages>;NNostr.Client;LibChaCha20;LinqKit.Core;NBitcoin.Secp256k1;System.Interactive.Async;System.Linq.Async;HKDF.Standard;</OpenReceiveShippedPackages>
+  </PropertyGroup>
+  <Target Name="OpenReceiveDropHostPackages" AfterTargets="ResolveLockFileCopyLocalFiles">
+    <ItemGroup>
+      <_OpenReceiveHostFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != '' and !$(OpenReceiveShippedPackages.Contains(';%(ReferenceCopyLocalPaths.NuGetPackageId);'))" />
+      <ReferenceCopyLocalPaths Remove="@(_OpenReceiveHostFile)" />
+      <_OpenReceiveHostSatellite Include="@(ReferenceSatellitePaths)" Condition="'%(ReferenceSatellitePaths.NuGetPackageId)' != '' and !$(OpenReceiveShippedPackages.Contains(';%(ReferenceSatellitePaths.NuGetPackageId);'))" />
+      <ReferenceSatellitePaths Remove="@(_OpenReceiveHostSatellite)" />
+    </ItemGroup>
+  </Target>
+  <!-- nopCommerce's own projects (Nop.Core, Nop.Data, Nop.Services) arrive transitively through Nop.Web.Framework. -->
+  <Target Name="OpenReceiveDropHostProjects" AfterTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <_OpenReceiveHostProject Include="@(ReferenceCopyLocalPaths)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('Nop.'))" />
+      <ReferenceCopyLocalPaths Remove="@(_OpenReceiveHostProject)" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nop.Plugin.Payments.OpenReceive.Tests" />
+  </ItemGroup>
+
+</Project>

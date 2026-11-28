@@ -23,8 +23,10 @@ assets and networks depend on the provider; swaps are optional.
 | `OpenReceive.TestkitNwc/` | A NIP-47 wallet service for end-to-end tests (its own request loop over NNostr's client: NIP-44 v2 and NIP-04 per request, notifications in both kinds). In-memory invoices by default, or backed by an LND node through `BTCPayServer.Lightning`. Publishes the info event, mints one receive-only connection, pushes `payment_received`, and exposes an HTTP control API (`/health`, `/uri`, `/settle/{hash}` on the memory backend, `/invoices`). |
 | `OpenReceive.FakeLsc/` | A fake FixedFloat-compatible swap provider: `/api/v2/ccies`, `/price`, `/create`, `/order`, `/emergency` with HMAC verification, plus `/__testkit/` control endpoints to script order lifecycles, force `refund_required` or attention, fail creates and burst 429s. On `completed` it pays the order's BOLT11 from a configured Lightning node. |
 | `docker/` | The regtest end-to-end stack (below). |
+| `Nop.Plugin.Payments.OpenReceive/` | The nopCommerce 5.00 payment plugin "Bitcoin Lightning (OpenReceive)" over the engine and `OpenReceive.AspNetCore` ([README](Nop.Plugin.Payments.OpenReceive/README.md)). Its tests are `Nop.Plugin.Payments.OpenReceive.Tests/`; its solution is `Nop.Plugin.Payments.OpenReceive.slnx`. |
+| `external/nopCommerce/` | nopCommerce source at `release-5.00.1`, shallow, fetched by `docker/fetch-nopcommerce.sh` (gitignored, not a submodule). Needed only for the nopCommerce plugin. |
 | `submodules/btcpayserver/` | BTCPay Server source, pinned to `v2.4.4`, shallow. Required for .NET builds/tests and the full `npm run test:ci` gate; focused JS and Ruby suites do not need it. |
-| `Directory.Build.props`, `global.json`, `*.slnx` | Shared build settings (`BtcPayServerRoot`), the .NET 10 SDK pin, and the solution. |
+| `Directory.Build.props`, `global.json`, `*.slnx` | Shared build settings (`BtcPayServerRoot`, `NopCommerceRoot`), the .NET 10 SDK pin, and the solution. |
 
 ## Build
 
@@ -49,6 +51,8 @@ shares intermediates with a host build.
 npm run test:dotnet                                      # Docker: solution build + plugin and engine suites
 npm run test:dotnet -- --filter "FullyQualifiedName~Vectors"
 bash packages/dotnet/docker/test-unit.sh                 # same runner, no Node needed
+bash packages/dotnet/docker/test-nopcommerce.sh          # nopCommerce plugin: build + unit suite
+bash packages/dotnet/docker/e2e-nopcommerce.sh           # nopCommerce plugin: real store + testkit wallet
 npm run test:e2e:btcpay:smoke                            # isolated Docker stack + Chromium
 npm run test:btcpay:latest                              # latest upstream source + runtime compatibility
 ```

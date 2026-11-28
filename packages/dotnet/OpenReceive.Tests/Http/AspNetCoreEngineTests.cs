@@ -245,4 +245,43 @@ public sealed class AspNetCoreEngineTests
         Assert.Contains(lines, l => l.StartsWith("  wallet preflight: ok", StringComparison.Ordinal));
         Assert.Contains(lines, l => l.Contains("engine mounted:   at /openreceive"));
     }
+
+    [Fact]
+    public async Task ARouterResolvedPerRequestMountsTheSameRoutes()
+    {
+        await using var db = await TestDb.CreateAsync("sqlite");
+        var wallet = new FakeWallet();
+        var orders = new ShopOrders();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddSingleton(orders);
+        var app = builder.Build();
+        global::OpenReceive.Server.Engine? engine = null;
+        var configured = false;
+        app.MapOpenReceive("/pay-api", async context =>
+        {
+            // A store that has no wallet code yet answers the opaque 500 until it is saved.
+            if (!configured) throw new ConfigurationException("no wallet code saved yet");
+            if (engine is not null) return engine.Router;
+            var service = await Service.CreateAsync(wallet, new ServiceOptions { PriceProvider = new StaticPriceProvider(), SwapProviders = Array.Empty<ISwapProvider>() });
+            engine = new global::OpenReceive.Server.Engine(new ShopHost(orders), db.Repository(), service, new EngineOptions { Prefix = "/pay-api" });
+            return engine.Router;
+        });
+        await app.StartAsync();
+        using var client = app.GetTestServer().CreateClient();
+        async Task<(HttpStatusCode, JsonObject)> Post(string path)
+        {
+            using var response = await client.PostAsync(path, new StringContent(new JsonObject { ["reference"] = "order-1" }.ToJsonString(), Encoding.UTF8, "application/json"));
+            return (response.StatusCode, JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject());
+        }
+        var (status, body) = await Post("/pay-api/checkouts");
+        Assert.Equal(HttpStatusCode.InternalServerError, status);
+        Assert.Equal("INTERNAL", Json.String(body["code"]));
+        configured = true;
+        (status, body) = await Post("/pay-api/checkouts");
+        Assert.Equal(HttpStatusCode.Created, status);
+        Assert.Equal(64, Json.String(body["checkout"]!["payment_hash"])!.Length);
+        await app.StopAsync();
+    }
 }

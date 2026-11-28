@@ -99,6 +99,15 @@ public static class OpenReceiveEndpointRouteBuilderExtensions
     public static IEndpointConventionBuilder MapOpenReceive(this IEndpointRouteBuilder endpoints, OpenReceiveRouter router) =>
         MapRoutes(endpoints, "/" + router.Prefix.Trim('/'), _ => Task.FromResult(router));
 
+    /// <summary>
+    /// Mounts the route set at <paramref name="prefix"/> over a router the host resolves on each
+    /// request: for a host that rebuilds its engine at runtime, such as a store plugin whose
+    /// wallet code is saved from its admin page. The router must be mounted at the same
+    /// prefix. A throw while resolving it answers the contract's opaque 500.
+    /// </summary>
+    public static IEndpointConventionBuilder MapOpenReceive(this IEndpointRouteBuilder endpoints, string prefix, Func<HttpContext, Task<OpenReceiveRouter>> routerFor) =>
+        MapRoutes(endpoints, "/" + prefix.Trim('/'), routerFor);
+
     private static IEndpointConventionBuilder MapRoutes(IEndpointRouteBuilder endpoints, string mount, Func<HttpContext, Task<OpenReceiveRouter>> routerFor)
     {
         async Task Handle(HttpContext context)

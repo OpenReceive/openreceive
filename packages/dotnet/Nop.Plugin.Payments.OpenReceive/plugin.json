@@ -1,0 +1,11 @@
+{
+  "Group": "Payment methods",
+  "FriendlyName": "Bitcoin Lightning (OpenReceive)",
+  "SystemName": "Payments.OpenReceive",
+  "Version": "0.1.0",
+  "SupportedVersions": ["5.00"],
+  "Author": "OpenReceive",
+  "DisplayOrder": 1,
+  "FileName": "Nop.Plugin.Payments.OpenReceive.dll",
+  "Description": "Bitcoin Lightning payments into your own wallet with a receive-only NWC code. Optional USDT, USDC, SOL and ETH payments through a configured swap provider, converted to BTC over Lightning."
+}

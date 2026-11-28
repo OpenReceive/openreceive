@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The nopCommerce plugin's unit suite: the order rules (reference, payable, price), the
+    pay page grants, the codes (encryption with nopCommerce's own EncryptionService, the
+    receive-only wallet check), the schema per data provider, and the host end to end over
+    the engine with FakeWallet and SQLite (settlement, completion, repair). nopCommerce comes
+    from docker/fetch-nopcommerce.sh; docker/test-nopcommerce.sh runs it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Nop.Plugin.Payments.OpenReceive.Tests</RootNamespace>
+    <NoWarn>$(NoWarn);xUnit1051;NU1901;NU1902;NU1903;NU1904</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Nop.Plugin.Payments.OpenReceive/Nop.Plugin.Payments.OpenReceive.csproj" />
+    <!-- The plugin leaves nopCommerce out of its own output; the tests run it in-process. -->
+    <ProjectReference Include="$(NopCommerceRoot)src/Presentation/Nop.Web.Framework/Nop.Web.Framework.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

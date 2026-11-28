@@ -84,6 +84,8 @@
     "test:php": "bash tools/ci/php-tests.sh",
     "test:odoo": "bash tools/ci/odoo-tests.sh",
     "test:dotnet": "node tools/dotnet/test.mjs",
+    "test:dotnet:nopcommerce": "bash packages/dotnet/docker/test-nopcommerce.sh",
+    "test:e2e:nopcommerce": "bash packages/dotnet/docker/e2e-nopcommerce.sh",
     "test:live:ruby:nwc": "ruby -Ipackages/ruby/openreceive/lib tools/live-nwc-test/ruby-smoke.rb",
     "test:live:php:nwc": "php tools/live-nwc-test/php-smoke.php",
     "test:live:python:nwc": "uv run --project packages/python/openreceive --frozen python tools/live-nwc-test/python-smoke.py",
