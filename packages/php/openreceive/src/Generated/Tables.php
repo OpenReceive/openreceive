@@ -4,7 +4,7 @@
 // Source: spec/data/kernel-tables.json, spec/data/swap-state-table.json,
 // spec/schemas/error.schema.json, the OpenAPI and AsyncAPI documents
 // (npm run generate:models). Twins: packages/ruby/openreceive/lib/openreceive/generated/tables.rb,
-// packages/dotnet/BTCPayServer.Plugins.OpenReceive/Generated/OpenReceiveTables.cs,
+// packages/dotnet/OpenReceive/Generated/OpenReceiveTables.cs,
 // packages/python/openreceive/src/openreceive/_generated/tables.py.
 // Every engine reads the same vocabularies from its rendering, so none can drift.
 

@@ -10,7 +10,6 @@ using BTCPayServer.Lightning;
 using BTCPayServer.Payments;
 using BTCPayServer.Payments.Lightning;
 using BTCPayServer.Plugins.OpenReceive.Data;
-using BTCPayServer.Plugins.OpenReceive.Generated;
 using Microsoft.Extensions.Logging;
 using NBitcoin;
 

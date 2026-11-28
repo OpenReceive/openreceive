@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The OpenReceive engine for .NET: the receive-only NWC client, the swap provider
+    kernel, and the payment-attempt engine (schema, repository over an ADO.NET
+    DbConnection, durable reconcile gate, settlement, service, host contract).
+    It references no database driver and no web framework: hosts bring their own
+    DbConnection (Npgsql, MySqlConnector, Microsoft.Data.Sqlite, Microsoft.Data.SqlClient),
+    and OpenReceive.AspNetCore mounts the HTTP routes. The BTCPay Server plugin
+    references this project for its NWC and swap kernel.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>OpenReceive</RootNamespace>
+    <AssemblyName>OpenReceive</AssemblyName>
+    <Version>0.6.3</Version>
+    <IsPackable>false</IsPackable>
+    <Description>Receive Lightning payments into your own wallet with a receive-only NWC code, and optionally accept USDT, USDC, SOL and ETH through a swap provider that converts them to BTC over Lightning. The .NET engine: payment attempts in your own database, write-once settlement, and reconciliation.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- NIP-47 over Nostr, with the NIP-44 v2 negotiation merged in 0.0.55. -->
+    <PackageReference Include="NNostr.Client" Version="0.0.55" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BTCPayServer.Plugins.OpenReceive" />
+    <InternalsVisibleTo Include="BTCPayServer.Plugins.OpenReceive.Tests" />
+    <InternalsVisibleTo Include="OpenReceive.AspNetCore" />
+    <InternalsVisibleTo Include="OpenReceive.Tests" />
+  </ItemGroup>
+
+</Project>

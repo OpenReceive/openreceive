@@ -36,6 +36,21 @@
   <ItemGroup>
     <EmbeddedResource Include="Resources\**" />
     <ProjectReference Include="$(BtcPayServerRoot)BTCPayServer/BTCPayServer.csproj" />
+    <!--
+      The BTCPay-independent NWC and swap kernel. Unlike the host reference above, its
+      assembly ships inside the plugin bundle, so it overrides the group's defaults.
+    -->
+    <ProjectReference Include="../OpenReceive/OpenReceive.csproj">
+      <Private>true</Private>
+      <ExcludeAssets>none</ExcludeAssets>
+      <Properties></Properties>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="OpenReceive.Generated" />
+    <Using Include="OpenReceive.Nwc" />
+    <Using Include="OpenReceive.Swaps" />
   </ItemGroup>
 
   <ItemGroup>

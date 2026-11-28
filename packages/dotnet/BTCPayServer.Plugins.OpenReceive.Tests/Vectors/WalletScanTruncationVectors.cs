@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using BTCPayServer.Plugins.OpenReceive.Generated;
 using BTCPayServer.Plugins.OpenReceive.Nwc;
 
 namespace BTCPayServer.Plugins.OpenReceive.Tests.Vectors;
