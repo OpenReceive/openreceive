@@ -1,0 +1,16 @@
+services:
+  web:
+    # Built from the repository root: until the OpenReceive packages are on NuGet,
+    # the app references their projects by path (see AspNetCoreStarter.csproj).
+    build:
+      context: ../..
+      dockerfile: examples/aspnetcore-starter/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - shop:/data
+volumes:
+  shop:

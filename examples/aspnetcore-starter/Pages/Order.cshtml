@@ -1,0 +1,34 @@
+@page "/orders/{id}"
+@model OrderModel
+@{
+    ViewData["Title"] = "Your Order · Lightning Sticker Shop";
+    var order = Model.Order;
+}
+<section class="card">
+  <p class="muted">Your order</p>
+  <h1>@order.ProductName</h1>
+  <p class="price">$@order.Amount @order.Currency</p>
+  <p id="status" class="status@(order.Paid ? " paid" : "")" role="status">@(order.Paid ? "Paid, thank you." : "Awaiting payment")</p>
+  <p class="muted">Bookmark this page to come back to your order.</p>
+</section>
+@if (!order.Paid)
+{
+  @* The order's own page: a payer can reload or bookmark it to come back to a pending
+     payment. Nothing is left to pay once it is paid, so the checkout is only here while
+     it is not. *@
+  <openreceive-checkout id="checkout" reference="@order.Id" resumable></openreceive-checkout>
+}
+@section Scripts {
+  @if (!order.Paid)
+  {
+    @* OnPaidAsync has marked the order paid by the time the checkout reports settlement,
+       so the status line follows the event. *@
+    <script type="module">
+      document.getElementById("checkout").addEventListener("openreceive-settled", () => {
+        const status = document.getElementById("status");
+        status.textContent = "Paid, thank you.";
+        status.classList.add("paid");
+      });
+    </script>
+  }
+}

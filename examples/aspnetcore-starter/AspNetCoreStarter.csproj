@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Shop</RootNamespace>
+    <!-- `dotnet user-secrets set NWC_URI ...` keeps the codes out of the project in Development. -->
+    <UserSecretsId>openreceive-aspnetcore-starter</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- SQLite by default. For PostgreSQL, MySQL or SQL Server add Npgsql, MySqlConnector
+         or Microsoft.Data.SqlClient instead, and change Connect() in Program.cs. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The OpenReceive packages are not on NuGet yet, so the starter builds them from this
+         repository. Once they are, `dotnet add package OpenReceive.AspNetCore` replaces
+         this reference (it brings the OpenReceive engine with it). -->
+    <ProjectReference Include="../../packages/dotnet/OpenReceive.AspNetCore/OpenReceive.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

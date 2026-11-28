@@ -1,0 +1,13 @@
+# The build context is the repository root; send only what the image builds.
+*
+!packages/dotnet/Directory.Build.props
+!packages/dotnet/OpenReceive/
+!packages/dotnet/OpenReceive.AspNetCore/
+!examples/aspnetcore-starter/
+**/bin/
+**/obj/
+**/bin-docker/
+**/obj-docker/
+examples/aspnetcore-starter/.env
+examples/aspnetcore-starter/wwwroot/openreceive-checkout/
+examples/aspnetcore-starter/*.sqlite3*
