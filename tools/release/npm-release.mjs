@@ -27,6 +27,7 @@ import { smokePackageTarballs } from "../validate/package-smoke.mjs";
 import {
   LARAVEL_COMPOSER_JSON,
   PHP_VERSION_FILE,
+  SHOPWARE_COMPOSER_JSON,
   SYLIUS_COMPOSER_JSON,
   SYMFONY_COMPOSER_JSON,
   updatePhpVersions,
@@ -536,6 +537,8 @@ function dryRunPrepare(root, targetVersion) {
       "packages/php/symfony/composer.lock",
       SYLIUS_COMPOSER_JSON,
       "packages/php/sylius/composer.lock",
+      SHOPWARE_COMPOSER_JSON,
+      "packages/php/shopware/composer.lock",
       "packages/php/wordpress/composer.json",
       "packages/php/wordpress/composer.lock",
       "packages/php/wordpress/openreceive.php",

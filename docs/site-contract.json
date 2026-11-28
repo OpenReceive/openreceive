@@ -859,6 +859,16 @@
       "bytes": 6058
     },
     {
+      "path": "/guides/quickstart-shopware",
+      "markdown_path": "/guides/quickstart-shopware.md",
+      "source": "docs/guides/quickstart-shopware.md",
+      "kind": "guide",
+      "slug": "quickstart-shopware",
+      "title": "Shopware Quickstart",
+      "category": "quickstart",
+      "bytes": 7006
+    },
+    {
       "path": "/guides/quickstart-odoo",
       "markdown_path": "/guides/quickstart-odoo.md",
       "source": "docs/guides/quickstart-odoo.md",
@@ -979,6 +989,16 @@
       "bytes": 16805
     },
     {
+      "path": "/guides/agent-directions-shopware",
+      "markdown_path": "/guides/agent-directions-shopware.md",
+      "source": "docs/agents/shopware.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-shopware",
+      "title": "Agent Directions: Shopware",
+      "category": "agent-directions",
+      "bytes": 17745
+    },
+    {
       "path": "/guides/agent-directions-odoo",
       "markdown_path": "/guides/agent-directions-odoo.md",
       "source": "docs/agents/odoo.md",
@@ -1007,7 +1027,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 5759
+      "bytes": 5832
     },
     {
       "path": "/wordpress",
@@ -1410,6 +1430,27 @@
       "stack": "hikashop",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 26046,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/shopware.md",
+      "source": "docs/agents/cover/shopware.md",
+      "kind": "agent-directions-cover",
+      "stack": "shopware",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 292,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/shopware/full.md"
+    },
+    {
+      "path": "/agent-directions/shopware/full.md",
+      "source": "docs/agents/shopware.md",
+      "kind": "agent-directions-payload",
+      "stack": "shopware",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 17745,
       "copy_button": true,
       "self_contained": true
     },
@@ -2272,6 +2313,35 @@
           "codex/default"
         ]
       }
+    },
+    {
+      "id": "shopware",
+      "label": "Shopware",
+      "family": "php",
+      "type": "plugin",
+      "heading": "Accept Bitcoin & Stablecoin Payments With Shopware",
+      "quickstart_slug": "quickstart-shopware",
+      "quickstart_path": "/guides/quickstart-shopware",
+      "quickstart_title": "Shopware Quickstart",
+      "agent_stack": "shopware",
+      "agent_payload_path": "/agent-directions/shopware.md",
+      "agent_full_path": "/agent-directions/shopware/full.md",
+      "adapter_package": "openreceive/shopware-plugin",
+      "install": "composer require openreceive/shopware-plugin, then bin/console plugin:refresh and plugin:install --activate OpenReceivePayment",
+      "requires": "Shopware 6.6.5+ or 6.7 with the Storefront, PHP ≥ 8.2 with GMP and sodium",
+      "example_path": "packages/php/shopware",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/packages/php/shopware",
+      "demo_port": null,
+      "video": null,
+      "shared_checkout_demo": false,
+      "capabilities": {
+        "runtime": "Shopware 6.7.16.2 and 6.6.10.32 on MariaDB 11.4, in Docker",
+        "databases": "MySQL or MariaDB, Shopware's own database",
+        "secrets": "The plugin's configuration, sealed with a key derived from the shop's APP_SECRET",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
+        "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
+      },
+      "tested": null
     },
     {
       "id": "magento",
@@ -3334,7 +3404,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 11319
+        "bytes": 11542
       },
       {
         "path": "/openapi.yaml",

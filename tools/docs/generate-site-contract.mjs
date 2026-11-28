@@ -85,6 +85,11 @@ const AGENT_PAYLOADS = [
     stack: "hikashop",
   },
   {
+    path: "/agent-directions/shopware.md",
+    source: "docs/agents/shopware.md",
+    stack: "shopware",
+  },
+  {
     path: "/agent-directions/magento.md",
     source: "docs/agents/magento.md",
     stack: "magento",
@@ -689,6 +694,32 @@ const FRAMEWORKS = [
         "NWC_URI, and LSC_URI_PRIMARY for swaps, in the Vendure server's environment or .env file, never in the storefront",
       refunds:
         "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only, and a refund made in the Vendure dashboard stays pending. A buyer reclaims a swap deposit that never converted from the same checkout.",
+      mobile: STORE_MOBILE,
+    },
+  },
+  // A Shopware 6 shop: a Composer plugin (a ZIP upload runs composer itself)
+  // whose payment handler sends the customer to the order's pay page.
+  {
+    id: "shopware",
+    label: "Shopware",
+    type: "plugin",
+    family: "php",
+    quickstart_slug: "quickstart-shopware",
+    agent_stack: "shopware",
+    adapter_package: "openreceive/shopware-plugin",
+    install:
+      "composer require openreceive/shopware-plugin, then bin/console plugin:refresh and plugin:install --activate OpenReceivePayment",
+    requires: "Shopware 6.6.5+ or 6.7 with the Storefront, PHP ≥ 8.2 with GMP and sodium",
+    demo: null,
+    example_path: "packages/php/shopware",
+    video: null,
+    shared_checkout_demo: false,
+    capabilities: {
+      runtime: "Shopware 6.7.16.2 and 6.6.10.32 on MariaDB 11.4, in Docker",
+      databases: "MySQL or MariaDB, Shopware's own database",
+      secrets: "The plugin's configuration, sealed with a key derived from the shop's APP_SECRET",
+      refunds:
+        "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
       mobile: STORE_MOBILE,
     },
   },

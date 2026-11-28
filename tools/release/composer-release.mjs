@@ -49,7 +49,9 @@ export const SYMFONY_COMPOSER_JSON = path.join(SYMFONY_DIR, "composer.json");
 export const SYLIUS_DIR = path.join("packages", "php", "sylius");
 export const SYLIUS_COMPOSER_JSON = path.join(SYLIUS_DIR, "composer.json");
 /** The framework adapters whose OpenReceive constraints follow the workspace version. */
-export const ADAPTER_DIRS = [LARAVEL_DIR, SYMFONY_DIR, SYLIUS_DIR];
+export const SHOPWARE_DIR = path.join("packages", "php", "shopware");
+export const SHOPWARE_COMPOSER_JSON = path.join(SHOPWARE_DIR, "composer.json");
+export const ADAPTER_DIRS = [LARAVEL_DIR, SYMFONY_DIR, SYLIUS_DIR, SHOPWARE_DIR];
 /** The OpenReceive packages an adapter may require; each pin moves with the release. */
 export const ADAPTER_SIBLINGS = ["openreceive/openreceive", "openreceive/symfony-bundle"];
 

@@ -858,6 +858,14 @@
       "public": true
     },
     {
+      "slug": "quickstart-shopware",
+      "title": "Shopware Quickstart",
+      "source_path": "docs/guides/quickstart-shopware.md",
+      "category": "quickstart",
+      "audience": "developer",
+      "public": true
+    },
+    {
       "slug": "quickstart-odoo",
       "title": "Odoo Quickstart",
       "source_path": "docs/guides/quickstart-odoo.md",
@@ -949,6 +957,14 @@
       "slug": "agent-directions-magento",
       "title": "Agent Directions: Magento",
       "source_path": "docs/agents/magento.md",
+      "category": "agent-directions",
+      "audience": "developer",
+      "public": true
+    },
+    {
+      "slug": "agent-directions-shopware",
+      "title": "Agent Directions: Shopware",
+      "source_path": "docs/agents/shopware.md",
       "category": "agent-directions",
       "audience": "developer",
       "public": true

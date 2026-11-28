@@ -196,6 +196,14 @@ const STACKS = [
       "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win, and its back-office screens are only for a PrestaShop with no shell.",
   },
   {
+    stack: "shopware",
+    source: "docs/agents/src/shopware.md",
+    quickstart: "docs/guides/quickstart-shopware.md",
+    brief: BILLING_PANEL_BRIEF,
+    quickstartRole:
+      "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win, and its admin screens are only for a shop with no shell.",
+  },
+  {
     stack: "magento",
     source: "docs/agents/src/magento.md",
     quickstart: "docs/guides/quickstart-magento.md",
@@ -435,6 +443,8 @@ const UNLISTED_GUIDES = {
   odoo: "Odoo through BTCPay Server, the other way in; the Odoo quickstart links it",
   magento: "Magento through BTCPay Server, the other way in; the Magento quickstart links it",
   "agent-directions-magento": "this payload's own page",
+  "agent-directions-shopware": "this payload's own page",
+  "quickstart-shopware": "inlined in full below, or another stack's",
   "quickstart-magento": "inlined in full below, or another stack's",
   prestashop:
     "PrestaShop through BTCPay Server, the other way in; the PrestaShop quickstart links it",
@@ -670,6 +680,34 @@ const UNLISTED_GUIDES_BY_STACK = {
     ),
     supabase: "Magento keeps its data in MySQL or MariaDB",
     serverless: "Magento runs on an ordinary PHP host",
+    "mobile-apps": "the order's own pay page is the payment page",
+    "wordpress-hosting": "WordPress hosts only",
+  },
+  shopware: {
+    ...Object.fromEntries(
+      [
+        "authorization",
+        "storage",
+        "frontend-checkout",
+        "checkout-ux",
+        "headless-checkout",
+        "custom-checkout-route",
+        "provider-registry",
+        "host-testing",
+        "rate-limiting",
+        "environment-variables",
+        "deploying",
+        "api-reference",
+        "payment-safety-upgrade",
+        "react-material-ui-recipe",
+        "node-orms",
+      ].map((slug) => [
+        slug,
+        "the Shopware plugin supplies these internals; its quickstart documents the merchant setup",
+      ]),
+    ),
+    supabase: "Shopware keeps its data in MySQL or MariaDB",
+    serverless: "Shopware runs on an ordinary PHP host",
     "mobile-apps": "the order's own pay page is the payment page",
     "wordpress-hosting": "WordPress hosts only",
   },

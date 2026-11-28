@@ -49,6 +49,7 @@ your agent: [Node (Express)](https://openreceive.org/agent-directions/node/full.
 [FOSSBilling](https://openreceive.org/agent-directions/fossbilling/full.md) ·
 [PrestaShop](https://openreceive.org/agent-directions/prestashop/full.md) ·
 [Magento](https://openreceive.org/agent-directions/magento/full.md) ·
+[Shopware](https://openreceive.org/agent-directions/shopware/full.md) ·
 [Sylius](https://openreceive.org/agent-directions/sylius/full.md) ·
 [HikaShop](https://openreceive.org/agent-directions/hikashop/full.md) ·
 [Odoo](https://openreceive.org/agent-directions/odoo/full.md) ·
