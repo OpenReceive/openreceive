@@ -185,7 +185,7 @@ public sealed class Reconciler
             {
                 var windowAttempts = ReconcileScan.Attempts(window);
                 var times = windowAttempts.Select(a => a.CreatedAt).Distinct().OrderBy(t => t).ToList();
-                var trusted = windowAttempts.All(a => a.CreatedAtSource != "wallet");
+                var trusted = windowAttempts.All(a => a.CreatedAtSource == "wallet");
                 if (windows.Count == 0 && times.Count > 1 && trusted)
                 {
                     var middle = times[times.Count / 2];

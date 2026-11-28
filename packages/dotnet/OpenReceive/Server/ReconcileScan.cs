@@ -54,7 +54,8 @@ public static class ReconcileScan
     public static JsonObject NewWindow(IReadOnlyList<PendingAttempt> attempts, long now, long overlap)
     {
         if (attempts.Count == 0) throw new ArgumentException("A reconciliation window requires pending attempts.");
-        var trusted = attempts.All(a => a.CreatedAtSource != "wallet");
+        // Wallet-timed attempts bound the walk by their own creation times; one host-clock attempt makes it the whole history.
+        var trusted = attempts.All(a => a.CreatedAtSource == "wallet");
         var timestamps = attempts.Select(a => a.CreatedAt).ToArray();
         return new JsonObject
         {
@@ -120,7 +121,8 @@ public static class ReconcileScan
                     // The page in flight was cut at the slice deadline. That ends the slice like a
                     // page answered late: the completed pages keep their progress. A cut FIRST page
                     // made no progress and still fails the pass, so a silent wallet stays visible.
-                    if (Clocks.Monotonic() < deadline || used == 0) throw;
+                    var cutAtDeadline = cut.IsCancellationRequested || Clocks.Monotonic() >= deadline;
+                    if (!cutAtDeadline || used == 0) throw;
                     return Continued(window, results, overlapOnly);
                 }
             }
