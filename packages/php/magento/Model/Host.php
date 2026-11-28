@@ -208,7 +208,7 @@ class Host implements OpenReceiveHost, AfterPaid
         if ($order->getState() !== Order::STATE_PENDING_PAYMENT || !$order->canInvoice()) {
             $order->addCommentToStatusHistory(sprintf(
                 'OpenReceive: a payment of %s sats settled in your wallet while the order was %s, payment hash %s.'
-                . ' The order was left as it is: refund the customer or fulfil the order.',
+                . ' The order was left as it is: refund the customer, or fulfil the order another way.',
                 $sats,
                 (string) $order->getState(),
                 $settlement->paymentHash
