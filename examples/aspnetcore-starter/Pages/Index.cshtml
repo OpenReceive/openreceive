@@ -1,0 +1,10 @@
+@page
+<section class="card">
+  <p class="muted">Pay with Bitcoin Lightning</p>
+  <h1>@Catalog.ProductName</h1>
+  <p class="price">$@Catalog.Price @Catalog.Currency</p>
+  <p class="muted">A sticker that never ships: this is a demo store. Payments are real bitcoin and go straight to the shop&rsquo;s wallet.</p>
+  <form method="post" action="/buy">
+    <button type="submit">Buy for $@Catalog.Price</button>
+  </form>
+</section>

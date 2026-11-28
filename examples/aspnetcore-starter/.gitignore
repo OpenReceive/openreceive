@@ -1,0 +1,5 @@
+bin/
+obj/
+.env
+*.sqlite3*
+wwwroot/openreceive-checkout/
