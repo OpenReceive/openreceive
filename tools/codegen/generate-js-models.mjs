@@ -25,8 +25,7 @@ const swapTablesTsPath = "packages/js/node/src/generated/swap-tables.ts";
 // field or a second hand-kept table.
 const swapAssetsCoreTsPath = "packages/js/core/src/generated/swap-assets.ts";
 const tablesRbPath = "packages/ruby/openreceive/lib/openreceive/generated/tables.rb";
-const tablesCsPath =
-  "packages/dotnet/OpenReceive/Generated/OpenReceiveTables.cs";
+const tablesCsPath = "packages/dotnet/OpenReceive/Generated/OpenReceiveTables.cs";
 // The PHP and Python engines (conformance.md "Adding an engine", step 2): the
 // same tables, rendered before the engines exist so check:generated guards them
 // from day one.

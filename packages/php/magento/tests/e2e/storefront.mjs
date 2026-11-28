@@ -19,8 +19,21 @@ const wallet = process.env.OPENRECEIVE_TESTKIT_URL ?? "http://127.0.0.1:17890";
 const sql = (query) =>
   execFileSync(
     "docker",
-    ["compose", "-f", path.join(here, "compose.yml"), "exec", "-T", "mariadb",
-      "mariadb", "-umagento", "-pmagento-local", "-N", "magento", "-e", query],
+    [
+      "compose",
+      "-f",
+      path.join(here, "compose.yml"),
+      "exec",
+      "-T",
+      "mariadb",
+      "mariadb",
+      "-umagento",
+      "-pmagento-local",
+      "-N",
+      "magento",
+      "-e",
+      query,
+    ],
     { encoding: "utf8" },
   ).trim();
 
@@ -61,15 +74,26 @@ try {
   let hash = "";
   for (let i = 0; i < 60 && hash === ""; i++) {
     await page.waitForTimeout(1_000);
-    hash = sql(`SELECT payment_hash FROM openreceive_payments WHERE reference = '${order}' ORDER BY id DESC LIMIT 1`);
+    hash = sql(
+      `SELECT payment_hash FROM openreceive_payments WHERE reference = '${order}' ORDER BY id DESC LIMIT 1`,
+    );
   }
   if (hash === "") throw new Error("the pay page minted no invoice");
   execFileSync("curl", ["-fsS", "-o", "/dev/null", "-X", "POST", `${wallet}/settle/${hash}`]);
   await page.waitForSelector("text=Payment received", { timeout: 120_000 });
-  const paid = sql(`SELECT CONCAT(increment_id, ' ', state, '/', status) FROM sales_order WHERE entity_id = ${order}`);
-  const invoice = sql(`SELECT increment_id FROM sales_invoice WHERE order_id = ${order} AND transaction_id = '${hash}'`);
+  const paid = sql(
+    `SELECT CONCAT(increment_id, ' ', state, '/', status) FROM sales_order WHERE entity_id = ${order}`,
+  );
+  const invoice = sql(
+    `SELECT increment_id FROM sales_invoice WHERE order_id = ${order} AND transaction_id = '${hash}'`,
+  );
   console.log(JSON.stringify({ title, placed, hash, paid, invoice, errors }));
-  if (placed !== "pending_payment" || !paid.endsWith("processing/processing") || invoice === "" || errors.length > 0) {
+  if (
+    placed !== "pending_payment" ||
+    !paid.endsWith("processing/processing") ||
+    invoice === "" ||
+    errors.length > 0
+  ) {
     process.exitCode = 1;
   }
 } finally {

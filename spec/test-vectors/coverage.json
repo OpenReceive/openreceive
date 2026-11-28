@@ -21,7 +21,10 @@
       }
     },
     "dotnet": {
-      "roots": ["packages/dotnet/OpenReceive.Tests", "packages/dotnet/BTCPayServer.Plugins.OpenReceive.Tests"],
+      "roots": [
+        "packages/dotnet/OpenReceive.Tests",
+        "packages/dotnet/BTCPayServer.Plugins.OpenReceive.Tests"
+      ],
       "extensions": [".cs"],
       "exclusions": {
         "provider-route.crypto-usdt": "Provider wizard route data; the wizard is browser-side (@openreceive/provider-data) and neither the .NET engine nor the BTCPay plugin ships one."
