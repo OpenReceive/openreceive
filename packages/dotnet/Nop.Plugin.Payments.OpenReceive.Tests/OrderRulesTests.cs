@@ -1,0 +1,130 @@
+using Nop.Core.Domain.Orders;
+using Nop.Core.Domain.Payments;
+using Nop.Plugin.Payments.OpenReceive.Services;
+
+namespace Nop.Plugin.Payments.OpenReceive.Tests;
+
+public sealed class OrderRulesTests
+{
+    public static Order NewOrder(int id = 7, decimal total = 12.5m, string currency = "USD", decimal rate = 1m) => new()
+    {
+        Id = id,
+        OrderGuid = Guid.NewGuid(),
+        CustomerId = 41,
+        PaymentMethodSystemName = OpenReceiveDefaults.SystemName,
+        PaymentStatus = PaymentStatus.Pending,
+        OrderStatus = OrderStatus.Pending,
+        OrderTotal = total,
+        CustomerCurrencyCode = currency,
+        CurrencyRate = rate,
+        CustomOrderNumber = id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    private static readonly string[] UsdEur = { "USD", "EUR" };
+
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("2147483647", 2147483647)]
+    [InlineData("0", null)]
+    [InlineData("07", null)]
+    [InlineData("-1", null)]
+    [InlineData("1.0", null)]
+    [InlineData(" 1", null)]
+    [InlineData("2147483648", null)]
+    [InlineData("12345678901", null)]
+    [InlineData("", null)]
+    [InlineData("１", null)]
+    public void AReferenceIsAPositiveOrderId(string reference, int? expected) => Assert.Equal(expected, OrderRules.OrderId(reference));
+
+    [Fact]
+    public void TheReferenceIsTheOrderId() => Assert.Equal("7", OrderRules.Reference(NewOrder()));
+
+    [Fact]
+    public void OnlyThisPluginsLiveOrdersArePayable()
+    {
+        Assert.True(OrderRules.IsPayable(NewOrder()));
+        Assert.False(OrderRules.IsPayable(null));
+        Assert.False(OrderRules.IsPayable(NewOrder().WithMethod("Payments.CheckMoneyOrder")));
+        var deleted = NewOrder();
+        deleted.Deleted = true;
+        Assert.False(OrderRules.IsOurs(deleted));
+        var paid = NewOrder();
+        paid.PaymentStatus = PaymentStatus.Paid;
+        Assert.True(OrderRules.IsOurs(paid));
+        Assert.False(OrderRules.IsPayable(paid));
+        var cancelled = NewOrder();
+        cancelled.OrderStatus = OrderStatus.Cancelled;
+        Assert.False(OrderRules.IsPayable(cancelled));
+        var refunded = NewOrder();
+        refunded.PaymentStatus = PaymentStatus.Refunded;
+        Assert.False(OrderRules.IsPayable(refunded));
+        // nopCommerce compares system names without case.
+        Assert.True(OrderRules.IsPayable(NewOrder().WithMethod("payments.openreceive")));
+    }
+
+    [Fact]
+    public void ThePriceIsTheTotalInThePrimaryCurrency()
+    {
+        var price = OrderRules.PriceFor(NewOrder(total: 12.5m), "USD", UsdEur)!;
+        Assert.Equal("USD", price.Currency);
+        Assert.Equal("12.50", price.Value);
+        Assert.Null(price.Sats);
+        Assert.Equal("Order 7", price.Description);
+    }
+
+    [Fact]
+    public void ACustomerCurrencyIsChargedAtTheOrdersOwnRate()
+    {
+        // nopCommerce stores the total in the primary currency and the rate the customer saw.
+        var price = OrderRules.PriceFor(NewOrder(total: 10.00m, currency: "EUR", rate: 0.9234m), "USD", UsdEur)!;
+        Assert.Equal("EUR", price.Currency);
+        Assert.Equal("9.23", price.Value);
+        // Half a cent rounds away from zero, in decimal arithmetic.
+        Assert.Equal("1.01", OrderRules.PriceFor(NewOrder(total: 1.00m, currency: "EUR", rate: 1.005m), "USD", UsdEur)!.Value);
+    }
+
+    [Fact]
+    public void ACurrencyThePriceFeedCannotQuoteFallsBackToThePrimaryOne()
+    {
+        var price = OrderRules.PriceFor(NewOrder(total: 20m, currency: "XOF", rate: 600m), "USD", UsdEur)!;
+        Assert.Equal("USD", price.Currency);
+        Assert.Equal("20.00", price.Value);
+        Assert.Null(OrderRules.PriceFor(NewOrder(currency: "XOF"), "XOF", UsdEur));
+    }
+
+    [Fact]
+    public void NothingIsPricedForAnOrderThatIsNotPayable()
+    {
+        var paid = NewOrder();
+        paid.PaymentStatus = PaymentStatus.Paid;
+        Assert.Null(OrderRules.PriceFor(paid, "USD", UsdEur));
+        Assert.Null(OrderRules.PriceFor(NewOrder(total: 0m), "USD", UsdEur));
+        Assert.Null(OrderRules.PriceFor(NewOrder(total: 0.004m), "USD", UsdEur));
+        Assert.Null(OrderRules.PriceFor(null, "USD", UsdEur));
+    }
+
+    [Fact]
+    public void ACustomOrderNumberNamesThePurchase()
+    {
+        var order = NewOrder();
+        order.CustomOrderNumber = "2026-0042";
+        Assert.Equal("Order 2026-0042", OrderRules.PriceFor(order, "USD", UsdEur)!.Description);
+    }
+
+    [Fact]
+    public void ThePriceCurrenciesAreTheStoresQuotableOnes()
+    {
+        Assert.Equal(new[] { "USD", "EUR", "GBP" }, OrderRules.PriceCurrencies("usd", new[] { "EUR", "USD", "XOF", "GBP", null, "", "EURO" }));
+        Assert.Equal(new[] { "EUR" }, OrderRules.PriceCurrencies("XOF", new[] { "EUR" }));
+        Assert.Empty(OrderRules.PriceCurrencies("XOF", Array.Empty<string>()));
+    }
+}
+
+internal static class OrderTestExtensions
+{
+    public static Order WithMethod(this Order order, string systemName)
+    {
+        order.PaymentMethodSystemName = systemName;
+        return order;
+    }
+}
