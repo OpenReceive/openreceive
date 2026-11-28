@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) 2026 OpenReceive contributors. MIT License.
+ */
+-->
+<!--
+    The OpenReceive engine's two tables, as its PaymentsSchema::statements('mysql')
+    declares them: same columns, types, nullability, defaults, keys and index
+    columns (tests/SchemaTest.php compares the two). Magento's declarative
+    schema has no CHECK constraints and no fractional-second DATETIME; the
+    engine writes whole seconds and validates each status and payment hash
+    itself. The schema_version row is the data patch StampSchemaVersion.
+-->
+<schema xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Setup/Declaration/Schema/etc/schema.xsd">
+    <table name="openreceive_payments" resource="default" engine="innodb" comment="OpenReceive payment attempts">
+        <column xsi:type="bigint" name="id" unsigned="false" nullable="false" identity="true" comment="Attempt ID"/>
+        <column xsi:type="varchar" name="reference" nullable="false" length="255" comment="Order entity ID"/>
+        <column xsi:type="varchar" name="payment_hash" nullable="false" length="64" comment="Lightning payment hash"/>
+        <column xsi:type="varchar" name="status" nullable="false" length="255" default="pending" comment="Attempt status"/>
+        <column xsi:type="varchar" name="status_reason" nullable="true" length="255" comment="Status reason"/>
+        <column xsi:type="datetime" name="paid_at" nullable="true" comment="Paid at"/>
+        <column xsi:type="datetime" name="expires_at" nullable="false" comment="Invoice expires at"/>
+        <column xsi:type="text" name="checkout_data" nullable="false" comment="Checkout data"/>
+        <column xsi:type="text" name="swap_data" nullable="true" comment="Server-only swap data"/>
+        <column xsi:type="varchar" name="client_ip" nullable="true" length="255" comment="Client IP bucket"/>
+        <column xsi:type="datetime" name="inserted_at" nullable="false" comment="Inserted at"/>
+        <column xsi:type="datetime" name="created_at" nullable="false" comment="Created at"/>
+        <column xsi:type="datetime" name="updated_at" nullable="false" comment="Updated at"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="id"/>
+        </constraint>
+        <constraint xsi:type="unique" referenceId="OPENRECEIVE_PAYMENTS_PAYMENT_HASH">
+            <column name="payment_hash"/>
+        </constraint>
+        <index referenceId="OPENRECEIVE_PAYMENTS_REFERENCE_CREATED_AT" indexType="btree">
+            <column name="reference"/>
+            <column name="created_at"/>
+        </index>
+        <index referenceId="OPENRECEIVE_PAYMENTS_STATUS_CREATED_AT" indexType="btree">
+            <column name="status"/>
+            <column name="created_at"/>
+        </index>
+        <index referenceId="OPENRECEIVE_PAYMENTS_CLIENT_IP_INSERTED_AT" indexType="btree">
+            <column name="client_ip"/>
+            <column name="inserted_at"/>
+        </index>
+    </table>
+    <table name="openreceive_meta" resource="default" engine="innodb" comment="OpenReceive reconcile gate and schema version">
+        <column xsi:type="varchar" name="key" nullable="false" length="191" comment="Key"/>
+        <column xsi:type="text" name="value" nullable="false" comment="Value"/>
+        <column xsi:type="bigint" name="rev" unsigned="false" nullable="false" default="0" comment="Revision"/>
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="key"/>
+        </constraint>
+    </table>
+</schema>

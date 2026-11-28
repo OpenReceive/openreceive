@@ -1,0 +1,121 @@
+<?php
+/**
+ * Copyright (c) 2026 OpenReceive contributors. MIT License.
+ */
+declare(strict_types=1);
+
+namespace OpenReceive\Payment\Controller\Pay;
+
+use Magento\Checkout\Model\Session as CheckoutSession;
+use Magento\Customer\Model\Session as CustomerSession;
+use Magento\Framework\App\Action\HttpGetActionInterface;
+use Magento\Framework\App\RequestInterface;
+use Magento\Framework\Controller\Result\ForwardFactory;
+use Magento\Framework\Controller\Result\RedirectFactory;
+use Magento\Framework\Controller\ResultInterface;
+use Magento\Framework\View\Result\PageFactory;
+use OpenReceive\Payment\Block\Pay as PayBlock;
+use OpenReceive\Payment\Model\Host;
+use OpenReceive\Payment\Model\Runtime;
+
+/**
+ * The order's pay page, /openreceive/pay?order=<entity id>&token=<token>.
+ * The link is the customer's to keep: it opens the same checkout until the
+ * order is paid, then says so. Opening it lets this browser's session pay
+ * the order (see Host::authorize). Without parameters, right after checkout,
+ * it sends the customer on to their just-placed order's link.
+ */
+class Index implements HttpGetActionInterface
+{
+    /** @var RequestInterface */
+    private RequestInterface $request;
+
+    /** @var PageFactory */
+    private PageFactory $pageFactory;
+
+    /** @var RedirectFactory */
+    private RedirectFactory $redirectFactory;
+
+    /** @var ForwardFactory */
+    private ForwardFactory $forwardFactory;
+
+    /** @var CheckoutSession */
+    private CheckoutSession $checkoutSession;
+
+    /** @var CustomerSession */
+    private CustomerSession $customerSession;
+
+    /** @var Host */
+    private Host $host;
+
+    /** @var Runtime */
+    private Runtime $runtime;
+
+    /**
+     * @param RequestInterface $request
+     * @param PageFactory $pageFactory
+     * @param RedirectFactory $redirectFactory
+     * @param ForwardFactory $forwardFactory
+     * @param CheckoutSession $checkoutSession
+     * @param CustomerSession $customerSession
+     * @param Host $host
+     * @param Runtime $runtime
+     */
+    public function __construct(
+        RequestInterface $request,
+        PageFactory $pageFactory,
+        RedirectFactory $redirectFactory,
+        ForwardFactory $forwardFactory,
+        CheckoutSession $checkoutSession,
+        CustomerSession $customerSession,
+        Host $host,
+        Runtime $runtime
+    ) {
+        $this->request = $request;
+        $this->pageFactory = $pageFactory;
+        $this->redirectFactory = $redirectFactory;
+        $this->forwardFactory = $forwardFactory;
+        $this->checkoutSession = $checkoutSession;
+        $this->customerSession = $customerSession;
+        $this->host = $host;
+        $this->runtime = $runtime;
+    }
+
+    /**
+     * The pay page, a redirect to it, or the store's 404.
+     *
+     * @return ResultInterface
+     */
+    public function execute(): ResultInterface
+    {
+        $reference = (string) $this->request->getParam('order', '');
+        if ($reference === '') {
+            $order = $this->host->order((string) (int) $this->checkoutSession->getLastOrderId());
+            if ($order === null) {
+                return $this->redirectFactory->create()->setPath('checkout/cart');
+            }
+            $this->host->grant($order);
+            return $this->redirectFactory->create()->setUrl($this->runtime->payUrl($order));
+        }
+
+        $order = $this->host->order($reference);
+        $customerId = $order === null ? 0 : (int) $order->getCustomerId();
+        $allowed = $order !== null && (
+            $this->runtime->payTokenMatches($order, $this->request->getParam('token'))
+            || ($customerId > 0 && $this->customerSession->isLoggedIn() && (int) $this->customerSession->getCustomerId() === $customerId)
+        );
+        if (!$allowed) {
+            return $this->forwardFactory->create()->forward('noroute');
+        }
+        $this->host->grant($order);
+
+        $page = $this->pageFactory->create();
+        $page->getConfig()->getTitle()->set(__('Pay for order #%1', $order->getIncrementId()));
+        $page->getConfig()->setRobots('NOINDEX,NOFOLLOW');
+        $block = $page->getLayout()->getBlock('openreceive.pay');
+        if ($block instanceof PayBlock) {
+            $block->setOrder($order);
+        }
+        return $page;
+    }
+}

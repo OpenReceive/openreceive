@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) 2026 OpenReceive contributors. MIT License.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <referenceContainer name="content">
+            <block class="OpenReceive\Payment\Block\PayLink" name="openreceive.pay.link" template="OpenReceive_Payment::pay-link.phtml" before="-" cacheable="false">
+                <arguments>
+                    <argument name="source" xsi:type="string">checkout</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

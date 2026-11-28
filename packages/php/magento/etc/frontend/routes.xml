@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright (c) 2026 OpenReceive contributors. MIT License.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:App/etc/routes.xsd">
+    <router id="standard">
+        <!-- /openreceive/pay: the order's pay page. -->
+        <route id="openreceive" frontName="openreceive">
+            <module name="OpenReceive_Payment"/>
+        </route>
+    </router>
+</config>
