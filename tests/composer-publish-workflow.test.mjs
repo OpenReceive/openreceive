@@ -23,6 +23,7 @@ const identities = [];
 for (const [flag, expectedKey] of [
   ["--remote-openreceive", "fixture engine key\\n"],
   ["--remote-laravel", "fixture laravel key\\n"],
+  ["--remote-symfony", "fixture symfony key\\n"],
 ]) {
   const remote = args[args.indexOf(flag) + 1];
   const alias = remote.match(/^git@([^:]+):/)[1];
@@ -43,7 +44,7 @@ for (const [flag, expectedKey] of [
 }
 writeFileSync(process.env.COMPOSER_TEST_REPORT, JSON.stringify({
   args, identities,
-  secretsRemoved: process.env.COMPOSER_OPENRECEIVE_SSH_KEY === undefined && process.env.COMPOSER_LARAVEL_SSH_KEY === undefined,
+  secretsRemoved: process.env.COMPOSER_OPENRECEIVE_SSH_KEY === undefined && process.env.COMPOSER_LARAVEL_SSH_KEY === undefined && process.env.COMPOSER_SYMFONY_SSH_KEY === undefined,
 }));
 process.exit(Number(process.env.COMPOSER_TEST_EXIT));
 `;
@@ -74,12 +75,13 @@ function runPublish(t, overrides = {}) {
       COMPOSER_TEST_EXIT: "0",
       COMPOSER_OPENRECEIVE_SSH_KEY: "fixture engine key",
       COMPOSER_LARAVEL_SSH_KEY: "fixture laravel key",
+      COMPOSER_SYMFONY_SSH_KEY: "fixture symfony key",
       COMPOSER_BOOTSTRAP: "false",
       ...overrides,
     },
   });
   assert.deepEqual(readdirSync(runnerTemp), [], "temporary credentials must be removed on exit");
-  assert.doesNotMatch(result.stdout + result.stderr, /fixture (engine|laravel) key/);
+  assert.doesNotMatch(result.stdout + result.stderr, /fixture (engine|laravel|symfony) key/);
   return { result, reportPath };
 }
 
@@ -92,9 +94,13 @@ test("Composer publishing selects one private key per remote and pins GitHub's h
   assert.equal(secretsRemoved, true);
   assert.deepEqual(
     identities.map(({ remote }) => remote.split(":")[1]),
-    ["OpenReceive/openreceive-php.git", "OpenReceive/openreceive-laravel.git"],
+    [
+      "OpenReceive/openreceive-php.git",
+      "OpenReceive/openreceive-laravel.git",
+      "OpenReceive/openreceive-symfony.git",
+    ],
   );
-  assert.notEqual(identities[0].identityFiles[0], identities[1].identityFiles[0]);
+  assert.equal(new Set(identities.map(({ identityFiles }) => identityFiles[0])).size, 3);
   for (const { config, identityFiles, keyMatches, mode, hostKey } of identities) {
     assert.equal(identityFiles.length, 1);
     assert.equal(keyMatches, true);
@@ -114,22 +120,26 @@ test("Composer publishing selects one private key per remote and pins GitHub's h
   }
 });
 
-test("Composer bootstrap pushes both remotes without polling unregistered packages", (t) => {
+test("Composer bootstrap pushes every remote without polling unregistered packages", (t) => {
   const { result, reportPath } = runPublish(t, { COMPOSER_BOOTSTRAP: "true" });
   assert.equal(result.status, 0, result.stderr);
   const { args, identities } = JSON.parse(readFileSync(reportPath, "utf8"));
   assert.equal(args.includes("--skip-packagist"), true);
-  assert.equal(identities.length, 2);
-  assert.match(result.stdout, /Submit them/);
+  assert.equal(identities.length, 3);
+  assert.match(result.stdout, /Submit any new one/);
 });
 
 test("Composer publishing preserves failures and removes temporary credentials", (t) => {
   const { result } = runPublish(t, { COMPOSER_TEST_EXIT: "37" });
   assert.equal(result.status, 37, result.stderr);
-  assert.doesNotMatch(result.stdout, /Published|Both split repositories pushed/);
+  assert.doesNotMatch(result.stdout, /Published|All split repositories pushed/);
 });
 
-for (const secret of ["COMPOSER_OPENRECEIVE_SSH_KEY", "COMPOSER_LARAVEL_SSH_KEY"]) {
+for (const secret of [
+  "COMPOSER_OPENRECEIVE_SSH_KEY",
+  "COMPOSER_LARAVEL_SSH_KEY",
+  "COMPOSER_SYMFONY_SSH_KEY",
+]) {
   test(`Composer publishing stops before the publisher when ${secret} is missing`, (t) => {
     const { result, reportPath } = runPublish(t, { [secret]: "" });
     assert.equal(result.status, 1);

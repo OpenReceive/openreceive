@@ -70,6 +70,14 @@ export const COMPOSER_PACKAGES = [
     remote: "composer-laravel",
     lockstep: ["openreceive/openreceive"],
   },
+  {
+    name: "openreceive/symfony-bundle",
+    short: "symfony",
+    dir: SYMFONY_DIR,
+    splitRepo: "OpenReceive/openreceive-symfony",
+    remote: "composer-symfony",
+    lockstep: ["openreceive/openreceive"],
+  },
 ];
 
 const SEMVER_PATTERN =
@@ -406,6 +414,7 @@ function usage() {
     "  --remote-openreceive <x>   Push target for openreceive/openreceive: a URL or a git remote name",
     "                             (default: the `composer-openreceive` remote, else git@github.com:OpenReceive/openreceive-php.git).",
     "  --remote-laravel <x>       Same for openreceive/laravel (default `composer-laravel`, else OpenReceive/openreceive-laravel).",
+    "  --remote-symfony <x>       Same for openreceive/symfony-bundle (default `composer-symfony`, else OpenReceive/openreceive-symfony).",
     "  --branch <name>            Split repository branch to push (default: main).",
     "  --dry-run                  Print the git pushes and the Packagist poll without doing them.",
     "  --allow-dirty              Allow publish from a dirty worktree.",

@@ -1,11 +1,12 @@
 name: Publish Composer
 
-# Pushes the two Composer packages to their read-only split repositories —
-# OpenReceive/openreceive-php (openreceive/openreceive) and OpenReceive/openreceive-laravel
-# (openreceive/laravel) — which Packagist watches: a `v*` tag there IS the
+# Pushes the Composer packages to their read-only split repositories —
+# OpenReceive/openreceive-php (openreceive/openreceive), OpenReceive/openreceive-laravel
+# (openreceive/laravel) and OpenReceive/openreceive-symfony (openreceive/symfony-bundle)
+# — which Packagist watches: a `v*` tag there IS the
 # release. Packagist cannot read a monorepo, so tools/release/composer-release.mjs
 # builds each split (`git subtree split` of the package directory plus, for the
-# Laravel adapter, one commit that strips the monorepo's path repository) and
+# framework adapters, one commit that strips the monorepo's path repository) and
 # force-pushes main and creates an immutable tag. Each repository has its own
 # write-enabled deploy key, stored in the `packagist` environment. Configure
 # that environment with a required reviewer, no admin bypass, and v* tags only
@@ -22,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       bootstrap:
-        description: "First publication: push both repos without waiting for Packagist"
+        description: "First publication: push every split repo without waiting for Packagist"
         type: boolean
         required: false
         default: false
@@ -78,10 +79,11 @@ jobs:
         env:
           COMPOSER_OPENRECEIVE_SSH_KEY: ${{ secrets.COMPOSER_OPENRECEIVE_SSH_KEY }}
           COMPOSER_LARAVEL_SSH_KEY: ${{ secrets.COMPOSER_LARAVEL_SSH_KEY }}
+          COMPOSER_SYMFONY_SSH_KEY: ${{ secrets.COMPOSER_SYMFONY_SSH_KEY }}
           COMPOSER_BOOTSTRAP: ${{ github.event_name == 'workflow_dispatch' && inputs.bootstrap || false }}
         run: |
           set -euo pipefail
-          for secret in COMPOSER_OPENRECEIVE_SSH_KEY COMPOSER_LARAVEL_SSH_KEY; do
+          for secret in COMPOSER_OPENRECEIVE_SSH_KEY COMPOSER_LARAVEL_SSH_KEY COMPOSER_SYMFONY_SSH_KEY; do
             if [ -z "${!secret:-}" ]; then
               echo "${secret} is not set in the packagist environment." >&2
               exit 1
@@ -92,7 +94,8 @@ jobs:
           trap 'rm -rf -- "$composer_ssh_dir"' EXIT
           printf '%s\n' "${COMPOSER_OPENRECEIVE_SSH_KEY}" > "$composer_ssh_dir/openreceive"
           printf '%s\n' "${COMPOSER_LARAVEL_SSH_KEY}" > "$composer_ssh_dir/laravel"
-          unset COMPOSER_OPENRECEIVE_SSH_KEY COMPOSER_LARAVEL_SSH_KEY
+          printf '%s\n' "${COMPOSER_SYMFONY_SSH_KEY}" > "$composer_ssh_dir/symfony"
+          unset COMPOSER_OPENRECEIVE_SSH_KEY COMPOSER_LARAVEL_SSH_KEY COMPOSER_SYMFONY_SSH_KEY
           cat > "$composer_ssh_dir/known_hosts" <<'HOSTS'
           github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
           HOSTS
@@ -101,6 +104,8 @@ jobs:
             IdentityFile "$composer_ssh_dir/openreceive"
           Host composer-laravel
             IdentityFile "$composer_ssh_dir/laravel"
+          Host composer-symfony
+            IdentityFile "$composer_ssh_dir/symfony"
           Host *
             HostName github.com
             HostKeyAlias github.com
@@ -118,6 +123,7 @@ jobs:
           publish_args=(
             --remote-openreceive git@composer-openreceive:OpenReceive/openreceive-php.git
             --remote-laravel git@composer-laravel:OpenReceive/openreceive-laravel.git
+            --remote-symfony git@composer-symfony:OpenReceive/openreceive-symfony.git
           )
           if [ "${COMPOSER_BOOTSTRAP}" = "true" ]; then
             publish_args+=(--skip-packagist)
@@ -125,7 +131,7 @@ jobs:
           node tools/release/composer-release.mjs publish \
             "${publish_args[@]}"
           if [ "${COMPOSER_BOOTSTRAP}" = "true" ]; then
-            echo "Both split repositories pushed. Submit them at https://packagist.org/packages/submit next."
+            echo "All split repositories pushed. Submit any new one at https://packagist.org/packages/submit next."
           else
-            echo "Published https://packagist.org/packages/openreceive/openreceive and https://packagist.org/packages/openreceive/laravel"
+            echo "Published https://packagist.org/packages/openreceive/openreceive, https://packagist.org/packages/openreceive/laravel and https://packagist.org/packages/openreceive/symfony-bundle"
           fi

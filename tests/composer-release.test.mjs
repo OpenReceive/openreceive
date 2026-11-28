@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const publisher = fileURLToPath(new URL("../tools/release/composer-release.mjs", import.meta.url));
 
-test("Composer retries reproduce both version tags across runner identities and dates", (t) => {
+test("Composer retries reproduce every version tag across runner identities and dates", (t) => {
   const directory = mkdtempSync(path.join(tmpdir(), "composer-retry-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const root = path.join(directory, "source");
@@ -29,6 +29,7 @@ test("Composer retries reproduce both version tags across runner identities and 
   git("init", "--initial-branch=main");
   mkdirSync(path.join(root, "packages/php/openreceive/src"), { recursive: true });
   mkdirSync(path.join(root, "packages/php/laravel"), { recursive: true });
+  mkdirSync(path.join(root, "packages/php/symfony"), { recursive: true });
   writeFileSync(path.join(root, ".gitignore"), ".release/\n");
   writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3" }));
   writeFileSync(
@@ -47,9 +48,17 @@ test("Composer retries reproduce both version tags across runner identities and 
       repositories: [{ type: "path", url: "../openreceive" }],
     }),
   );
+  writeFileSync(
+    path.join(root, "packages/php/symfony/composer.json"),
+    JSON.stringify({
+      name: "openreceive/symfony-bundle",
+      require: { "openreceive/openreceive": "~1.2.3" },
+      repositories: [{ type: "path", url: "../openreceive" }],
+    }),
+  );
   git("add", ".");
   git("commit", "-m", "Fixture packages");
-  const remotes = ["openreceive", "laravel"].map((name) => {
+  const remotes = ["openreceive", "laravel", "symfony"].map((name) => {
     const remote = path.join(directory, `${name}.git`);
     git("init", "--bare", remote);
     return remote;
@@ -67,6 +76,8 @@ test("Composer retries reproduce both version tags across runner identities and 
         remotes[0],
         "--remote-laravel",
         remotes[1],
+        "--remote-symfony",
+        remotes[2],
       ],
       { cwd: root, env, encoding: "utf8", stdio: "pipe" },
     );
@@ -103,7 +114,7 @@ test("Composer retries reproduce both version tags across runner identities and 
   publish();
   const secondTags = remotes.map((remote) => git("--git-dir", remote, "rev-parse", "v1.2.3"));
   assert.deepEqual(secondTags, firstTags);
-  for (const [index, name] of ["openreceive", "laravel"].entries()) {
+  for (const [index, name] of ["openreceive", "laravel", "symfony"].entries()) {
     const record = JSON.parse(
       readFileSync(path.join(root, `.release/composer/1.2.3/${name}.json`), "utf8"),
     );

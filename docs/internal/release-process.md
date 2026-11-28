@@ -57,7 +57,7 @@ Six destinations, six publishers:
 | npm (17 packages) | GitHub Actions, `.github/workflows/publish-npm.yml`, through `tools/release/npm-release.mjs publish` | none stored: OIDC Trusted Publishing, approved per run in the `npm` environment |
 | RubyGems (3 gems) | GitHub Actions, `.github/workflows/publish-gems.yml` | none stored: OIDC Trusted Publishing, approved per run in the `rubygems` environment |
 | PyPI (1 distribution) | GitHub Actions, `.github/workflows/publish-pypi.yml` | none stored: OIDC Trusted Publishing, approved per run in the `pypi` environment |
-| Packagist (2 packages) | GitHub Actions, `.github/workflows/publish-composer.yml`. It pushes the split repositories that Packagist watches. | separate write-enabled deploy keys: `COMPOSER_OPENRECEIVE_SSH_KEY` for `OpenReceive/openreceive-php`, `COMPOSER_LARAVEL_SSH_KEY` for `OpenReceive/openreceive-laravel`, both in the protected `packagist` environment |
+| Packagist (3 packages) | GitHub Actions, `.github/workflows/publish-composer.yml`. It pushes the split repositories that Packagist watches. | separate write-enabled deploy keys: `COMPOSER_OPENRECEIVE_SSH_KEY` for `OpenReceive/openreceive-php`, `COMPOSER_LARAVEL_SSH_KEY` for `OpenReceive/openreceive-laravel`, `COMPOSER_SYMFONY_SSH_KEY` for `OpenReceive/openreceive-symfony`, all in the protected `packagist` environment |
 | GitHub release | the maintainer's machine, `gh release create` | `gh` login for the OpenReceive account (`GH_CONFIG_DIR` from `.env.release`) |
 | Odoo Apps store (1 module) | the maintainer's machine, `npm run release:odoo-apps:publish`. It pushes the branches of `OpenReceive/odoo` that the store scans. | the same SSH access that pushes `master` (the host of this checkout's `origin`) |
 
@@ -156,21 +156,23 @@ create accounts or enforce environment reviewer settings.
   release.
 - Packagist has no upload API and cannot read a monorepo. So each Composer
   package lives in its own read-only split repository:
-  `OpenReceive/openreceive-php` for `openreceive/openreceive`, and
-  `OpenReceive/openreceive-laravel` for `openreceive/laravel`. Each is
+  `OpenReceive/openreceive-php` for `openreceive/openreceive`,
+  `OpenReceive/openreceive-laravel` for `openreceive/laravel`, and
+  `OpenReceive/openreceive-symfony` for `openreceive/symfony-bundle`. Each is
   registered on packagist.org with the Packagist GitHub App (or its webhook),
   so pushed tags become versions. To set this up:
-  1. Create a [Packagist account](https://packagist.org/register/) and the two
+  1. Create a [Packagist account](https://packagist.org/register/) and the
      empty public repositories.
   2. Protect the `packagist` GitHub environment before adding credentials: a
      required reviewer, no administrator bypass, and `v*` tags only.
-  3. Generate **two different** ed25519 key pairs without passphrases, so
+  3. Generate **a different** ed25519 key pair per repository, without passphrases, so
      publishing can run unattended.
   4. Add each public key as a deploy key with **Allow write access** on its
      split repository.
   5. In that environment, store the engine private key as
-     `COMPOSER_OPENRECEIVE_SSH_KEY` and the Laravel private key as
-     `COMPOSER_LARAVEL_SSH_KEY`. [GitHub deploy keys cannot
+     `COMPOSER_OPENRECEIVE_SSH_KEY`, the Laravel private key as
+     `COMPOSER_LARAVEL_SSH_KEY` and the Symfony private key as
+     `COMPOSER_SYMFONY_SSH_KEY`. [GitHub deploy keys cannot
      be reused across repositories](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys).
 
   The workflow picks each key through a separate SSH alias and pins GitHub's
