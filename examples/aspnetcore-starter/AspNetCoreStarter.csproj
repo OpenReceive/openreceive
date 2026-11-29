@@ -16,9 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The OpenReceive packages are not on NuGet yet, so the starter builds them from this
-         repository. Once they are, `dotnet add package OpenReceive.AspNetCore` replaces
-         this reference (it brings the OpenReceive engine with it). -->
+    <!-- The starter builds the OpenReceive packages from this repository, so it runs the
+         code beside it. Your own app uses `dotnet add package OpenReceive.AspNetCore`
+         instead (it brings the OpenReceive engine with it). -->
     <ProjectReference Include="../../packages/dotnet/OpenReceive.AspNetCore/OpenReceive.AspNetCore.csproj" />
   </ItemGroup>
 
