@@ -33,6 +33,7 @@ import {
   updatePhpVersions,
 } from "./composer-release.mjs";
 import { GEM_NAMES, gemDir, gemVersionFilePath } from "./gem-release.mjs";
+import { DOTNET_PACKAGE_CSPROJS, updateDotnetPackageVersions } from "./nuget-release.mjs";
 import { PYTHON_VERSION_FILE, pep440Version, updatePythonVersion } from "./pypi-release.mjs";
 
 const PUBLIC_PACKAGE_NAMES = OPENRECEIVE_PUBLIC_PACKAGE_NAMES;
@@ -284,6 +285,9 @@ function updateVersions(root, targetVersion) {
   // editable project, so nothing else in packages/python moves.
   changed.push(...updatePythonVersion(root, targetVersion));
   changed.push(...updatePhpVersions(root, targetVersion));
+  // The NuGet packages (OpenReceive, OpenReceive.AspNetCore) read their version
+  // from each csproj's <Version>; the BTCPay and nopCommerce plugins keep theirs.
+  changed.push(...updateDotnetPackageVersions(root, targetVersion));
   changed.push(...refreshPathGemLockfiles(root));
   changed.push(...updateTextVersionReferences(root, currentVersion, targetVersion));
   run("npm", ["install", "--package-lock-only", "--ignore-scripts"], root, {
@@ -532,6 +536,7 @@ function dryRunPrepare(root, targetVersion) {
       ...packageChangelogPaths(root).map((changelogPath) => path.relative(root, changelogPath)),
       PYTHON_VERSION_FILE,
       PHP_VERSION_FILE,
+      ...DOTNET_PACKAGE_CSPROJS,
       LARAVEL_COMPOSER_JSON,
       SYMFONY_COMPOSER_JSON,
       "packages/php/symfony/composer.lock",

@@ -224,6 +224,9 @@ Run from the repo root on a clean, current `master`.
    - the Ruby gem `VERSION` constants
    - the Python `_version.py` (PEP 440)
    - the PHP `OpenReceive\Version::VERSION`
+   - the `<Version>` of the two NuGet packages' csproj files
+     (`packages/dotnet/OpenReceive` and `packages/dotnet/OpenReceive.AspNetCore`);
+     the BTCPay Server and nopCommerce plugins keep their own versions
    - the Laravel package's `~X.Y.Z` constraint on the engine
    - the root, per-gem and `packages/js/vendure` changelog headings (`## <x.y.z> - Unreleased`)
    - the path-gem `Gemfile.lock` of the Rails example

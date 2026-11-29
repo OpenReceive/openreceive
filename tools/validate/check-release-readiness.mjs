@@ -12,6 +12,7 @@ import {
 } from "../release/composer-release.mjs";
 import { DOTNET_PLUGIN_CSPROJ, readDotnetPluginVersion } from "../release/dotnet-plugin.mjs";
 import { GEM_NAMES, gemDir, readGemVersion } from "../release/gem-release.mjs";
+import { dotnetPackageVersionFindings } from "../release/nuget-release.mjs";
 import {
   PYTHON_PACKAGE_DIR,
   PYTHON_VERSION_FILE,
@@ -242,6 +243,10 @@ for (const { relativePath, manifest } of packages) {
     `${DOTNET_PLUGIN_CSPROJ}: plugin version must be a numeric System.Version`,
   );
 }
+
+// The NuGet packages (OpenReceive, OpenReceive.AspNetCore) release in lockstep:
+// release:prepare moves each csproj's <Version>.
+for (const finding of dotnetPackageVersionFindings(root, releaseVersion)) fail(finding);
 
 // Ruby gems release in lockstep with the npm workspace version.
 for (const gemName of GEM_NAMES) {
