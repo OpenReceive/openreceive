@@ -185,7 +185,7 @@ internal sealed class OpenReceiveCommands(IServiceProvider services, TextWriter 
         {
             lines = await runtime.DoctorAsync(!skipWallet, cancellationToken).ConfigureAwait(false);
             lines = lines.Select(line => line.StartsWith("Agent skills:", StringComparison.Ordinal) ? Doctor.AgentSkillsLine(cwd, Environment.GetEnvironmentVariable("HOME")) : line).ToList();
-            hostProblem = HostResolutionProblem(runtime.HostType);
+            hostProblem = await HostResolutionProblemAsync(runtime.HostType).ConfigureAwait(false);
             tables = await runtime.TablesReportAsync(cancellationToken).ConfigureAwait(false);
         }
         foreach (var raw in lines)
@@ -236,11 +236,12 @@ internal sealed class OpenReceiveCommands(IServiceProvider services, TextWriter 
     }
 
     /// <summary>Why DI cannot build the host (a DbContext it takes is not registered, say); null when it can.</summary>
-    private string? HostResolutionProblem(Type hostType)
+    private async Task<string?> HostResolutionProblemAsync(Type hostType)
     {
         try
         {
-            using var scope = services.CreateScope();
+            // Async disposal: a scoped DbContext (or any IAsyncDisposable-only service) disposes cleanly.
+            await using var scope = services.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService(hostType);
             return null;
         }
@@ -295,15 +296,36 @@ internal sealed class OpenReceiveCommands(IServiceProvider services, TextWriter 
 
     private async Task<int> InstallAsync(IReadOnlyDictionary<string, string?> options)
     {
-        var directory = ProjectDirectory ?? services.GetService<IHostEnvironment>()?.ContentRootPath ?? Directory.GetCurrentDirectory();
+        var directory = ProjectDirectory ?? FindProjectDirectory();
         var result = new OpenReceiveScaffold(directory, AppAssembly, Now(), DialectFromRuntime()).Install(
             options.GetValueOrDefault("namespace"),
             options.GetValueOrDefault("context"),
             options.GetValueOrDefault("dialect"),
             options.ContainsKey("sql"),
             options.ContainsKey("force"));
+        await stdout.WriteLineAsync($"openreceive install in {directory}").ConfigureAwait(false);
         foreach (var line in result) await stdout.WriteLineAsync(line).ConfigureAwait(false);
         return 0;
+    }
+
+    /// <summary>
+    /// The app's project folder: the content root when it holds the .csproj (dotnet run from the
+    /// project), else the folder above the build output that holds &lt;AssemblyName&gt;.csproj
+    /// (dotnet run --project from elsewhere), else the content root.
+    /// </summary>
+    private string FindProjectDirectory()
+    {
+        var root = services.GetService<IHostEnvironment>()?.ContentRootPath ?? Directory.GetCurrentDirectory();
+        if (Directory.Exists(root) && Directory.GetFiles(root, "*.csproj").Length == 1) return root;
+        var name = AppAssembly?.GetName().Name;
+        if (name is not null)
+        {
+            for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, name + ".csproj"))) return dir.FullName;
+            }
+        }
+        return root;
     }
 
     /// <summary>The dialect of the database AddOpenReceive was given, when it was.</summary>
