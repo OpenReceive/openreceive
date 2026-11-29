@@ -194,6 +194,22 @@
       "public": false
     },
     {
+      "slug": "draft-quickstart-nopcommerce",
+      "title": "Draft: nopCommerce Quickstart (publish with the first nopCommerce release)",
+      "source_path": "docs/internal/drafts/draft-quickstart-nopcommerce.md",
+      "category": "internal",
+      "audience": "contributor",
+      "public": false
+    },
+    {
+      "slug": "draft-agent-directions-nopcommerce",
+      "title": "Draft: Agent Directions for nopCommerce (publish with the first nopCommerce release)",
+      "source_path": "docs/internal/drafts/draft-agent-directions-nopcommerce.md",
+      "category": "internal",
+      "audience": "contributor",
+      "public": false
+    },
+    {
       "slug": "quickstart-btcpay",
       "title": "BTCPay Server Quickstart",
       "source_path": "docs/guides/quickstart-btcpay.md",

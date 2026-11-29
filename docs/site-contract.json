@@ -3438,6 +3438,14 @@
       "slug": "draft-agent-directions-aspnetcore"
     },
     {
+      "source": "docs/internal/drafts/draft-quickstart-nopcommerce.md",
+      "slug": "draft-quickstart-nopcommerce"
+    },
+    {
+      "source": "docs/internal/drafts/draft-agent-directions-nopcommerce.md",
+      "slug": "draft-agent-directions-nopcommerce"
+    },
+    {
       "source": "docs/internal/README.md",
       "slug": "internal"
     },
