@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.5 - Unreleased
+
+- Fixed: a payment check that answers "settled" now finds its order placed
+  even while the scheduled task is adding that payment to the order; the
+  routes wait for any order the plugin is placing before they answer.
+
 ## 0.6.4 - 2026-11-29
 
 - No changes to the plugin's own code. Released with the complete 0.6.4

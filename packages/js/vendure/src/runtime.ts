@@ -83,6 +83,8 @@ interface Runtime {
   handler?: Promise<HttpHandler>;
   /** References whose payment settled in this process, not yet added to their orders. */
   readonly settled: Set<string>;
+  /** Payments being added to their orders right now, by a route or the scheduled task. */
+  readonly placing: Set<Promise<void>>;
   /** References whose orders Vendure would not take the payment for, with the number of tries. */
   readonly failures: Map<string, number>;
 }
@@ -101,7 +103,7 @@ const ORDER_RELATIONS = {
 
 function runtime(): Runtime {
   const scope = globalThis as { [RUNTIME]?: Runtime };
-  scope[RUNTIME] ??= { settled: new Set(), failures: new Map() };
+  scope[RUNTIME] ??= { settled: new Set(), placing: new Set(), failures: new Map() };
   return scope[RUNTIME];
 }
 
@@ -415,12 +417,25 @@ async function paidAttempt(reference: string): Promise<PaymentRecord | undefined
   return settledAttempt(records.filter((record) => (record.statusReason ?? null) === null));
 }
 
-/** Adds the payments that settled in this process to their orders. */
+/**
+ * Adds the payments that settled in this process to their orders, then waits
+ * for any order the scheduled task or another request is placing right now:
+ * that one may have taken this request's payment off the queue, and a route
+ * that answers "settled" must find its order placed.
+ */
 export async function placePaidOrders(): Promise<void> {
   const state = runtime();
   const queued = [...state.settled];
   state.settled.clear();
-  for (const reference of queued) await placeOrder(reference);
+  for (const reference of queued) await trackedPlaceOrder(reference);
+  await Promise.all([...state.placing]);
+}
+
+function trackedPlaceOrder(reference: string): Promise<void> {
+  const { placing } = runtime();
+  const running: Promise<void> = placeOrder(reference).finally(() => placing.delete(running));
+  placing.add(running);
+  return running;
 }
 
 /**
@@ -534,7 +549,7 @@ export async function reconcileAndPlaceOrders(): Promise<void> {
   const payments = connection().rawConnection.getRepository(Payment);
   for (const row of rows) {
     if ((await payments.findOne({ where: { transactionId: row.payment_hash } })) !== null) continue;
-    await placeOrder(String(row.reference));
+    await trackedPlaceOrder(String(row.reference));
   }
 }
 

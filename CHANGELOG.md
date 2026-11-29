@@ -11,6 +11,11 @@
 - **Symfony: the bundle requires `doctrine/orm`.** A bare Symfony skeleton
   with the Flex recipe failed `cache:clear` because DoctrineBundle's ORM
   config needs the ORM package.
+- **Vendure: a payment check that answers "settled" finds its order
+  placed.** The scheduled task could take a settled payment off the queue
+  and still be adding it to its order while the checkout's own poll
+  answered "settled"; the routes now wait for any order the plugin is
+  placing before they answer.
 - **Shopware: the Store's code checks.** No repository calls inside loops,
   `getEntities()->first()`, and the reconcile task runs every five minutes.
 
