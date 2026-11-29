@@ -19,6 +19,47 @@
   6.4, 7 and 8 on PHP 8.2 or newer. Guide:
   https://openreceive.org/guides/quickstart-symfony, with agent directions
   and the `examples/symfony-starter` shop.
+- **Sylius: the `openreceive/sylius-plugin` Composer package** (Sylius 2.2
+  and newer). A "Bitcoin Lightning (OpenReceive)" payment method on Sylius's
+  Payment Request API: the customer pays on the order's own pay page, and the
+  settled payment completes the Sylius payment. The admin form checks the
+  wallet code before saving it encrypted; `openreceive:configure` reads codes
+  from stdin. Guide: https://openreceive.org/guides/quickstart-sylius.
+- **Shopware 6: the `openreceive/shopware-plugin` Composer package**
+  (Shopware 6.6.5 and newer, and 6.7). The order's transaction is marked paid
+  when the payment settles, and a scheduled task settles payments whose
+  customer left the pay page early. Each release also attaches
+  `openreceive-shopware-<version>.zip` for the administration's upload and the
+  Shopware Store. Guide: https://openreceive.org/guides/quickstart-shopware.
+- **Magento Open Source: the `openreceive/magento2-module` Composer package**
+  with its prefixed engine, `openreceive/magento2-engine` (Magento 2.4.7 and
+  newer, Luma checkout). The settled payment invoices the order and moves it
+  to Processing. Each release attaches both packages as ZIPs. Guide:
+  https://openreceive.org/guides/quickstart-magento. Magento through BTCPay
+  Server stays as the other route.
+- **nopCommerce: a payment plugin for 5.00 and 4.90.** Each release attaches
+  `openreceive-nopcommerce-<version>.zip` (5.00) and
+  `openreceive-nopcommerce-4.90-<version>.zip` (4.90) for **Configuration →
+  Local plugins → Upload plugin or theme**. A scheduled task settles payments
+  whose customer left the pay page early.
+- **.NET: the OpenReceive engine for C#, and OpenReceive.AspNetCore**
+  (`AddOpenReceive<THost>()`, `MapOpenReceive()`), ported from the PHP engine,
+  with PostgreSQL, MySQL, SQLite and a new fourth database, SQL Server. The
+  `openreceive` commands (`install`, `doctor`, `reconcile`, `notifications`,
+  `skills`) run through `app.TryRunOpenReceiveCommandAsync(args)`, and an EF
+  Core `DbContext` can join the settlement transaction in `OnPaidAsync`. The
+  BTCPay Server plugin now uses the same engine. NuGet publishing is set up;
+  the packages appear on nuget.org once the maintainer's account is ready.
+
+### Fixed
+
+- **Magento:** a pay link opened in a browser without Magento's `form_key`
+  cookie (from the order email, on another device, or coming back for a
+  refund) refused the checkout's second request. The pay page now sets the
+  cookie to the session's key.
+- **Symfony and Vercel Functions starters:** the order page no longer shows
+  the order's price beside a swap's deposit amount. The Symfony starter's
+  `.env` with its defaults is now committed, so a fresh copy boots.
 
 ## 0.6.3 - 2026-11-27
 
