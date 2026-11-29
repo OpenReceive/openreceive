@@ -64,6 +64,7 @@ Each stack has an integration page and a quickstart on openreceive.org:
 | [FastAPI](https://openreceive.org/integrations/fastapi) | [FastAPI quickstart](https://openreceive.org/guides/quickstart-fastapi) |
 | [Laravel](https://openreceive.org/integrations/laravel) | [Laravel quickstart](https://openreceive.org/guides/quickstart-laravel) |
 | [Symfony](https://openreceive.org/integrations/symfony) | [Symfony quickstart](https://openreceive.org/guides/quickstart-symfony) |
+| [ASP.NET Core](https://openreceive.org/integrations/aspnetcore) | [ASP.NET Core quickstart](https://openreceive.org/guides/quickstart-aspnetcore) |
 | [Plain PHP](https://openreceive.org/integrations/php) | [PHP quickstart](https://openreceive.org/guides/quickstart-php) |
 | [BTCPay Server](https://openreceive.org/integrations/btcpay-server) | [BTCPay quickstart](https://openreceive.org/guides/quickstart-btcpay) |
 
@@ -304,7 +305,7 @@ Integrating with a coding agent? OpenReceive ships installable
 the Node package? Run `npx openreceive skills install` in your app to copy the
 bundled skills into `.agents/skills/` (`--dir .claude/skills` for Claude Code).
 [Other package install commands](https://openreceive.org/agents) cover Python,
-Rails, Laravel and Symfony. OpenReceive also publishes
+Rails, Laravel, Symfony and ASP.NET Core. OpenReceive also publishes
 self-contained per-stack agent directions, `/llms.txt`, and the OpenAPI
 contract at [openreceive.org/agents](https://openreceive.org/agents). Working
 on OpenReceive itself? That is [AGENTS.md](AGENTS.md).

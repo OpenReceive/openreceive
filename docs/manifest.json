@@ -178,20 +178,20 @@
       "public": true
     },
     {
-      "slug": "draft-quickstart-aspnetcore",
-      "title": "Draft: ASP.NET Core Quickstart (publish with NuGet)",
-      "source_path": "docs/internal/drafts/quickstart-aspnetcore.md",
-      "category": "internal",
-      "audience": "contributor",
-      "public": false
+      "slug": "quickstart-aspnetcore",
+      "title": "ASP.NET Core Quickstart",
+      "source_path": "docs/guides/quickstart-aspnetcore.md",
+      "category": "quickstart",
+      "audience": "developer",
+      "public": true
     },
     {
-      "slug": "draft-agent-directions-aspnetcore",
-      "title": "Draft: Agent Directions for ASP.NET Core (publish with NuGet)",
-      "source_path": "docs/internal/drafts/agent-directions-aspnetcore.md",
-      "category": "internal",
-      "audience": "contributor",
-      "public": false
+      "slug": "agent-directions-aspnetcore",
+      "title": "Agent Directions: ASP.NET Core",
+      "source_path": "docs/agents/aspnetcore.md",
+      "category": "agent-directions",
+      "audience": "developer",
+      "public": true
     },
     {
       "slug": "quickstart-btcpay",

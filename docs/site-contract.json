@@ -228,6 +228,26 @@
       "bytes": 22650
     },
     {
+      "path": "/guides/quickstart-aspnetcore",
+      "markdown_path": "/guides/quickstart-aspnetcore.md",
+      "source": "docs/guides/quickstart-aspnetcore.md",
+      "kind": "guide",
+      "slug": "quickstart-aspnetcore",
+      "title": "ASP.NET Core Quickstart",
+      "category": "quickstart",
+      "bytes": 23283
+    },
+    {
+      "path": "/guides/agent-directions-aspnetcore",
+      "markdown_path": "/guides/agent-directions-aspnetcore.md",
+      "source": "docs/agents/aspnetcore.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-aspnetcore",
+      "title": "Agent Directions: ASP.NET Core",
+      "category": "agent-directions",
+      "bytes": 51928
+    },
+    {
       "path": "/guides/quickstart-btcpay",
       "markdown_path": "/guides/quickstart-btcpay.md",
       "source": "docs/guides/quickstart-btcpay.md",
@@ -306,7 +326,7 @@
       "slug": "rate-limiting",
       "title": "Rate Limiting",
       "category": "security",
-      "bytes": 22880
+      "bytes": 23503
     },
     {
       "path": "/guides/frontend-checkout",
@@ -386,7 +406,7 @@
       "slug": "storage",
       "title": "Payment Storage",
       "category": "operations",
-      "bytes": 7390
+      "bytes": 9369
     },
     {
       "path": "/guides/payment-safety-upgrade",
@@ -1047,7 +1067,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 5911
+      "bytes": 6044
     },
     {
       "path": "/wordpress",
@@ -1345,6 +1365,27 @@
       "stack": "symfony",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 49283,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/aspnetcore.md",
+      "source": "docs/agents/cover/aspnetcore.md",
+      "kind": "agent-directions-cover",
+      "stack": "aspnetcore",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 298,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/aspnetcore/full.md"
+    },
+    {
+      "path": "/agent-directions/aspnetcore/full.md",
+      "source": "docs/agents/aspnetcore.md",
+      "kind": "agent-directions-payload",
+      "stack": "aspnetcore",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 51928,
       "copy_button": true,
       "self_contained": true
     },
@@ -2615,6 +2656,35 @@
       "tested": null
     },
     {
+      "id": "aspnetcore",
+      "label": "ASP.NET Core",
+      "family": "dotnet",
+      "type": "package",
+      "heading": "Accept Bitcoin & Stablecoin Payments With ASP.NET Core",
+      "quickstart_slug": "quickstart-aspnetcore",
+      "quickstart_path": "/guides/quickstart-aspnetcore",
+      "quickstart_title": "ASP.NET Core Quickstart",
+      "agent_stack": "aspnetcore",
+      "agent_payload_path": "/agent-directions/aspnetcore.md",
+      "agent_full_path": "/agent-directions/aspnetcore/full.md",
+      "adapter_package": "OpenReceive.AspNetCore",
+      "install": "dotnet add package OpenReceive.AspNetCore",
+      "requires": ".NET 10, and an ADO.NET driver for PostgreSQL, MySQL, SQLite or SQL Server",
+      "example_path": "examples/aspnetcore-starter",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/examples/aspnetcore-starter",
+      "demo_port": null,
+      "video": null,
+      "shared_checkout_demo": false,
+      "capabilities": {
+        "runtime": ".NET 10",
+        "databases": "PostgreSQL, MySQL 8, SQLite and SQL Server",
+        "secrets": "NWC_URI, and LSC_URI_PRIMARY for swaps, in user-secrets, environment variables or .env under Compose, never in appsettings.json or browser code",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A swap deposit that never converted goes back to the payer through the checkout's refund form.",
+        "mobile": "No app SDK. A mobile app opens your checkout page in a browser tab, which the app stores allow for physical goods and real-world services; digital goods need a link-out program."
+      },
+      "tested": null
+    },
+    {
       "id": "php",
       "label": "PHP",
       "family": "php",
@@ -3474,7 +3544,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 11777
+        "bytes": 12012
       },
       {
         "path": "/openapi.yaml",
@@ -3499,14 +3569,6 @@
     }
   },
   "never_publish": [
-    {
-      "source": "docs/internal/drafts/quickstart-aspnetcore.md",
-      "slug": "draft-quickstart-aspnetcore"
-    },
-    {
-      "source": "docs/internal/drafts/agent-directions-aspnetcore.md",
-      "slug": "draft-agent-directions-aspnetcore"
-    },
     {
       "source": "docs/internal/README.md",
       "slug": "internal"

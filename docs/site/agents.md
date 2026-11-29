@@ -40,6 +40,7 @@ your agent: [Node (Express)](https://openreceive.org/agent-directions/node/full.
 [PHP](https://openreceive.org/agent-directions/php/full.md) ·
 [Laravel](https://openreceive.org/agent-directions/laravel/full.md) ·
 [Symfony](https://openreceive.org/agent-directions/symfony/full.md) ·
+[ASP.NET Core](https://openreceive.org/agent-directions/aspnetcore/full.md) ·
 [Django](https://openreceive.org/agent-directions/django/full.md) ·
 [FastAPI](https://openreceive.org/agent-directions/fastapi/full.md) ·
 [Flask](https://openreceive.org/agent-directions/flask/full.md) ·
@@ -84,6 +85,7 @@ where your agent can discover it:
 | Rails | `bin/rails openreceive:skills` |
 | Laravel | `php artisan openreceive:skills` |
 | Symfony | `bin/console openreceive:skills` |
+| ASP.NET Core | `dotnet run -- openreceive skills` |
 
 These commands write both skills to `.agents/skills/`; add
 `--dir .claude/skills` for Claude Code. Re-running replaces only the two

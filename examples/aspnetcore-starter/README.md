@@ -14,8 +14,9 @@ the provider; swaps are optional.
 
 ## Run it
 
-Requires Docker. The OpenReceive .NET packages are not on NuGet yet, so the
-starter builds them from this repository: run it from a clone.
+Requires Docker. The starter builds the OpenReceive .NET packages from this
+repository (your own app installs `OpenReceive.AspNetCore` from NuGet), so
+run it from a clone.
 
 ```sh
 git clone https://github.com/OpenReceive/openreceive.git

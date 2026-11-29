@@ -290,7 +290,7 @@ test("every library payload ends with setup finished and keeps the agent in the 
         "mobile",
       ].includes(stack),
   );
-  assert.equal(libraries.length, 16);
+  assert.equal(libraries.length, 17);
   for (const { stack, text } of libraries) {
     const ending = text.match(/^## After the quickstart\b[^\n]*\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
     assert.match(

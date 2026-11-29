@@ -12,13 +12,8 @@ connection. With EF Core, its provider already brings the driver.
 dotnet add package OpenReceive.AspNetCore
 ```
 
-It brings `OpenReceive`, the engine. The packages are not on NuGet yet:
-until they are, reference the project from a checkout of the OpenReceive
-repository instead:
-
-```xml
-<ProjectReference Include="../openreceive/packages/dotnet/OpenReceive.AspNetCore/OpenReceive.AspNetCore.csproj" />
-```
+It brings `OpenReceive`, the engine. Both packages are on
+[nuget.org](https://www.nuget.org/packages/OpenReceive.AspNetCore).
 
 The package's commands (install, doctor, reconcile, notifications, skills)
 run through your own app, so route them first. In `Program.cs`, after
@@ -59,11 +54,9 @@ the `AddOpenReceive` line to add to `Program.cs`.
 
 The engine keeps its rows in two tables in YOUR database:
 `openreceive_payments` (one row per payment attempt) and `openreceive_meta`
-(the durable reconcile gate and the schema version). Create them through
-your app's own migration tool. The DDL comes from the library:
-`PaymentsSchema.Statements(dialect)`, with `SqlDialect.Postgres`,
-`SqlDialect.MySql`, `SqlDialect.Sqlite` or `SqlDialect.SqlServer`. Every
-statement is idempotent.
+(the reconcile gate and schema version), created through your app's own
+migrations from `PaymentsSchema.Statements(dialect)`. Every statement is
+idempotent.
 
 The migration `openreceive install` writes renders that DDL for whichever
 provider applies it, so one migration serves a SQLite test database and a
@@ -92,8 +85,8 @@ public partial class AddOpenReceiveTables : Migration
 }
 ```
 
-`dotnet ef database update` runs it like any of your own migrations. There is
-no second runner, and the model snapshot does not change. FluentMigrator
+`dotnet ef database update` runs it like any of your own migrations; the
+model snapshot does not change. FluentMigrator
 (`Execute.Sql(sql)`) and DbUp take the same statements; a script can call
 `PaymentsSchema.MigrateAsync(database)`.
 
@@ -112,42 +105,14 @@ per reference. A second payment to a second invoice is recorded with
 One case is yours to handle. **If anything other than OpenReceive can also
 fulfill an order**, such as an admin action, a second payment processor, or a
 replayed message, those paths race each other. Then `OnPaidAsync` must be
-idempotent. The guarded transition is one conditional update, inside the
-settlement's own transaction. With EF Core, the `DbContext` injected into the
-host joins that transaction first:
-
-```csharp
-public async Task OnPaidAsync(PaymentSettlement settlement, CancellationToken cancellationToken)
-{
-    // Join the engine's connection and transaction: everything below commits
-    // with the payment record, or rolls back with it.
-    db.Database.SetDbConnection(settlement.Session!.Connection);
-    await db.Database.UseTransactionAsync(settlement.Session.Transaction, cancellationToken);
-
-    var claimed = await db.Orders
-        .Where(o => o.Id == settlement.Reference && o.State == "awaiting_payment")
-        .ExecuteUpdateAsync(o => o
-            .SetProperty(x => x.State, "paid")
-            .SetProperty(x => x.PaidAt, DateTimeOffset.FromUnixTimeSeconds(settlement.PaidAt)), cancellationToken);
-    if (claimed == 0) return; // someone else already fulfilled it
-    // The 'paid' state IS the flag. Ship the goods and send the mail after
-    // commit, from AfterPaidAsync below or a job that drains it — never from here.
-}
-```
-
-`settlement.Session` is the engine's open connection (`Connection`) and
-transaction (`Transaction`). Without EF Core, write through it directly: its
-`ExecuteAsync`, `QueryAsync` and `CreateCommand` take `?` placeholders on
-every dialect:
-
-```csharp
-var claimed = await settlement.Session!.ExecuteAsync(
-    "UPDATE orders SET state = 'paid', paid_at = ? WHERE id = ? AND state = 'awaiting_payment'",
-    new object?[] { settlement.PaidAt, settlement.Reference },
-    cancellationToken);
-```
-
-`PaidAt` is Unix seconds.
+idempotent: one conditional update inside the settlement's own transaction,
+as in the [host class](#write-the-host-class) below. Its `DbContext` joins
+the engine's connection (`settlement.Session.Connection`) and transaction
+(`settlement.Session.Transaction`) first, and `ExecuteUpdateAsync` with
+`State == "awaiting_payment"` in the `WHERE` claims the order; zero rows means
+someone else already fulfilled it. The 'paid' state IS the flag. Without EF
+Core, or with `SaveChangesAsync`, see
+[Payment storage](storage.md#net-hosts).
 
 Delivery is at-least-once. If `OnPaidAsync` throws, the transaction rolls
 back and the next pass retries. So keep it to database writes on the order:
@@ -159,18 +124,11 @@ again. Drain the `'paid'` flag after commit in one of two ways:
   `AfterPaidAsync(settlement, cancellationToken)` runs after COMMIT,
   best-effort (a throw is logged, never retried), with no session.
 
-**Join the transaction before the first query.** The host is resolved from
-a fresh DI scope for `OnPaidAsync`, so its `DbContext` has not opened a
-connection yet, and `SetDbConnection` can swap in the engine's. Until it has
-joined, the `DbContext` is a second connection outside the engine's
-transaction: its write would not roll back with the settlement, and on SQLite
-it waits on the engine's write lock. Do not open a transaction of your own,
-and register the context with `AddDbContext`, not `AddDbContextPool`.
-
-**`SaveChangesAsync` works too**, once the context has joined. If your entity
-owns the transition, read the order with a row lock (`FromSql` with
-`FOR UPDATE`, or `WITH (UPDLOCK, ROWLOCK)` on SQL Server; SQLite already
-holds its one write lock), change it, and save inside that transaction.
+**Join the transaction before the first query.** `OnPaidAsync` gets a fresh
+DI scope, so its `DbContext` has no connection yet. Until it joins, it is a
+second connection outside the engine's transaction: its write would not roll
+back with the settlement, and on SQLite it waits on the engine's write lock.
+Register it with `AddDbContext`, not `AddDbContextPool`.
 
 **Unlocking a download works the same way.** If the payer bought a file, do not
 unlock it in the browser. Gate the download endpoint on the paid order row
@@ -305,9 +263,7 @@ browser marks `Sec-Fetch-Site: cross-site`, and accepts only JSON bodies,
 which a cross-site form cannot send.
 
 The amount always comes from your own order record. Payer-supplied amounts are
-rejected. The engine's `IPaymentRepository` interface
-(`options.UseRepository(...)`) remains the escape hatch for apps with custom
-storage. It is not part of the quickstart.
+rejected.
 
 ## Register and mount
 
@@ -339,19 +295,16 @@ type); `options.UseDataSource(sp => sp.GetRequiredService<NpgsqlDataSource>())`
 works too.
 
 `MapOpenReceive` mounts exactly the routes in
-[`openreceive-http.v1.yaml`](https://github.com/OpenReceive/openreceive/blob/master/spec/openapi/openreceive-http.v1.yaml):
-`POST checkouts/prepare`, `checkouts`, `payments/check`, `swaps/quote`,
-`swaps`, `swaps/status`, `swaps/refunds` and `GET rates`, with bodies capped
-at 64 KiB. It returns the group's `IEndpointConventionBuilder`, for your own
-conventions (CORS, OpenAPI exclusion). With no argument it mounts at
-`options.Prefix` (`/openreceive`).
+[`openreceive-http.v1.yaml`](https://github.com/OpenReceive/openreceive/blob/master/spec/openapi/openreceive-http.v1.yaml),
+with bodies capped at 64 KiB, and returns the group's
+`IEndpointConventionBuilder` for your own conventions (CORS, OpenAPI
+exclusion). With no argument it mounts at `options.Prefix` (`/openreceive`).
 
 At startup (`options.EagerStart`, on by default) the engine runs the
 receive-only preflight: it reaches the wallet and checks that the code cannot
 spend. A missing `NWC_URI`, a dead relay, or a spend-capable wallet then stops
 the app from starting, not a customer's checkout.
 `options.AllowSpendCapableWallet` is the explicit, not recommended, override.
-The wallet's info event is cached in `IDistributedCache` or `IMemoryCache`.
 
 Also on `options`: `PriceCurrencies` (`USD` by default), `PriceProvider`,
 `DisablePrices`, and `WalletClient` (tests pass
@@ -524,40 +477,17 @@ For public web shops, turn on the per-IP invoice cap with
 (the default) when many payers share one IP. A custom limiter goes in
 `options.RateLimit` instead. → [Rate limiting](rate-limiting.md)
 
-The client IP is `HttpContext.Connection.RemoteIpAddress` (or your own
-`options.ClientIp`). Behind a load balancer or reverse proxy that is the
-proxy's address, so every payer would share one cap. Put
-`app.UseForwardedHeaders()` before `MapOpenReceive`, and trust only your
-proxy:
-
-```csharp
-builder.Services.Configure<ForwardedHeadersOptions>(o =>
-{
-    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    o.KnownProxies.Add(IPAddress.Parse("10.0.0.10"));   // or o.KnownIPNetworks.Add(...)
-});
-```
-
-The defaults trust a proxy on loopback only. Never clear `KnownProxies` and
-`KnownIPNetworks` on a server the internet reaches directly: any client could
-then name its own address.
+Behind a load balancer or reverse proxy, put `app.UseForwardedHeaders()`
+before `MapOpenReceive` and trust only your own proxy, or every payer shares
+the proxy's cap
+([Getting the client IP right](rate-limiting.md#getting-the-client-ip-right)).
 
 ## Databases and locks
 
-The tables have the same shape on all four databases. What differs is how
-the engine serializes a reference's commits and settlement:
-
-| Database | Driver | Per-reference lock |
-| --- | --- | --- |
-| PostgreSQL | `Npgsql` | `pg_advisory_xact_lock`, released with the transaction |
-| MySQL 8 / MariaDB | `MySqlConnector` | `GET_LOCK` around the transaction |
-| SQLite | `Microsoft.Data.Sqlite` | `BEGIN IMMEDIATE` (one writer at a time) |
-| SQL Server / Azure SQL | `Microsoft.Data.SqlClient` | `sp_getapplock` owned by the transaction |
-
-The `payment_hash` unique index is the backstop on every dialect. SQL
-Server identity columns use the binary collation `Latin1_General_100_BIN2`.
-SQLite suits one server (with `PRAGMA journal_mode=WAL`); several instances
-need one of the other three. → [Payment storage](storage.md)
+The tables have the same shape on PostgreSQL, MySQL 8 or MariaDB, SQLite and
+SQL Server; each serializes a reference's commits its own way
+([Payment storage](storage.md#net-hosts)). SQLite suits one server; several
+instances need one of the other three.
 
 <!-- shared:begin next -->
 ## Next

@@ -161,3 +161,41 @@ tool. `PaymentsSchema::dropStatements()` is the `down()`. For a script,
 `swap_data` into a public array. The engine refuses to serve a database whose
 `openreceive_meta` names a NEWER schema version than the installed package.
 See the [PHP quickstart](quickstart-php.md).
+
+### .NET hosts
+
+ASP.NET Core and nopCommerce render the same two tables with
+`PaymentsSchema.Statements(dialect)` (`SqlDialect.Postgres`, `MySql`,
+`Sqlite` or `SqlServer`); `PaymentsSchema.DropStatements` is the `Down`. Each
+dialect serializes a reference's commits and settlement its own way:
+
+| Database | Driver | Per-reference lock |
+| --- | --- | --- |
+| PostgreSQL | `Npgsql` | `pg_advisory_xact_lock`, released with the transaction |
+| MySQL 8 / MariaDB | `MySqlConnector` | `GET_LOCK` around the transaction |
+| SQLite | `Microsoft.Data.Sqlite` | `BEGIN IMMEDIATE` (one writer at a time) |
+| SQL Server / Azure SQL | `Microsoft.Data.SqlClient` | `sp_getapplock` owned by the transaction |
+
+The `payment_hash` unique index is the backstop on every dialect. SQL Server
+identity columns use the binary collation `Latin1_General_100_BIN2`. SQLite
+suits one server (with `PRAGMA journal_mode=WAL`).
+
+`settlement.Session` is the engine's open connection (`Connection`) and
+transaction (`Transaction`). An EF Core `DbContext` joins them with
+`SetDbConnection` and `UseTransactionAsync` before its first query; register it
+with `AddDbContext`, not `AddDbContextPool`, and open no transaction of your
+own. Without EF Core, write through the session directly: its `ExecuteAsync`,
+`QueryAsync` and `CreateCommand` take `?` placeholders on every dialect:
+
+```csharp
+var claimed = await settlement.Session!.ExecuteAsync(
+    "UPDATE orders SET state = 'paid', paid_at = ? WHERE id = ? AND state = 'awaiting_payment'",
+    new object?[] { settlement.PaidAt, settlement.Reference },
+    cancellationToken);
+```
+
+`PaidAt` is Unix seconds. `SaveChangesAsync` works too once the context has
+joined: if your entity owns the transition, read the order with a row lock
+(`FromSql` with `FOR UPDATE`, or `WITH (UPDLOCK, ROWLOCK)` on SQL Server;
+SQLite already holds its one write lock), change it, and save inside that
+transaction. See the [ASP.NET Core quickstart](quickstart-aspnetcore.md).

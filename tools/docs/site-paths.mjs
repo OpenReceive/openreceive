@@ -101,6 +101,7 @@ export const AGENT_PAYLOAD_PATHS = [
   "/agent-directions/php.md",
   "/agent-directions/laravel.md",
   "/agent-directions/symfony.md",
+  "/agent-directions/aspnetcore.md",
   "/agent-directions/btcpay.md",
   "/agent-directions/woocommerce.md",
   "/agent-directions/edd.md",

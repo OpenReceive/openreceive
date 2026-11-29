@@ -164,6 +164,22 @@ trustProxyIpHeader: true })`, a trusted header name, or your own
 `rateLimiting.ip` extractor. Without one, the adapter refuses to construct
 instead of quietly running a limiter that does nothing.
 
+**ASP.NET Core** reads `HttpContext.Connection.RemoteIpAddress` (or your own
+`options.ClientIp`). Put `app.UseForwardedHeaders()` before `MapOpenReceive`
+and trust only your proxy:
+
+```csharp
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownProxies.Add(IPAddress.Parse("10.0.0.10"));   // or o.KnownIPNetworks.Add(...)
+});
+```
+
+The defaults trust a proxy on loopback only. Never clear `KnownProxies` and
+`KnownIPNetworks` on a server the internet reaches directly: any client could
+then name its own address.
+
 When a request has no known IP, it is allowed and the row's `client_ip` stays
 null. Rate limiting falls back to off rather than blocking payers. The first
 such request logs a one-time warning. If you see that warning on every request,

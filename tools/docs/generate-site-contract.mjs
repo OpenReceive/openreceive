@@ -63,6 +63,11 @@ const AGENT_PAYLOADS = [
   { path: "/agent-directions/php.md", source: "docs/agents/php.md", stack: "php" },
   { path: "/agent-directions/laravel.md", source: "docs/agents/laravel.md", stack: "laravel" },
   { path: "/agent-directions/symfony.md", source: "docs/agents/symfony.md", stack: "symfony" },
+  {
+    path: "/agent-directions/aspnetcore.md",
+    source: "docs/agents/aspnetcore.md",
+    stack: "aspnetcore",
+  },
   { path: "/agent-directions/btcpay.md", source: "docs/agents/btcpay.md", stack: "btcpay" },
   {
     path: "/agent-directions/paymenter.md",
@@ -866,6 +871,30 @@ const FRAMEWORKS = [
     video: null,
     shared_checkout_demo: true,
     capabilities: { ...PHP_CAPABILITIES, runtime: "PHP 8.2 to 8.4, Symfony 6.4 and 7.4" },
+  },
+  // ASP.NET Core (the `dotnet` family since contract v13): the C# engine
+  // behind AddOpenReceive<THost>() and MapOpenReceive(), from NuGet.
+  {
+    id: "aspnetcore",
+    label: "ASP.NET Core",
+    type: "package",
+    family: "dotnet",
+    quickstart_slug: "quickstart-aspnetcore",
+    agent_stack: "aspnetcore",
+    adapter_package: "OpenReceive.AspNetCore",
+    install: "dotnet add package OpenReceive.AspNetCore",
+    requires: ".NET 10, and an ADO.NET driver for PostgreSQL, MySQL, SQLite or SQL Server",
+    demo: null,
+    example_path: "examples/aspnetcore-starter",
+    video: null,
+    shared_checkout_demo: false,
+    capabilities: {
+      runtime: ".NET 10",
+      databases: "PostgreSQL, MySQL 8, SQLite and SQL Server",
+      ...SERVER_CAPABILITIES,
+      secrets:
+        "NWC_URI, and LSC_URI_PRIMARY for swaps, in user-secrets, environment variables or .env under Compose, never in appsettings.json or browser code",
+    },
   },
   {
     id: "php",
