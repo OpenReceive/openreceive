@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Imported just before the SDK reads TargetFramework, only for a build with
+    -p:NopCommerceVersion=4.90 (Directory.Build.props): nopCommerce 4.90 runs on .NET 9, so
+    the plugin and the engine assemblies it ships target net9.0 there. The property is global,
+    so it reaches the engine projects through the plugin's project references too.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- .NET 9's shared framework carries the 9.0 abstractions; the plugin must not ask for 10.0. -->
+    <PackageReference Update="Microsoft.Extensions.Logging.Abstractions" Version="9.0.0" />
+  </ItemGroup>
+</Project>

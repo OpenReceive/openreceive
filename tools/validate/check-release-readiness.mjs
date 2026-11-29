@@ -13,6 +13,11 @@ import {
 import { DOTNET_PLUGIN_CSPROJ, readDotnetPluginVersion } from "../release/dotnet-plugin.mjs";
 import { GEM_NAMES, gemDir, readGemVersion } from "../release/gem-release.mjs";
 import {
+  NOPCOMMERCE_PLUGIN_CSPROJ,
+  NOPCOMMERCE_PLUGIN_JSON,
+  readNopCommerceVersions,
+} from "../release/nopcommerce-plugin.mjs";
+import {
   PYTHON_PACKAGE_DIR,
   PYTHON_VERSION_FILE,
   pep440Version,
@@ -432,6 +437,16 @@ for (const gemName of GEM_NAMES) {
       "utf8",
     ).includes(`"version": "${releaseVersion.split("-")[0]}"`),
     "Odoo module manifest version must match the workspace release",
+  );
+  // The nopCommerce plugin ships in the general release (unlike the BTCPay plugin).
+  const nopCommerce = readNopCommerceVersions(root);
+  expect(
+    nopCommerce.pluginJson === releaseVersion,
+    `${NOPCOMMERCE_PLUGIN_JSON}: Version must match the workspace release`,
+  );
+  expect(
+    nopCommerce.csproj === releaseVersion,
+    `${NOPCOMMERCE_PLUGIN_CSPROJ}: <Version> must match the workspace release`,
   );
   const wordpressHeader = readFileSync(
     path.join(root, "packages/php/wordpress/openreceive.php"),

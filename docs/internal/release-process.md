@@ -425,6 +425,7 @@ Run from the repo root on a clean, current `master`.
    composer install --working-dir=packages/php/magento
    npm run release:magento:build
    npm run release:shopware:build
+   npm run release:nopcommerce:build
    npm run build:docs
    npm run release:artifacts -- check
    npm run release:artifacts -- draft /path/to/release-notes.md
@@ -433,14 +434,18 @@ Run from the repo root on a clean, current `master`.
 
    The artifact tool derives filenames from the public npm and gem lists and
    registry version conversions. It refuses to create the draft when any of the
-   34 required assets is missing: 17 npm tarballs, 3 gems, Python wheel and sdist,
+   36 required assets is missing: 17 npm tarballs, 3 gems, Python wheel and sdist,
    standalone checkout, WordPress ZIP, Paymenter ZIP, the two FOSSBilling ZIPs
    (the whole extension, and the module alone that FOSSBilling's extension
    directory installs), PrestaShop ZIP, HikaShop package ZIP (a Joomla
    package), Odoo module ZIP, the two Magento ZIPs (module and prefixed
-   engine), the Shopware plugin ZIP, and docs bundle. It never substitutes an
-   older WordPress, Paymenter, FOSSBilling, PrestaShop, HikaShop, Odoo, Magento
-   or Shopware ZIP. The
+   engine), the Shopware plugin ZIP, the two nopCommerce plugin ZIPs (5.00, and
+   `openreceive-nopcommerce-4.90-<x.y.z>.zip` for 4.90; each a single
+   `Payments.OpenReceive/` folder for **Configuration → Local plugins → Upload
+   plugin or theme**, built in the .NET SDK container, so Docker is needed),
+   and docs bundle. It never substitutes an older WordPress, Paymenter,
+   FOSSBilling, PrestaShop, HikaShop, Odoo, Magento, Shopware or nopCommerce
+   ZIP. The
    HikaShop package goes to the GitHub release only: listing it in the Joomla
    Extensions Directory is the maintainer's, from their own JED account. The source-tag build is the documented fallback for
    historical releases with a missing ZIP. WordPress builds require PHP GMP,

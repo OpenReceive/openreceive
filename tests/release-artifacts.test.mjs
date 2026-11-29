@@ -3,9 +3,11 @@ import path from "node:path";
 import test from "node:test";
 import { assertReleaseAssets, releaseArtifacts } from "../tools/release/github-artifacts.mjs";
 
-test("general release requires every public platform, including matching WordPress, Paymenter, FOSSBilling, PrestaShop, HikaShop, Odoo, Magento and Shopware ZIPs", () => {
+test("general release requires every public platform, including matching WordPress, Paymenter, FOSSBilling, PrestaShop, HikaShop, Odoo, Magento, Shopware and nopCommerce ZIPs", () => {
   const names = releaseArtifacts("1.2.3", "1.2.3").map((file) => path.basename(file));
-  assert.equal(names.length, 34);
+  assert.equal(names.length, 36);
+  assert(names.includes("openreceive-nopcommerce-1.2.3.zip"));
+  assert(names.includes("openreceive-nopcommerce-4.90-1.2.3.zip"));
   assert.doesNotThrow(() => assertReleaseAssets("1.2.3", names, "1.2.3"));
   for (const omitted of names) {
     assert.throws(
@@ -93,6 +95,20 @@ test("general release requires every public platform, including matching WordPre
       ),
     /odoo-1.2.3.zip/,
   );
+  for (const [stale, expected] of [
+    ["openreceive-nopcommerce-1.2.3.zip", /nopcommerce-1.2.3.zip/],
+    ["openreceive-nopcommerce-4.90-1.2.3.zip", /nopcommerce-4.90-1.2.3.zip/],
+  ]) {
+    assert.throws(
+      () =>
+        assertReleaseAssets(
+          "1.2.3",
+          names.filter((name) => name !== stale).concat(stale.replace("1.2.3", "1.2.2")),
+          "1.2.3",
+        ),
+      expected,
+    );
+  }
   assert(!names.some((name) => /btcpay|testkit/i.test(name)));
 });
 test("artifact filenames use each registry's prerelease version", () => {

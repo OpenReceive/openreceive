@@ -1,9 +1,12 @@
 // The browser half of docker/e2e-nopcommerce.sh: a real nopCommerce store driven through
 // its own pages. Runs in Playwright's image on the host network, next to the store and the
-// OpenReceive testkit wallet. Prints ORDER_ID=<id> once the order shows paid.
+// OpenReceive testkit wallet. Prints ORDER_ID=<id> once the order shows paid. PHASE=upload
+// uploads the release ZIP (PLUGIN_ZIP) through the admin, in place of the plugin folder copy.
 //
 // The NWC code is read from the testkit (TESTKIT_URL/uri), typed into the admin page and
 // never printed. The invoice is settled in the testkit (POST TESTKIT_URL/settle/<hash>).
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { chromium } from "playwright";
 
 const NOP = process.env.NOP_URL;
@@ -269,6 +272,38 @@ async function runReconcileTask(page) {
   await page.goto(`${NOP}/Admin/ScheduleTask/RunNow/${task.Id ?? task.id}`);
 }
 
+/**
+ * Configuration → Local plugins → "Upload plugin or theme" with the release ZIP (PLUGIN_ZIP,
+ * mounted into this container): nopCommerce unzips it into Plugins/Uploaded and moves it into
+ * Plugins/ on its next start, which the e2e script then triggers.
+ */
+async function uploadPluginZip(page) {
+  const file = process.env.PLUGIN_ZIP;
+  log(`uploading ${path.basename(file)} in Configuration → Local plugins`);
+  await page.goto(`${NOP}/Admin/Plugin/List`);
+  const token = tokenIn(await page.content());
+  const response = await page.request.post(`${NOP}/Admin/Plugin/UploadPluginsAndThemes`, {
+    multipart: {
+      __RequestVerificationToken: token,
+      archivefile: {
+        name: path.basename(file),
+        mimeType: "application/zip",
+        buffer: readFileSync(file),
+      },
+    },
+  });
+  if (response.status() !== 200) throw new Error(`the upload answered ${response.status()}`);
+  const html = await response.text();
+  // nopCommerce reports the outcome as a bar notification on the page the upload redirects
+  // to: "1 plugins and 0 themes have been uploaded", or the reason it refused the archive.
+  const uploaded = html.match(/(\d+) plugins and \d+ themes have been uploaded/);
+  if (uploaded?.[1] !== "1") {
+    const notes = [...html.matchAll(/var message = [^;]*?"([^"]+)"/g)].map((match) => match[1]);
+    throw new Error(`nopCommerce did not take the ZIP: ${notes.join(" | ") || "no notification"}`);
+  }
+  log(`upload accepted: ${uploaded[0]}`);
+}
+
 const browser = await chromium.launch();
 try {
   const admin = await browser.newContext();
@@ -278,6 +313,11 @@ try {
   if (process.env.PHASE === "store") process.exit(0);
   const page = await admin.newPage();
   await adminLogin(page);
+  // PHASE=upload: the merchant uploads the release ZIP instead; the e2e script restarts.
+  if (process.env.PHASE === "upload") {
+    await uploadPluginZip(page);
+    process.exit(0);
+  }
   await installPlugin(page);
   await activatePaymentMethod(page);
   await saveWalletCode(page);

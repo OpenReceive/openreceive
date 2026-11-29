@@ -20,21 +20,24 @@ payment method.
 
 ## Requirements
 
-- nopCommerce **5.00** (.NET 10), on SQL Server, MySQL/MariaDB or PostgreSQL
-  (whichever the store already uses; no other database is needed).
+- nopCommerce **5.00** (.NET 10) or **4.90** (.NET 9), on SQL Server,
+  MySQL/MariaDB or PostgreSQL (whichever the store already uses; no other
+  database is needed).
 - A receive-only NWC code from your wallet:
   https://openreceive.org/get_a_nwc_code_to_receive_payments
 - Optional: a Lightning Swap Connect code from a swap provider, for swaps.
 
-nopCommerce 4.90 (.NET 9) is not a target. The plugin's code uses no 5.00-only
-API that we know of, but a 4.90 build needs its own net9.0 target and engine
-build, and it has not been tested.
+Each nopCommerce line has its own ZIP on the
+[GitHub release](https://github.com/OpenReceive/openreceive/releases/latest):
+`openreceive-nopcommerce-<version>.zip` for 5.00 and
+`openreceive-nopcommerce-4.90-<version>.zip` for 4.90. nopCommerce refuses the
+other line's ZIP at upload.
 
 ## Install
 
-1. Put the `Payments.OpenReceive` folder in the store's `Plugins/` folder (or
-   upload the plugin ZIP in **Configuration → Local plugins → Upload plugin or
-   theme**).
+1. Upload the ZIP in **Configuration → Local plugins → Upload plugin or
+   theme** (or unzip it, and put its `Payments.OpenReceive` folder in the
+   store's `Plugins/` folder), then restart the application.
 2. In **Configuration → Local plugins**, install **Bitcoin Lightning
    (OpenReceive)** and restart the application. Installing creates the
    engine's two tables in the store's database.
@@ -103,6 +106,10 @@ bash docker/build-nopcommerce-plugin.sh     # docker/.state/nopcommerce/Payments
 The plugin builds against nopCommerce's own projects, as nopCommerce's
 bundled plugins do, from a shallow clone of one pinned release tag rather
 than a git submodule. `NOPCOMMERCE_ROOT` points at another checkout.
+`NOPCOMMERCE_VERSION=4.90` before any of these scripts builds and tests the
+nopCommerce 4.90 plugin instead: the 4.90 source (`release-4.90.8`, into
+`external/nopCommerce-4.90`), and the plugin and the engine it ships built for
+net9.0 (`-p:NopCommerceVersion=4.90`, see `NopCommerce490.targets`).
 `fetch-standalone-checkout.sh` copies this repository's build output
 (`npm run build:packages`) when it exists, or downloads the release's
 `standalone-checkout-<version>.tar.gz`.
@@ -120,7 +127,9 @@ the real engine on SQLite. The end-to-end run starts SQL Server and the
 official `nopcommerceteam/nopcommerce:5.00.1` image, installs the store and
 the plugin, saves the OpenReceive testkit wallet's code on the Configure page,
 places two guest orders and pays both: one on its pay page, one after its
-pay page was closed, through the scheduled task.
+pay page was closed, through the scheduled task. `NOPCOMMERCE_VERSION=4.90`
+runs both on nopCommerce 4.90 (`nopcommerceteam/nopcommerce:4.90.8` for the
+end-to-end run); `E2E_NAME` and `NOP_PORT` let two runs share a machine.
 
 ## Release ZIP
 
@@ -128,8 +137,12 @@ nopCommerce's **Upload plugin or theme** takes a ZIP whose root holds the
 plugin folder: `Payments.OpenReceive/plugin.json`, `logo.png`, the assemblies
 (`Nop.Plugin.Payments.OpenReceive.dll`, `OpenReceive.dll`,
 `OpenReceive.AspNetCore.dll`, `NNostr.Client.dll` and its dependencies),
-`Views/` and `Content/`. No nopCommerce assembly goes in it. The folder that
-`build-nopcommerce-plugin.sh` writes is exactly that content.
+`Views/` and `Content/`. No nopCommerce assembly goes in it. From the
+repository root, `npm run release:nopcommerce:build` builds both release ZIPs
+into `dist/` (Docker and `npm run build:packages` first); it checks that
+`plugin.json`'s `Version` and the bundled checkout match the release version.
+`PLUGIN_ZIP=dist/openreceive-nopcommerce-<version>.zip bash docker/e2e-nopcommerce.sh`
+runs the end-to-end test on the ZIP, installed through the admin's upload.
 
 ## License
 
