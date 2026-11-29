@@ -83,7 +83,7 @@ final class PaymentMethods
         if ($id === null) {
             return false;
         }
-        $method = $this->paymentMethods->search(new Criteria([$id]), $context)->first();
+        $method = $this->paymentMethods->search(new Criteria([$id]), $context)->getEntities()->first();
 
         return $method !== null && $method->getActive();
     }
@@ -102,13 +102,18 @@ final class PaymentMethods
         $criteria = (new Criteria())
             ->addFilter(new EqualsAnyFilter('typeId', [Defaults::SALES_CHANNEL_TYPE_STOREFRONT, Defaults::SALES_CHANNEL_TYPE_API]))
             ->addAssociation('paymentMethods');
+        $channels = $this->salesChannels->search($criteria, $context)->getEntities();
         $added = [];
-        foreach ($this->salesChannels->search($criteria, $context)->getEntities() as $channel) {
+        $updates = [];
+        foreach ($channels as $channel) {
             if ($channel->getPaymentMethods()?->get($id) !== null) {
                 continue;
             }
-            $this->salesChannels->update([['id' => $channel->getId(), 'paymentMethods' => [['id' => $id]]]], $context);
+            $updates[] = ['id' => $channel->getId(), 'paymentMethods' => [['id' => $id]]];
             $added[] = (string) ($channel->getTranslation('name') ?? $channel->getName() ?? $channel->getId());
+        }
+        if ($updates !== []) {
+            $this->salesChannels->update($updates, $context);
         }
 
         return $added;
@@ -124,8 +129,9 @@ final class PaymentMethods
             return [];
         }
         $criteria = (new Criteria())->addFilter(new EqualsFilter('paymentMethods.id', $id));
+        $channels = $this->salesChannels->search($criteria, $context)->getEntities();
         $names = [];
-        foreach ($this->salesChannels->search($criteria, $context)->getEntities() as $channel) {
+        foreach ($channels as $channel) {
             $names[] = (string) ($channel->getTranslation('name') ?? $channel->getName() ?? $channel->getId());
         }
 

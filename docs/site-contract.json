@@ -866,7 +866,7 @@
       "slug": "quickstart-shopware",
       "title": "Shopware Quickstart",
       "category": "quickstart",
-      "bytes": 7614
+      "bytes": 7620
     },
     {
       "path": "/guides/quickstart-nopcommerce",
@@ -1006,7 +1006,7 @@
       "slug": "agent-directions-shopware",
       "title": "Agent Directions: Shopware",
       "category": "agent-directions",
-      "bytes": 18353
+      "bytes": 18359
     },
     {
       "path": "/guides/agent-directions-nopcommerce",
@@ -1470,7 +1470,7 @@
       "kind": "agent-directions-payload",
       "stack": "shopware",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 18353,
+      "bytes": 18359,
       "copy_button": true,
       "self_contained": true
     },

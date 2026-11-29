@@ -19,8 +19,11 @@ final class ReconcileTask extends ScheduledTask
         return 'openreceive.reconcile';
     }
 
+    /**
+     * Five minutes: the Shopware Store's floor for a scheduled task's interval.
+     */
     public static function getDefaultInterval(): int
     {
-        return 60;
+        return 300;
     }
 }

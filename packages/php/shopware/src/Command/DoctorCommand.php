@@ -139,7 +139,7 @@ final class DoctorCommand extends Command
             $pending = (int) ($connection->query('SELECT COUNT(*) AS n FROM ' . PaymentsSchema::DEFAULT_TABLE . ' WHERE status = ?', ['pending'])[0]['n'] ?? 0);
             $task = $connection->query('SELECT status, last_execution_time FROM scheduled_task WHERE name = ?', ['openreceive.reconcile']);
 
-            return 'on every checkout request, and from the scheduled task openreceive.reconcile every minute'
+            return 'on every checkout request, and from the scheduled task openreceive.reconcile every five minutes'
                 . ' (' . (isset($task[0]) ? 'status ' . $task[0]['status'] . ', last run ' . ($task[0]['last_execution_time'] ?? 'never') : 'not registered yet: run bin/console scheduled-task:register') . ').'
                 . ' Last wallet scan: ' . ($last > 0 ? gmdate('Y-m-d H:i', $last) . ' UTC' : 'none yet') . "; {$pending} payment(s) pending";
         });

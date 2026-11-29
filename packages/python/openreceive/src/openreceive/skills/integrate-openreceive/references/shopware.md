@@ -270,7 +270,7 @@ goes in the same place
 
 Every request the checkout makes runs one reconciliation pass, so a customer
 who stays on the page sees the order paid within seconds. The plugin's
-scheduled task `openreceive.reconcile` runs every minute and settles payments
+scheduled task `openreceive.reconcile` runs every five minutes and settles payments
 whose customer left the pay page, so make sure Shopware's scheduled tasks run.
 `bin/console openreceive:reconcile` runs the same pass by hand.
 
