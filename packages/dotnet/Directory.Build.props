@@ -16,6 +16,12 @@
     <NopCommerceRoot Condition="'$(NopCommerceRoot)' == '' and '$(NOPCOMMERCE_ROOT)' != ''">$(NOPCOMMERCE_ROOT)</NopCommerceRoot>
     <NopCommerceRoot Condition="'$(NopCommerceRoot)' == ''">$(MSBuildThisFileDirectory)external/nopCommerce</NopCommerceRoot>
     <NopCommerceRoot>$([MSBuild]::EnsureTrailingSlash('$(NopCommerceRoot)'))</NopCommerceRoot>
+    <!--
+      nopCommerce 4.90 runs on .NET 9. Building with -p:NopCommerceVersion=4.90 (against the
+      4.90 source tree) retargets every project in the build, the plugin and the engine it
+      ships, to net9.0; see NopCommerce490.targets. Without it everything stays on net10.0.
+    -->
+    <BeforeTargetFrameworkInferenceTargets Condition="'$(NopCommerceVersion)' == '4.90'">$(MSBuildThisFileDirectory)NopCommerce490.targets</BeforeTargetFrameworkInferenceTargets>
     <OpenReceiveSpecRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..', '..'))</OpenReceiveSpecRoot>
     <!--
       docker/build-plugin.sh builds with BaseIntermediateOutputPath=obj-docker/ and
