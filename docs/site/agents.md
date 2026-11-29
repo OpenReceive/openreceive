@@ -55,6 +55,7 @@ your agent: [Node (Express)](https://openreceive.org/agent-directions/node/full.
 [Odoo](https://openreceive.org/agent-directions/odoo/full.md) ·
 [Medusa](https://openreceive.org/agent-directions/medusa/full.md) ·
 [Vendure](https://openreceive.org/agent-directions/vendure/full.md) ·
+[nopCommerce](https://openreceive.org/agent-directions/nopcommerce/full.md) ·
 [Lovable](https://openreceive.org/agent-directions/lovable/full.md) ·
 [Bolt](https://openreceive.org/agent-directions/bolt/full.md) ·
 [Vercel Functions](https://openreceive.org/agent-directions/vercel-functions/full.md) ·

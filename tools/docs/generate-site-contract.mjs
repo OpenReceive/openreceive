@@ -90,6 +90,11 @@ const AGENT_PAYLOADS = [
     stack: "shopware",
   },
   {
+    path: "/agent-directions/nopcommerce.md",
+    source: "docs/agents/nopcommerce.md",
+    stack: "nopcommerce",
+  },
+  {
     path: "/agent-directions/magento.md",
     source: "docs/agents/magento.md",
     stack: "magento",
@@ -718,6 +723,34 @@ const FRAMEWORKS = [
       runtime: "Shopware 6.7.16.2 and 6.6.10.32 on MariaDB 11.4, in Docker",
       databases: "MySQL or MariaDB, Shopware's own database",
       secrets: "The plugin's configuration, sealed with a key derived from the shop's APP_SECRET",
+      refunds:
+        "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
+      mobile: STORE_MOBILE,
+    },
+  },
+  // A nopCommerce store (C#/.NET, the `dotnet` family since contract v13): a
+  // plugin ZIP per nopCommerce line, uploaded in the admin, which bundles the
+  // .NET engine. The merchant saves the codes on its Configure page.
+  {
+    id: "nopcommerce",
+    label: "nopCommerce",
+    type: "plugin",
+    family: "dotnet",
+    quickstart_slug: "quickstart-nopcommerce",
+    agent_stack: "nopcommerce",
+    adapter_package: "openreceive-nopcommerce",
+    install:
+      "Upload openreceive-nopcommerce-<version>.zip (openreceive-nopcommerce-4.90-<version>.zip on 4.90) in Configuration → Local plugins → Upload plugin or theme, restart, then install and configure Bitcoin Lightning (OpenReceive)",
+    requires: "nopCommerce 5.00 (.NET 10) or 4.90 (.NET 9)",
+    demo: null,
+    example_path: "packages/dotnet/Nop.Plugin.Payments.OpenReceive",
+    video: null,
+    shared_checkout_demo: false,
+    capabilities: {
+      runtime: "nopCommerce 5.00.1 and 4.90.8, their official Docker images, on SQL Server 2022",
+      databases:
+        "SQL Server, MySQL, MariaDB or PostgreSQL, nopCommerce's own database (SQL Server tested)",
+      secrets: "nopCommerce's settings, encrypted with the installation's own encryption key",
       refunds:
         "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
       mobile: STORE_MOBILE,
@@ -1542,8 +1575,11 @@ const contract = {
   // v12 adds `variant_of`, `variant_key` and `variant_label` to platforms[]:
   // Vercel with no framework is a variant of Vercel, one card with a chooser
   // on its page and `?kind=<key>` to open a variant. A bump because a site
-  // on v11 would draw two Vercel cards with one logo.
-  contract_version: 12,
+  // on v11 would draw two Vercel cards with one logo. v13 adds the `dotnet`
+  // family (C# and .NET) to frameworks[], first for nopCommerce; the site
+  // groups it under "C# & .NET" and renders `install` verbatim. A bump
+  // because a site on v12 has no group for the new family value.
+  contract_version: 13,
   // The library release this documentation set belongs to. The site publishes
   // one release at a time; `docs_manifest_version` moves only when the shape of
   // the manifest itself changes.

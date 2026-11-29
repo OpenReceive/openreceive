@@ -120,6 +120,7 @@ export const AGENT_PAYLOAD_PATHS = [
   "/agent-directions/sylius.md",
   "/agent-directions/magento.md",
   "/agent-directions/shopware.md",
+  "/agent-directions/nopcommerce.md",
   "/agent-directions/odoo.md",
   "/agent-directions/medusa.md",
   "/agent-directions/vendure.md",

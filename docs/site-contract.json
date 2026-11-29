@@ -1,5 +1,5 @@
 {
-  "contract_version": 12,
+  "contract_version": 13,
   "release_version": "0.6.3",
   "docs_manifest_version": "0.2.0",
   "generated_by": "tools/docs/generate-site-contract.mjs",
@@ -869,6 +869,16 @@
       "bytes": 7614
     },
     {
+      "path": "/guides/quickstart-nopcommerce",
+      "markdown_path": "/guides/quickstart-nopcommerce.md",
+      "source": "docs/guides/quickstart-nopcommerce.md",
+      "kind": "guide",
+      "slug": "quickstart-nopcommerce",
+      "title": "nopCommerce Quickstart",
+      "category": "quickstart",
+      "bytes": 7331
+    },
+    {
       "path": "/guides/quickstart-odoo",
       "markdown_path": "/guides/quickstart-odoo.md",
       "source": "docs/guides/quickstart-odoo.md",
@@ -999,6 +1009,16 @@
       "bytes": 18353
     },
     {
+      "path": "/guides/agent-directions-nopcommerce",
+      "markdown_path": "/guides/agent-directions-nopcommerce.md",
+      "source": "docs/agents/nopcommerce.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-nopcommerce",
+      "title": "Agent Directions: nopCommerce",
+      "category": "agent-directions",
+      "bytes": 19081
+    },
+    {
       "path": "/guides/agent-directions-odoo",
       "markdown_path": "/guides/agent-directions-odoo.md",
       "source": "docs/agents/odoo.md",
@@ -1027,7 +1047,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 5832
+      "bytes": 5911
     },
     {
       "path": "/wordpress",
@@ -1451,6 +1471,27 @@
       "stack": "shopware",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 18353,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/nopcommerce.md",
+      "source": "docs/agents/cover/nopcommerce.md",
+      "kind": "agent-directions-cover",
+      "stack": "nopcommerce",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 298,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/nopcommerce/full.md"
+    },
+    {
+      "path": "/agent-directions/nopcommerce/full.md",
+      "source": "docs/agents/nopcommerce.md",
+      "kind": "agent-directions-payload",
+      "stack": "nopcommerce",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 19081,
       "copy_button": true,
       "self_contained": true
     },
@@ -2338,6 +2379,35 @@
         "runtime": "Shopware 6.7.16.2 and 6.6.10.32 on MariaDB 11.4, in Docker",
         "databases": "MySQL or MariaDB, Shopware's own database",
         "secrets": "The plugin's configuration, sealed with a key derived from the shop's APP_SECRET",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
+        "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
+      },
+      "tested": null
+    },
+    {
+      "id": "nopcommerce",
+      "label": "nopCommerce",
+      "family": "dotnet",
+      "type": "plugin",
+      "heading": "Accept Bitcoin & Stablecoin Payments With nopCommerce",
+      "quickstart_slug": "quickstart-nopcommerce",
+      "quickstart_path": "/guides/quickstart-nopcommerce",
+      "quickstart_title": "nopCommerce Quickstart",
+      "agent_stack": "nopcommerce",
+      "agent_payload_path": "/agent-directions/nopcommerce.md",
+      "agent_full_path": "/agent-directions/nopcommerce/full.md",
+      "adapter_package": "openreceive-nopcommerce",
+      "install": "Upload openreceive-nopcommerce-<version>.zip (openreceive-nopcommerce-4.90-<version>.zip on 4.90) in Configuration → Local plugins → Upload plugin or theme, restart, then install and configure Bitcoin Lightning (OpenReceive)",
+      "requires": "nopCommerce 5.00 (.NET 10) or 4.90 (.NET 9)",
+      "example_path": "packages/dotnet/Nop.Plugin.Payments.OpenReceive",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/packages/dotnet/Nop.Plugin.Payments.OpenReceive",
+      "demo_port": null,
+      "video": null,
+      "shared_checkout_demo": false,
+      "capabilities": {
+        "runtime": "nopCommerce 5.00.1 and 4.90.8, their official Docker images, on SQL Server 2022",
+        "databases": "SQL Server, MySQL, MariaDB or PostgreSQL, nopCommerce's own database (SQL Server tested)",
+        "secrets": "nopCommerce's settings, encrypted with the installation's own encryption key",
         "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's pay page.",
         "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
       },
@@ -3404,7 +3474,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 11542
+        "bytes": 11777
       },
       {
         "path": "/openapi.yaml",
@@ -3436,14 +3506,6 @@
     {
       "source": "docs/internal/drafts/agent-directions-aspnetcore.md",
       "slug": "draft-agent-directions-aspnetcore"
-    },
-    {
-      "source": "docs/internal/drafts/draft-quickstart-nopcommerce.md",
-      "slug": "draft-quickstart-nopcommerce"
-    },
-    {
-      "source": "docs/internal/drafts/draft-agent-directions-nopcommerce.md",
-      "slug": "draft-agent-directions-nopcommerce"
     },
     {
       "source": "docs/internal/README.md",
