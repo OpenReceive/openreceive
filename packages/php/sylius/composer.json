@@ -78,7 +78,8 @@
     "sort-packages": true,
     "platform-check": true,
     "platform": {
-      "php": "8.2.0"
+      "php": "8.2.0",
+      "ext-gd": "8.2.0"
     },
     "allow-plugins": {
       "php-http/discovery": false,
