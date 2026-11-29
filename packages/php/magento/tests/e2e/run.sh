@@ -19,7 +19,18 @@
 # Usage, from the repository root:
 #   node tools/release/magento-module.mjs build
 #   packages/php/magento/tests/e2e/run.sh
-# MAGENTO_MODE=default skips production mode; KEEP=1 leaves the containers up.
+# MAGENTO_MODE=default skips production mode; KEEP=1 leaves the containers up;
+# COMPOSE_PROJECT_NAME renames the stack (default openreceive-magento-e2e);
+# OPENRECEIVE_E2E_OUT keeps the swap leg's screenshots.
+#
+# OPENRECEIVE_E2E_SWAP=1 adds the swap leg (tests/e2e-php-swap): Magento also
+# joins the trial network and trusts its CA, the TEST swap provider's code
+# (the trial wallet stack's fake-lsc) is saved with openreceive:configure, and
+# in Chromium (swap.mjs) one guest order is paid with USDT on Solana from its
+# pay page: the checkout creates the swap, the test provider completes it, the
+# test wallet settles the swap's invoice, and the order must be invoiced and in
+# Processing. A second order's swap is reported underpaid by the test
+# provider and refunded to a Solana address; that order stays Pending Payment.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,15 +42,17 @@ wallet="${OPENRECEIVE_TESTKIT_URL:-http://127.0.0.1:17890}"
 version="$(node -p 'require(process.argv[1]).version' "$MODULE_BUILD/module/composer.json")"
 admin_password="admin-local-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')1"
 jar="$(mktemp -d)"
+swap="${OPENRECEIVE_E2E_SWAP:-0}"
+compose_files=(-f "$here/compose.yml")
 
-compose() { docker compose -f "$here/compose.yml" "$@"; }
+compose() { docker compose "${compose_files[@]}" "$@"; }
 mage() { compose exec -T -u www-data magento "$@"; }
 sql() { compose exec -T mariadb mariadb -umagento -pmagento-local -N magento -e "$1"; }
 step() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
 cleanup() {
-  rm -rf "$jar"
   if [ "${KEEP:-0}" != 1 ]; then compose down -v --remove-orphans >/dev/null 2>&1 || true; fi
+  rm -rf "$jar"
 }
 trap cleanup EXIT
 
@@ -65,6 +78,23 @@ magento_orders() { compose exec -T -u www-data "$@" magento php < "$here/orders.
 [ -f "$MODULE_BUILD/module/composer.json" ] && [ -f "$MODULE_BUILD/engine/composer.json" ] \
   || fail "build the packages first: node tools/release/magento-module.mjs build"
 curl -fsS -o /dev/null "$wallet/uri" || fail "the test wallet is not running at $wallet"
+if [ "$swap" = 1 ]; then
+  step "The test swap provider"
+  swap_network="$("$root/tests/e2e-php-swap/prepare.sh" "$jar/swap")"
+  echo "fake-lsc on the $swap_network network; its code is in a private file"
+  # Magento reaches fake-lsc by name on the trial network and trusts its CA.
+  cat > "$jar/swap.yml" <<YAML
+services:
+  magento:
+    networks: [default, $swap_network]
+    volumes:
+      - $jar/swap/ca-bundle.crt:/etc/ssl/certs/ca-certificates.crt:ro
+networks:
+  $swap_network:
+    external: true
+YAML
+  compose_files+=(-f "$jar/swap.yml")
+fi
 
 step "Magento Open Source, MariaDB and OpenSearch"
 compose build -q magento
@@ -94,6 +124,9 @@ fi
 
 step "Configure the test wallet and run the doctor"
 curl -fsS "$wallet/uri" | mage bin/magento openreceive:configure --nwc-uri=-
+if [ "$swap" = 1 ]; then
+  mage bin/magento openreceive:configure --lsc-uri-primary=- < "$jar/swap/lsc-uri"
+fi
 mage bin/magento openreceive:doctor
 
 step "A product and a guest order with the method"
@@ -196,5 +229,49 @@ doctor="$(mage bin/magento openreceive:doctor)"
 [[ "$doctor" == *"paid while canceled, on hold or closed: #"* ]] || fail "the doctor does not list the paid canceled order"
 printf '%s\n' "$doctor" | grep 'paid while'
 
+if [ "$swap" = 1 ]; then
+  # An order's pay page link, made by the module's own PayToken inside Magento.
+  pay_url() {
+    local protect token
+    protect="$(sql "SELECT protect_code FROM sales_order WHERE entity_id = $1")"
+    token="$(mage php -r 'require "vendor/autoload.php"; $env = include "app/etc/env.php"; echo OpenReceive\Payment\Model\PayToken::make((int) $argv[1], $argv[2], OpenReceive\Payment\Model\PayToken::newestKey($env["crypt"]["key"]));' "$1" "$protect")"
+    echo "$base/openreceive/pay?order=$1&token=$token"
+  }
+  json() { php -r '$j = json_decode(stream_get_contents(STDIN), true); foreach (explode(".", $argv[1]) as $k) { $j = $j[$k] ?? null; } echo is_scalar($j) ? $j : json_encode($j);' "$1"; }
+  swap_browser() {
+    MODE="$1" PAY_URL="$2" OUT_DIR="${OPENRECEIVE_E2E_OUT:-$jar}" FAKE_LSC_CA="$jar/swap/ca.crt" TESTKIT_URL="$wallet" node "$here/swap.mjs"
+  }
+  node -e "require('node:module').createRequire(process.argv[1]).resolve('playwright')" "${PLAYWRIGHT_FROM:-$root/package.json}" 2>/dev/null \
+    || fail "the swap leg needs Playwright (npm ci at the repository root)"
+
+  step "A guest order paid with USDT on Solana through the test swap provider (Chromium)"
+  swapped="$(place_order)"
+  answer="$(swap_browser swap "$(pay_url "$swapped")")" || { echo "$answer"; fail "the swap payment"; }
+  echo "$answer"
+  swap_hash="$(printf '%s' "$answer" | json paymentHash)"
+  for _ in $(seq 1 15); do
+    [ "$(sql "SELECT state FROM sales_order WHERE entity_id = $swapped")" = processing ] && break
+    sleep 2
+  done
+  sql "SELECT CONCAT('order #', increment_id, ': ', state, '/', status, ', total paid ', total_paid, ' ', order_currency_code) FROM sales_order WHERE entity_id = $swapped"
+  sql "SELECT CONCAT('invoice #', increment_id, ': state ', state, ', transaction ', transaction_id) FROM sales_invoice WHERE order_id = $swapped"
+  sql "SELECT CONCAT('payment row: ', status, IF(swap_data IS NULL, ', lightning', ', swap'), ', paid_at ', paid_at) FROM openreceive_payments WHERE payment_hash = '$swap_hash'"
+  [ "$(sql "SELECT state FROM sales_order WHERE entity_id = $swapped")" = processing ] || fail "the swapped order is not processing"
+  [ "$(sql "SELECT COUNT(*) FROM sales_invoice WHERE order_id = $swapped AND transaction_id = '$swap_hash' AND state = 2")" = 1 ] \
+    || fail "no paid invoice with the swap's payment hash"
+  [ "$(sql "SELECT CONCAT(status, IF(swap_data IS NULL, ' lightning', ' swap')) FROM openreceive_payments WHERE payment_hash = '$swap_hash'")" = "settled swap" ] \
+    || fail "the swap's payment row is not a settled swap"
+
+  step "A swap the test provider reports underpaid is refunded (Chromium)"
+  refunded="$(place_order)"
+  answer="$(swap_browser refund "$(pay_url "$refunded")")" || { echo "$answer"; fail "the swap refund"; }
+  echo "$answer"
+  [ "$(printf '%s' "$answer" | json refund.state)" = refund_pending ] || fail "the refund is not pending"
+  [ "$(sql "SELECT state FROM sales_order WHERE entity_id = $refunded")" = pending_payment ] || fail "the refunded order moved"
+  [ "$(sql "SELECT CONCAT(status, IF(swap_data IS NULL, ' lightning', ' swap')) FROM openreceive_payments WHERE payment_hash = '$(printf '%s' "$answer" | json paymentHash)'")" = "pending swap" ] \
+    || fail "the refunded swap's payment row is not pending"
+  echo "order $refunded: refund pending at the provider, still pending_payment"
+fi
+
 echo
-echo "PASSED: order #$increment invoiced and in processing"
+echo "PASSED: order #$increment invoiced and in processing$([ "$swap" = 1 ] && echo "; swap leg passed")"
