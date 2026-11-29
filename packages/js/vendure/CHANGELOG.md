@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.5 - Unreleased
+## 0.6.5 - 2026-11-29
 
 - Fixed: a payment check that answers "settled" now finds its order placed
   even while the scheduled task is adding that payment to the order; the

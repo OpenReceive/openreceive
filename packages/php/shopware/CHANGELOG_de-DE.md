@@ -1,3 +1,7 @@
+# 0.6.5
+
+- Erfüllt die Code-Prüfungen des Shopware Stores: keine Repository-Aufrufe in Schleifen, und die Abgleichsaufgabe läuft alle fünf Minuten.
+
 # 0.6.4
 
 - Erste Version: Bitcoin-Lightning-Zahlungen direkt in die eigene Wallet, mit einem NWC-Code, der nur empfangen kann, für Shopware 6.6.5 und neuer sowie 6.7. Der Kunde bezahlt auf der Zahlungsseite der Bestellung; die abgeschlossene Zahlung markiert die Transaktion der Bestellung als bezahlt. Eine geplante Aufgabe schließt Zahlungen ab, bei denen der Kunde die Seite vor dem Zahlungseingang verlassen hat.

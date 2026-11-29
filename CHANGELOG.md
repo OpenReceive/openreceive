@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.5 - Unreleased
+## 0.6.5 - 2026-11-29
 
 ### Fixed
 
