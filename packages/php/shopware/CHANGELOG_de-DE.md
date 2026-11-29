@@ -1,0 +1,4 @@
+# 0.6.4
+
+- Erste Version: Bitcoin-Lightning-Zahlungen direkt in die eigene Wallet, mit einem NWC-Code, der nur empfangen kann, für Shopware 6.6.5 und neuer sowie 6.7. Der Kunde bezahlt auf der Zahlungsseite der Bestellung; die abgeschlossene Zahlung markiert die Transaktion der Bestellung als bezahlt. Eine geplante Aufgabe schließt Zahlungen ab, bei denen der Kunde die Seite vor dem Zahlungseingang verlassen hat.
+- Optional USDT, USDC, SOL und ETH über einen eingerichteten Swap-Anbieter, der als Bitcoin über Lightning an die eigene Wallet auszahlt.

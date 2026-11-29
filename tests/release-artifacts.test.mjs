@@ -3,9 +3,9 @@ import path from "node:path";
 import test from "node:test";
 import { assertReleaseAssets, releaseArtifacts } from "../tools/release/github-artifacts.mjs";
 
-test("general release requires every public platform, including matching WordPress, Paymenter, FOSSBilling, PrestaShop, HikaShop and Odoo ZIPs", () => {
+test("general release requires every public platform, including matching WordPress, Paymenter, FOSSBilling, PrestaShop, HikaShop, Odoo, Magento and Shopware ZIPs", () => {
   const names = releaseArtifacts("1.2.3", "1.2.3").map((file) => path.basename(file));
-  assert.equal(names.length, 31);
+  assert.equal(names.length, 34);
   assert.doesNotThrow(() => assertReleaseAssets("1.2.3", names, "1.2.3"));
   for (const omitted of names) {
     assert.throws(

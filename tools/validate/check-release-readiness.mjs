@@ -390,6 +390,18 @@ for (const gemName of GEM_NAMES) {
     ),
     "Magento Runtime::VERSION must match the workspace release",
   );
+  const shopwareManifest = readJson("packages/php/shopware/composer.json");
+  expect(
+    shopwareManifest.version === releaseVersion,
+    "Shopware plugin composer.json version must match the workspace release",
+  );
+  expect(
+    readFileSync(
+      path.join(root, "packages/php/shopware/src/OpenReceive/Runtime.php"),
+      "utf8",
+    ).includes(`const VERSION = '${releaseVersion}';`),
+    "Shopware Runtime::VERSION must match the workspace release",
+  );
   const hikashopManifest = readJson("packages/php/hikashop/composer.json");
   expect(
     hikashopManifest.require["openreceive/openreceive"] === composerConstraint(releaseVersion),

@@ -32,6 +32,14 @@ export function releaseArtifacts(version, gemVersion = toGemVersion(root, versio
     `dist/openreceive-hikashop-${version}.zip`,
     // The Odoo module, its folder at the top: unzips into an addons folder.
     `dist/openreceive-odoo-${version}.zip`,
+    // The Magento module and its prefixed engine, each a Composer package with
+    // composer.json at the root: Adobe Commerce Marketplace takes both, and
+    // release:magento:publish pushes them to their Packagist splits.
+    `dist/openreceive-magento2-module-${version}.zip`,
+    `dist/openreceive-magento2-engine-${version}.zip`,
+    // The Shopware plugin, its OpenReceivePayment folder at the top: the Store
+    // upload and the administration's "Upload extension" take it.
+    `dist/openreceive-shopware-${version}.zip`,
     `dist/openreceive-docs-${version}.tar.gz`,
   ];
 }

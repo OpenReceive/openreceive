@@ -2,11 +2,14 @@ name: Publish Composer
 
 # Pushes the Composer packages to their read-only split repositories —
 # OpenReceive/openreceive-php (openreceive/openreceive), OpenReceive/openreceive-laravel
-# (openreceive/laravel) and OpenReceive/openreceive-symfony (openreceive/symfony-bundle)
-# — which Packagist watches: a `v*` tag there IS the
+# (openreceive/laravel), OpenReceive/openreceive-symfony (openreceive/symfony-bundle),
+# OpenReceive/openreceive-sylius (openreceive/sylius-plugin) and
+# OpenReceive/openreceive-shopware (openreceive/shopware-plugin) — which Packagist
+# watches: a `v*` tag there IS the
 # release. Packagist cannot read a monorepo, so tools/release/composer-release.mjs
 # builds each split (`git subtree split` of the package directory plus, for the
-# framework adapters, one commit that strips the monorepo's path repository) and
+# framework adapters, one commit that strips the monorepo's path repository and,
+# for Sylius and Shopware, adds the standalone checkout's script and stylesheet) and
 # force-pushes main and creates an immutable tag. Each repository has its own
 # write-enabled deploy key, stored in the `packagist` environment. Configure
 # that environment with a required reviewer, no admin bypass, and v* tags only
@@ -66,6 +69,9 @@ jobs:
       # The same build the maintainer runs locally: the split branches, the
       # Laravel composer.json fix-up, and the checks that the split root carries
       # composer.json with no path repository and the lockstep Version.php.
+      # The Sylius and Shopware splits carry the standalone checkout build.
+      - run: npm ci
+      - run: npm run build:standalone
       - name: Build the split branches
         run: |
           set -euo pipefail
@@ -80,10 +86,12 @@ jobs:
           COMPOSER_OPENRECEIVE_SSH_KEY: ${{ secrets.COMPOSER_OPENRECEIVE_SSH_KEY }}
           COMPOSER_LARAVEL_SSH_KEY: ${{ secrets.COMPOSER_LARAVEL_SSH_KEY }}
           COMPOSER_SYMFONY_SSH_KEY: ${{ secrets.COMPOSER_SYMFONY_SSH_KEY }}
+          COMPOSER_SYLIUS_SSH_KEY: ${{ secrets.COMPOSER_SYLIUS_SSH_KEY }}
+          COMPOSER_SHOPWARE_SSH_KEY: ${{ secrets.COMPOSER_SHOPWARE_SSH_KEY }}
           COMPOSER_BOOTSTRAP: ${{ github.event_name == 'workflow_dispatch' && inputs.bootstrap || false }}
         run: |
           set -euo pipefail
-          for secret in COMPOSER_OPENRECEIVE_SSH_KEY COMPOSER_LARAVEL_SSH_KEY COMPOSER_SYMFONY_SSH_KEY; do
+          for secret in COMPOSER_OPENRECEIVE_SSH_KEY COMPOSER_LARAVEL_SSH_KEY COMPOSER_SYMFONY_SSH_KEY COMPOSER_SYLIUS_SSH_KEY COMPOSER_SHOPWARE_SSH_KEY; do
             if [ -z "${!secret:-}" ]; then
               echo "${secret} is not set in the packagist environment." >&2
               exit 1
@@ -95,7 +103,9 @@ jobs:
           printf '%s\n' "${COMPOSER_OPENRECEIVE_SSH_KEY}" > "$composer_ssh_dir/openreceive"
           printf '%s\n' "${COMPOSER_LARAVEL_SSH_KEY}" > "$composer_ssh_dir/laravel"
           printf '%s\n' "${COMPOSER_SYMFONY_SSH_KEY}" > "$composer_ssh_dir/symfony"
-          unset COMPOSER_OPENRECEIVE_SSH_KEY COMPOSER_LARAVEL_SSH_KEY COMPOSER_SYMFONY_SSH_KEY
+          printf '%s\n' "${COMPOSER_SYLIUS_SSH_KEY}" > "$composer_ssh_dir/sylius"
+          printf '%s\n' "${COMPOSER_SHOPWARE_SSH_KEY}" > "$composer_ssh_dir/shopware"
+          unset COMPOSER_OPENRECEIVE_SSH_KEY COMPOSER_LARAVEL_SSH_KEY COMPOSER_SYMFONY_SSH_KEY COMPOSER_SYLIUS_SSH_KEY COMPOSER_SHOPWARE_SSH_KEY
           cat > "$composer_ssh_dir/known_hosts" <<'HOSTS'
           github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
           HOSTS
@@ -106,6 +116,10 @@ jobs:
             IdentityFile "$composer_ssh_dir/laravel"
           Host composer-symfony
             IdentityFile "$composer_ssh_dir/symfony"
+          Host composer-sylius
+            IdentityFile "$composer_ssh_dir/sylius"
+          Host composer-shopware
+            IdentityFile "$composer_ssh_dir/shopware"
           Host *
             HostName github.com
             HostKeyAlias github.com
@@ -124,6 +138,8 @@ jobs:
             --remote-openreceive git@composer-openreceive:OpenReceive/openreceive-php.git
             --remote-laravel git@composer-laravel:OpenReceive/openreceive-laravel.git
             --remote-symfony git@composer-symfony:OpenReceive/openreceive-symfony.git
+            --remote-sylius git@composer-sylius:OpenReceive/openreceive-sylius.git
+            --remote-shopware git@composer-shopware:OpenReceive/openreceive-shopware.git
           )
           if [ "${COMPOSER_BOOTSTRAP}" = "true" ]; then
             publish_args+=(--skip-packagist)
@@ -133,5 +149,5 @@ jobs:
           if [ "${COMPOSER_BOOTSTRAP}" = "true" ]; then
             echo "All split repositories pushed. Submit any new one at https://packagist.org/packages/submit next."
           else
-            echo "Published https://packagist.org/packages/openreceive/openreceive, https://packagist.org/packages/openreceive/laravel and https://packagist.org/packages/openreceive/symfony-bundle"
+            echo "Published openreceive/openreceive, openreceive/laravel, openreceive/symfony-bundle, openreceive/sylius-plugin and openreceive/shopware-plugin on https://packagist.org/packages/openreceive/"
           fi

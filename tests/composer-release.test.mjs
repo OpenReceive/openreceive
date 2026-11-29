@@ -30,7 +30,15 @@ test("Composer retries reproduce every version tag across runner identities and 
   mkdirSync(path.join(root, "packages/php/openreceive/src"), { recursive: true });
   mkdirSync(path.join(root, "packages/php/laravel"), { recursive: true });
   mkdirSync(path.join(root, "packages/php/symfony"), { recursive: true });
-  writeFileSync(path.join(root, ".gitignore"), ".release/\n");
+  mkdirSync(path.join(root, "packages/php/sylius"), { recursive: true });
+  mkdirSync(path.join(root, "packages/php/shopware"), { recursive: true });
+  // The standalone checkout is a build output, ignored like in the real repo.
+  const standalone = path.join(root, "packages/js/elements/dist/standalone");
+  mkdirSync(standalone, { recursive: true });
+  writeFileSync(path.join(standalone, "MANIFEST.json"), JSON.stringify({ version: "1.2.3" }));
+  writeFileSync(path.join(standalone, "openreceive-checkout.js"), "/* checkout 1.2.3 */\n");
+  writeFileSync(path.join(standalone, "openreceive-checkout.css"), "/* styles 1.2.3 */\n");
+  writeFileSync(path.join(root, ".gitignore"), ".release/\npackages/js/elements/dist/\n");
   writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "1.2.3" }));
   writeFileSync(
     path.join(root, "packages/php/openreceive/src/Version.php"),
@@ -56,9 +64,30 @@ test("Composer retries reproduce every version tag across runner identities and 
       repositories: [{ type: "path", url: "../openreceive" }],
     }),
   );
+  writeFileSync(
+    path.join(root, "packages/php/sylius/composer.json"),
+    JSON.stringify({
+      name: "openreceive/sylius-plugin",
+      require: { "openreceive/symfony-bundle": "~1.2.3" },
+      repositories: [
+        { type: "path", url: "../symfony" },
+        { type: "path", url: "../openreceive" },
+      ],
+    }),
+  );
+  writeFileSync(
+    path.join(root, "packages/php/shopware/composer.json"),
+    JSON.stringify({
+      name: "openreceive/shopware-plugin",
+      version: "1.2.3",
+      require: { "openreceive/openreceive": "~1.2.3" },
+      repositories: [{ type: "path", url: "../openreceive" }],
+    }),
+  );
   git("add", ".");
   git("commit", "-m", "Fixture packages");
-  const remotes = ["openreceive", "laravel", "symfony"].map((name) => {
+  const names = ["openreceive", "laravel", "symfony", "sylius", "shopware"];
+  const remotes = names.map((name) => {
     const remote = path.join(directory, `${name}.git`);
     git("init", "--bare", remote);
     return remote;
@@ -78,6 +107,10 @@ test("Composer retries reproduce every version tag across runner identities and 
         remotes[1],
         "--remote-symfony",
         remotes[2],
+        "--remote-sylius",
+        remotes[3],
+        "--remote-shopware",
+        remotes[4],
       ],
       { cwd: root, env, encoding: "utf8", stdio: "pipe" },
     );
@@ -114,7 +147,7 @@ test("Composer retries reproduce every version tag across runner identities and 
   publish();
   const secondTags = remotes.map((remote) => git("--git-dir", remote, "rev-parse", "v1.2.3"));
   assert.deepEqual(secondTags, firstTags);
-  for (const [index, name] of ["openreceive", "laravel", "symfony"].entries()) {
+  for (const [index, name] of names.entries()) {
     const record = JSON.parse(
       readFileSync(path.join(root, `.release/composer/1.2.3/${name}.json`), "utf8"),
     );
@@ -124,6 +157,31 @@ test("Composer retries reproduce every version tag across runner identities and 
   const laravel = JSON.parse(git("--git-dir", remotes[1], "show", "v1.2.3:composer.json"));
   assert.equal(laravel.repositories, undefined);
   assert.equal(laravel.require["openreceive/openreceive"], "~1.2.3");
+  // The Sylius split drops both path repositories and carries the checkout build.
+  const sylius = JSON.parse(git("--git-dir", remotes[3], "show", "v1.2.3:composer.json"));
+  assert.equal(sylius.repositories, undefined);
+  assert.equal(sylius.require["openreceive/symfony-bundle"], "~1.2.3");
+  assert.equal(
+    git("--git-dir", remotes[3], "show", "v1.2.3:public/openreceive-checkout.js"),
+    "/* checkout 1.2.3 */",
+  );
+  assert.equal(
+    git("--git-dir", remotes[3], "show", "v1.2.3:public/openreceive-checkout.css"),
+    "/* styles 1.2.3 */",
+  );
+  // Packagist versions from tags: the Shopware split has no version field.
+  const shopware = JSON.parse(git("--git-dir", remotes[4], "show", "v1.2.3:composer.json"));
+  assert.equal(shopware.version, undefined);
+  assert.equal(shopware.repositories, undefined);
+  assert.equal(
+    git(
+      "--git-dir",
+      remotes[4],
+      "show",
+      "v1.2.3:src/Resources/public/checkout/openreceive-checkout.js",
+    ),
+    "/* checkout 1.2.3 */",
+  );
   // A stale source commit and an altered cached split are both rebuilt.
   const recordPath = path.join(root, ".release/composer/1.2.3/openreceive.json");
   const record = JSON.parse(readFileSync(recordPath, "utf8"));
@@ -137,4 +195,47 @@ test("Composer retries reproduce every version tag across runner identities and 
   const updated = JSON.parse(readFileSync(recordPath, "utf8"));
   assert.equal(updated.source_commit, git("rev-parse", "HEAD"));
   assert.notEqual(updated.commit, record.commit);
+});
+
+test("Composer build refuses a standalone checkout from another version", (t) => {
+  const directory = mkdtempSync(path.join(tmpdir(), "composer-assets-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const env = {
+    PATH: process.env.PATH,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_AUTHOR_NAME: "Runner",
+    GIT_AUTHOR_EMAIL: "runner@example.test",
+    GIT_COMMITTER_NAME: "Runner",
+    GIT_COMMITTER_EMAIL: "runner@example.test",
+  };
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: directory, env, encoding: "utf8", stdio: "pipe" }).trim();
+  git("init", "--initial-branch=main");
+  mkdirSync(path.join(directory, "packages/php/openreceive/src"), { recursive: true });
+  mkdirSync(path.join(directory, "packages/php/sylius"), { recursive: true });
+  const standalone = path.join(directory, "packages/js/elements/dist/standalone");
+  mkdirSync(standalone, { recursive: true });
+  writeFileSync(path.join(standalone, "MANIFEST.json"), JSON.stringify({ version: "1.2.2" }));
+  writeFileSync(path.join(directory, ".gitignore"), ".release/\npackages/js/elements/dist/\n");
+  writeFileSync(path.join(directory, "package.json"), JSON.stringify({ version: "1.2.3" }));
+  writeFileSync(
+    path.join(directory, "packages/php/openreceive/src/Version.php"),
+    "<?php namespace OpenReceive; final class Version { public const VERSION = '1.2.3'; }\n",
+  );
+  writeFileSync(
+    path.join(directory, "packages/php/sylius/composer.json"),
+    JSON.stringify({ name: "openreceive/sylius-plugin" }),
+  );
+  git("add", ".");
+  git("commit", "-m", "Fixture");
+  assert.throws(
+    () =>
+      execFileSync(
+        process.execPath,
+        [publisher, "build", "--root", directory, "--only", "sylius"],
+        { cwd: directory, env, encoding: "utf8", stdio: "pipe" },
+      ),
+    (error) => /is version 1\.2\.2, not 1\.2\.3/.test(String(error.stderr)),
+  );
 });

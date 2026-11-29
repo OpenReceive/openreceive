@@ -24,6 +24,8 @@ for (const [flag, expectedKey] of [
   ["--remote-openreceive", "fixture engine key\\n"],
   ["--remote-laravel", "fixture laravel key\\n"],
   ["--remote-symfony", "fixture symfony key\\n"],
+  ["--remote-sylius", "fixture sylius key\\n"],
+  ["--remote-shopware", "fixture shopware key\\n"],
 ]) {
   const remote = args[args.indexOf(flag) + 1];
   const alias = remote.match(/^git@([^:]+):/)[1];
@@ -44,7 +46,7 @@ for (const [flag, expectedKey] of [
 }
 writeFileSync(process.env.COMPOSER_TEST_REPORT, JSON.stringify({
   args, identities,
-  secretsRemoved: process.env.COMPOSER_OPENRECEIVE_SSH_KEY === undefined && process.env.COMPOSER_LARAVEL_SSH_KEY === undefined && process.env.COMPOSER_SYMFONY_SSH_KEY === undefined,
+  secretsRemoved: process.env.COMPOSER_OPENRECEIVE_SSH_KEY === undefined && process.env.COMPOSER_LARAVEL_SSH_KEY === undefined && process.env.COMPOSER_SYMFONY_SSH_KEY === undefined && process.env.COMPOSER_SYLIUS_SSH_KEY === undefined && process.env.COMPOSER_SHOPWARE_SSH_KEY === undefined,
 }));
 process.exit(Number(process.env.COMPOSER_TEST_EXIT));
 `;
@@ -76,12 +78,17 @@ function runPublish(t, overrides = {}) {
       COMPOSER_OPENRECEIVE_SSH_KEY: "fixture engine key",
       COMPOSER_LARAVEL_SSH_KEY: "fixture laravel key",
       COMPOSER_SYMFONY_SSH_KEY: "fixture symfony key",
+      COMPOSER_SYLIUS_SSH_KEY: "fixture sylius key",
+      COMPOSER_SHOPWARE_SSH_KEY: "fixture shopware key",
       COMPOSER_BOOTSTRAP: "false",
       ...overrides,
     },
   });
   assert.deepEqual(readdirSync(runnerTemp), [], "temporary credentials must be removed on exit");
-  assert.doesNotMatch(result.stdout + result.stderr, /fixture (engine|laravel|symfony) key/);
+  assert.doesNotMatch(
+    result.stdout + result.stderr,
+    /fixture (engine|laravel|symfony|sylius|shopware) key/,
+  );
   return { result, reportPath };
 }
 
@@ -98,9 +105,11 @@ test("Composer publishing selects one private key per remote and pins GitHub's h
       "OpenReceive/openreceive-php.git",
       "OpenReceive/openreceive-laravel.git",
       "OpenReceive/openreceive-symfony.git",
+      "OpenReceive/openreceive-sylius.git",
+      "OpenReceive/openreceive-shopware.git",
     ],
   );
-  assert.equal(new Set(identities.map(({ identityFiles }) => identityFiles[0])).size, 3);
+  assert.equal(new Set(identities.map(({ identityFiles }) => identityFiles[0])).size, 5);
   for (const { config, identityFiles, keyMatches, mode, hostKey } of identities) {
     assert.equal(identityFiles.length, 1);
     assert.equal(keyMatches, true);
@@ -125,7 +134,7 @@ test("Composer bootstrap pushes every remote without polling unregistered packag
   assert.equal(result.status, 0, result.stderr);
   const { args, identities } = JSON.parse(readFileSync(reportPath, "utf8"));
   assert.equal(args.includes("--skip-packagist"), true);
-  assert.equal(identities.length, 3);
+  assert.equal(identities.length, 5);
   assert.match(result.stdout, /Submit any new one/);
 });
 
@@ -139,6 +148,8 @@ for (const secret of [
   "COMPOSER_OPENRECEIVE_SSH_KEY",
   "COMPOSER_LARAVEL_SSH_KEY",
   "COMPOSER_SYMFONY_SSH_KEY",
+  "COMPOSER_SYLIUS_SSH_KEY",
+  "COMPOSER_SHOPWARE_SSH_KEY",
 ]) {
   test(`Composer publishing stops before the publisher when ${secret} is missing`, (t) => {
     const { result, reportPath } = runPublish(t, { [secret]: "" });

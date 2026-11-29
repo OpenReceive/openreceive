@@ -539,6 +539,7 @@ function dryRunPrepare(root, targetVersion) {
       "packages/php/sylius/composer.lock",
       SHOPWARE_COMPOSER_JSON,
       "packages/php/shopware/composer.lock",
+      "packages/php/shopware/src/OpenReceive/Runtime.php",
       "packages/php/wordpress/composer.json",
       "packages/php/wordpress/composer.lock",
       "packages/php/wordpress/openreceive.php",

@@ -57,7 +57,8 @@ Six destinations, six publishers:
 | npm (17 packages) | GitHub Actions, `.github/workflows/publish-npm.yml`, through `tools/release/npm-release.mjs publish` | none stored: OIDC Trusted Publishing, approved per run in the `npm` environment |
 | RubyGems (3 gems) | GitHub Actions, `.github/workflows/publish-gems.yml` | none stored: OIDC Trusted Publishing, approved per run in the `rubygems` environment |
 | PyPI (1 distribution) | GitHub Actions, `.github/workflows/publish-pypi.yml` | none stored: OIDC Trusted Publishing, approved per run in the `pypi` environment |
-| Packagist (3 packages) | GitHub Actions, `.github/workflows/publish-composer.yml`. It pushes the split repositories that Packagist watches. | separate write-enabled deploy keys: `COMPOSER_OPENRECEIVE_SSH_KEY` for `OpenReceive/openreceive-php`, `COMPOSER_LARAVEL_SSH_KEY` for `OpenReceive/openreceive-laravel`, `COMPOSER_SYMFONY_SSH_KEY` for `OpenReceive/openreceive-symfony`, all in the protected `packagist` environment |
+| Packagist (5 packages) | GitHub Actions, `.github/workflows/publish-composer.yml`. It pushes the split repositories that Packagist watches. | separate write-enabled deploy keys: `COMPOSER_OPENRECEIVE_SSH_KEY` for `OpenReceive/openreceive-php`, `COMPOSER_LARAVEL_SSH_KEY` for `OpenReceive/openreceive-laravel`, `COMPOSER_SYMFONY_SSH_KEY` for `OpenReceive/openreceive-symfony`, `COMPOSER_SYLIUS_SSH_KEY` for `OpenReceive/openreceive-sylius`, `COMPOSER_SHOPWARE_SSH_KEY` for `OpenReceive/openreceive-shopware`, all in the protected `packagist` environment |
+| Packagist (2 Magento packages) | the maintainer's machine, `npm run release:magento:publish`. It commits the release's two Magento ZIPs to `OpenReceive/openreceive-magento2-engine` and `OpenReceive/openreceive-magento2` and tags them. | the same SSH access that pushes `master` (the host of this checkout's `origin`) |
 | GitHub release | the maintainer's machine, `gh release create` | `gh` login for the OpenReceive account (`GH_CONFIG_DIR` from `.env.release`) |
 | Odoo Apps store (1 module) | the maintainer's machine, `npm run release:odoo-apps:publish`. It pushes the branches of `OpenReceive/odoo` that the store scans. | the same SSH access that pushes `master` (the host of this checkout's `origin`) |
 
@@ -157,8 +158,15 @@ create accounts or enforce environment reviewer settings.
 - Packagist has no upload API and cannot read a monorepo. So each Composer
   package lives in its own read-only split repository:
   `OpenReceive/openreceive-php` for `openreceive/openreceive`,
-  `OpenReceive/openreceive-laravel` for `openreceive/laravel`, and
-  `OpenReceive/openreceive-symfony` for `openreceive/symfony-bundle`. Each is
+  `OpenReceive/openreceive-laravel` for `openreceive/laravel`,
+  `OpenReceive/openreceive-symfony` for `openreceive/symfony-bundle`,
+  `OpenReceive/openreceive-sylius` for `openreceive/sylius-plugin` and
+  `OpenReceive/openreceive-shopware` for `openreceive/shopware-plugin`. The
+  Sylius and Shopware splits also carry the standalone checkout's script and
+  stylesheet, which the workflow builds. The two Magento packages are build
+  outputs, not directories: `npm run release:magento:publish` commits the
+  release's ZIPs to `OpenReceive/openreceive-magento2-engine` and
+  `OpenReceive/openreceive-magento2` (step 9). Each is
   registered on packagist.org with the Packagist GitHub App (or its webhook),
   so pushed tags become versions. To set this up:
   1. Create a [Packagist account](https://packagist.org/register/) and the
@@ -171,8 +179,10 @@ create accounts or enforce environment reviewer settings.
      split repository.
   5. In that environment, store the engine private key as
      `COMPOSER_OPENRECEIVE_SSH_KEY`, the Laravel private key as
-     `COMPOSER_LARAVEL_SSH_KEY` and the Symfony private key as
-     `COMPOSER_SYMFONY_SSH_KEY`. [GitHub deploy keys cannot
+     `COMPOSER_LARAVEL_SSH_KEY`, the Symfony private key as
+     `COMPOSER_SYMFONY_SSH_KEY`, the Sylius private key as
+     `COMPOSER_SYLIUS_SSH_KEY` and the Shopware private key as
+     `COMPOSER_SHOPWARE_SSH_KEY`. [GitHub deploy keys cannot
      be reused across repositories](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys).
 
   The workflow picks each key through a separate SSH alias and pins GitHub's
@@ -405,6 +415,9 @@ Run from the repo root on a clean, current `master`.
    composer install --working-dir=packages/php/hikashop
    npm run release:hikashop:build
    npm run release:odoo:build
+   composer install --working-dir=packages/php/magento
+   npm run release:magento:build
+   npm run release:shopware:build
    npm run build:docs
    npm run release:artifacts -- check
    npm run release:artifacts -- draft /path/to/release-notes.md
@@ -413,12 +426,14 @@ Run from the repo root on a clean, current `master`.
 
    The artifact tool derives filenames from the public npm and gem lists and
    registry version conversions. It refuses to create the draft when any of the
-   31 required assets is missing: 17 npm tarballs, 3 gems, Python wheel and sdist,
+   34 required assets is missing: 17 npm tarballs, 3 gems, Python wheel and sdist,
    standalone checkout, WordPress ZIP, Paymenter ZIP, the two FOSSBilling ZIPs
    (the whole extension, and the module alone that FOSSBilling's extension
    directory installs), PrestaShop ZIP, HikaShop package ZIP (a Joomla
-   package), Odoo module ZIP, and docs bundle. It never substitutes an older
-   WordPress, Paymenter, FOSSBilling, PrestaShop, HikaShop or Odoo ZIP. The
+   package), Odoo module ZIP, the two Magento ZIPs (module and prefixed
+   engine), the Shopware plugin ZIP, and docs bundle. It never substitutes an
+   older WordPress, Paymenter, FOSSBilling, PrestaShop, HikaShop, Odoo, Magento
+   or Shopware ZIP. The
    HikaShop package goes to the GitHub release only: listing it in the Joomla
    Extensions Directory is the maintainer's, from their own JED account. The source-tag build is the documented fallback for
    historical releases with a missing ZIP. WordPress builds require PHP GMP,
@@ -450,10 +465,25 @@ Run from the repo root on a clean, current `master`.
    The store rescans registered branches by itself. The tool refuses a
    prerelease, which does not go to the store.
 
+   Then publish the two Magento packages to Packagist, also from the
+   published release's ZIPs:
+
+   ```sh
+   npm run release:magento:publish
+   ```
+
+   It commits the engine ZIP to `OpenReceive/openreceive-magento2-engine` and
+   the module ZIP to `OpenReceive/openreceive-magento2`, tags each
+   `v<x.y.z>` (dropping the `version` field the Marketplace needs, because
+   Packagist versions from tags), and waits until packagist.org lists each.
+   A tag that already exists is left alone. The same two ZIPs are what the
+   maintainer uploads to Adobe Commerce Marketplace, and the Shopware ZIP is
+   what goes to the Shopware Store.
+
    Registry indexes can lag; retry missing downloads rather than substituting
    a different version or a locally rebuilt registry artifact.
 
-10. Verify every platform outside the workspace, including both Composer splits:
+10. Verify every platform outside the workspace, including every Composer split:
 
     ```sh
     cd "$(mktemp -d)"
@@ -462,6 +492,11 @@ Run from the repo root on a clean, current `master`.
     pip index versions openreceive
     composer show -a openreceive/openreceive
     composer show -a openreceive/laravel
+    composer show -a openreceive/symfony-bundle
+    composer show -a openreceive/sylius-plugin
+    composer show -a openreceive/shopware-plugin
+    composer show -a openreceive/magento2-module
+    composer show -a openreceive/magento2-engine
     gh release view v<x.y.z> --repo OpenReceive/openreceive
     curl -s 'https://api.wordpress.org/plugins/info/1.2/?action=plugin_information&request%5Bslug%5D=openreceive' | jq -r .version
     git ls-remote --heads https://github.com/OpenReceive/odoo
@@ -641,7 +676,8 @@ The release owner checks, before tagging:
 - After the GitHub release is published and Publish WordPress.org is approved,
   the wordpress.org plugin API lists the release version.
 - After the GitHub release is published, `npm run release:odoo-apps:publish`
-  pushed both Odoo Apps branches.
+  pushed both Odoo Apps branches, and `npm run release:magento:publish` pushed
+  both Magento splits and packagist.org lists them.
 - Agent skills describe the current public API. A release that changes the
   public API updates `skills/*/SKILL.md` in the same change. Run
   `npm run generate:skills` so `.agents/skills/` and the four ecosystem bundles

@@ -48,12 +48,14 @@ export const SYMFONY_DIR = path.join("packages", "php", "symfony");
 export const SYMFONY_COMPOSER_JSON = path.join(SYMFONY_DIR, "composer.json");
 export const SYLIUS_DIR = path.join("packages", "php", "sylius");
 export const SYLIUS_COMPOSER_JSON = path.join(SYLIUS_DIR, "composer.json");
-/** The framework adapters whose OpenReceive constraints follow the workspace version. */
 export const SHOPWARE_DIR = path.join("packages", "php", "shopware");
 export const SHOPWARE_COMPOSER_JSON = path.join(SHOPWARE_DIR, "composer.json");
+/** The framework adapters whose OpenReceive constraints follow the workspace version. */
 export const ADAPTER_DIRS = [LARAVEL_DIR, SYMFONY_DIR, SYLIUS_DIR, SHOPWARE_DIR];
 /** The OpenReceive packages an adapter may require; each pin moves with the release. */
 export const ADAPTER_SIBLINGS = ["openreceive/openreceive", "openreceive/symfony-bundle"];
+/** The standalone checkout build (npm run build:standalone) a split may carry. */
+export const STANDALONE_DIR = path.join("packages", "js", "elements", "dist", "standalone");
 
 /**
  * Every Composer package and the split repository it publishes through.
@@ -83,6 +85,40 @@ export const COMPOSER_PACKAGES = [
     splitRepo: "OpenReceive/openreceive-symfony",
     remote: "composer-symfony",
     lockstep: ["openreceive/openreceive"],
+  },
+  {
+    name: "openreceive/sylius-plugin",
+    short: "sylius",
+    dir: SYLIUS_DIR,
+    splitRepo: "OpenReceive/openreceive-sylius",
+    remote: "composer-sylius",
+    lockstep: ["openreceive/symfony-bundle"],
+    // `assets:install` publishes a bundle's public/ folder; the checkout's
+    // script and stylesheet are a build output, so the split adds them.
+    assets: {
+      "public/openreceive-checkout.js": path.join(STANDALONE_DIR, "openreceive-checkout.js"),
+      "public/openreceive-checkout.css": path.join(STANDALONE_DIR, "openreceive-checkout.css"),
+    },
+  },
+  {
+    name: "openreceive/shopware-plugin",
+    short: "shopware",
+    dir: SHOPWARE_DIR,
+    splitRepo: "OpenReceive/openreceive-shopware",
+    remote: "composer-shopware",
+    lockstep: ["openreceive/openreceive"],
+    // Shopware's assets:install copies src/Resources/public into public/bundles.
+    assets: {
+      "src/Resources/public/checkout/openreceive-checkout.js": path.join(
+        STANDALONE_DIR,
+        "openreceive-checkout.js",
+      ),
+      "src/Resources/public/checkout/openreceive-checkout.css": path.join(
+        STANDALONE_DIR,
+        "openreceive-checkout.css",
+      ),
+      "src/Resources/public/checkout/MANIFEST.json": path.join(STANDALONE_DIR, "MANIFEST.json"),
+    },
   },
 ];
 
@@ -157,6 +193,9 @@ export function updatePhpVersions(root, targetVersion) {
       const source = readFileSync(adapterFile, "utf8");
       const manifest = JSON.parse(source);
       const siblings = ADAPTER_SIBLINGS.filter((name) => manifest.require?.[name] !== undefined);
+      // Shopware reads a path-installed plugin's version from composer.json
+      // (the split drops the field: Packagist versions from tags).
+      if (manifest.version !== undefined) manifest.version = targetVersion;
       if (siblings.length > 0) {
         for (const name of siblings) {
           manifest.require[name] = composerConstraint(targetVersion);
@@ -286,6 +325,17 @@ export function updatePhpVersions(root, targetVersion) {
         writeFileSync(moduleManifest, `${JSON.stringify(json, null, 2)}\n`);
         changed.push(`packages/php/${name}/${manifestPath}`);
       }
+    }
+  }
+  // The Shopware plugin reports its version from Runtime::VERSION (composer.json
+  // moves with the adapters above).
+  const shopwareRuntime = path.join(root, SHOPWARE_DIR, "src/OpenReceive/Runtime.php");
+  if (existsSync(shopwareRuntime)) {
+    const before = readFileSync(shopwareRuntime, "utf8");
+    const after = before.replace(/const VERSION = '[^']+'/, `const VERSION = '${targetVersion}'`);
+    if (before !== after) {
+      writeFileSync(shopwareRuntime, after);
+      changed.push(path.join(SHOPWARE_DIR, "src/OpenReceive/Runtime.php"));
     }
   }
   // PrestaShop reads a module's version from its main class.
@@ -430,6 +480,8 @@ function usage() {
     "                             (default: the `composer-openreceive` remote, else git@github.com:OpenReceive/openreceive-php.git).",
     "  --remote-laravel <x>       Same for openreceive/laravel (default `composer-laravel`, else OpenReceive/openreceive-laravel).",
     "  --remote-symfony <x>       Same for openreceive/symfony-bundle (default `composer-symfony`, else OpenReceive/openreceive-symfony).",
+    "  --remote-sylius <x>        Same for openreceive/sylius-plugin (default `composer-sylius`, else OpenReceive/openreceive-sylius).",
+    "  --remote-shopware <x>      Same for openreceive/shopware-plugin (default `composer-shopware`, else OpenReceive/openreceive-shopware).",
     "  --branch <name>            Split repository branch to push (default: main).",
     "  --dry-run                  Print the git pushes and the Packagist poll without doing them.",
     "  --allow-dirty              Allow publish from a dirty worktree.",
@@ -555,19 +607,50 @@ function splitCommit(root, pkg, version, snapshot) {
   ]);
 }
 
-/** The Packagist fix-up commit on top of the split, when composer.json needs it. */
+/** The built files a split carries, checked against the release: { path in split: source file }. */
+export function splitAssets(root, pkg, version) {
+  const assets = Object.entries(pkg.assets ?? {});
+  if (assets.length === 0) return [];
+  const manifestFile = path.join(root, STANDALONE_DIR, "MANIFEST.json");
+  assert(
+    existsSync(manifestFile),
+    `${pkg.name} carries the standalone checkout: run npm run build:standalone first.`,
+  );
+  const built = JSON.parse(readFileSync(manifestFile, "utf8")).version;
+  assert.equal(
+    built,
+    version,
+    `${STANDALONE_DIR} is version ${built}, not ${version}; rebuild it.`,
+  );
+  return assets.map(([target, source]) => {
+    assert(
+      existsSync(path.join(root, source)),
+      `${source} is missing; run npm run build:standalone.`,
+    );
+    return { target, source: path.join(root, source) };
+  });
+}
+
+/** The Packagist fix-up commit on top of the split, when composer.json or the built assets need it. */
 function packagistCommit(root, pkg, version, commit) {
   const source = git(root, ["show", `${commit}:composer.json`]);
   const rewritten = packagistComposerJson(source, pkg, version);
-  if (rewritten === null) return commit;
+  const assets = splitAssets(root, pkg, version);
+  if (rewritten === null && assets.length === 0) return commit;
   const index = path.join(mkdtempSync(path.join(tmpdir(), "openreceive-composer-")), "index");
   const env = { GIT_INDEX_FILE: index };
   git(root, ["read-tree", commit], { env });
-  const blob = run("git", ["hash-object", "-w", "--stdin"], root, {
-    stdio: ["pipe", "pipe", "pipe"],
-    input: rewritten,
-  }).trim();
-  git(root, ["update-index", "--add", "--cacheinfo", `100644,${blob},composer.json`], { env });
+  if (rewritten !== null) {
+    const blob = run("git", ["hash-object", "-w", "--stdin"], root, {
+      stdio: ["pipe", "pipe", "pipe"],
+      input: rewritten,
+    }).trim();
+    git(root, ["update-index", "--add", "--cacheinfo", `100644,${blob},composer.json`], { env });
+  }
+  for (const { target, source: file } of assets) {
+    const blob = git(root, ["hash-object", "-w", "--", file]);
+    git(root, ["update-index", "--add", "--cacheinfo", `100644,${blob},${target}`], { env });
+  }
   const tree = git(root, ["write-tree"], { env });
   // A retry must reproduce the same immutable version tag, regardless of the
   // runner's identity or wall clock. The split commit supplies the timestamp.
@@ -580,7 +663,7 @@ function packagistCommit(root, pkg, version, commit) {
       "-p",
       commit,
       "-m",
-      `release: composer.json for Packagist ${version}\n\nThe monorepo's path repository is stripped and lockstep siblings are pinned to ${composerConstraint(version)}.`,
+      `release: composer.json for Packagist ${version}\n\nThe monorepo's path repository is stripped and lockstep siblings are pinned to ${composerConstraint(version)}.${assets.length > 0 ? `\nAdded from the ${version} build: ${assets.map(({ target }) => target).join(", ")}.` : ""}`,
     ],
     {
       env: {
@@ -622,6 +705,12 @@ function verifySplit(root, pkg, version, commit) {
         `${pkg.name}: ${sibling} constraint ${constraint} is not ${composerConstraint(version)}`,
       );
     }
+  }
+  for (const target of Object.keys(pkg.assets ?? {})) {
+    assert(
+      git(root, ["ls-tree", "--name-only", commit, "--", target]) === target,
+      `${pkg.name}: the split lacks ${target}`,
+    );
   }
   if (pkg.dir === PHP_ENGINE_DIR) {
     const phpVersion = git(root, ["show", `${commit}:src/Version.php`]).match(
@@ -832,7 +921,9 @@ function printPlan(root, args) {
   console.log("Next commands:");
   if (
     phpVersion !== version ||
-    (constraint !== undefined && constraint !== composerConstraint(version))
+    readAdapterConstraints(root).some(
+      ({ constraint }) => constraint !== composerConstraint(version),
+    )
   ) {
     console.log("- npm run release:prepare -- --version <x.y.z>  (fix version drift)");
   }
