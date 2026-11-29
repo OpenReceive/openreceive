@@ -243,8 +243,12 @@ Run from the repo root on a clean, current `master`.
    - the PHP `OpenReceive\Version::VERSION`
    - the `<Version>` of the two NuGet packages' csproj files
      (`packages/dotnet/OpenReceive` and `packages/dotnet/OpenReceive.AspNetCore`);
-     the BTCPay Server and nopCommerce plugins keep their own versions
-   - the Laravel package's `~X.Y.Z` constraint on the engine
+     the BTCPay Server plugin keeps its own version
+   - the nopCommerce plugin's `plugin.json` Version and csproj `<Version>`
+   - the Shopware plugin's composer.json `version` and `Runtime::VERSION`, and
+     the Magento module's `Runtime::VERSION`
+   - the Laravel, Symfony, Sylius and Shopware packages' `~X.Y.Z` constraints
+     on the engine (and Sylius's on the Symfony bundle)
    - the root, per-gem and `packages/js/vendure` changelog headings (`## <x.y.z> - Unreleased`)
    - the path-gem `Gemfile.lock` of the Rails example
    - the WordPress plugin version, Composer constraint/lock and pinned quickstart ZIP URL
