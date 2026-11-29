@@ -194,22 +194,6 @@
       "public": false
     },
     {
-      "slug": "draft-quickstart-nopcommerce",
-      "title": "Draft: nopCommerce Quickstart (publish with the first nopCommerce release)",
-      "source_path": "docs/internal/drafts/draft-quickstart-nopcommerce.md",
-      "category": "internal",
-      "audience": "contributor",
-      "public": false
-    },
-    {
-      "slug": "draft-agent-directions-nopcommerce",
-      "title": "Draft: Agent Directions for nopCommerce (publish with the first nopCommerce release)",
-      "source_path": "docs/internal/drafts/draft-agent-directions-nopcommerce.md",
-      "category": "internal",
-      "audience": "contributor",
-      "public": false
-    },
-    {
       "slug": "quickstart-btcpay",
       "title": "BTCPay Server Quickstart",
       "source_path": "docs/guides/quickstart-btcpay.md",
@@ -882,6 +866,14 @@
       "public": true
     },
     {
+      "slug": "quickstart-nopcommerce",
+      "title": "nopCommerce Quickstart",
+      "source_path": "docs/guides/quickstart-nopcommerce.md",
+      "category": "quickstart",
+      "audience": "developer",
+      "public": true
+    },
+    {
       "slug": "quickstart-odoo",
       "title": "Odoo Quickstart",
       "source_path": "docs/guides/quickstart-odoo.md",
@@ -981,6 +973,14 @@
       "slug": "agent-directions-shopware",
       "title": "Agent Directions: Shopware",
       "source_path": "docs/agents/shopware.md",
+      "category": "agent-directions",
+      "audience": "developer",
+      "public": true
+    },
+    {
+      "slug": "agent-directions-nopcommerce",
+      "title": "Agent Directions: nopCommerce",
+      "source_path": "docs/agents/nopcommerce.md",
       "category": "agent-directions",
       "audience": "developer",
       "public": true

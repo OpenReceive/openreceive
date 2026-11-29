@@ -128,9 +128,13 @@ task, run from the admin. Both orders read Paid in the database, with the
 settled payment row and an order note naming the payment hash. The plugin's
 unit suite (39 tests) passes against both nopCommerce lines.
 
-Not tested: swaps through a swap provider, MySQL/MariaDB and PostgreSQL
-stores, multi-store installations, a web farm, the nopCommerce marketplace
-listing, and updating from an older release of the plugin.
+Swaps were not tested end to end on nopCommerce: no swap, through a real or
+a test swap provider, has been paid on these stores.
+
+Also not tested: MySQL/MariaDB and PostgreSQL stores (the plugin supports
+them; only SQL Server ran), multi-store installations, a web farm, the
+nopCommerce marketplace listing, and updating from an older release of the
+plugin.
 
 ## Next
 

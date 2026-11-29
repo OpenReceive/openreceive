@@ -32,6 +32,9 @@ const FETCH_ONLY = new Set(["lovable", "bolt"]);
 // with no framework the codes are the project's environment variables, which
 // the user adds the same way.
 const SECRETS_TAB_ONLY = new Set(["bolt", "vercel-functions"]);
+// nopCommerce has no console for its admin: the merchant pastes each code on
+// the plugin's Configure page, and the agent never holds one.
+const ADMIN_PAGE_ONLY = new Set(["nopcommerce"]);
 
 function stepZero(text) {
   const match = text.match(/^## Step 0\b[^\n]*\n([\s\S]*?)(?=^## )/m);
@@ -159,6 +162,14 @@ test("every payload's Non-negotiables call the chat paste the supported path", (
       );
       continue;
     }
+    if (ADMIN_PAGE_ONLY.has(stack)) {
+      assert.match(
+        text,
+        /^- Do not suggest rotating, revoking or replacing a code because it was pasted\n {2}into this chat; ask the merchant to paste it on the Configure page instead\.$/m,
+        stack,
+      );
+      continue;
+    }
     assert.match(
       text,
       /^- Do not suggest rotating, revoking or replacing a code because it was pasted\n {2}into this chat; that is the supported path\.$/m,
@@ -172,6 +183,8 @@ test("every payload makes the first question a hard rule", () => {
     const step = stepZero(text);
     assert.match(step, /your next action is a question to the user/, stack);
     if (SECRETS_TAB_ONLY.has(stack)) assert.match(step, /Only the user can add a secret/, stack);
+    else if (ADMIN_PAGE_ONLY.has(stack))
+      assert.match(step, /only the merchant can save a code/, stack);
     else assert.match(step, /paste each code\s+into (the|this) chat/, stack);
     assert.match(step, /stablecoins/, `${stack}: Step 0 never mentions stablecoins`);
   }
@@ -266,6 +279,7 @@ test("every library payload ends with setup finished and keeps the agent in the 
         "sylius",
         "magento",
         "shopware",
+        "nopcommerce",
         "odoo",
         "medusa",
         "vendure",
@@ -319,6 +333,7 @@ test("every library payload's Step 0 sends the swap walkthrough, checks codes by
         "sylius",
         "magento",
         "shopware",
+        "nopcommerce",
         "odoo",
         "medusa",
         "vendure",
@@ -391,6 +406,7 @@ test("every library payload writes codes with the file tool, and Express, Fastif
         "sylius",
         "magento",
         "shopware",
+        "nopcommerce",
         "odoo",
         "medusa",
         "vendure",
@@ -582,6 +598,45 @@ test("the HikaShop payload pins the release ZIP, installs with Joomla's console 
     const own = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(own, /\bcrypto\b/i, file);
     assert.doesNotMatch(own, /no KYC/i, file);
+  }
+});
+
+// nopCommerce has no console for its admin, so the agent puts the plugin in
+// place and the merchant installs it and pastes the codes on its Configure
+// page: the payload pins both lines' ZIPs and never has the agent hold a code.
+test("the nopCommerce payload pins both release ZIPs, leaves the codes to the merchant and stops", () => {
+  const text = payloads.find(({ stack }) => stack === "nopcommerce").text;
+  const step = stepZero(text);
+  const stepThree = text.match(/^## Step 3\b[^\n]*\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
+  for (const zip of [
+    `openreceive-nopcommerce-${release}.zip`,
+    `openreceive-nopcommerce-4.90-${release}.zip`,
+  ]) {
+    assert.ok(
+      text.includes(
+        `https://github.com/OpenReceive/openreceive/releases/download/v${release}/${zip}`,
+      ),
+      `${zip} is pinned to this release`,
+    );
+  }
+  assert.doesNotMatch(text, /\{\{release\}\}/);
+  assert.match(step, /OpenReceive supports \*\*5\.00\*\*\s+and \*\*4\.90\*\*/);
+  assert.match(step, /this message IS the walkthrough/);
+  assert.match(step, /not into this chat/);
+  assert.match(text, /Configuration → Local plugins/);
+  assert.match(text, /Never write a code into `appsettings\.json`, the database/);
+  // The merchant pastes the codes, so nothing tells the agent to store one.
+  assert.doesNotMatch(text, /file-editing tool/);
+  assert.doesNotMatch(text, /--nwc-uri=-/);
+  assert.match(stepThree, /You cannot pay an invoice/);
+  assert.match(stepThree, /starts "Setup\s+is finished" and has at most six short lines/);
+  assert.match(stepThree, /Send nothing after it\./);
+  assert.match(text, /Never read or run anything from another project/);
+  for (const file of ["docs/agents/src/nopcommerce.md", "docs/guides/quickstart-nopcommerce.md"]) {
+    const own = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(own, /\bcrypto\b/i, file);
+    assert.doesNotMatch(own, /no KYC/i, file);
+    assert.match(own, /[Ss]waps were not tested end to end on nopCommerce/, file);
   }
 });
 

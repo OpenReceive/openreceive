@@ -53,6 +53,7 @@ Each stack has an integration page and a quickstart on openreceive.org:
 | [Odoo](https://openreceive.org/integrations/odoo) | [Odoo quickstart](https://openreceive.org/guides/quickstart-odoo) |
 | [Medusa](https://openreceive.org/integrations/medusa) | [Medusa quickstart](https://openreceive.org/guides/quickstart-medusa) |
 | [Vendure](https://openreceive.org/integrations/vendure) | [Vendure quickstart](https://openreceive.org/guides/quickstart-vendure) |
+| [nopCommerce](https://openreceive.org/integrations/nopcommerce) | [nopCommerce quickstart](https://openreceive.org/guides/quickstart-nopcommerce) |
 | [Express (Node.js)](https://openreceive.org/integrations/express) | [Express quickstart](https://openreceive.org/guides/quickstart-node) |
 | [Fastify](https://openreceive.org/integrations/fastify) | [Fastify quickstart](https://openreceive.org/guides/quickstart-fastify) |
 | [Next.js](https://openreceive.org/integrations/nextjs) | [Next.js quickstart](https://openreceive.org/guides/quickstart-next) |

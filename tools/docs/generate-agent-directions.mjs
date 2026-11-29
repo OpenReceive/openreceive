@@ -87,6 +87,17 @@ const BILLING_PANEL_BRIEF = [
   'Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
 ];
 
+// nopCommerce has no console for its admin: the merchant saves each code on
+// the plugin's Configure page, so the agent asks for codes it never holds.
+const NOPCOMMERCE_BRIEF = [
+  "Check the store's nopCommerce line first (5.00 or 4.90), then ask the user to get a receive-only NWC code.",
+  "Next ask about the LSC code. If the user wants stablecoins, USDT, USDC, ETH or SOL, do not ask yes/no first.",
+  "The merchant pastes each code on the plugin's Configure page in the admin, not in this chat.",
+  "Never write a code into appsettings.json, the database, nopCommerce's settings or any file.",
+  NO_ROTATION,
+  'Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
+];
+
 // A mobile app takes the payment on its server's checkout page, so its list
 // is about where the codes may and may not go.
 const MOBILE_BRIEF = [
@@ -202,6 +213,14 @@ const STACKS = [
     brief: BILLING_PANEL_BRIEF,
     quickstartRole:
       "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win, and its admin screens are only for a shop with no shell.",
+  },
+  {
+    stack: "nopcommerce",
+    source: "docs/agents/src/nopcommerce.md",
+    quickstart: "docs/guides/quickstart-nopcommerce.md",
+    brief: NOPCOMMERCE_BRIEF,
+    quickstartRole:
+      "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win.",
   },
   {
     stack: "magento",
@@ -445,6 +464,8 @@ const UNLISTED_GUIDES = {
   "agent-directions-magento": "this payload's own page",
   "agent-directions-shopware": "this payload's own page",
   "quickstart-shopware": "inlined in full below, or another stack's",
+  "agent-directions-nopcommerce": "this payload's own page",
+  "quickstart-nopcommerce": "inlined in full below, or another stack's",
   "quickstart-magento": "inlined in full below, or another stack's",
   prestashop:
     "PrestaShop through BTCPay Server, the other way in; the PrestaShop quickstart links it",
@@ -708,6 +729,34 @@ const UNLISTED_GUIDES_BY_STACK = {
     ),
     supabase: "Shopware keeps its data in MySQL or MariaDB",
     serverless: "Shopware runs on an ordinary PHP host",
+    "mobile-apps": "the order's own pay page is the payment page",
+    "wordpress-hosting": "WordPress hosts only",
+  },
+  nopcommerce: {
+    ...Object.fromEntries(
+      [
+        "authorization",
+        "storage",
+        "frontend-checkout",
+        "checkout-ux",
+        "headless-checkout",
+        "custom-checkout-route",
+        "provider-registry",
+        "host-testing",
+        "rate-limiting",
+        "environment-variables",
+        "deploying",
+        "api-reference",
+        "payment-safety-upgrade",
+        "react-material-ui-recipe",
+        "node-orms",
+      ].map((slug) => [
+        slug,
+        "the nopCommerce plugin supplies these internals; its quickstart documents the merchant setup",
+      ]),
+    ),
+    supabase: "nopCommerce keeps its data in its own database",
+    serverless: "nopCommerce runs as a long-lived ASP.NET Core application",
     "mobile-apps": "the order's own pay page is the payment page",
     "wordpress-hosting": "WordPress hosts only",
   },

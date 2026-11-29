@@ -55,6 +55,10 @@ const GENERATED_REFERENCES = [
     target: "skills/integrate-openreceive/references/shopware.md",
   },
   {
+    source: "docs/agents/nopcommerce.md",
+    target: "skills/integrate-openreceive/references/nopcommerce.md",
+  },
+  {
     source: "docs/agents/magento.md",
     target: "skills/integrate-openreceive/references/magento.md",
   },
