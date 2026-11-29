@@ -148,14 +148,16 @@ if (command === "plan") {
         ...support,
         require: {
           php: "~8.2.0 || ~8.3.0 || ~8.4.0 || ~8.5.0",
+          // Each module's version in Magento 2.4.7 and later (the Marketplace
+          // refuses a bare "*"); the -pN patch releases fall inside each range.
           "magento/framework": "^103.0.7",
-          "magento/module-checkout": "*",
-          "magento/module-config": "*",
-          "magento/module-customer": "*",
-          "magento/module-payment": "*",
-          "magento/module-quote": "*",
-          "magento/module-sales": "*",
-          "magento/module-store": "*",
+          "magento/module-checkout": "^100.4.7",
+          "magento/module-config": "^101.2.7",
+          "magento/module-customer": "^103.0.7",
+          "magento/module-payment": "^100.4.7",
+          "magento/module-quote": "^101.2.7",
+          "magento/module-sales": "^103.0.7",
+          "magento/module-store": "^101.1.7",
           [ENGINE_NAME]: version,
         },
         autoload: {
@@ -185,6 +187,19 @@ if (command === "plan") {
   for (const name of SHIPPED) {
     if (statSync(path.join(modulePkg, name)).isDirectory()) visit(path.join(modulePkg, name));
   }
+
+  // The Marketplace's composer.json validation refuses a Magento package
+  // required as a bare "*" and a PHP range without the newest PHP Magento 2.4 runs on.
+  const moduleRequire = JSON.parse(
+    readFileSync(path.join(modulePkg, "composer.json"), "utf8"),
+  ).require;
+  for (const [name, constraint] of Object.entries(moduleRequire)) {
+    assert(
+      !(name.startsWith("magento/") && constraint.trim() === "*"),
+      `${name} needs a version range, not "*", for the Marketplace.`,
+    );
+  }
+  assert.match(moduleRequire.php, /~8\.5\.0/, "The module's PHP range must include 8.5.");
 
   const moduleEntries = zip(modulePkg, moduleZip);
   for (const required of [

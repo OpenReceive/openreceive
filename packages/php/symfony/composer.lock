@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e29191e34fea821ee0441ac61cef3cdc",
+    "content-hash": "e992f0d2cffc24f6afb37f3ec8dfa759",
     "packages": [
         {
             "name": "bitwasp/bech32",

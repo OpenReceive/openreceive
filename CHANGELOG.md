@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.6 - Unreleased
+
+### Fixed
+
+- **Symfony: the bundle installs on Symfony 8.** It required
+  `doctrine/doctrine-bundle ^2.11`, and DoctrineBundle 2 does not support
+  Symfony 8; it now accepts `^2.11 || ^3.0`. The bundle's suite passes on
+  Symfony 8.2 with DoctrineBundle 3.4, ORM 3.8 and DBAL 4.6, and the Flex
+  recipe installs it on a fresh Symfony 8 skeleton.
+- **Magento: the module names a version range for each Magento package.**
+  The Adobe Commerce Marketplace refuses a `magento/module-*` requirement of
+  `*`; each one now names the version that Magento 2.4.7 ships and newer
+  (for example `magento/module-sales ^103.0.7`), and the build fails if a
+  bare `*` comes back.
+
 ## 0.6.5 - 2026-11-29
 
 ### Fixed
