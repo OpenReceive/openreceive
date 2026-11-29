@@ -1,3 +1,7 @@
+# 0.6.6
+
+- No changes to the plugin's own code. Released with the complete 0.6.6 package family.
+
 # 0.6.5
 
 - Meets the Shopware Store's code checks: no repository calls inside loops, and the reconcile task runs every five minutes.

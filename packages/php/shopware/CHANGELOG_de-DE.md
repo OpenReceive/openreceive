@@ -1,3 +1,7 @@
+# 0.6.6
+
+- Keine Änderungen am Plugin selbst. Veröffentlicht mit der vollständigen Paketfamilie 0.6.6.
+
 # 0.6.5
 
 - Erfüllt die Code-Prüfungen des Shopware Stores: keine Repository-Aufrufe in Schleifen, und die Abgleichsaufgabe läuft alle fünf Minuten.

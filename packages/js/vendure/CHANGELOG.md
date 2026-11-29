@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.6 - 2026-11-29
+
+- No changes to the plugin's own code. Released with the complete 0.6.6
+  package family.
+
 ## 0.6.5 - 2026-11-29
 
 - Fixed: a payment check that answers "settled" now finds its order placed

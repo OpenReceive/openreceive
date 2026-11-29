@@ -1,4 +1,4 @@
-# OpenReceive agent directions: NestJS (0.6.5)
+# OpenReceive agent directions: NestJS (0.6.6)
 
 These directions are 46 KB. Download them with your shell and follow them from Step 0:
 

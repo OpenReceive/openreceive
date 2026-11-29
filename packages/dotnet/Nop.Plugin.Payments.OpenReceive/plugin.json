@@ -2,7 +2,7 @@
   "Group": "Payment methods",
   "FriendlyName": "Bitcoin Lightning (OpenReceive)",
   "SystemName": "Payments.OpenReceive",
-  "Version": "0.6.5",
+  "Version": "0.6.6",
   "SupportedVersions": ["5.00"],
   "Author": "OpenReceive",
   "DisplayOrder": 1,
