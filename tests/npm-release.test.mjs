@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
 import {
   NOPCOMMERCE_LINES,
   nopCommerceArchive,
+  nopCommerceMarketplaceArchive,
   readNopCommerceVersions,
+  uploadedItems,
 } from "../tools/release/nopcommerce-plugin.mjs";
 
 import {
@@ -71,6 +73,25 @@ test("general release preparation preserves the independent BTCPay version", (t)
     /download\/v1\.2\.4\/openreceive-wordpress-1\.2\.4\.zip/,
   );
   assert.match(readFileSync(quickstart, "utf8"), /git checkout v1\.2\.4/);
+});
+
+test("the nopCommerce marketplace ZIP points each line at its own plugin folder", () => {
+  assert.equal(
+    nopCommerceMarketplaceArchive("1.2.3"),
+    "dist/openreceive-nopcommerce-marketplace-1.2.3.zip",
+  );
+  assert.deepEqual(
+    uploadedItems().map(({ SupportedVersion, DirectoryPath, Type, SystemName }) => [
+      SupportedVersion,
+      DirectoryPath,
+      Type,
+      SystemName,
+    ]),
+    [
+      ["5.00", "5.00/Payments.OpenReceive/", "Plugin", "Payments.OpenReceive"],
+      ["4.90", "4.90/Payments.OpenReceive/", "Plugin", "Payments.OpenReceive"],
+    ],
+  );
 });
 
 test("the nopCommerce plugin ZIPs: the newest line's has no line in its name", () => {

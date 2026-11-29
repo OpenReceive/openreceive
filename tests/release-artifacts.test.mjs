@@ -5,7 +5,8 @@ import { assertReleaseAssets, releaseArtifacts } from "../tools/release/github-a
 
 test("general release requires every public platform, including matching WordPress, Paymenter, FOSSBilling, PrestaShop, HikaShop, Odoo, Magento, Shopware and nopCommerce ZIPs", () => {
   const names = releaseArtifacts("1.2.3", "1.2.3").map((file) => path.basename(file));
-  assert.equal(names.length, 36);
+  assert.equal(names.length, 37);
+  assert(names.includes("openreceive-nopcommerce-marketplace-1.2.3.zip"));
   assert(names.includes("openreceive-nopcommerce-1.2.3.zip"));
   assert(names.includes("openreceive-nopcommerce-4.90-1.2.3.zip"));
   assert.doesNotThrow(() => assertReleaseAssets("1.2.3", names, "1.2.3"));

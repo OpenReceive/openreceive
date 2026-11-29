@@ -7,6 +7,10 @@
 //
 // - dist/openreceive-nopcommerce-<version>.zip, nopCommerce 5.00 (.NET 10)
 // - dist/openreceive-nopcommerce-4.90-<version>.zip, nopCommerce 4.90 (.NET 9)
+// - dist/openreceive-nopcommerce-marketplace-<version>.zip, both lines in one archive for the
+//   nopCommerce marketplace, which takes one package per extension: uploadedItems.json at its
+//   root points each line at its own <line>/Payments.OpenReceive/ folder, and the admin's
+//   upload installs the one whose SupportedVersion matches the store (UploadService).
 //
 // Each plugin.json names the one line it runs on (SupportedVersions), and nopCommerce refuses
 // the other one at upload. The folder holds the plugin and engine assemblies, Views/, logo.png
@@ -32,6 +36,53 @@ export function nopCommerceArchive(version, line = NOPCOMMERCE_LINES[0]) {
   return line === NOPCOMMERCE_LINES[0]
     ? `dist/openreceive-nopcommerce-${version}.zip`
     : `dist/openreceive-nopcommerce-${line}-${version}.zip`;
+}
+
+/** The one-package archive the nopCommerce marketplace takes, relative to the repository root. */
+export function nopCommerceMarketplaceArchive(version) {
+  return `dist/openreceive-nopcommerce-marketplace-${version}.zip`;
+}
+
+/** uploadedItems.json for the marketplace archive: one plugin entry per nopCommerce line. */
+export function uploadedItems(lines = NOPCOMMERCE_LINES) {
+  return lines.map((line) => ({
+    Type: "Plugin",
+    SystemName: FOLDER,
+    SupportedVersion: line,
+    DirectoryPath: `${line}/${FOLDER}/`,
+    SourceDirectoryPath: FOLDER,
+  }));
+}
+
+/** Combines the per-line ZIPs (built first) into the marketplace archive. */
+function buildMarketplace(version) {
+  const staging = path.join(root, "dist/nopcommerce-marketplace-build");
+  rmSync(staging, { recursive: true, force: true });
+  mkdirSync(staging, { recursive: true });
+  for (const line of NOPCOMMERCE_LINES) {
+    const archive = path.join(root, nopCommerceArchive(version, line));
+    assert(existsSync(archive), `${archive} is missing: build every line first.`);
+    mkdirSync(path.join(staging, line));
+    execFileSync("unzip", ["-q", archive, "-d", path.join(staging, line)]);
+  }
+  writeFileSync(
+    path.join(staging, "uploadedItems.json"),
+    `${JSON.stringify(uploadedItems(), null, 2)}\n`,
+  );
+  const archive = path.join(root, nopCommerceMarketplaceArchive(version));
+  rmSync(archive, { force: true });
+  execFileSync("zip", ["-qrX", archive, "uploadedItems.json", ...NOPCOMMERCE_LINES], {
+    cwd: staging,
+    stdio: "inherit",
+  });
+  const entries = zipEntries(archive);
+  for (const line of NOPCOMMERCE_LINES) {
+    assert(
+      entries.includes(`${line}/${FOLDER}/plugin.json`),
+      `The marketplace ZIP must hold ${line}/${FOLDER}/plugin.json.`,
+    );
+  }
+  console.log(`Built ${archive}`);
 }
 
 /** The plugin's own version, from plugin.json and the csproj; undefined where a file is missing. */
@@ -161,6 +212,7 @@ export function main(args) {
     mkdirSync(content, { recursive: true });
     copyCheckoutAssets(content, version);
     for (const line of selected) build(version, line);
+    if (selected.length === NOPCOMMERCE_LINES.length) buildMarketplace(version);
   } else {
     console.error(`Unknown command ${command}. Use plan or build [5.00|4.90].`);
     process.exit(2);

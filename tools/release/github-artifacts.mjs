@@ -7,7 +7,11 @@ import { pathToFileURL } from "node:url";
 import { OPENRECEIVE_PUBLIC_PACKAGE_NAMES } from "../package/public-packages.mjs";
 import { root } from "../shared/root.mjs";
 import { GEM_NAMES, toGemVersion } from "./gem-release.mjs";
-import { NOPCOMMERCE_LINES, nopCommerceArchive } from "./nopcommerce-plugin.mjs";
+import {
+  NOPCOMMERCE_LINES,
+  nopCommerceArchive,
+  nopCommerceMarketplaceArchive,
+} from "./nopcommerce-plugin.mjs";
 import { pep440Version } from "./pypi-release.mjs";
 
 // GitHub assets are the installable public family. Composer has split tags;
@@ -44,6 +48,8 @@ export function releaseArtifacts(version, gemVersion = toGemVersion(root, versio
     // The nopCommerce plugin, one ZIP per nopCommerce line (5.00, then 4.90), each a single
     // Payments.OpenReceive/ folder for Configuration → Local plugins → Upload.
     ...NOPCOMMERCE_LINES.map((line) => nopCommerceArchive(version, line)),
+    // Both lines in one archive (uploadedItems.json): the nopCommerce marketplace package.
+    nopCommerceMarketplaceArchive(version),
     `dist/openreceive-docs-${version}.tar.gz`,
   ];
 }

@@ -441,13 +441,15 @@ Run from the repo root on a clean, current `master`.
 
    The artifact tool derives filenames from the public npm and gem lists and
    registry version conversions. It refuses to create the draft when any of the
-   36 required assets is missing: 17 npm tarballs, 3 gems, Python wheel and sdist,
+   37 required assets is missing: 17 npm tarballs, 3 gems, Python wheel and sdist,
    standalone checkout, WordPress ZIP, Paymenter ZIP, the two FOSSBilling ZIPs
    (the whole extension, and the module alone that FOSSBilling's extension
    directory installs), PrestaShop ZIP, HikaShop package ZIP (a Joomla
    package), Odoo module ZIP, the two Magento ZIPs (module and prefixed
    engine), the Shopware plugin ZIP, the two nopCommerce plugin ZIPs (5.00, and
-   `openreceive-nopcommerce-4.90-<x.y.z>.zip` for 4.90; each a single
+   `openreceive-nopcommerce-4.90-<x.y.z>.zip` for 4.90, plus
+   `openreceive-nopcommerce-marketplace-<x.y.z>.zip` holding both behind an
+   `uploadedItems.json`, the one package the nopCommerce marketplace takes; each a single
    `Payments.OpenReceive/` folder for **Configuration → Local plugins → Upload
    plugin or theme**, built in the .NET SDK container, so Docker is needed),
    and docs bundle. It never substitutes an older WordPress, Paymenter,
