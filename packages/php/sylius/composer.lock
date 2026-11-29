@@ -5403,11 +5403,12 @@
             "dist": {
                 "type": "path",
                 "url": "../symfony",
-                "reference": "d1dfcb04393fce57e9dfe963eedd03989b302637"
+                "reference": "b0088741f9bac44ac09cd41fca284beb85cca14a"
             },
             "require": {
                 "doctrine/dbal": "^3.6 || ^4.0",
                 "doctrine/doctrine-bundle": "^2.11",
+                "doctrine/orm": "^2.16 || ^3.0",
                 "nyholm/psr7": "^1.8",
                 "openreceive/openreceive": "~0.6.4",
                 "php": "^8.2",
