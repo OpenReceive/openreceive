@@ -58,6 +58,7 @@
       "!**/*.css",
       "!packages/dotnet/submodules",
       "!packages/dotnet/external",
+      "!packages/dotnet/Nop.Plugin.Payments.OpenReceive/Content",
       "!packages/dotnet/docker/.state",
       "!**/bin",
       "!**/obj",
