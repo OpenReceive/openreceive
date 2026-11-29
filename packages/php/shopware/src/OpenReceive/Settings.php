@@ -16,7 +16,9 @@ final class Settings
 {
     public const DOMAIN = 'OpenReceivePayment.config.';
 
-    /** The engine's environment name of each code setting. */
+    /**
+     * The engine's environment name of each code setting.
+     */
     public const CODES = [
         self::DOMAIN . 'nwcUri' => 'NWC_URI',
         self::DOMAIN . 'lscUriPrimary' => 'LSC_URI_PRIMARY',
@@ -43,6 +45,7 @@ final class Settings
             $stored = trim($this->config->getString($key));
             $codes[$name] = $stored === '' ? '' : $this->reveal($name, $stored);
         }
+
         return $codes;
     }
 
@@ -51,7 +54,9 @@ final class Settings
         return $this->appSecret;
     }
 
-    /** Saves one code (in plain text; CodeGuard checks and seals it on its way in), or removes it with ''. */
+    /**
+     * Saves one code (in plain text; CodeGuard checks and seals it on its way in), or removes it with ''.
+     */
     public function save(string $key, string $plain): void
     {
         if (!isset(self::CODES[$key])) {
@@ -61,13 +66,16 @@ final class Settings
         $this->config->set($key, $plain === '' ? null : $plain);
     }
 
-    /** A stored code in plain text. */
+    /**
+     * A stored code in plain text.
+     */
     private function reveal(string $name, string $stored): string
     {
         $plain = Codes::open($stored, $this->appSecret);
         if ($plain === null || trim($plain) === '') {
             throw new \RuntimeException("The saved {$name} cannot be read with this shop's APP_SECRET. Save the code again.");
         }
+
         return trim($plain);
     }
 }

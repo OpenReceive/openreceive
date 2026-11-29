@@ -22,17 +22,23 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.3';
+    public const VERSION = '0.6.4';
 
-    /** The path the engine sees its routes under, and the storefront serves them at. */
+    /**
+     * The path the engine sees its routes under, and the storefront serves them at.
+     */
     public const ENGINE_PREFIX = '/openreceive';
 
     private ?Engine $engine = null;
 
-    /** @var (\Closure(array<string, mixed>, list<string>): Service)|null */
+    /**
+     * @var (\Closure(array<string, mixed>, list<string>): Service)|null
+     */
     private readonly ?\Closure $serviceFactory;
 
-    /** @param (callable(array<string, mixed>, list<string>): Service)|null $serviceFactory replaces the wallet and price feed (tests) */
+    /**
+     * @param (callable(array<string, mixed>, list<string>): Service)|null $serviceFactory replaces the wallet and price feed (tests)
+     */
     public function __construct(
         private readonly Connection $connection,
         private readonly Settings $settings,
@@ -66,10 +72,13 @@ final class Runtime
         foreach ($this->settings->codes() as $name => $code) {
             $env[$name] = $code;
         }
+
         return $env;
     }
 
-    /** Whether checkout may offer the method: a wallet code is saved and readable. */
+    /**
+     * Whether checkout may offer the method: a wallet code is saved and readable.
+     */
     public function ready(): bool
     {
         try {
@@ -79,13 +88,16 @@ final class Runtime
         }
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     */
     public function currencies(): array
     {
         try {
             return $this->orders->currencies();
         } catch (\Throwable $error) {
             $this->logger->warning('OpenReceive could not read the shop\'s currencies: ' . $this->errorMessage($error));
+
             return ['EUR'];
         }
     }
@@ -102,10 +114,13 @@ final class Runtime
         if ($this->serviceFactory !== null) {
             return ($this->serviceFactory)($env, $this->currencies());
         }
+
         return Service::fromEnvironment($env, $this->currencies(), logger: $this->logger);
     }
 
-    /** Throws unless the wallet behind the code answers, as receive-only. */
+    /**
+     * Throws unless the wallet behind the code answers, as receive-only.
+     */
     public function proveReceiveOnly(string $code): void
     {
         $env = Service::processEnvironment();
@@ -113,12 +128,15 @@ final class Runtime
         $env['NWC_URI'] = $code;
         if ($this->serviceFactory !== null) {
             ($this->serviceFactory)($env, $this->currencies());
+
             return;
         }
         Service::fromEnvironment($env, $this->currencies(), logger: $this->logger, walletInfoCacheSeconds: 0);
     }
 
-    /** Shopware's own connection, as the engine's database seam. */
+    /**
+     * Shopware's own connection, as the engine's database seam.
+     */
     public function connection(): DbalConnection
     {
         return new DbalConnection($this->connection);
@@ -130,6 +148,7 @@ final class Runtime
         if ($repository->meta()->storedSchemaVersion() !== PaymentsSchema::SCHEMA_VERSION) {
             throw new \RuntimeException('The OpenReceive tables are missing. Run bin/console database:migrate --all OpenReceivePayment, or reinstall the plugin.');
         }
+
         return $repository;
     }
 
@@ -148,7 +167,9 @@ final class Runtime
         );
     }
 
-    /** Forgets the engine, after the codes changed. */
+    /**
+     * Forgets the engine, after the codes changed.
+     */
     public function reset(): void
     {
         $this->engine = null;
@@ -166,6 +187,7 @@ final class Runtime
             return ['checked' => 0, 'repaired' => $settlement->repair()];
         }
         $checks = $this->engine()->reconcile();
+
         return ['checked' => count($checks), 'repaired' => $settlement->repair()];
     }
 
@@ -182,10 +204,13 @@ final class Runtime
             throw new \RuntimeException('The order\'s sales channel has no storefront domain to show its pay page on.');
         }
         $url = rtrim($base, '/') . self::ENGINE_PREFIX . '/pay/' . rawurlencode($order['deep_link_code']);
+
         return $returnUrl === null ? $url : $url . '?' . http_build_query(['return' => $returnUrl]);
     }
 
-    /** An error's message with every saved code removed, safe for a log line or a terminal. */
+    /**
+     * An error's message with every saved code removed, safe for a log line or a terminal.
+     */
     public function errorMessage(\Throwable $error): string
     {
         $message = $error->getMessage();
@@ -198,6 +223,7 @@ final class Runtime
         } catch (\Throwable) {
             // A database or decryption failure has no code in its text.
         }
+
         return Errors::redactErrorText($message);
     }
 }

@@ -15,7 +15,9 @@ namespace OpenReceive\Shopware\OpenReceive;
  */
 final class ReturnUrl
 {
-    /** A token this close to its expiry is not worth following. */
+    /**
+     * A token this close to its expiry is not worth following.
+     */
     public const MARGIN_SECONDS = 30;
 
     public static function accept(mixed $url, string $storefrontUrl, int $now): ?string
@@ -42,10 +44,13 @@ final class ReturnUrl
             return null;
         }
         $expires = self::expiry($token);
+
         return $expires !== null && $expires > $now + self::MARGIN_SECONDS ? $url : null;
     }
 
-    /** The `exp` claim of Shopware's payment token (a JWT); its signature is Shopware's to check. */
+    /**
+     * The `exp` claim of Shopware's payment token (a JWT); its signature is Shopware's to check.
+     */
     public static function expiry(string $jwt): ?int
     {
         $segments = explode('.', $jwt);
@@ -58,6 +63,7 @@ final class ReturnUrl
         if (is_float($exp)) {
             $exp = (int) $exp;
         }
+
         return is_int($exp) ? $exp : null;
     }
 }

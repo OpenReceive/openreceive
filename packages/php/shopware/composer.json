@@ -1,7 +1,7 @@
 {
   "name": "openreceive/shopware-plugin",
   "description": "Accept Bitcoin Lightning payments in Shopware 6 with your own wallet and existing database. Optional USDT, USDC, SOL and ETH swaps settle as BTC over Lightning.",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "type": "shopware-platform-plugin",
   "license": "MIT",
   "homepage": "https://openreceive.org/integrations/shopware",
@@ -36,7 +36,7 @@
     "php": "^8.2",
     "ext-gmp": "*",
     "ext-sodium": "*",
-    "openreceive/openreceive": "~0.6.3",
+    "openreceive/openreceive": "~0.6.4",
     "shopware/core": "~6.6.5 || ~6.7.0",
     "shopware/storefront": "~6.6.5 || ~6.7.0"
   },
@@ -61,7 +61,7 @@
       "options": {
         "symlink": true,
         "versions": {
-          "openreceive/openreceive": "0.6.3"
+          "openreceive/openreceive": "0.6.4"
         }
       }
     }
@@ -73,8 +73,8 @@
       "de-DE": "Bitcoin Lightning (OpenReceive)"
     },
     "description": {
-      "en-GB": "Bitcoin Lightning payments straight into your own wallet, with optional USDT, USDC, SOL and ETH swaps that settle as BTC over Lightning.",
-      "de-DE": "Bitcoin-Lightning-Zahlungen direkt in die eigene Wallet, mit optionalen Swaps von USDT, USDC, SOL und ETH, die als BTC über Lightning ankommen."
+      "en-GB": "Bitcoin Lightning payments straight into your own wallet: no account, no API key, no fee. Optional USDT, USDC, SOL and ETH swaps settle as BTC over Lightning.",
+      "de-DE": "Bitcoin-Lightning-Zahlungen direkt in die eigene Wallet: ohne Konto, ohne API-Schlüssel, ohne Gebühr. Optionale Swaps von USDT, USDC, SOL und ETH kommen als BTC über Lightning an."
     },
     "manufacturerLink": {
       "en-GB": "https://openreceive.org",

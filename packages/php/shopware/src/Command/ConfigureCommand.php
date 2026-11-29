@@ -22,10 +22,14 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: 'openreceive:configure', description: 'Save OpenReceive\'s codes (read from stdin, stored encrypted) and turn the payment method on')]
 final class ConfigureCommand extends Command
 {
-    /** @var resource|null */
+    /**
+     * @var resource|null
+     */
     private $stdin;
 
-    /** @param resource|null $stdin where the code is read from (STDIN unless a test passes a stream) */
+    /**
+     * @param resource|null $stdin where the code is read from (STDIN unless a test passes a stream)
+     */
     public function __construct(
         private readonly Runtime $runtime,
         private readonly PaymentMethods $paymentMethods,
@@ -55,11 +59,13 @@ final class ConfigureCommand extends Command
         foreach (array_keys($given) as $flag) {
             if ($input->getOption($flag) !== '-') {
                 $output->writeln("<error>--{$flag} accepts only - (stdin). Never pass a code as a command argument.</error>");
+
                 return Command::FAILURE;
             }
         }
         if (count($given) > 1) {
             $output->writeln('<error>Save one code per run: stdin holds one code.</error>');
+
             return Command::FAILURE;
         }
         $settings = $this->runtime->settings();
@@ -73,6 +79,7 @@ final class ConfigureCommand extends Command
                 $code = trim((string) stream_get_contents($this->stdin ?? STDIN));
                 if ($code === '') {
                     $output->writeln('<error>stdin was empty. Pipe the code in: bin/console openreceive:configure --nwc-uri=- < /path/to/code-file</error>');
+
                     return Command::FAILURE;
                 }
                 $key = array_values($given)[0];
@@ -83,24 +90,27 @@ final class ConfigureCommand extends Command
             }
         } catch (\Throwable $error) {
             $output->writeln('<error>' . $this->runtime->errorMessage($error) . '</error>');
+
             return Command::FAILURE;
         }
 
         $context = Context::createCLIContext();
         if (!$this->runtime->ready()) {
             $output->writeln('The payment method stays off until a wallet code is saved: bin/console openreceive:configure --nwc-uri=- < /path/to/code-file');
+
             return Command::SUCCESS;
         }
         $this->paymentMethods->setActive(true, $context);
         if (!$input->getOption('no-sales-channels')) {
             foreach ($this->paymentMethods->assignToSalesChannels($context) as $name) {
-                $output->writeln("Added \"" . PaymentMethods::NAME . "\" to the sales channel {$name}.");
+                $output->writeln('Added "' . PaymentMethods::NAME . "\" to the sales channel {$name}.");
             }
         }
         $channels = $this->paymentMethods->salesChannelNames($context);
         $output->writeln($channels === []
             ? 'The payment method is on, but no sales channel offers it: add it under Sales Channels > Payment and shipping.'
             : 'Checkout offers "' . PaymentMethods::NAME . '" in: ' . implode(', ', $channels) . '. Check everything with: bin/console openreceive:doctor');
+
         return Command::SUCCESS;
     }
 }

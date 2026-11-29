@@ -13,6 +13,8 @@ namespace OpenReceive\Shopware\OpenReceive;
  */
 interface TransactionStates
 {
-    /** Moves the order transaction to paid and records the payment hash on it. A throw rolls the settlement back. */
+    /**
+     * Moves the order transaction to paid and records the payment hash on it. A throw rolls the settlement back.
+     */
     public function markPaid(string $transactionId, string $paymentHash): void;
 }

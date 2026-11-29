@@ -36,10 +36,13 @@ final class PaymentMethods
     public function id(Context $context): ?string
     {
         $criteria = (new Criteria())->addFilter(new EqualsFilter('handlerIdentifier', LightningPaymentHandler::class));
+
         return $this->paymentMethods->searchIds($criteria, $context)->firstId();
     }
 
-    /** Makes the payment method if there is none, and links it to the plugin. */
+    /**
+     * Makes the payment method if there is none, and links it to the plugin.
+     */
     public function ensure(string $pluginId, Context $context): string
     {
         $id = $this->id($context);
@@ -52,6 +55,7 @@ final class PaymentMethods
         ];
         if ($id !== null) {
             $this->paymentMethods->update([['id' => $id] + $data], $context);
+
             return $id;
         }
         $data += [
@@ -61,6 +65,7 @@ final class PaymentMethods
             'description' => 'Pay from a Bitcoin Lightning wallet.',
         ];
         $this->paymentMethods->create([$data], $context);
+
         return (string) $this->id($context);
     }
 
@@ -79,6 +84,7 @@ final class PaymentMethods
             return false;
         }
         $method = $this->paymentMethods->search(new Criteria([$id]), $context)->first();
+
         return $method !== null && $method->getActive();
     }
 
@@ -104,10 +110,13 @@ final class PaymentMethods
             $this->salesChannels->update([['id' => $channel->getId(), 'paymentMethods' => [['id' => $id]]]], $context);
             $added[] = (string) ($channel->getTranslation('name') ?? $channel->getName() ?? $channel->getId());
         }
+
         return $added;
     }
 
-    /** @return list<string> the sales channels that offer the method */
+    /**
+     * @return list<string> the sales channels that offer the method
+     */
     public function salesChannelNames(Context $context): array
     {
         $id = $this->id($context);
@@ -119,6 +128,7 @@ final class PaymentMethods
         foreach ($this->salesChannels->search($criteria, $context)->getEntities() as $channel) {
             $names[] = (string) ($channel->getTranslation('name') ?? $channel->getName() ?? $channel->getId());
         }
+
         return $names;
     }
 }

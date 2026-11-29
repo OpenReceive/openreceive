@@ -26,6 +26,7 @@ final class Amounts
         if (!is_int($total) && !is_float($total) && !is_string($total)) {
             return null;
         }
+
         return self::decimal($total, $decimals);
     }
 
@@ -40,6 +41,7 @@ final class Amounts
             throw new \InvalidArgumentException('A currency has 0 to 8 decimals.');
         }
         $text = is_float($number) ? json_encode($number, JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR) : (string) $number;
+
         return (string) BigDecimal::of($text)->toScale($decimals, RoundingMode::HalfUp);
     }
 

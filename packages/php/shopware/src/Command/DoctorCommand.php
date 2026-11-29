@@ -25,7 +25,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: 'openreceive:doctor', description: 'Check the OpenReceive install: codes (set or unset), payment method, tables, checkout files and the wallet')]
 final class DoctorCommand extends Command
 {
-    /** @var list<string> */
+    /**
+     * @var list<string>
+     */
     private array $lines = [];
 
     private bool $ok = true;
@@ -56,6 +58,7 @@ final class DoctorCommand extends Command
             if ($missing !== []) {
                 throw new \RuntimeException('missing ' . implode(', ', $missing) . '. The web server\'s PHP and the command-line PHP both need them.');
             }
+
             return '64-bit PHP ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . ' with GMP and sodium';
         });
         $env = null;
@@ -67,6 +70,7 @@ final class DoctorCommand extends Command
             if (trim((string) ($env['NWC_URI'] ?? '')) === '') {
                 throw new \RuntimeException('NWC_URI is not set. Save it in the plugin\'s configuration, or pipe it in: bin/console openreceive:configure --nwc-uri=- < /path/to/code-file');
             }
+
             return 'readable (sealed with this shop\'s APP_SECRET)';
         });
         $this->check('Payment method', function (): string {
@@ -75,6 +79,7 @@ final class DoctorCommand extends Command
                 throw new \RuntimeException('missing. Reinstall the plugin: bin/console plugin:install --activate --reinstall OpenReceivePayment');
             }
             $channels = $this->paymentMethods->salesChannelNames($context);
+
             return '"' . PaymentMethods::NAME . '" (' . PaymentMethods::TECHNICAL_NAME . '), '
                 . ($this->paymentMethods->isActive($context) ? 'active' : 'inactive: it turns on when a wallet code is saved')
                 . ', offered in ' . ($channels === [] ? 'no sales channel (add it under Sales Channels > Payment and shipping)' : implode(', ', $channels));
@@ -90,6 +95,7 @@ final class DoctorCommand extends Command
             $this->lines[] = '  orders paid while cancelled or moved to another method: ' . ($closed === []
                 ? 'none'
                 : implode(', ', array_map(static fn (array $row): string => $row['number'] . ' (order ' . $row['state'] . ', payment ' . $row['transaction'] . ')', $closed)));
+
             return PaymentsSchema::DEFAULT_TABLE . ' and ' . PaymentsSchema::DEFAULT_META_TABLE . ', schema ' . PaymentsSchema::SCHEMA_VERSION;
         });
         $this->check('Checkout files', function (): string {
@@ -98,6 +104,7 @@ final class DoctorCommand extends Command
                 throw new \RuntimeException('missing from public/' . OpenReceiveController::ASSET_DIR . '. Run bin/console assets:install, or install the plugin\'s release package again.');
             }
             $manifest = is_file($dir . 'MANIFEST.json') ? json_decode((string) file_get_contents($dir . 'MANIFEST.json'), true) : null;
+
             return 'openreceive-checkout.js, version ' . (is_array($manifest) ? (string) ($manifest['version'] ?? 'unknown') : 'unknown');
         });
         $service = null;
@@ -107,6 +114,7 @@ final class DoctorCommand extends Command
             $this->check('Wallet preflight', function () use (&$service, &$env): string {
                 $service = $this->runtime->service($env);
                 Doctor::proveCodeAccepted($service->nwcClient());
+
                 return 'passed (receive-only)';
             });
         }
@@ -114,6 +122,7 @@ final class DoctorCommand extends Command
             $this->check('Price feed', function () use ($service): string {
                 $currencies = $this->runtime->currencies();
                 $service->listRates(['currencies' => $currencies]);
+
                 return 'available for ' . implode(', ', $currencies);
             });
             foreach ($service->swapProviders() as $provider) {
@@ -129,6 +138,7 @@ final class DoctorCommand extends Command
             $last = is_array($gate) ? (int) ($gate['finished_at'] ?? $gate['claimed_at'] ?? 0) : 0;
             $pending = (int) ($connection->query('SELECT COUNT(*) AS n FROM ' . PaymentsSchema::DEFAULT_TABLE . ' WHERE status = ?', ['pending'])[0]['n'] ?? 0);
             $task = $connection->query('SELECT status, last_execution_time FROM scheduled_task WHERE name = ?', ['openreceive.reconcile']);
+
             return 'on every checkout request, and from the scheduled task openreceive.reconcile every minute'
                 . ' (' . (isset($task[0]) ? 'status ' . $task[0]['status'] . ', last run ' . ($task[0]['last_execution_time'] ?? 'never') : 'not registered yet: run bin/console scheduled-task:register') . ').'
                 . ' Last wallet scan: ' . ($last > 0 ? gmdate('Y-m-d H:i', $last) . ' UTC' : 'none yet') . "; {$pending} payment(s) pending";
@@ -138,6 +148,7 @@ final class DoctorCommand extends Command
             $output->writeln($line, OutputInterface::OUTPUT_RAW);
         }
         $output->writeln($this->ok ? 'OpenReceive is ready.' : 'OpenReceive is not ready: fix each FAILED line above.');
+
         return $this->ok ? Command::SUCCESS : Command::FAILURE;
     }
 
@@ -151,7 +162,9 @@ final class DoctorCommand extends Command
         }
     }
 
-    /** A set code proves nothing about the provider, so ask it for the catalog checkout offers. */
+    /**
+     * A set code proves nothing about the provider, so ask it for the catalog checkout offers.
+     */
     private static function swapProviderStatus(SwapProvider $provider): string
     {
         $catalog = $provider->payInAssetCatalog();
@@ -159,6 +172,7 @@ final class DoctorCommand extends Command
         if ($offered === []) {
             throw new \RuntimeException('answered with no available assets, so checkout offers no swaps through it.');
         }
+
         return sprintf('answered, %d of %d assets available', count($offered), count($catalog));
     }
 }

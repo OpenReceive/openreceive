@@ -17,7 +17,9 @@ final class Grants
 {
     public const SESSION_KEY = '_openreceive_orders';
 
-    /** The most recent orders a session keeps. */
+    /**
+     * The most recent orders a session keeps.
+     */
     public const LIMIT = 20;
 
     public static function grant(Request $request, string $orderId): void
@@ -44,10 +46,13 @@ final class Grants
                 return true;
             }
         }
+
         return false;
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     */
     private static function granted(mixed $stored): array
     {
         return array_values(array_filter(is_array($stored) ? $stored : [], 'is_string'));

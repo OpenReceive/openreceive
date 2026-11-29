@@ -73,6 +73,7 @@ final class Settlement
             return (bool) $this->orders->connection()->transactional(fn (): bool => $this->completeLocked($orderId, $hash));
         } catch (\Throwable $error) {
             $this->logger->error("OpenReceive could not mark order {$orderId} paid by payment {$hash}: " . $error->getMessage());
+
             return false;
         }
     }
@@ -87,13 +88,16 @@ final class Settlement
         $completed = 0;
         foreach ($this->orders->awaitingRepair() as $orderId) {
             if ($this->completeIfSettled($orderId)) {
-                $completed++;
+                ++$completed;
             }
         }
+
         return $completed;
     }
 
-    /** Inside a transaction: lock the order's transactions, move the current one to paid. Whether it is paid. */
+    /**
+     * Inside a transaction: lock the order's transactions, move the current one to paid. Whether it is paid.
+     */
     private function completeLocked(string $orderId, string $paymentHash): bool
     {
         $this->orders->lock($orderId);
@@ -103,6 +107,7 @@ final class Settlement
                 "OpenReceive: payment {$paymentHash} settled for order id {$orderId}, which no longer waits for a Bitcoin Lightning payment"
                 . ' (its payment method changed, or the order is gone). OpenReceive left it as it is; the payment is in the wallet.'
             );
+
             return false;
         }
         if (Orders::paid($order)) {
@@ -117,9 +122,11 @@ final class Settlement
                 $order['state'],
                 $order['transaction']['state'],
             ));
+
             return false;
         }
         $this->states->markPaid($order['transaction']['id'], $paymentHash);
+
         return true;
     }
 }

@@ -81,6 +81,7 @@ final class OpenReceiveController extends StorefrontController
         $response->headers->set('Cache-Control', 'no-store, private');
         // The address carries the deep-link code; no other site learns it.
         $response->headers->set('Referrer-Policy', 'no-referrer');
+
         return $response;
     }
 

@@ -25,7 +25,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class Endpoint
 {
-    /** The engine's routes below /openreceive: their first segment, then any lowercase segments. */
+    /**
+     * The engine's routes below /openreceive: their first segment, then any lowercase segments.
+     */
     public const ROUTES = '(?:checkouts|payments|swaps|rates)(?:/[a-z]+)*';
 
     public function __construct(
@@ -34,7 +36,9 @@ final class Endpoint
     ) {
     }
 
-    /** One storefront request to the engine; $route is the path below /openreceive, such as /checkouts. */
+    /**
+     * One storefront request to the engine; $route is the path below /openreceive, such as /checkouts.
+     */
     public function handle(Request $request, string $route): Response
     {
         $headers = [];
@@ -50,6 +54,7 @@ final class Endpoint
             $request->server->all(),
             $request,
         );
+
         return new Response($answer['body'], $answer['status'], $answer['headers']);
     }
 
@@ -57,6 +62,7 @@ final class Endpoint
      * One request to the engine from the console, which is the merchant.
      *
      * @param array<string, mixed> $body
+     *
      * @return array{status: int, body: array<string, mixed>}
      */
     public function console(string $method, string $route, array $body): array
@@ -70,12 +76,14 @@ final class Endpoint
             null,
         );
         $decoded = json_decode($answer['body'], true);
+
         return ['status' => $answer['status'], 'body' => is_array($decoded) ? $decoded : []];
     }
 
     /**
      * @param array<string, list<string>> $headers
      * @param array<string, mixed> $server
+     *
      * @return array{status: int, headers: array<string, list<string>>, body: string}
      */
     private function dispatch(string $method, string $route, array $headers, string $body, array $server, ?Request $hostRequest): array
@@ -91,6 +99,7 @@ final class Endpoint
                 $request = $request->withAttribute(RequestHandler::HOST_REQUEST_ATTRIBUTE, $hostRequest);
             }
             $answer = $this->runtime->engine()->psr15Handler()->handle($request);
+
             return [
                 'status' => $answer->getStatusCode(),
                 'headers' => $answer->getHeaders() + ['Cache-Control' => ['no-store']],
@@ -101,6 +110,7 @@ final class Endpoint
             $this->logger->error(
                 'OpenReceive ' . $requestId . ' ' . $path . ' unavailable: ' . (new \ReflectionClass($error))->getShortName() . ': ' . $this->runtime->errorMessage($error)
             );
+
             return self::json(503, [
                 'code' => 'UNAVAILABLE',
                 'message' => 'Payment service is unavailable. Ask the merchant to run bin/console openreceive:doctor.',
@@ -111,6 +121,7 @@ final class Endpoint
 
     /**
      * @param array<string, string> $body
+     *
      * @return array{status: int, headers: array<string, list<string>>, body: string}
      */
     private static function json(int $status, array $body): array

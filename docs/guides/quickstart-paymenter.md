@@ -25,9 +25,9 @@ directory, next to Stripe and PayPal:
 
 ```sh
 cd /var/www/paymenter
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.3/openreceive-paymenter-0.6.3.zip
-unzip -q openreceive-paymenter-0.6.3.zip -d extensions/Gateways
-rm openreceive-paymenter-0.6.3.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.4/openreceive-paymenter-0.6.4.zip
+unzip -q openreceive-paymenter-0.6.4.zip -d extensions/Gateways
+rm openreceive-paymenter-0.6.4.zip
 chown -R www-data:www-data extensions/Gateways/OpenReceive
 sudo -u www-data php artisan app:extension:install gateway OpenReceive
 ```

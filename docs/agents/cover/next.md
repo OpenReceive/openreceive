@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Next.js (0.6.3)
+# OpenReceive agent directions: Next.js (0.6.4)
 
 These directions are 48 KB. Download them with your shell and follow them from Step 0:
 

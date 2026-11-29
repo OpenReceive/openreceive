@@ -40,7 +40,9 @@ final class LightningPaymentHandler extends AbstractPaymentHandler
     ) {
     }
 
-    /** No refunds and no recurring payments: a Lightning payment is pushed by the payer. */
+    /**
+     * No refunds and no recurring payments: a Lightning payment is pushed by the payer.
+     */
     public function supports(PaymentHandlerType $type, string $paymentMethodId, Context $context): bool
     {
         return false;
@@ -58,6 +60,7 @@ final class LightningPaymentHandler extends AbstractPaymentHandler
             throw PaymentException::asyncProcessInterrupted($transactionId, 'Bitcoin Lightning is not set up: the shop has no wallet code. Run bin/console openreceive:doctor.');
         }
         $storefront = $request->attributes->get('sw-storefront-url');
+
         return new RedirectResponse($this->runtime->payUrl(
             $order,
             is_string($storefront) && $storefront !== '' ? $storefront : null,

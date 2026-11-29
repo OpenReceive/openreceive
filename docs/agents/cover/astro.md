@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Astro (0.6.3)
+# OpenReceive agent directions: Astro (0.6.4)
 
 These directions are 38 KB. Download them with your shell and follow them from Step 0:
 

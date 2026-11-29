@@ -32,6 +32,7 @@ final class ReconcileCommand extends Command
             $pass = $this->runtime->reconcile($this->settlement);
         } catch (\Throwable $error) {
             $output->writeln('<error>openreceive:reconcile failed: ' . $this->runtime->errorMessage($error) . '</error>');
+
             return Command::FAILURE;
         }
         $output->writeln(sprintf(
@@ -39,6 +40,7 @@ final class ReconcileCommand extends Command
             $pass['checked'],
             $pass['repaired'],
         ));
+
         return Command::SUCCESS;
     }
 }

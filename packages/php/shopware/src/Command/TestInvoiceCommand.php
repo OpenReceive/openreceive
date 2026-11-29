@@ -43,6 +43,7 @@ final class TestInvoiceCommand extends Command
         $order = $id === null ? null : $orders->find($id);
         if ($order === null || !Orders::mintable($order)) {
             $output->writeln("<error>Order {$given} does not wait for a Bitcoin Lightning payment. Pass its order number.</error>");
+
             return Command::FAILURE;
         }
         $answer = $this->endpoint->console('POST', '/checkouts', ['reference' => $order['id']]);
@@ -54,6 +55,7 @@ final class TestInvoiceCommand extends Command
                 $answer['status'],
                 (string) ($body['request_id'] ?? 'none'),
             ));
+
             return Command::FAILURE;
         }
         $checkout = is_array($body['checkout'] ?? null) ? $body['checkout'] : [];
@@ -73,6 +75,7 @@ final class TestInvoiceCommand extends Command
             $amount['currency'] ?? '',
             gmdate('Y-m-d H:i', (int) ($checkout['expires_at'] ?? 0)),
         ));
+
         return Command::SUCCESS;
     }
 }

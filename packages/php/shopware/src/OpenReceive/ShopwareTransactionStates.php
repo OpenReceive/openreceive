@@ -21,7 +21,9 @@ final class ShopwareTransactionStates implements TransactionStates
 {
     public const CUSTOM_FIELD = 'openreceive_payment_hash';
 
-    /** @param EntityRepository<\Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionCollection> $transactions */
+    /**
+     * @param EntityRepository<\Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionCollection> $transactions
+     */
     public function __construct(
         private readonly OrderTransactionStateHandler $states,
         private readonly EntityRepository $transactions,

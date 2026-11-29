@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Shopware (0.6.3)
+# OpenReceive agent directions: Shopware (0.6.4)
 
 These directions are 18 KB. Download them with your shell and follow them from Step 0:
 

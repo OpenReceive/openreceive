@@ -24,7 +24,9 @@ final class Orders
 {
     public const LIVE_VERSION = '0fa91ce3e96a4bc2be4bd9ce752c3425';
 
-    /** Transaction states a new invoice may be made in: nothing was paid and nobody gave up. */
+    /**
+     * Transaction states a new invoice may be made in: nothing was paid and nobody gave up.
+     */
     public const MINTABLE = ['open', 'unconfirmed', 'in_progress', 'reminded'];
 
     /**
@@ -34,10 +36,14 @@ final class Orders
      */
     public const SETTLEABLE = ['open', 'unconfirmed', 'in_progress', 'reminded', 'failed'];
 
-    /** Order states (order.state) that still take a payment. */
+    /**
+     * Order states (order.state) that still take a payment.
+     */
     public const OPEN_ORDER_STATES = ['open', 'in_progress'];
 
-    /** At most this many orders per repair pass. */
+    /**
+     * At most this many orders per repair pass.
+     */
     public const REPAIR_BATCH = 50;
 
     public function __construct(private readonly Connection $connection)
@@ -64,10 +70,13 @@ final class Orders
         if (!self::isId($orderId)) {
             return null;
         }
+
         return $this->load('o.id = ?', [hex2bin($orderId)], [ParameterType::BINARY]);
     }
 
-    /** The id of the order with this order number (or this id), or null. */
+    /**
+     * The id of the order with this order number (or this id), or null.
+     */
     public function idOf(string $numberOrId): ?string
     {
         if (self::isId($numberOrId)) {
@@ -78,10 +87,13 @@ final class Orders
             [$numberOrId, hex2bin(self::LIVE_VERSION)],
             [ParameterType::STRING, ParameterType::BINARY],
         );
+
         return isset($rows[0]['id']) ? bin2hex((string) $rows[0]['id']) : null;
     }
 
-    /** The order an order transaction belongs to, or null. */
+    /**
+     * The order an order transaction belongs to, or null.
+     */
     public function orderIdOfTransaction(string $transactionId): ?string
     {
         if (!self::isId($transactionId)) {
@@ -92,16 +104,20 @@ final class Orders
             [hex2bin($transactionId), hex2bin(self::LIVE_VERSION)],
             [ParameterType::BINARY, ParameterType::BINARY],
         );
+
         return isset($rows[0]['order_id']) ? bin2hex((string) $rows[0]['order_id']) : null;
     }
 
-    /** @return array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string}}|null */
+    /**
+     * @return array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string}}|null
+     */
     public function findByDeepLinkCode(string $code): ?array
     {
         if (preg_match('/\A[A-Za-z0-9_-]{16,64}\z/', $code) !== 1) {
             return null;
         }
         $order = $this->load('o.deep_link_code = ?', [$code], [ParameterType::STRING]);
+
         // The lookup is by value; compare in constant time all the same.
         return $order !== null && hash_equals($order['deep_link_code'], $code) ? $order : null;
     }
@@ -129,22 +145,27 @@ final class Orders
             && in_array($order['transaction']['state'], self::SETTLEABLE, true);
     }
 
-    /** @param array{transaction: array{state: string}} $order */
+    /**
+     * @param array{transaction: array{state: string}} $order
+     */
     public static function paid(array $order): bool
     {
         return $order['transaction']['state'] === 'paid';
     }
 
-    /** Whether Shopware's state machine has a `paid` transition out of the state. */
+    /**
+     * Whether Shopware's state machine has a `paid` transition out of the state.
+     */
     public function paidTransitionFrom(string $stateId): bool
     {
         $rows = $this->connection->fetchAllAssociative(
             'SELECT t.id FROM state_machine_transition t'
             . ' INNER JOIN state_machine m ON m.id = t.state_machine_id'
-            . " WHERE m.technical_name = 'order_transaction.state' AND t.action_name = 'paid' AND t.from_state_id = ?",
+            . ' WHERE m.technical_name = \'order_transaction.state\' AND t.action_name = \'paid\' AND t.from_state_id = ?',
             [hex2bin($stateId)],
             [ParameterType::BINARY],
         );
+
         return $rows !== [];
     }
 
@@ -164,13 +185,16 @@ final class Orders
         );
     }
 
-    /** The hash of the order's first settled attempt, or null. */
+    /**
+     * The hash of the order's first settled attempt, or null.
+     */
     public function settledHash(string $orderId): ?string
     {
         $rows = $this->connection->fetchAllAssociative(
             'SELECT payment_hash FROM ' . PaymentsSchema::DEFAULT_TABLE . ' WHERE reference = ? AND status = ? ORDER BY id LIMIT 1',
             [$orderId, 'settled'],
         );
+
         return isset($rows[0]['payment_hash']) ? (string) $rows[0]['payment_hash'] : null;
     }
 
@@ -198,6 +222,7 @@ final class Orders
             [hex2bin(self::LIVE_VERSION), 'settled', LightningPaymentHandler::class, ...self::OPEN_ORDER_STATES, ...self::SETTLEABLE],
             [ParameterType::BINARY],
         );
+
         return array_values(array_filter(array_map(static fn (array $row): string => (string) $row['reference'], $rows), self::isId(...)));
     }
 
@@ -234,10 +259,13 @@ final class Orders
                 break;
             }
         }
+
         return $closed;
     }
 
-    /** @return list<string> ISO codes of the currencies the sales channels sell in, else every currency */
+    /**
+     * @return list<string> ISO codes of the currencies the sales channels sell in, else every currency
+     */
     public function currencies(): array
     {
         $codes = $this->connection->fetchFirstColumn(
@@ -247,6 +275,7 @@ final class Orders
             $codes = $this->connection->fetchFirstColumn('SELECT iso_code FROM currency ORDER BY iso_code');
         }
         $codes = array_values(array_unique(array_filter(array_map(static fn (mixed $code): string => strtoupper(trim((string) $code)), $codes))));
+
         return $codes === [] ? ['EUR'] : $codes;
     }
 
@@ -268,12 +297,14 @@ final class Orders
                 return rtrim((string) $row['url'], '/');
             }
         }
+
         return $chosen === null ? null : rtrim($chosen, '/');
     }
 
     /**
      * @param list<mixed> $params
      * @param list<ParameterType> $types
+     *
      * @return array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string}}|null
      */
     private function load(string $where, array $params, array $types, bool $anyMethod = false): ?array
@@ -309,6 +340,7 @@ final class Orders
         }
         $rounding = json_decode((string) ($row['total_rounding'] ?? ''), true);
         $decimals = is_array($rounding) && is_int($rounding['decimals'] ?? null) ? $rounding['decimals'] : 2;
+
         return [
             'id' => bin2hex((string) $row['id']),
             'number' => (string) $row['order_number'],

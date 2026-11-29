@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Fastify (0.6.3)
+# OpenReceive agent directions: Fastify (0.6.4)
 
 These directions are 45 KB. Download them with your shell and follow them from Step 0:
 

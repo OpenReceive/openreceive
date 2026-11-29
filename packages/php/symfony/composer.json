@@ -30,7 +30,7 @@
     "doctrine/dbal": "^3.6 || ^4.0",
     "doctrine/doctrine-bundle": "^2.11",
     "nyholm/psr7": "^1.8",
-    "openreceive/openreceive": "~0.6.3",
+    "openreceive/openreceive": "~0.6.4",
     "psr/cache": "^2.0 || ^3.0",
     "symfony/config": "^6.4 || ^7.0 || ^8.0",
     "symfony/console": "^6.4 || ^7.0 || ^8.0",
@@ -66,7 +66,7 @@
       "options": {
         "symlink": true,
         "versions": {
-          "openreceive/openreceive": "0.6.3"
+          "openreceive/openreceive": "0.6.4"
         }
       }
     }

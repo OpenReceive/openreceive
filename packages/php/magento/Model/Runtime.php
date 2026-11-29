@@ -31,7 +31,7 @@ use OpenReceive\Magento\Vendor\OpenReceive\Storage\SqlPaymentRepository;
  */
 class Runtime
 {
-    public const VERSION = '0.6.3';
+    public const VERSION = '0.6.4';
 
     /** The payment method's code: payment/openreceive/* in the configuration. */
     public const METHOD = 'openreceive';

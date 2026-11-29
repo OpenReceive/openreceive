@@ -18,6 +18,7 @@ final class Codes
     public static function seal(string $plain, string $appSecret): string
     {
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+
         return self::PREFIX . base64_encode($nonce . sodium_crypto_secretbox($plain, $nonce, self::key($appSecret)));
     }
 
@@ -26,7 +27,9 @@ final class Codes
         return str_starts_with($value, self::PREFIX);
     }
 
-    /** The code, or null when the value was sealed under another APP_SECRET or is not a sealed value. */
+    /**
+     * The code, or null when the value was sealed under another APP_SECRET or is not a sealed value.
+     */
     public static function open(string $sealed, string $appSecret): ?string
     {
         if (!self::isSealed($sealed)) {
@@ -41,6 +44,7 @@ final class Codes
             substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
             self::key($appSecret),
         );
+
         return is_string($plain) ? $plain : null;
     }
 
@@ -49,6 +53,7 @@ final class Codes
         if (trim($appSecret) === '') {
             throw new \RuntimeException('This shop has no APP_SECRET, so OpenReceive cannot keep its codes encrypted.');
         }
+
         return hash_hmac('sha256', 'OpenReceive Shopware codes', $appSecret, true);
     }
 }

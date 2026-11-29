@@ -29,6 +29,7 @@ final class DbalConnection implements DatabaseConnection
     public function dialect(): string
     {
         $platform = $this->connection->getDatabasePlatform();
+
         return match (true) {
             $platform instanceof AbstractMySQLPlatform => 'mysql',
             $platform instanceof PostgreSQLPlatform => 'pgsql',
@@ -58,7 +59,9 @@ final class DbalConnection implements DatabaseConnection
         return (string) $this->connection->lastInsertId();
     }
 
-    /** The DBAL connection itself, for a host's own writes inside onPaid. */
+    /**
+     * The DBAL connection itself, for a host's own writes inside onPaid.
+     */
     public function dbal(): Connection
     {
         return $this->connection;
@@ -69,6 +72,7 @@ final class DbalConnection implements DatabaseConnection
      * LIMIT ('200'). Bind each value by its PHP type, as PDO hosts do.
      *
      * @param array<array-key, mixed> $params
+     *
      * @return list<mixed>
      */
     private static function types(array $params): array

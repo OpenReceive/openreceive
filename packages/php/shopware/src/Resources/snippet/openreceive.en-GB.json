@@ -1,10 +1,10 @@
 {
-  "openreceive": {
-    "pay": {
-      "paid": "Payment received for order %number%. Thank you.",
-      "continue": "Continue",
-      "closed": "Order %number% no longer waits for a payment.",
-      "order": "Show the order"
+    "openreceive": {
+        "pay": {
+            "paid": "Payment received for order %number%. Thank you.",
+            "continue": "Continue",
+            "closed": "Order %number% no longer waits for a payment.",
+            "order": "Show the order"
+        }
     }
-  }
 }

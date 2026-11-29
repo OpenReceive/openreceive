@@ -17,16 +17,22 @@ use OpenReceive\Swap\LscUri;
  */
 final class CodeGuard
 {
-    /** @var \Closure(string): void */
+    /**
+     * @var \Closure(string): void
+     */
     private readonly \Closure $proveReceiveOnly;
 
-    /** @param callable(string): void $proveReceiveOnly throws unless the code's wallet answers as receive-only */
+    /**
+     * @param callable(string): void $proveReceiveOnly throws unless the code's wallet answers as receive-only
+     */
     public function __construct(private readonly string $appSecret, callable $proveReceiveOnly)
     {
         $this->proveReceiveOnly = \Closure::fromCallable($proveReceiveOnly);
     }
 
-    /** The plugin's guard: a new wallet code must pass the runtime's receive-only check. */
+    /**
+     * The plugin's guard: a new wallet code must pass the runtime's receive-only check.
+     */
     public static function forRuntime(string $appSecret, Runtime $runtime): self
     {
         return new self($appSecret, $runtime->proveReceiveOnly(...));
@@ -61,6 +67,7 @@ final class CodeGuard
             if (Codes::open($code, $this->appSecret) === null) {
                 throw new CodeRejected('The saved code cannot be read with this shop\'s APP_SECRET. Paste the code again.');
             }
+
             return $code;
         }
         $name = Settings::CODES[$key];
@@ -74,6 +81,7 @@ final class CodeGuard
             $message = str_replace($code, '[REDACTED]', $error->getMessage());
             throw new CodeRejected("Nothing was saved: {$name} was refused. " . Errors::redactErrorText($message));
         }
+
         return Codes::seal($code, $this->appSecret);
     }
 }

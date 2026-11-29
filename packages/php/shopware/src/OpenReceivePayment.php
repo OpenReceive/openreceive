@@ -88,6 +88,7 @@ final class OpenReceivePayment extends Plugin
             throw new \RuntimeException('Shopware\'s payment_method repository is not available.');
         }
         $salesChannels = $this->container->get('sales_channel.repository');
+
         return new PaymentMethods($repository, $salesChannels instanceof EntityRepository ? $salesChannels : null);
     }
 
@@ -97,6 +98,7 @@ final class OpenReceivePayment extends Plugin
         if (!$provider instanceof PluginIdProvider) {
             throw new \RuntimeException('Shopware\'s plugin id provider is not available.');
         }
+
         return $provider->getPluginIdByBaseClass(self::class, $context);
     }
 }

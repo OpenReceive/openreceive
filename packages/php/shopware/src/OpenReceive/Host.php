@@ -44,6 +44,7 @@ final class Host implements OpenReceiveHost
         }
         $salesChannelContext = $request->attributes->get(PlatformRequest::ATTRIBUTE_SALES_CHANNEL_CONTEXT_OBJECT);
         $customer = $salesChannelContext instanceof SalesChannelContext ? $salesChannelContext->getCustomer() : null;
+
         return $customer !== null && $order['customer_id'] !== null && hash_equals($order['customer_id'], $customer->getId());
     }
 
@@ -62,6 +63,7 @@ final class Host implements OpenReceiveHost
         if ($value === null || !Amounts::isPositive($value)) {
             return null;
         }
+
         return [
             'currency' => $order['currency'],
             'value' => $value,

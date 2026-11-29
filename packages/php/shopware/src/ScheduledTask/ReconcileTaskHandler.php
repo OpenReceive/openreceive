@@ -11,11 +11,15 @@ use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\MessageQueue\ScheduledTask\ScheduledTaskHandler;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
-/** One reconciliation pass, then the repair of orders whose payment settled but whose transaction still waits. */
+/**
+ * One reconciliation pass, then the repair of orders whose payment settled but whose transaction still waits.
+ */
 #[AsMessageHandler(handles: ReconcileTask::class)]
 final class ReconcileTaskHandler extends ScheduledTaskHandler
 {
-    /** @param EntityRepository<\Shopware\Core\Framework\MessageQueue\ScheduledTask\ScheduledTaskCollection> $scheduledTaskRepository */
+    /**
+     * @param EntityRepository<\Shopware\Core\Framework\MessageQueue\ScheduledTask\ScheduledTaskCollection> $scheduledTaskRepository
+     */
     public function __construct(
         EntityRepository $scheduledTaskRepository,
         LoggerInterface $exceptionLogger,
