@@ -147,7 +147,7 @@ if (command === "plan") {
         license: dev.license,
         ...support,
         require: {
-          php: "~8.2.0 || ~8.3.0 || ~8.4.0",
+          php: "~8.2.0 || ~8.3.0 || ~8.4.0 || ~8.5.0",
           "magento/framework": "^103.0.7",
           "magento/module-checkout": "*",
           "magento/module-config": "*",

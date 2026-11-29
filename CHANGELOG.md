@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.5 - Unreleased
+
+### Fixed
+
+- **Magento: the module declares PHP 8.5 support.** Its composer.json now
+  allows `~8.2.0 || ~8.3.0 || ~8.4.0 || ~8.5.0`; the Adobe Commerce
+  Marketplace refuses a module whose PHP range leaves out the newest PHP
+  that Magento 2.4 supports. The engine and module suites pass on PHP 8.5.
+- **Symfony: the bundle requires `doctrine/orm`.** A bare Symfony skeleton
+  with the Flex recipe failed `cache:clear` because DoctrineBundle's ORM
+  config needs the ORM package.
+- **Shopware: the Store's code checks.** No repository calls inside loops,
+  `getEntities()->first()`, and the reconcile task runs every five minutes.
+
 ## 0.6.4 - 2026-11-29
 
 ### Added
