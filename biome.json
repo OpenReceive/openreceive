@@ -59,6 +59,7 @@
       "!packages/dotnet/submodules",
       "!packages/dotnet/external",
       "!packages/dotnet/Nop.Plugin.Payments.OpenReceive/Content",
+      "!packages/php/shopware/src/Resources/snippet",
       "!packages/dotnet/docker/.state",
       "!**/bin",
       "!**/obj",
