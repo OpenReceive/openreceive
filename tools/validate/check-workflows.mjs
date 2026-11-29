@@ -104,6 +104,15 @@ const requiredWorkflows = {
     "npm run build:standalone",
     "uv publish",
   ],
+  // The NuGet twin: trusted publishing through the `nuget` environment
+  // (NuGet/login exchanges the OIDC token for a short-lived key), both
+  // project versions checked against the tag, the engine pushed first.
+  "publish-nuget.yml": [
+    "does not match package.json version",
+    "dotnet pack",
+    "--skip-duplicate",
+    "dotnet nuget push",
+  ],
   // The npm twin: trusted publishing through the `npm` environment, after CI
   // and Release Dry Run passed on the same commit, through the same publisher
   // the maintainer runs locally.
@@ -142,6 +151,10 @@ const gemPublishEnvironment = "rubygems";
 const pypiPublishWorkflow = "publish-pypi.yml";
 const pypiPublishEnvironment = "pypi";
 const pypiPushTexts = ["uv publish", "twine upload"];
+// nuget.org's trusted publishing policy names this file and this environment.
+const nugetPublishWorkflow = "publish-nuget.yml";
+const nugetPublishEnvironment = "nuget";
+const nugetPushText = "dotnet nuget push";
 // npm's trusted-publisher entries (one per package) name this file and this
 // environment; the release script's publish command runs here and nowhere else.
 const npmPublishWorkflow = "publish-npm.yml";
@@ -378,6 +391,38 @@ function checkPypiPublishWorkflow(relativePath, workflow) {
       `${relativePath}: ${jobName} must publish with --trusted-publishing always (never a stored token)`,
     );
   }
+}
+
+// The NuGet trusted-publishing contract, like PyPI's: every job runs in the
+// gated environment, requests the OIDC token and nothing more, only a v* tag
+// can start it, and the push uses the key NuGet/login minted, never a secret.
+function checkNugetPublishWorkflow(relativePath, workflow, text) {
+  const tags = workflow.on?.push?.tags;
+  expect(
+    Array.isArray(tags) && tags.length === 1 && tags[0] === "v*",
+    `${relativePath}: push trigger must be exactly the v* tags`,
+  );
+  for (const [jobName, job] of Object.entries(workflow.jobs ?? {})) {
+    expect(
+      job.environment === nugetPublishEnvironment,
+      `${relativePath}: ${jobName} must run in the ${nugetPublishEnvironment} environment`,
+    );
+    const permissions = job.permissions ?? {};
+    expect(
+      permissions.contents === "read" &&
+        permissions["id-token"] === "write" &&
+        Object.keys(permissions).length === 2,
+      `${relativePath}: ${jobName} permissions must be exactly contents: read + id-token: write`,
+    );
+  }
+  expect(
+    !text.includes("secrets."),
+    `${relativePath}: must not read a stored secret (the API key comes from NuGet/login)`,
+  );
+  expect(
+    text.includes("steps.login.outputs.NUGET_API_KEY"),
+    `${relativePath}: must push with the key NuGet/login minted`,
+  );
 }
 
 // The npm trusted-publisher contract: every job runs in the gated environment
@@ -664,6 +709,15 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
         `${relativePath}: forbidden workflow text ${pushText} (only ${pypiPublishWorkflow} publishes to PyPI)`,
       );
     }
+  }
+
+  if (fileName === nugetPublishWorkflow) {
+    checkNugetPublishWorkflow(relativePath, workflow, text);
+  } else {
+    expect(
+      !text.includes(nugetPushText),
+      `${relativePath}: forbidden workflow text ${nugetPushText} (only ${nugetPublishWorkflow} publishes to nuget.org)`,
+    );
   }
 
   checkActionPins(relativePath, workflow, text);

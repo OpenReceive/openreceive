@@ -450,16 +450,15 @@ function parseArgs(argv) {
     const equalsIndex = arg.indexOf("=");
     const key = arg.slice(2, equalsIndex === -1 ? undefined : equalsIndex);
     if (equalsIndex !== -1) {
-      args[key] = arg.slice(equalsIndex + 1);
+      const value = arg.slice(equalsIndex + 1);
+      args[key] = key === "only" && args[key] !== undefined ? [].concat(args[key], value) : value;
       continue;
     }
     const next = argv[index + 1];
-    if (next !== undefined && !next.startsWith("--")) {
-      args[key] = next;
-      index += 1;
-    } else {
-      args[key] = true;
-    }
+    const value = next !== undefined && !next.startsWith("--") ? next : true;
+    if (value !== true) index += 1;
+    // `--only` repeats; every other option keeps its last value.
+    args[key] = key === "only" && args[key] !== undefined ? [].concat(args[key], value) : value;
   }
   return args;
 }

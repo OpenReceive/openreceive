@@ -57,6 +57,7 @@ Six destinations, six publishers:
 | npm (17 packages) | GitHub Actions, `.github/workflows/publish-npm.yml`, through `tools/release/npm-release.mjs publish` | none stored: OIDC Trusted Publishing, approved per run in the `npm` environment |
 | RubyGems (3 gems) | GitHub Actions, `.github/workflows/publish-gems.yml` | none stored: OIDC Trusted Publishing, approved per run in the `rubygems` environment |
 | PyPI (1 distribution) | GitHub Actions, `.github/workflows/publish-pypi.yml` | none stored: OIDC Trusted Publishing, approved per run in the `pypi` environment |
+| NuGet (2 packages: `OpenReceive`, `OpenReceive.AspNetCore`) | GitHub Actions, `.github/workflows/publish-nuget.yml` | none stored: OIDC Trusted Publishing through `NuGet/login`, approved per run in the `nuget` environment |
 | Packagist (5 packages) | GitHub Actions, `.github/workflows/publish-composer.yml`. It pushes the split repositories that Packagist watches. | separate write-enabled deploy keys: `COMPOSER_OPENRECEIVE_SSH_KEY` for `OpenReceive/openreceive-php`, `COMPOSER_LARAVEL_SSH_KEY` for `OpenReceive/openreceive-laravel`, `COMPOSER_SYMFONY_SSH_KEY` for `OpenReceive/openreceive-symfony`, `COMPOSER_SYLIUS_SSH_KEY` for `OpenReceive/openreceive-sylius`, `COMPOSER_SHOPWARE_SSH_KEY` for `OpenReceive/openreceive-shopware`, all in the protected `packagist` environment |
 | Packagist (2 Magento packages) | the maintainer's machine, `npm run release:magento:publish`. It commits the release's two Magento ZIPs to `OpenReceive/openreceive-magento2-engine` and `OpenReceive/openreceive-magento2` and tags them. | the same SSH access that pushes `master` (the host of this checkout's `origin`) |
 | GitHub release | the maintainer's machine, `gh release create` | `gh` login for the OpenReceive account (`GH_CONFIG_DIR` from `.env.release`) |
@@ -126,6 +127,12 @@ create accounts or enforce environment reviewer settings.
   `rubygems`: a required reviewer, no administrator bypass, and `v*` tags only.
   Before the first upload exists, create the entry on PyPI as a "pending
   publisher" with the same four values. The first approved run claims the name.
+- On nuget.org, the account `OpenReceive` (signed in with the Microsoft
+  account info@openreceive.org) has one trusted publishing policy: repository
+  owner `OpenReceive`, repository `openreceive`, workflow file
+  `publish-nuget.yml`, environment `nuget`. The `nuget` environment on GitHub
+  is set up like `pypi`. Until that policy exists, reject the Publish NuGet
+  run at its approval prompt: no other track depends on it.
 - WordPress.org hosts the plugin (slug `openreceive`) in Subversion at
   `https://plugins.svn.wordpress.org/openreceive` and has no upload API. The
   SVN username is the WordPress.org username `openreceive` (case-sensitive).
@@ -790,6 +797,10 @@ the publisher already does. Do not weaken or skip release coverage.
   `v*` tag through PyPI Trusted Publishing (`uv publish --trusted-publishing
   always`). The `pypi` environment's required approval gates it. It is the
   only workflow allowed to run `uv publish`.
+- `.github/workflows/publish-nuget.yml` packs and pushes the two .NET packages
+  on a `v*` tag through NuGet Trusted Publishing (`NuGet/login` mints a
+  short-lived key). The `nuget` environment's required approval gates it. It
+  is the only workflow allowed to run `dotnet nuget push`.
 - `.github/workflows/publish-wordpress.yml` commits the published release's
   WordPress ZIP to the WordPress.org plugin directory over Subversion. It
   starts when a GitHub release is published, and the `wordpress-org`

@@ -555,6 +555,7 @@ for (const phrase of [
   ".github/workflows/publish-npm.yml",
   ".github/workflows/publish-gems.yml",
   ".github/workflows/publish-pypi.yml",
+  ".github/workflows/publish-nuget.yml",
   "Live wallet smoke passes when a trusted `NWC_URI` is available in the environment.",
   "Do not publish",
 ]) {
