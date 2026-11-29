@@ -4,6 +4,8 @@
 .env
 .env.*
 !.env.example
+# Symfony commits .env with defaults only (no codes); machine values go in .env.local.
+!examples/symfony-starter/.env
 .openreceive/
 
 private_private_infra_details.txt

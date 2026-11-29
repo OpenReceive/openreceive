@@ -53,7 +53,7 @@ export async function GET(request) {
     page(
       "Checkout",
       `<h1>${escapeHtml(order.title)}</h1>
-      <p id="status">$${escapeHtml(order.amount)}, awaiting payment</p>
+      <p id="status"><span id="price">$${escapeHtml(order.amount)}, </span>awaiting payment</p>
       ${checkoutTag(order)}
       <script type="module">
         const checkout = document.querySelector("openreceive-checkout");
@@ -63,6 +63,10 @@ export async function GET(request) {
         // A swap's hash goes on the order, so a refund visit reopens that swap.
         checkout.addEventListener("openreceive-state", (event) => {
           const { state } = event.detail;
+          // A swap screen shows one amount, the one to send: the order's price
+          // leaves the page while the payer's attempt is a swap.
+          const price = document.querySelector("#price");
+          if (price) price.hidden = state.rail === "swap" && !state.settled;
           if (state.rail !== "swap" || !state.payment_hash) return;
           fetch("/api/order-swap", {
             method: "POST",

@@ -99,6 +99,9 @@ function isEnvFile(relativePath) {
   if (relativePath === ".env.example") return false;
   // A trial fixture is a stand-in user app; Laravel ships its stock template.
   if (/^trials\/platforms\/[^/]+\/fixture\/\.env\.example$/.test(relativePath)) return false;
+  // Symfony commits .env with defaults (no codes, no real secret) and its
+  // runtime refuses to boot without one; machine values go in .env.local.
+  if (relativePath === "examples/symfony-starter/.env") return false;
   const fileName = path.basename(relativePath);
   return (
     fileName === ".env" ||

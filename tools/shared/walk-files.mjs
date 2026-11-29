@@ -12,21 +12,24 @@ import path from "node:path";
  * validate-spec.mjs so the repo has one walker to keep correct.
  */
 export function walkFiles(dir, { ignoreDirs = new Set(), filter } = {}) {
-  if (!existsSync(dir)) return [];
-
   const files = [];
+  if (existsSync(dir)) collect(dir, files, ignoreDirs, filter);
+  return files;
+}
+
+// One shared array: spreading a large subtree into push() overflows the call
+// stack (a fetched nopCommerce source tree has done it).
+function collect(dir, files, ignoreDirs, filter) {
   for (const entry of readdirSync(dir).sort()) {
     const fullPath = path.join(dir, entry);
     const stat = statSync(fullPath);
 
     if (stat.isDirectory()) {
-      if (!ignoreDirs.has(entry)) files.push(...walkFiles(fullPath, { ignoreDirs, filter }));
+      if (!ignoreDirs.has(entry)) collect(fullPath, files, ignoreDirs, filter);
       continue;
     }
 
     if (!stat.isFile()) continue;
     if (filter === undefined || filter(entry, fullPath)) files.push(fullPath);
   }
-
-  return files;
 }
