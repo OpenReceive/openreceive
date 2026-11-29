@@ -328,6 +328,15 @@ Chromium, a Luma checkout placed a second order, went to the pay page, and
 reached Processing the same way. The cleanup of expired Pending Payment
 orders and a hand-canceled order behaved as above.
 
-Not tested: swaps through a swap provider, Adobe Commerce, multi-store
-installs with different currencies, Hyvä Checkout, Magento 2.4.7, PHP 8.2,
-and updating from an older release of the module.
+Swaps were tested the same way against a test swap provider, a fake of the
+provider's API that moves no funds, saved with `openreceive:configure`. In
+Chromium, a guest picked USDT on Solana on an order's pay page and the deposit
+screen showed one amount, the USDT to send. The provider completed the swap,
+the swap's Lightning invoice settled, and the order reached Processing with a
+paid invoice carrying the swap's payment hash. A second order's swap, which
+the provider reported underpaid, was refunded to a Solana address from the
+checkout, and that order stayed in Pending Payment.
+
+Not tested: a real swap provider, the other swap coins and networks, Adobe
+Commerce, multi-store installs with different currencies, Hyvä Checkout,
+Magento 2.4.7, PHP 8.2, and updating from an older release of the module.

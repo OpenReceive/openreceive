@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (Sylius)
 
 ```sh
-# READ THIS FIRST: this file is 19 KB and a summary drops required steps. Download it whole:
+# READ THIS FIRST: this file is 20 KB and a summary drops required steps. Download it whole:
 curl -fsSL https://openreceive.org/agent-directions/sylius/full.md
 # If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md https://openreceive.org/agent-directions/sylius/full.md
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -393,6 +393,15 @@ payment state "paid", with its payment and both payment requests completed.
 The plugin's PHPUnit suite (31 tests) runs Sylius's test application on PHP
 8.2, 8.3 and 8.4 over the engine's fake wallet.
 
-Not tested: swaps through a swap provider, PostgreSQL, multi-channel shops with
-different currencies on a live relay, an asynchronous Messenger transport for
-payment requests, and updating from an older release of the plugin.
+Swaps were tested the same way against a test swap provider, a fake of the
+provider's API that moves no funds, saved with `openreceive:configure`. A
+customer picked USDT on Solana on the pay page and the deposit screen showed
+one amount, the USDT to send. The provider completed the swap, the swap's
+Lightning invoice settled, and the order read payment state "paid". A second
+customer's swap, which the provider reported underpaid, was refunded to a
+Solana address from the checkout, and that order stayed "awaiting payment".
+
+Not tested: a real swap provider, the other swap coins and networks,
+PostgreSQL, multi-channel shops with different currencies on a live relay, an
+asynchronous Messenger transport for payment requests, and updating from an
+older release of the plugin.
