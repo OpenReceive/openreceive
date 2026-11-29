@@ -9,16 +9,26 @@
 // MODE=leave stops once the invoice is minted: the customer closes the tab
 // without paying, for the backstop checks in run.sh.
 //
-// SHOP_URL, TESTKIT_URL and OUT_DIR come from run.sh; ADMIN_PASSWORD is the
-// e2e shop's own throwaway admin password.
+// MODE=swap pays with USDT on Solana instead (run.sh's swap leg,
+// tests/e2e-php-swap/swap-leg.mjs): the element creates the swap through
+// POST /openreceive/swaps, the TEST swap provider completes it, the testkit
+// settles the swap's invoice, and the customer continues to the finish page.
+// MODE=refund: the test provider reports that swap's deposit underpaid and
+// the customer asks for a refund in the element.
+//
+// SHOP_URL, TESTKIT_URL, OUT_DIR (and FAKE_LSC_CA for a swap) come from
+// run.sh; ADMIN_PASSWORD is the e2e shop's own throwaway admin password.
 import { writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 
 const shop = process.env.SHOP_URL;
 const testkit = process.env.TESTKIT_URL;
 const out = process.env.OUT_DIR ?? ".";
-const leave = process.env.MODE === "leave";
-const label = leave ? "leave-" : "";
+const mode = process.env.MODE ?? "pay";
+const leave = mode === "leave";
+const swapping = mode === "swap" || mode === "refund";
+const label = mode === "pay" ? "" : `${mode}-`;
+const swapLeg = swapping ? await import("./swap-leg.mjs") : undefined;
 const customer = {
   firstName: "OpenReceive",
   lastName: "Checkout Test",
@@ -152,27 +162,43 @@ try {
     .split("?")[0]
     .replace(/[^/]+$/, "<deep-link code>");
   result.carriesReturnUrl = new URL(page.url()).searchParams.has("return");
-  const minted = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/openreceive/checkouts") && response.request().method() === "POST",
-    { timeout: 60_000 },
-  );
-  await page
-    .locator("openreceive-checkout")
-    .getByRole("button", { name: /bitcoin/i })
-    .first()
-    .click();
-  const answer = await (await minted).json();
-  result.paymentHash = answer.checkout?.payment_hash;
-  result.orderId = answer.checkout?.reference;
-  if (!result.paymentHash) throw new Error(`no invoice: ${JSON.stringify(answer).slice(0, 300)}`);
-  await page.waitForTimeout(1500);
-  await shot("3-pay-page");
+  if (swapping) {
+    const swap = await swapLeg.startSwap(page);
+    result.paymentHash = swap.checkout.payment_hash;
+    result.orderId = swap.reference;
+    result.depositAmount = `${swap.deposit_amount} USDT`;
+    await shot("3-deposit");
+    if (mode === "refund") {
+      result.refund = await swapLeg.refund(page, swap);
+      await shot("4-refund-pending");
+    } else {
+      result.providerOrderId = await swapLeg.completeAndSettle(swap);
+    }
+  } else {
+    const minted = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/openreceive/checkouts") && response.request().method() === "POST",
+      { timeout: 60_000 },
+    );
+    await page
+      .locator("openreceive-checkout")
+      .getByRole("button", { name: /bitcoin/i })
+      .first()
+      .click();
+    const answer = await (await minted).json();
+    result.paymentHash = answer.checkout?.payment_hash;
+    result.orderId = answer.checkout?.reference;
+    if (!result.paymentHash) throw new Error(`no invoice: ${JSON.stringify(answer).slice(0, 300)}`);
+    await page.waitForTimeout(1500);
+    await shot("3-pay-page");
+  }
 
-  if (!leave) {
-    // Only the test wallet ever pays.
-    const settled = await fetch(`${testkit}/settle/${result.paymentHash}`, { method: "POST" });
-    if (!settled.ok) throw new Error(`testkit settle: ${settled.status} ${await settled.text()}`);
+  if (!leave && mode !== "refund") {
+    if (!swapping) {
+      // Only the test wallet ever pays.
+      const settled = await fetch(`${testkit}/settle/${result.paymentHash}`, { method: "POST" });
+      if (!settled.ok) throw new Error(`testkit settle: ${settled.status} ${await settled.text()}`);
+    }
     await page.locator("[data-openreceive-status='paid']").waitFor({ timeout: 90_000 });
     await shot("4-paid");
     await page.locator("[data-openreceive-continue]").click();
