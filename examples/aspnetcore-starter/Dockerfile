@@ -4,9 +4,11 @@
 # the reference and this folder builds on its own.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY packages/dotnet/Directory.Build.props packages/dotnet/
+COPY packages/dotnet/Directory.Build.props packages/dotnet/OpenReceive.Packaging.props packages/dotnet/icon.png packages/dotnet/
 COPY packages/dotnet/OpenReceive/ packages/dotnet/OpenReceive/
 COPY packages/dotnet/OpenReceive.AspNetCore/ packages/dotnet/OpenReceive.AspNetCore/
+# The agent skills `openreceive skills` writes out are embedded in OpenReceive.AspNetCore.
+COPY skills/ skills/
 COPY examples/aspnetcore-starter/AspNetCoreStarter.csproj examples/aspnetcore-starter/
 RUN dotnet restore examples/aspnetcore-starter/AspNetCoreStarter.csproj
 COPY examples/aspnetcore-starter/ examples/aspnetcore-starter/

@@ -31,6 +31,11 @@
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="MySqlConnector" Version="2.6.2" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+    <!-- EF Core: a DbContext write in OnPaidAsync joins the settlement transaction, and the
+         migration `openreceive install` writes applies on each provider. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
 
   <ItemGroup>
