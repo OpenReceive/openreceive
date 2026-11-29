@@ -225,7 +225,7 @@
       "slug": "quickstart-symfony",
       "title": "Symfony Quickstart",
       "category": "quickstart",
-      "bytes": 21771
+      "bytes": 22650
     },
     {
       "path": "/guides/quickstart-btcpay",
@@ -656,7 +656,7 @@
       "slug": "agent-directions-symfony",
       "title": "Agent Directions: Symfony",
       "category": "agent-directions",
-      "bytes": 48403
+      "bytes": 49283
     },
     {
       "path": "/guides/agent-directions-btcpay",
@@ -846,7 +846,7 @@
       "slug": "quickstart-sylius",
       "title": "Sylius Quickstart",
       "category": "quickstart",
-      "bytes": 7450
+      "bytes": 8004
     },
     {
       "path": "/guides/quickstart-magento",
@@ -856,7 +856,7 @@
       "slug": "quickstart-magento",
       "title": "Magento Quickstart",
       "category": "quickstart",
-      "bytes": 6058
+      "bytes": 6672
     },
     {
       "path": "/guides/quickstart-shopware",
@@ -866,7 +866,7 @@
       "slug": "quickstart-shopware",
       "title": "Shopware Quickstart",
       "category": "quickstart",
-      "bytes": 7006
+      "bytes": 7614
     },
     {
       "path": "/guides/quickstart-odoo",
@@ -976,7 +976,7 @@
       "slug": "agent-directions-sylius",
       "title": "Agent Directions: Sylius",
       "category": "agent-directions",
-      "bytes": 19145
+      "bytes": 19699
     },
     {
       "path": "/guides/agent-directions-magento",
@@ -986,7 +986,7 @@
       "slug": "agent-directions-magento",
       "title": "Agent Directions: Magento",
       "category": "agent-directions",
-      "bytes": 16805
+      "bytes": 17419
     },
     {
       "path": "/guides/agent-directions-shopware",
@@ -996,7 +996,7 @@
       "slug": "agent-directions-shopware",
       "title": "Agent Directions: Shopware",
       "category": "agent-directions",
-      "bytes": 17745
+      "bytes": 18353
     },
     {
       "path": "/guides/agent-directions-odoo",
@@ -1324,7 +1324,7 @@
       "kind": "agent-directions-payload",
       "stack": "symfony",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 48403,
+      "bytes": 49283,
       "copy_button": true,
       "self_contained": true
     },
@@ -1450,7 +1450,7 @@
       "kind": "agent-directions-payload",
       "stack": "shopware",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 17745,
+      "bytes": 18353,
       "copy_button": true,
       "self_contained": true
     },
@@ -1471,7 +1471,7 @@
       "kind": "agent-directions-payload",
       "stack": "magento",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 16805,
+      "bytes": 17419,
       "copy_button": true,
       "self_contained": true
     },
@@ -1492,7 +1492,7 @@
       "kind": "agent-directions-payload",
       "stack": "sylius",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 19145,
+      "bytes": 19699,
       "copy_button": true,
       "self_contained": true
     },

@@ -19,7 +19,16 @@
 # Environment: OPENRECEIVE_E2E_WORK (a work directory; default a new temp
 # dir), OPENRECEIVE_STANDALONE_DIR (the built standalone checkout; default
 # packages/js/elements/dist/standalone, from npm run build:packages),
-# OPENRECEIVE_E2E_PORT (default 18431), TESTKIT_URL.
+# OPENRECEIVE_E2E_PORT (default 18431), OPENRECEIVE_E2E_NAME (container
+# name prefix; default or-sylius-e2e), TESTKIT_URL.
+#
+# OPENRECEIVE_E2E_SWAP=1 adds the swap leg (tests/e2e-php-swap): the method
+# gets the TEST swap provider's code (the trial wallet stack's fake-lsc)
+# through openreceive:configure, and two more customers check out. One pays
+# with USDT on Solana: the element creates the swap, the test provider
+# completes it, the testkit settles the swap's invoice, and the order must be
+# paid. The other's swap is reported underpaid by the test provider and
+# refunded to a Solana address through the element; that order stays unpaid.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,7 +37,8 @@ work="${OPENRECEIVE_E2E_WORK:-$(mktemp -d)}"
 standalone="${OPENRECEIVE_STANDALONE_DIR:-$repo/packages/js/elements/dist/standalone}"
 testkit="${TESTKIT_URL:-http://127.0.0.1:17890}"
 port="${OPENRECEIVE_E2E_PORT:-18431}"
-name="or-sylius-e2e"
+name="${OPENRECEIVE_E2E_NAME:-or-sylius-e2e}"
+swap="${OPENRECEIVE_E2E_SWAP:-0}"
 image="or-sylius-php:e2e"
 playwright="mcr.microsoft.com/playwright:v1.65.0-noble"
 user="$(id -u):$(id -g)"
@@ -43,6 +53,12 @@ cleanup
 
 [ -f "$standalone/openreceive-checkout.js" ] || { echo "No standalone checkout in $standalone: run npm run build:packages" >&2; exit 1; }
 curl -sf "$testkit/uri" -o /dev/null || { echo "The testkit wallet is not answering at $testkit" >&2; exit 1; }
+mkdir -p "$work/swap"
+if [ "$swap" = 1 ]; then
+  echo "== the test swap provider"
+  swap_network="$("$repo/tests/e2e-php-swap/prepare.sh" "$work/swap")"
+  echo "fake-lsc on the $swap_network network; its code is in a private file"
+fi
 
 echo "== work directory $work"
 app="$work/packages/php/sylius"
@@ -65,6 +81,7 @@ done
 rm -rf "$app/var/cache"
 # The newest Sylius this PHP resolves (the committed lock pins PHP 8.2, so 2.2).
 php -r '$f = $argv[1]; $j = json_decode(file_get_contents($f), true); unset($j["config"]["platform"]); file_put_contents($f, json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));' "$app/composer.json"
+mkdir -p "$app/public"
 cp "$standalone/openreceive-checkout.js" "$standalone/openreceive-checkout.css" "$app/public/"
 # The skeleton entry points the test application's webpack config imports.
 mkdir -p "$app/assets/shop" "$app/assets/admin"
@@ -142,21 +159,39 @@ php_run vendor/bin/console assets:install vendor/sylius/test-application/public 
 php_run vendor/bin/console cache:clear -n 2>&1 | tail -1
 setup="$(php_run php tests/E2E/setup.php)"
 echo "shop: $setup"
+web_args=()
+if [ "$swap" = 1 ]; then
+  echo "== the test swap provider's code, through openreceive:configure"
+  docker run --rm -i --user "$user" --network "$name" --env-file "$work/app.env" -e HOME=/tmp \
+    -v "$work:/work" -w /work/packages/php/sylius "$image" \
+    vendor/bin/console openreceive:configure --lsc-uri-primary=- < "$work/swap/lsc-uri"
+  # The shop reaches fake-lsc by name on the trial network and trusts its CA.
+  web_args=(-v "$work/swap/ca-bundle.crt:/etc/ssl/certs/ca-certificates.crt:ro")
+fi
 
 echo "== shop on http://127.0.0.1:$port"
 docker run -d --name "$name-web" --user "$user" --network "$name" --env-file "$work/app.env" -e HOME=/tmp \
-  -p "127.0.0.1:$port:8000" -v "$work:/work" -w /work/packages/php/sylius "$image" \
+  "${web_args[@]}" -p "127.0.0.1:$port:8000" -v "$work:/work" -w /work/packages/php/sylius "$image" \
   php -S 0.0.0.0:8000 -t vendor/sylius/test-application/public >/dev/null
+if [ "$swap" = 1 ]; then docker network connect "$swap_network" "$name-web"; fi
 for _ in $(seq 1 60); do
   curl -sf -o /dev/null "http://127.0.0.1:$port/en_US/" && break
   sleep 1
 done
 
+# The customer in Chromium: MODE bitcoin (default), swap or refund (pay.mjs).
+customer() {
+  docker run --rm --network host --user "$user" -e HOME=/tmp -e npm_config_cache=/npm-cache \
+    -e SHOP_URL="http://127.0.0.1:$port" -e TESTKIT_URL="$testkit" -e SHOP_SETUP="$setup" -e OUT_DIR=/out \
+    -e MODE="$1" -e FAKE_LSC_CA=/swap/ca.crt -v "$work/swap:/swap:ro" \
+    -v "$work/npm-cache:/npm-cache" -v "$work/out:/out" -v "$here:/e2e:ro" \
+    -v "$repo/tests/e2e-php-swap:/e2e-swap:ro" "$playwright" \
+    sh -c 'mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund --loglevel=error playwright@1.65.0 >/dev/null && cp /e2e/pay.mjs /e2e-swap/swap-leg.mjs . && node pay.mjs'
+}
+sql() { docker exec "$name-db" mariadb -uroot -pe2e sylius_e2e -N -e "$1"; }
+
 echo "== the customer pays (Chromium)"
-docker run --rm --network host --user "$user" -e HOME=/tmp -e npm_config_cache=/npm-cache \
-  -e SHOP_URL="http://127.0.0.1:$port" -e TESTKIT_URL="$testkit" -e SHOP_SETUP="$setup" -e OUT_DIR=/out \
-  -v "$work/npm-cache:/npm-cache" -v "$work/out:/out" -v "$here:/e2e:ro" "$playwright" \
-  sh -c 'mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm install --no-audit --no-fund --loglevel=error playwright@1.65.0 >/dev/null && cp /e2e/pay.mjs . && node pay.mjs'
+customer bitcoin
 
 echo "== the order in MariaDB"
 token="$(php -r 'echo json_decode(file_get_contents($argv[1]), true)["token"];' "$work/out/result.json")"
@@ -172,5 +207,37 @@ if [ "$paid" != "paid" ]; then
   echo "E2E FAILED: the order's payment state is '$paid'" >&2
   grep -hiE 'CRITICAL|ERROR' "$app/var/log/"*.log 2>/dev/null | tail -20 >&2 || true
   exit 1
+fi
+
+if [ "$swap" = 1 ]; then
+  swap_failed() {
+    echo "E2E FAILED: $*" >&2
+    grep -hiE 'CRITICAL|ERROR' "$app/var/log/"*.log 2>/dev/null | tail -20 >&2 || true
+    exit 1
+  }
+  field() { php -r '$j = json_decode(file_get_contents($argv[1]), true); foreach (explode(".", $argv[2]) as $k) { $j = $j[$k] ?? null; } echo is_scalar($j) ? $j : json_encode($j);' "$1" "$2"; }
+
+  echo "== a customer pays with USDT on Solana through the test swap provider (Chromium)"
+  customer swap || swap_failed "the swap payment (screenshots in $work/out)"
+  swapped="$(field "$work/out/result-swap.json" token)"
+  swap_hash="$(field "$work/out/result-swap.json" paymentHash)"
+  sql "SELECT CONCAT('order #', o.number, ': ', o.state, ', payment ', o.payment_state, ' (', p.state, ')')
+         FROM sylius_order o JOIN sylius_payment p ON p.order_id = o.id WHERE o.token_value = '$swapped'"
+  sql "SELECT CONCAT('payment row: ', status, IF(swap_data IS NULL, ', lightning', ', swap'), ', paid_at ', paid_at) FROM openreceive_payments WHERE payment_hash = '$swap_hash'"
+  [ "$(sql "SELECT payment_state FROM sylius_order WHERE token_value = '$swapped'")" = paid ] || swap_failed "the swapped order is not paid"
+  [ "$(sql "SELECT CONCAT(status, IF(swap_data IS NULL, ' lightning', ' swap')) FROM openreceive_payments WHERE payment_hash = '$swap_hash'")" = "settled swap" ] \
+    || swap_failed "the swap's payment row is not a settled swap"
+
+  echo "== a swap the provider reports underpaid is refunded (Chromium)"
+  customer refund || swap_failed "the swap refund (screenshots in $work/out)"
+  refunded="$(field "$work/out/result-refund.json" token)"
+  refund_hash="$(field "$work/out/result-refund.json" paymentHash)"
+  [ "$(field "$work/out/result-refund.json" refund.state)" = refund_pending ] || swap_failed "the refund is not pending"
+  [ "$(sql "SELECT payment_state FROM sylius_order WHERE token_value = '$refunded'")" = awaiting_payment ] || swap_failed "the refunded order moved"
+  [ "$(sql "SELECT CONCAT(status, IF(swap_data IS NULL, ' lightning', ' swap')) FROM openreceive_payments WHERE payment_hash = '$refund_hash'")" = "pending swap" ] \
+    || swap_failed "the refunded swap's payment row is not pending"
+  echo "order #$(field "$work/out/result-refund.json" number): refund pending at the provider, payment state awaiting_payment"
+  echo "E2E PASSED (swap leg on): screenshots and result*.json in $work/out"
+  exit 0
 fi
 echo "E2E PASSED: screenshots and result.json in $work/out"

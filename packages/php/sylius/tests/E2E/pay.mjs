@@ -5,13 +5,24 @@
 // element mints the invoice through POST /openreceive/checkouts; the
 // testkit wallet (TESTKIT_URL) settles it; the page must reach Sylius's
 // thank-you page, and the shop API must report the order paid.
-import { chromium } from "playwright";
+//
+// MODE=swap pays the same order with USDT on Solana instead (run.sh's swap
+// leg, tests/e2e-php-swap/swap-leg.mjs): the element creates the swap through
+// POST /openreceive/swaps, the TEST swap provider completes it, the testkit
+// settles the swap's invoice. MODE=refund: the test provider reports that
+// swap's deposit underpaid and the customer asks for a refund in the element;
+// the order must stay unpaid. Each mode writes result[-<mode>].json.
+
 import { writeFileSync } from "node:fs";
+import { chromium } from "playwright";
 
 const shop = process.env.SHOP_URL;
 const testkit = process.env.TESTKIT_URL;
 const setup = JSON.parse(process.env.SHOP_SETUP);
 const out = process.env.OUT_DIR ?? "/out";
+const mode = process.env.MODE ?? "bitcoin";
+const label = mode === "bitcoin" ? "" : `${mode}-`;
+const swapLeg = mode === "bitcoin" ? undefined : await import("./swap-leg.mjs");
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
@@ -27,9 +38,12 @@ const step = async (name, fn) => {
     console.log(`ok: ${name} (${new URL(page.url()).pathname})`);
   } catch (error) {
     await page
-      .screenshot({ path: `${out}/failed-${name.replace(/\W+/g, "-")}.png`, fullPage: true })
+      .screenshot({
+        path: `${out}/${label}failed-${name.replace(/\W+/g, "-")}.png`,
+        fullPage: true,
+      })
       .catch(() => {});
-    writeFileSync(`${out}/failed.html`, await page.content().catch(() => ""));
+    writeFileSync(`${out}/${label}failed.html`, await page.content().catch(() => ""));
     throw error;
   }
 };
@@ -78,6 +92,8 @@ const created = page.waitForResponse(
     response.request().method() === "POST",
   { timeout: 60_000 },
 );
+// A swap mints no Lightning checkout: its wait times out unwatched.
+created.catch(() => {});
 await step("place order", async () => {
   await next();
   await page.waitForURL(/\/pay\/[0-9a-f-]{36}$/);
@@ -87,38 +103,67 @@ const token = await page
   .filter({ hasText: /back to your order/i })
   .getAttribute("href")
   .then((href) => href.split("/").pop());
-let createdResponse;
-await step("checkout minted", async () => {
-  // The checkout offers its payment methods; the payer picks Bitcoin over Lightning.
-  await page
-    .locator("openreceive-checkout")
-    .getByRole("button", { name: /bitcoin/i })
-    .first()
-    .click();
-  createdResponse = await created;
-});
-const checkout = await createdResponse.json();
-if (createdResponse.status() !== 201)
-  throw new Error(
-    `POST /openreceive/checkouts: HTTP ${createdResponse.status()} ${JSON.stringify(checkout)}`,
+let hash;
+let swapResult;
+if (swapLeg === undefined) {
+  let createdResponse;
+  await step("checkout minted", async () => {
+    // The checkout offers its payment methods; the payer picks Bitcoin over Lightning.
+    await page
+      .locator("openreceive-checkout")
+      .getByRole("button", { name: /bitcoin/i })
+      .first()
+      .click();
+    createdResponse = await created;
+  });
+  const checkout = await createdResponse.json();
+  if (createdResponse.status() !== 201)
+    throw new Error(
+      `POST /openreceive/checkouts: HTTP ${createdResponse.status()} ${JSON.stringify(checkout)}`,
+    );
+  hash = checkout.checkout.payment_hash;
+  console.log(
+    `checkout minted through /openreceive/checkouts: ${checkout.checkout.amount_msats / 1000} sats, payment hash ${hash}`,
   );
-const hash = checkout.checkout.payment_hash;
-console.log(
-  `checkout minted through /openreceive/checkouts: ${checkout.checkout.amount_msats / 1000} sats, payment hash ${hash}`,
-);
-await page.locator("openreceive-checkout").waitFor({ state: "visible" });
-await page.waitForTimeout(1500);
-await page.screenshot({ path: `${out}/pay-page.png`, fullPage: true });
+  await page.locator("openreceive-checkout").waitFor({ state: "visible" });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}/pay-page.png`, fullPage: true });
 
-const settled = await fetch(`${testkit}/settle/${hash}`, { method: "POST" });
-console.log(`testkit settle: HTTP ${settled.status}`);
-if (!settled.ok) throw new Error(`testkit settle failed: ${await settled.text()}`);
+  const settled = await fetch(`${testkit}/settle/${hash}`, { method: "POST" });
+  console.log(`testkit settle: HTTP ${settled.status}`);
+  if (!settled.ok) throw new Error(`testkit settle failed: ${await settled.text()}`);
+} else {
+  let swap;
+  await step("swap created", async () => {
+    swap = await swapLeg.startSwap(page);
+  });
+  hash = swap.checkout.payment_hash;
+  swapResult = { depositAmount: `${swap.deposit_amount} USDT` };
+  console.log(
+    `swap created through /openreceive/swaps: ${swapResult.depositAmount}, payment hash ${hash}`,
+  );
+  await page.screenshot({ path: `${out}/${label}deposit.png`, fullPage: true });
+  if (mode === "refund") {
+    await step("refund requested", async () => {
+      swapResult.refund = await swapLeg.refund(page, swap);
+    });
+    await page.screenshot({ path: `${out}/${label}refund-pending.png`, fullPage: true });
+  } else {
+    swapResult.providerOrderId = await swapLeg.completeAndSettle(swap);
+    console.log(
+      `test provider completed order ${swapResult.providerOrderId}; testkit settled the swap's invoice`,
+    );
+  }
+}
 
-await step("thank-you page", async () => {
-  await page.waitForURL(/\/order\/thank-you$/, { timeout: 120_000 });
-});
-await page.screenshot({ path: `${out}/thank-you.png`, fullPage: true });
-const paidNotice = (await page.content()).includes("Your Bitcoin payment arrived");
+let paidNotice = false;
+if (mode !== "refund") {
+  await step("thank-you page", async () => {
+    await page.waitForURL(/\/order\/thank-you$/, { timeout: 120_000 });
+  });
+  await page.screenshot({ path: `${out}/${label}thank-you.png`, fullPage: true });
+  paidNotice = (await page.content()).includes("Your Bitcoin payment arrived");
+}
 await browser.close();
 
 const response = await fetch(`${shop}/api/v2/shop/orders/${token}`, {
@@ -137,8 +182,14 @@ const result = {
   currency: order.currencyCode,
   paidNoticeOnThankYou: paidNotice,
   paymentHash: hash,
+  mode,
+  ...swapResult,
 };
-writeFileSync(`${out}/result.json`, JSON.stringify(result, null, 2));
+writeFileSync(
+  `${out}/result${mode === "bitcoin" ? "" : `-${mode}`}.json`,
+  JSON.stringify(result, null, 2),
+);
 console.log(JSON.stringify(result));
-if (response.ok && order.paymentState !== "paid")
-  throw new Error(`order #${order.number} payment state is ${order.paymentState}, not paid`);
+const wanted = mode === "refund" ? "awaiting_payment" : "paid";
+if (response.ok && order.paymentState !== wanted)
+  throw new Error(`order #${order.number} payment state is ${order.paymentState}, not ${wanted}`);

@@ -9,10 +9,14 @@ namespace OpenReceive\Payment\Controller\Pay;
 use Magento\Checkout\Model\Session as CheckoutSession;
 use Magento\Customer\Model\Session as CustomerSession;
 use Magento\Framework\App\Action\HttpGetActionInterface;
+use Magento\Framework\App\PageCache\FormKey as CookieFormKey;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\Result\ForwardFactory;
 use Magento\Framework\Controller\Result\RedirectFactory;
 use Magento\Framework\Controller\ResultInterface;
+use Magento\Framework\Data\Form\FormKey;
+use Magento\Framework\Session\Config\ConfigInterface as SessionConfig;
+use Magento\Framework\Stdlib\Cookie\CookieMetadataFactory;
 use Magento\Framework\View\Result\PageFactory;
 use OpenReceive\Payment\Block\Pay as PayBlock;
 use OpenReceive\Payment\Model\Host;
@@ -51,6 +55,18 @@ class Index implements HttpGetActionInterface
     /** @var Runtime */
     private Runtime $runtime;
 
+    /** @var FormKey */
+    private FormKey $formKey;
+
+    /** @var CookieFormKey */
+    private CookieFormKey $cookieFormKey;
+
+    /** @var CookieMetadataFactory */
+    private CookieMetadataFactory $cookieMetadataFactory;
+
+    /** @var SessionConfig */
+    private SessionConfig $sessionConfig;
+
     /**
      * @param RequestInterface $request
      * @param PageFactory $pageFactory
@@ -60,6 +76,10 @@ class Index implements HttpGetActionInterface
      * @param CustomerSession $customerSession
      * @param Host $host
      * @param Runtime $runtime
+     * @param FormKey $formKey
+     * @param CookieFormKey $cookieFormKey
+     * @param CookieMetadataFactory $cookieMetadataFactory
+     * @param SessionConfig $sessionConfig
      */
     public function __construct(
         RequestInterface $request,
@@ -69,7 +89,11 @@ class Index implements HttpGetActionInterface
         CheckoutSession $checkoutSession,
         CustomerSession $customerSession,
         Host $host,
-        Runtime $runtime
+        Runtime $runtime,
+        FormKey $formKey,
+        CookieFormKey $cookieFormKey,
+        CookieMetadataFactory $cookieMetadataFactory,
+        SessionConfig $sessionConfig
     ) {
         $this->request = $request;
         $this->pageFactory = $pageFactory;
@@ -79,6 +103,10 @@ class Index implements HttpGetActionInterface
         $this->customerSession = $customerSession;
         $this->host = $host;
         $this->runtime = $runtime;
+        $this->formKey = $formKey;
+        $this->cookieFormKey = $cookieFormKey;
+        $this->cookieMetadataFactory = $cookieMetadataFactory;
+        $this->sessionConfig = $sessionConfig;
     }
 
     /**
@@ -108,6 +136,7 @@ class Index implements HttpGetActionInterface
             return $this->forwardFactory->create()->forward('noroute');
         }
         $this->host->grant($order);
+        $this->keepFormKey();
 
         $page = $this->pageFactory->create();
         $page->getConfig()->getTitle()->set(__('Pay for order #%1', $order->getIncrementId()));
@@ -117,5 +146,33 @@ class Index implements HttpGetActionInterface
             $block->setOrder($order);
         }
         return $page;
+    }
+
+    /**
+     * The page's csrf-token is the session's form key. In a browser with no
+     * form_key cookie yet (a pay link opened in a new browser), Magento's
+     * form-key-provider script makes up a random key for that cookie, and from
+     * the next request on the session takes its form key from the cookie: the
+     * checkout's later writes then carry a stale token and get 403. Setting the
+     * cookie to the session's key first, as Magento's RegisterFormKeyFromCookie
+     * plugin sets it, keeps the two the same.
+     *
+     * @return void
+     */
+    private function keepFormKey(): void
+    {
+        if ($this->cookieFormKey->get()) {
+            return;
+        }
+        $metadata = $this->cookieMetadataFactory->createPublicCookieMetadata();
+        $metadata->setDomain($this->sessionConfig->getCookieDomain());
+        $metadata->setPath($this->sessionConfig->getCookiePath());
+        $metadata->setSecure($this->sessionConfig->getCookieSecure());
+        $metadata->setSameSite('Lax');
+        $lifetime = $this->sessionConfig->getCookieLifetime();
+        if ($lifetime !== 0) {
+            $metadata->setDuration($lifetime);
+        }
+        $this->cookieFormKey->set((string) $this->formKey->getFormKey(), $metadata);
     }
 }

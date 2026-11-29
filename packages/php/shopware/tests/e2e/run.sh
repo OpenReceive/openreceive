@@ -31,7 +31,18 @@
 # OPENRECEIVE_E2E_WORK (a work directory; default a new temp dir; reusing
 # one skips create-project), OPENRECEIVE_STANDALONE_DIR (the built
 # standalone checkout; default packages/js/elements/dist/standalone, from
-# npm run build:packages), OPENRECEIVE_E2E_PORT (default 18432), TESTKIT_URL.
+# npm run build:packages), OPENRECEIVE_E2E_PORT (default 18432),
+# OPENRECEIVE_E2E_NAME (container name prefix; default or-shopware-e2e),
+# TESTKIT_URL.
+#
+# OPENRECEIVE_E2E_SWAP=1 adds the swap leg (tests/e2e-php-swap): the TEST swap
+# provider's code (the trial wallet stack's fake-lsc) saved with
+# `openreceive:configure --lsc-uri-primary=-` and checked by the doctor, then
+#   4. a guest pays with USDT on Solana: the element creates the swap, the
+#      test provider completes it, the testkit settles the swap's invoice, and
+#      the order transaction must be `paid`;
+#   5. a guest's swap the test provider reports underpaid is refunded to a
+#      Solana address through the element, and the transaction stays open.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -43,7 +54,8 @@ port="${OPENRECEIVE_E2E_PORT:-18432}"
 version="${SHOPWARE_VERSION:-6.7.16.2}"
 php_version="${PHP_VERSION:-8.3}"
 base="http://127.0.0.1:$port"
-name="or-shopware-e2e"
+name="${OPENRECEIVE_E2E_NAME:-or-shopware-e2e}"
+swap="${OPENRECEIVE_E2E_SWAP:-0}"
 image="or-shopware-php:e2e-$php_version"
 playwright="mcr.microsoft.com/playwright:v1.65.0-noble"
 user="$(id -u):$(id -g)"
@@ -60,19 +72,30 @@ cleanup
 
 [ -f "$standalone/openreceive-checkout.js" ] || fail "no standalone checkout in $standalone: run npm run build:packages"
 curl -sf "$testkit/uri" -o /dev/null || fail "the testkit wallet is not answering at $testkit"
+mkdir -p "$work/swap"
+# The shop's containers: on the run's network, and with the swap leg also on
+# the trial network (fake-lsc by name) trusting its CA.
+shop_args=(--network "$name")
+if [ "$swap" = 1 ]; then
+  step "The test swap provider"
+  swap_network="$("$repo/tests/e2e-php-swap/prepare.sh" "$work/swap")"
+  echo "fake-lsc on the $swap_network network; its code is in a private file"
+  shop_args+=(--network "$swap_network" -v "$work/swap/ca-bundle.crt:/etc/ssl/certs/ca-certificates.crt:ro")
+fi
 
 shop_env="$work/shop.env"
 php_run() {
-  docker run --rm -i --user "$user" --network "$name" --env-file "$shop_env" -e HOME=/tmp \
+  docker run --rm -i --user "$user" "${shop_args[@]}" --env-file "$shop_env" -e HOME=/tmp \
     -v "$work/composer-cache:/composer-cache" -v "$work:/work" -w /work/shop "$image" "$@"
 }
 console() { php_run php bin/console "$@"; }
 sql() { docker exec "$name-db" mariadb -uroot -pe2e shopware -N -e "$1"; }
 playwright_run() {
   docker run --rm --network host --user "$user" -e HOME=/tmp -e npm_config_cache=/npm-cache \
-    -e SHOP_URL="$base" -e TESTKIT_URL="$testkit" -e OUT_DIR=/out "$@" \
-    -v "$work/npm-cache:/npm-cache" -v "$work/out:/out" -v "$work/pw:/pw" -v "$here:/e2e:ro" "$playwright" \
-    sh -c 'cd /pw && { [ -d node_modules/playwright ] || { npm init -y >/dev/null && npm install --no-audit --no-fund --loglevel=error playwright@1.65.0 >/dev/null; }; } && cp /e2e/storefront.mjs . && node storefront.mjs'
+    -e SHOP_URL="$base" -e TESTKIT_URL="$testkit" -e OUT_DIR=/out -e FAKE_LSC_CA=/swap/ca.crt "$@" \
+    -v "$work/npm-cache:/npm-cache" -v "$work/out:/out" -v "$work/pw:/pw" -v "$here:/e2e:ro" \
+    -v "$work/swap:/swap:ro" -v "$repo/tests/e2e-php-swap:/e2e-swap:ro" "$playwright" \
+    sh -c 'cd /pw && { [ -d node_modules/playwright ] || { npm init -y >/dev/null && npm install --no-audit --no-fund --loglevel=error playwright@1.65.0 >/dev/null; }; } && cp /e2e/storefront.mjs /e2e-swap/swap-leg.mjs . && node storefront.mjs'
 }
 admin_token() {
   curl -fsS -X POST "$base/api/oauth/token" -H 'Content-Type: application/json' \
@@ -153,7 +176,7 @@ echo "composer.json requires openreceive/shopware-plugin; vendor/openreceive/ope
 console cache:clear >/dev/null
 
 step "The shop on $base"
-docker run -d --name "$name-web" --user "$user" --network "$name" --env-file "$shop_env" -e HOME=/tmp \
+docker run -d --name "$name-web" --user "$user" "${shop_args[@]}" --env-file "$shop_env" -e HOME=/tmp \
   -p "127.0.0.1:$port:8000" -v "$work:/work" -w /work/shop "$image" php -S 0.0.0.0:8000 -t public >/dev/null
 for _ in $(seq 1 60); do
   curl -sf -o /dev/null "$base/" && break
@@ -163,6 +186,9 @@ curl -sf -o /dev/null "$base/" || fail "the storefront does not answer"
 
 step "Configure the test wallet; the doctor"
 curl -fsS "$testkit/uri" | console openreceive:configure --nwc-uri=-
+if [ "$swap" = 1 ]; then
+  console openreceive:configure --lsc-uri-primary=- < "$work/swap/lsc-uri"
+fi
 console openreceive:doctor || fail "the doctor is not happy"
 [ "$(sql "SELECT LOCATE('walletconnect', configuration_value) FROM system_config WHERE configuration_key = 'OpenReceivePayment.config.nwcUri'")" = 0 ] \
   || fail "the code is stored in plain text"
@@ -253,5 +279,27 @@ doctor="$(console openreceive:doctor || true)"
 [[ "$doctor" == *"$(field "$left" orderNumber) (order cancelled, payment cancelled)"* ]] || fail "the doctor does not list the paid cancelled order"
 printf '%s\n' "$doctor" | grep 'paid while'
 
+if [ "$swap" = 1 ]; then
+  transaction_state() { sql "SELECT ts.technical_name FROM order_transaction ot JOIN state_machine_state ts ON ts.id = ot.state_id WHERE ot.order_id = UNHEX('$1')"; }
+  payment_row() { sql "SELECT CONCAT(status, IF(swap_data IS NULL, ' lightning', ' swap')) FROM openreceive_payments WHERE payment_hash = '$1'"; }
+
+  step "4. A guest pays with USDT on Solana through the test swap provider (Chromium)"
+  playwright_run -e MODE=swap || fail "the swap payment (screenshots in $work/out)"
+  swapped="$work/out/swap-result.json"
+  [ "$(field "$swapped" transactions.0.state)" = paid ] || fail "the swapped order's transaction is not paid"
+  [ "$(transaction_state "$(field "$swapped" orderId)")" = paid ] || fail "the swapped order's transaction is not paid in MariaDB"
+  [ "$(payment_row "$(field "$swapped" paymentHash)")" = "settled swap" ] || fail "the swap's payment row is not a settled swap"
+  [ "$(field "$swapped" continuedTo)" = /checkout/finish ] || fail "the swap customer did not reach Shopware's finish page"
+  echo "order $(field "$swapped" orderNumber): paid by a $(field "$swapped" depositAmount) swap (test provider order $(field "$swapped" providerOrderId))"
+
+  step "5. A swap the test provider reports underpaid is refunded (Chromium)"
+  playwright_run -e MODE=refund || fail "the swap refund (screenshots in $work/out)"
+  refunded="$work/out/refund-result.json"
+  [ "$(field "$refunded" refund.state)" = refund_pending ] || fail "the refund is not pending"
+  [ "$(transaction_state "$(field "$refunded" orderId)")" = open ] || fail "the refunded order's transaction moved"
+  [ "$(payment_row "$(field "$refunded" paymentHash)")" = "pending swap" ] || fail "the refunded swap's payment row is not pending"
+  echo "order $(field "$refunded" orderNumber): refund pending at the provider, transaction open"
+fi
+
 echo
-echo "E2E PASSED on Shopware $version: order $order_number's transaction is paid (payment $hash); screenshots and result.json in $work/out"
+echo "E2E PASSED on Shopware $version (swap leg: $([ "$swap" = 1 ] && echo on || echo off)): order $order_number's transaction is paid (payment $hash); screenshots and result.json in $work/out"

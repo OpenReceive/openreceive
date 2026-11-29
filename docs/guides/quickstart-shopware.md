@@ -132,9 +132,19 @@ whose order the scheduled task marked paid; and an order the merchant
 cancelled before payment, which stayed cancelled and was listed by the
 doctor. The plugin's PHPUnit suite runs on SQLite and on MySQL 8.4.
 
-Not tested: swaps through a swap provider, the admin settings page by hand
-(its saves go through the same admin API the run used), multi-domain sales
-channels, and updating from an older release of the plugin.
+Swaps were tested the same way against a test swap provider, a fake of the
+provider's API that moves no funds, saved with `openreceive:configure` and
+checked by the doctor. A guest picked USDT on Solana on the pay page and the
+deposit screen showed one amount, the USDT to send. The provider completed the
+swap, the swap's Lightning invoice settled, the guest reached Shopware's finish
+page, and the order transaction read "paid". A second guest's swap, which the
+provider reported underpaid, was refunded to a Solana address from the
+checkout, and that transaction stayed "open".
+
+Not tested: a real swap provider, the other swap coins and networks, the
+admin settings page by hand (its saves go through the same admin API the run
+used), multi-domain sales channels, and updating from an older release of the
+plugin.
 
 ## Next
 

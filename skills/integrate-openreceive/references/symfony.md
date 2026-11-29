@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (Symfony)
 
 ```sh
-# READ THIS FIRST: this file is 48 KB and a summary drops required steps. Download it whole:
+# READ THIS FIRST: this file is 49 KB and a summary drops required steps. Download it whole:
 curl -fsSL https://openreceive.org/agent-directions/symfony/full.md
 # If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md https://openreceive.org/agent-directions/symfony/full.md
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -897,3 +897,19 @@ define a service named `openreceive.wallet_client` (a
 `OpenReceive\Rates\PriceProvider`). The engine's `FakeWallet` and
 `StaticPriceProvider` are what the bundle's own tests use
 ([Testing your hooks](https://openreceive.org/guides/host-testing.md)).
+
+### Tested, and not tested
+
+Tested on 2026-11-28 with the `examples/symfony-starter` shop on Symfony 7.4
+and SQLite in Docker, the bundle and the engine installed from this
+repository, and a test wallet on a live relay: in Chromium, a buyer paying
+with Bitcoin on the order's page, the payment settling, and `onPaid` marking
+the order paid. With a test swap provider (a fake of the provider's API that
+moves no funds) as `LSC_URI_PRIMARY`, a buyer paid with USDT on Solana: the
+deposit screen showed one amount, the USDT to send, the provider completed the
+swap, the swap's Lightning invoice settled, and the order read paid. A swap
+the provider reported underpaid was refunded to a Solana address from the
+checkout, and that order stayed awaiting payment.
+
+Not tested: a real swap provider, the other swap coins and networks,
+PostgreSQL and MySQL, and the notifications worker.
