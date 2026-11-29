@@ -5,6 +5,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  NOPCOMMERCE_LINES,
+  nopCommerceArchive,
+  readNopCommerceVersions,
+} from "../tools/release/nopcommerce-plugin.mjs";
 
 const prepare = fileURLToPath(new URL("../tools/release/npm-release.mjs", import.meta.url));
 
@@ -28,19 +33,43 @@ test("general release preparation preserves the independent BTCPay version", (t)
     quickstart,
     "https://github.com/OpenReceive/openreceive/releases/download/v1.2.3/openreceive-wordpress-1.2.3.zip\ngit checkout v1.2.3\n",
   );
+  // The nopCommerce plugin ships in the general release: its plugin.json and csproj move.
+  const nopDir = path.join(root, "packages/dotnet/Nop.Plugin.Payments.OpenReceive");
+  mkdirSync(nopDir, { recursive: true });
+  const nopJson = path.join(nopDir, "plugin.json");
+  writeFileSync(
+    nopJson,
+    '{\n  "SystemName": "Payments.OpenReceive",\n  "Version": "1.2.3",\n  "SupportedVersions": ["5.00"]\n}\n',
+  );
+  const nopCsproj = path.join(nopDir, "Nop.Plugin.Payments.OpenReceive.csproj");
+  writeFileSync(
+    nopCsproj,
+    "<Project><PropertyGroup><Version>1.2.3</Version></PropertyGroup></Project>\n",
+  );
   const run = (...extra) =>
     execFileSync(
       process.execPath,
       [prepare, "prepare", "--root", root, "--version", "patch", "--allow-dirty", ...extra],
       { encoding: "utf8", env: { ...process.env, npm_config_offline: "true" } },
     );
-  assert.doesNotMatch(run("--dry-run"), /BTCPayServer/);
+  const dryRun = run("--dry-run");
+  assert.doesNotMatch(dryRun, /BTCPayServer/);
+  assert.match(dryRun, /Nop\.Plugin\.Payments\.OpenReceive\/plugin\.json/);
   run();
   assert.equal(JSON.parse(readFileSync(path.join(root, "package.json"))).version, "1.2.4");
   assert.equal(readFileSync(plugin, "utf8"), source);
+  assert.deepEqual(readNopCommerceVersions(root), { pluginJson: "1.2.4", csproj: "1.2.4" });
+  // Only the plugin's own Version moves; the nopCommerce line it supports stays.
+  assert.deepEqual(JSON.parse(readFileSync(nopJson, "utf8")).SupportedVersions, ["5.00"]);
   assert.match(
     readFileSync(quickstart, "utf8"),
     /download\/v1\.2\.4\/openreceive-wordpress-1\.2\.4\.zip/,
   );
   assert.match(readFileSync(quickstart, "utf8"), /git checkout v1\.2\.4/);
+});
+
+test("the nopCommerce plugin ZIPs: the newest line's has no line in its name", () => {
+  assert.deepEqual(NOPCOMMERCE_LINES, ["5.00", "4.90"]);
+  assert.equal(nopCommerceArchive("1.2.3"), "dist/openreceive-nopcommerce-1.2.3.zip");
+  assert.equal(nopCommerceArchive("1.2.3", "4.90"), "dist/openreceive-nopcommerce-4.90-1.2.3.zip");
 });

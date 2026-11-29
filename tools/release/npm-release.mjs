@@ -33,6 +33,11 @@ import {
   updatePhpVersions,
 } from "./composer-release.mjs";
 import { GEM_NAMES, gemDir, gemVersionFilePath } from "./gem-release.mjs";
+import {
+  NOPCOMMERCE_PLUGIN_CSPROJ,
+  NOPCOMMERCE_PLUGIN_JSON,
+  updateNopCommerceVersions,
+} from "./nopcommerce-plugin.mjs";
 import { PYTHON_VERSION_FILE, pep440Version, updatePythonVersion } from "./pypi-release.mjs";
 
 const PUBLIC_PACKAGE_NAMES = OPENRECEIVE_PUBLIC_PACKAGE_NAMES;
@@ -284,6 +289,9 @@ function updateVersions(root, targetVersion) {
   // editable project, so nothing else in packages/python moves.
   changed.push(...updatePythonVersion(root, targetVersion));
   changed.push(...updatePhpVersions(root, targetVersion));
+  // The nopCommerce plugin ships in the general release, so its plugin.json moves with it
+  // (the BTCPay plugin's csproj does not).
+  changed.push(...updateNopCommerceVersions(root, targetVersion));
   changed.push(...refreshPathGemLockfiles(root));
   changed.push(...updateTextVersionReferences(root, currentVersion, targetVersion));
   run("npm", ["install", "--package-lock-only", "--ignore-scripts"], root, {
@@ -566,6 +574,8 @@ function dryRunPrepare(root, targetVersion) {
       "packages/python/odoo/payment_openreceive/__manifest__.py",
       "packages/python/odoo/payment_openreceive/static/description/index.html",
       "packages/python/odoo/README.md",
+      NOPCOMMERCE_PLUGIN_JSON,
+      NOPCOMMERCE_PLUGIN_CSPROJ,
       "CHANGELOG.md",
       "docs/internal/release-process.md",
       "docs/guides/quickstart-woocommerce.md",

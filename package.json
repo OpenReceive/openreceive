@@ -118,6 +118,8 @@
     "release:odoo-apps:plan": "node tools/release/odoo-apps.mjs plan",
     "release:odoo-apps:build": "node tools/release/odoo-apps.mjs build",
     "release:odoo-apps:publish": "node tools/release/odoo-apps.mjs publish",
+    "release:nopcommerce:plan": "node tools/release/nopcommerce-plugin.mjs plan",
+    "release:nopcommerce:build": "node tools/release/nopcommerce-plugin.mjs build",
     "test:e2e:wordpress": "playwright test --config tests/e2e-wordpress/playwright.config.ts",
     "test:downstream:nuxt": "bash tools/ci/downstream-nuxt.sh",
     "test:wordpress": "bash tools/ci/wordpress-tests.sh",

@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { OPENRECEIVE_PUBLIC_PACKAGE_NAMES } from "../package/public-packages.mjs";
 import { root } from "../shared/root.mjs";
 import { GEM_NAMES, toGemVersion } from "./gem-release.mjs";
+import { NOPCOMMERCE_LINES, nopCommerceArchive } from "./nopcommerce-plugin.mjs";
 import { pep440Version } from "./pypi-release.mjs";
 
 // GitHub assets are the installable public family. Composer has split tags;
@@ -32,6 +33,9 @@ export function releaseArtifacts(version, gemVersion = toGemVersion(root, versio
     `dist/openreceive-hikashop-${version}.zip`,
     // The Odoo module, its folder at the top: unzips into an addons folder.
     `dist/openreceive-odoo-${version}.zip`,
+    // The nopCommerce plugin, one ZIP per nopCommerce line (5.00, then 4.90), each a single
+    // Payments.OpenReceive/ folder for Configuration → Local plugins → Upload.
+    ...NOPCOMMERCE_LINES.map((line) => nopCommerceArchive(version, line)),
     `dist/openreceive-docs-${version}.tar.gz`,
   ];
 }

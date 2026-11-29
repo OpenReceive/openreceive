@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Bitcoin Lightning (OpenReceive) for nopCommerce 5.00: a redirection payment method whose
+    Bitcoin Lightning (OpenReceive) for nopCommerce 5.00 and 4.90: a redirection payment method whose
     pay page on the store shows the <openreceive-checkout> element, the OpenReceive engine's
     JSON routes under /openreceive, and the engine's two tables in the store's own database.
 
@@ -9,6 +9,10 @@
     docker/fetch-nopcommerce.sh clones the pinned release tag into external/nopCommerce
     (or set NOPCOMMERCE_ROOT). The host's assemblies never land in the output; the engine's
     do (OpenReceive, OpenReceive.AspNetCore, NNostr.Client and its dependencies).
+
+    nopCommerce 4.90 (.NET 9): build with -p:NopCommerceVersion=4.90 against the 4.90 source
+    (NOPCOMMERCE_VERSION=4.90 for the docker/ scripts); see ../NopCommerce490.targets.
+    <Version> and plugin.json's Version follow the workspace release (npm run release:prepare).
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -17,7 +21,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>Nop.Plugin.Payments.OpenReceive</RootNamespace>
     <AssemblyName>Nop.Plugin.Payments.OpenReceive</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.6.3</Version>
     <IsPackable>false</IsPackable>
     <Product>OpenReceive</Product>
     <Authors>OpenReceive</Authors>
