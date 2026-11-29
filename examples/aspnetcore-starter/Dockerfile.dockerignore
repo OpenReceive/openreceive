@@ -3,6 +3,9 @@
 !packages/dotnet/Directory.Build.props
 !packages/dotnet/OpenReceive/
 !packages/dotnet/OpenReceive.AspNetCore/
+!packages/dotnet/OpenReceive.Packaging.props
+!packages/dotnet/icon.png
+!skills/
 !examples/aspnetcore-starter/
 **/bin/
 **/obj/

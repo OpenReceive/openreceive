@@ -34,12 +34,14 @@ Open http://localhost:8080 and buy the sticker to see a Lightning invoice.
 To check the setup, run doctor in the container:
 
 ```sh
-docker compose exec web dotnet AspNetCoreStarter.dll doctor
+docker compose exec web dotnet AspNetCoreStarter.dll openreceive doctor
 ```
 
-`dotnet AspNetCoreStarter.dll reconcile` runs one settlement pass. Payments
-settle on the next page load without it; a cron line running it every minute
-settles a payer who pays and leaves a quiet shop.
+It prints each code only as set or unset, the routes' mount, the tables and
+the wallet check. `dotnet AspNetCoreStarter.dll openreceive reconcile` runs one
+settlement pass. Payments settle on the next page load without it; a cron line
+running it every minute settles a payer who pays and leaves a quiet shop.
+`openreceive help` lists the other commands.
 
 Without Docker, use the .NET 10 SDK. Unpack the release's
 `standalone-checkout-<version>.tar.gz` into `wwwroot/openreceive-checkout/`,
@@ -50,7 +52,7 @@ dotnet user-secrets set NWC_URI "nostr+walletconnect://..."
 dotnet run
 ```
 
-`dotnet run -- doctor` prints the same report.
+`dotnet run -- openreceive doctor` prints the same report.
 
 ### Once the packages are on NuGet
 
@@ -64,7 +66,7 @@ folder itself.
 
 | File | What it does |
 | --- | --- |
-| `Program.cs` | Registration (`AddOpenReceive<ShopHost>`), the database connection, `POST /buy`, and the routes under `/openreceive` (`MapOpenReceive`) |
+| `Program.cs` | Registration (`AddOpenReceive<ShopHost>`), the database connection, `POST /buy`, the routes under `/openreceive` (`MapOpenReceive`), and the `openreceive` commands (`TryRunOpenReceiveCommandAsync`) |
 | `ShopHost.cs` | The three hooks: `AuthorizeAsync`, `AmountForAsync` and `OnPaidAsync` |
 | `Shop.cs` | The product, the visitor cookie, and the `orders` table with OpenReceive's two tables from `PaymentsSchema.Statements(dialect)` |
 | `Pages/` | The shop's pages. `Order.cshtml` renders the checkout |

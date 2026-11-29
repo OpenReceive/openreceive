@@ -39,6 +39,22 @@ public static class SqlDialects
         _ => throw new ArgumentException($"OpenReceive has no schema for dialect {name}; use pgsql, mysql, sqlite or sqlserver."),
     };
 
+    /// <summary>
+    /// The dialect of an EF Core provider, from <c>migrationBuilder.ActiveProvider</c> (or
+    /// <c>Database.ProviderName</c>): Npgsql, Pomelo or Oracle's MySQL provider, SQLite and
+    /// SQL Server. A migration that renders <c>PaymentsSchema.Statements</c> through it runs
+    /// on whichever database the app migrates, so one migration serves a SQLite test run and a
+    /// PostgreSQL production. Unknown providers are refused.
+    /// </summary>
+    public static SqlDialect FromEfCoreProvider(string? providerName) => providerName switch
+    {
+        "Npgsql.EntityFrameworkCore.PostgreSQL" => SqlDialect.Postgres,
+        "Pomelo.EntityFrameworkCore.MySql" or "MySql.EntityFrameworkCore" or "MySql.Data.EntityFrameworkCore" => SqlDialect.MySql,
+        "Microsoft.EntityFrameworkCore.Sqlite" => SqlDialect.Sqlite,
+        "Microsoft.EntityFrameworkCore.SqlServer" => SqlDialect.SqlServer,
+        _ => throw new ArgumentException($"OpenReceive has no schema for the EF Core provider {providerName ?? "(none)"}; it supports Npgsql, Pomelo or MySql.EntityFrameworkCore, Sqlite and SqlServer. Use PaymentsSchema.Statements(SqlDialect.…) with the dialect your database speaks."),
+    };
+
     /// <summary>The dialect of an ADO.NET connection, from its provider type. Unknown providers are refused.</summary>
     public static SqlDialect Detect(DbConnection connection)
     {

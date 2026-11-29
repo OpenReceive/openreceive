@@ -32,6 +32,7 @@ public sealed class OpenReceiveRuntime
     private readonly Type _hostType;
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly List<string> _mounts = new();
     private Engine? _engine;
 
     public OpenReceiveRuntime(IServiceProvider services, IOptions<OpenReceiveOptions> options, OpenReceiveHostType hostType)
@@ -44,10 +45,34 @@ public sealed class OpenReceiveRuntime
 
     public OpenReceiveOptions Options => _options;
 
-    /// <summary>NWC_URI and friends as the engine sees them. Never log the values.</summary>
-    public IReadOnlyDictionary<string, string?> Environment()
+    /// <summary>
+    /// Where <c>MapOpenReceive</c> mounted the routes in this application, in the order they
+    /// were mapped; empty until it runs. The doctor reports these, not
+    /// <see cref="OpenReceiveOptions.Prefix"/>.
+    /// </summary>
+    public IReadOnlyList<string> MountedAt
     {
-        var configuration = _services.GetService<IConfiguration>();
+        get
+        {
+            lock (_mounts) return _mounts.ToArray();
+        }
+    }
+
+    internal Type HostType => _hostType;
+
+    internal void RecordMount(string mount)
+    {
+        lock (_mounts)
+        {
+            if (!_mounts.Contains(mount, StringComparer.Ordinal)) _mounts.Add(mount);
+        }
+    }
+
+    /// <summary>NWC_URI and friends as the engine sees them. Never log the values.</summary>
+    public IReadOnlyDictionary<string, string?> Environment() => ReadEnvironment(_services.GetService<IConfiguration>());
+
+    internal static IReadOnlyDictionary<string, string?> ReadEnvironment(IConfiguration? configuration)
+    {
         var env = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var name in SettingNames)
         {
@@ -75,11 +100,59 @@ public sealed class OpenReceiveRuntime
     public async Task<IReadOnlyList<System.Text.Json.Nodes.JsonObject>> ReconcileAsync(CancellationToken cancellationToken = default) =>
         await (await GetEngineAsync(cancellationToken).ConfigureAwait(false)).ReconcileAsync(cancellationToken).ConfigureAwait(false);
 
-    /// <summary>The presence-only doctor report; safe to paste into an issue.</summary>
-    public async Task<IReadOnlyList<string>> DoctorAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The presence-only doctor report; safe to paste into an issue. It names the prefixes the
+    /// routes are mounted at (<see cref="MountedAt"/>) and builds the engine to prove the wallet
+    /// accepts the code. <c>dotnet run -- openreceive doctor</c> prints it with the table check.
+    /// </summary>
+    public Task<IReadOnlyList<string>> DoctorAsync(CancellationToken cancellationToken = default) => DoctorAsync(checkWallet: true, cancellationToken);
+
+    internal async Task<IReadOnlyList<string>> DoctorAsync(bool checkWallet, CancellationToken cancellationToken)
     {
         var host = new ScopedHost(_services, _hostType);
-        return await Doctor.ReportAsync(Environment(), host, async ct => (await GetEngineAsync(ct).ConfigureAwait(false)).Service, _options.Prefix, cancellationToken).ConfigureAwait(false);
+        var mounts = MountedAt;
+        Func<CancellationToken, Task<Service>>? walletCheck = checkWallet ? async ct => (await GetEngineAsync(ct).ConfigureAwait(false)).Service : null;
+        return await Doctor.ReportAsync(Environment(), host, walletCheck, mounts.Count == 0 ? null : string.Join(", ", mounts), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether the engine's two tables answer in the host's database. Never throws.</summary>
+    internal async Task<(bool Ok, string Line)> TablesReportAsync(CancellationToken cancellationToken)
+    {
+        if (_options.RepositoryFactory is not null) return (true, "skipped — a custom repository (options.UseRepository) owns storage");
+        IOpenReceiveDatabase database;
+        try
+        {
+            database = _options.DatabaseFactory?.Invoke(_services)
+                ?? throw new ConfigurationException("call options.UseConnection(sp => new NpgsqlConnection(...)) (or UseDataSource) in AddOpenReceive");
+        }
+        catch (Exception e)
+        {
+            return (false, "NOT CONFIGURED — " + Reconciler.SanitizeFailureMessage(e));
+        }
+        var missing = new List<string>();
+        try
+        {
+            await using var connection = await database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            var session = new DbSession(connection, null, database.Dialect);
+            foreach (var table in new[] { PaymentsSchema.DefaultTable, PaymentsSchema.DefaultMetaTable })
+            {
+                try
+                {
+                    await session.QueryAsync($"SELECT COUNT(*) AS n FROM {table} WHERE 1 = 0", Array.Empty<object?>(), cancellationToken).ConfigureAwait(false);
+                }
+                catch (System.Data.Common.DbException)
+                {
+                    missing.Add(table);
+                }
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return (false, $"FAILED — the {database.Dialect.Name()} database did not answer: " + Reconciler.SanitizeFailureMessage(e));
+        }
+        return missing.Count == 0
+            ? (true, $"ok — {PaymentsSchema.DefaultTable} and {PaymentsSchema.DefaultMetaTable} ({database.Dialect.Name()})")
+            : (false, $"MISSING — {string.Join(" and ", missing)}: apply the migration `dotnet run -- openreceive install` writes");
     }
 
     private async Task<Engine> BuildAsync(CancellationToken cancellationToken)
@@ -112,7 +185,7 @@ public sealed class OpenReceiveRuntime
             RateLimit = _options.RateLimit,
             ClientIp = request => request is HttpContext context ? clientIp(context) : null,
             Logger = _logger,
-            Prefix = _options.Prefix,
+            Prefix = MountedAt.FirstOrDefault() ?? _options.Prefix,
             ScanTimeoutSeconds = _options.ScanTimeoutSeconds,
         });
     }

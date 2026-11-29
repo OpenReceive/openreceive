@@ -148,6 +148,8 @@ public static class OpenReceiveEndpointRouteBuilderExtensions
             await context.Response.Body.WriteAsync(bytes, context.RequestAborted).ConfigureAwait(false);
         }
 
+        // The doctor reports the real mount, not options.Prefix.
+        endpoints.ServiceProvider.GetService<OpenReceiveRuntime>()?.RecordMount(mount);
         var group = endpoints.MapGroup(mount);
         group.Map("/", (RequestDelegate)Handle);
         group.Map("/{**path}", (RequestDelegate)Handle);

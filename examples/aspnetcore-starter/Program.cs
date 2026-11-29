@@ -6,12 +6,7 @@ using OpenReceive.AspNetCore;
 using OpenReceive.Server;
 using Shop;
 
-// Two one-off commands next to the web server:
-//   doctor     the OpenReceive report: each code only as set or unset, the host, the wallet preflight
-//   reconcile  one gated settlement pass, for a cron job (a payer who pays and leaves a quiet shop)
-// `dotnet run -- doctor`, or `dotnet AspNetCoreStarter.dll doctor` in the container.
-var command = args.FirstOrDefault(arg => arg is "doctor" or "reconcile");
-var builder = WebApplication.CreateBuilder(args.Where(arg => arg != command).ToArray());
+var builder = WebApplication.CreateBuilder(args);
 
 // SQLite by default (a file in the data volume under Docker). For PostgreSQL, MySQL or SQL
 // Server, add the driver package and return its connection here instead:
@@ -39,14 +34,6 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var app = builder.Build();
 
-if (command is not null)
-{
-    var runtime = app.Services.GetRequiredService<OpenReceiveRuntime>();
-    if (command == "doctor") foreach (var line in await runtime.DoctorAsync()) Console.WriteLine(line);
-    else await runtime.ReconcileAsync();
-    return;
-}
-
 await app.Services.GetRequiredService<ShopDb>().CreateTablesAsync();
 
 app.UseForwardedHeaders();
@@ -68,5 +55,12 @@ app.MapGet("/health", () => "ok");
 // swaps/*, rates. The payment routes need no antiforgery token: the engine refuses
 // cross-site requests and accepts only JSON bodies.
 app.MapOpenReceive("/openreceive");
+
+// The OpenReceive commands, run instead of the web server:
+//   doctor     each code only as set or unset, the host, the real mount, the tables, the wallet preflight
+//   reconcile  one gated settlement pass, for a cron job (a payer who pays and leaves a quiet shop)
+// `dotnet run -- openreceive doctor`, or `dotnet AspNetCoreStarter.dll openreceive doctor` in the
+// container; `openreceive help` lists the rest (notifications, install, skills).
+if (await app.TryRunOpenReceiveCommandAsync(args)) return;
 
 app.Run();
