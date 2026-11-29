@@ -20,6 +20,41 @@ repository instead:
 <ProjectReference Include="../openreceive/packages/dotnet/OpenReceive.AspNetCore/OpenReceive.AspNetCore.csproj" />
 ```
 
+The package's commands (install, doctor, reconcile, notifications, skills)
+run through your own app, so route them first. In `Program.cs`, after
+`builder.Build()` and after the `MapOpenReceive` call you add below, before
+`app.Run()`:
+
+```csharp
+using OpenReceive.AspNetCore;
+
+if (await app.TryRunOpenReceiveCommandAsync(args)) return;
+```
+
+Arguments that start with `openreceive` run a command instead of the web
+server; any others start the app as before. Then run:
+
+```sh
+dotnet run -- openreceive install
+dotnet ef database update
+```
+
+`openreceive install` writes two files:
+
+- `OpenReceiveHost.cs`: the three hooks (`AuthorizeAsync`, `AmountForAsync`,
+  `OnPaidAsync`), with the two generated placeholders marked and the
+  fulfillment note as comments. It is an ordinary scoped service, so it may
+  take your `DbContext` in its constructor.
+- `Migrations/<timestamp>_AddOpenReceiveTables.cs`: one EF Core migration
+  for both engine tables, in your `DbContext`'s migrations folder. Pass
+  `--context <name>` when the app has more than one. An app without EF Core
+  gets `openreceive-tables.<dialect>.sql` instead, for its own migration
+  tool (`--dialect pgsql|mysql|sqlite|sqlserver` when install cannot tell
+  from the project's driver).
+
+It never overwrites `OpenReceiveHost.cs` without `--force`, and it prints
+the `AddOpenReceive` line to add to `Program.cs`.
+
 ## Create the two tables
 
 The engine keeps its rows in two tables in YOUR database:
@@ -30,32 +65,37 @@ your app's own migration tool. The DDL comes from the library:
 `SqlDialect.MySql`, `SqlDialect.Sqlite` or `SqlDialect.SqlServer`. Every
 statement is idempotent.
 
-With EF Core, add an empty migration (`dotnet ef migrations add AddOpenReceiveTables`)
-and fill it in:
+The migration `openreceive install` writes renders that DDL for whichever
+provider applies it, so one migration serves a SQLite test database and a
+PostgreSQL production:
 
 ```csharp
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using OpenReceive.Storage;
 
+[DbContext(typeof(ShopContext))]
+[Migration("20261128120000_AddOpenReceiveTables")]
 public partial class AddOpenReceiveTables : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        foreach (var sql in PaymentsSchema.Statements(SqlDialect.Postgres))
+        foreach (var sql in PaymentsSchema.Statements(SqlDialects.FromEfCoreProvider(migrationBuilder.ActiveProvider)))
             migrationBuilder.Sql(sql);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        foreach (var sql in PaymentsSchema.DropStatements(SqlDialect.Postgres))
+        foreach (var sql in PaymentsSchema.DropStatements(SqlDialects.FromEfCoreProvider(migrationBuilder.ActiveProvider)))
             migrationBuilder.Sql(sql);
     }
 }
 ```
 
 `dotnet ef database update` runs it like any of your own migrations. There is
-no second runner. FluentMigrator (`Execute.Sql(sql)`) and DbUp take the same
-statements; a script can call `PaymentsSchema.MigrateAsync(database)`.
+no second runner, and the model snapshot does not change. FluentMigrator
+(`Execute.Sql(sql)`) and DbUp take the same statements; a script can call
+`PaymentsSchema.MigrateAsync(database)`.
 
 There is no EF Core entity for the engine's tables, and you do not write one;
 EF Core diffs only its own model, so it never proposes dropping them. The
@@ -72,25 +112,42 @@ per reference. A second payment to a second invoice is recorded with
 One case is yours to handle. **If anything other than OpenReceive can also
 fulfill an order**, such as an admin action, a second payment processor, or a
 replayed message, those paths race each other. Then `OnPaidAsync` must be
-idempotent. The guarded transition is one conditional `UPDATE` through the
-settlement's own session:
+idempotent. The guarded transition is one conditional update, inside the
+settlement's own transaction. With EF Core, the `DbContext` injected into the
+host joins that transaction first:
 
 ```csharp
 public async Task OnPaidAsync(PaymentSettlement settlement, CancellationToken cancellationToken)
 {
-    var claimed = await settlement.Session!.ExecuteAsync(
-        "UPDATE orders SET state = 'paid', paid_at = ? WHERE id = ? AND state = 'awaiting_payment'",
-        new object?[] { settlement.PaidAt, settlement.Reference },
-        cancellationToken);
+    // Join the engine's connection and transaction: everything below commits
+    // with the payment record, or rolls back with it.
+    db.Database.SetDbConnection(settlement.Session!.Connection);
+    await db.Database.UseTransactionAsync(settlement.Session.Transaction, cancellationToken);
+
+    var claimed = await db.Orders
+        .Where(o => o.Id == settlement.Reference && o.State == "awaiting_payment")
+        .ExecuteUpdateAsync(o => o
+            .SetProperty(x => x.State, "paid")
+            .SetProperty(x => x.PaidAt, DateTimeOffset.FromUnixTimeSeconds(settlement.PaidAt)), cancellationToken);
     if (claimed == 0) return; // someone else already fulfilled it
     // The 'paid' state IS the flag. Ship the goods and send the mail after
     // commit, from AfterPaidAsync below or a job that drains it — never from here.
 }
 ```
 
-`settlement.Session` is the engine's open connection and transaction. Its
+`settlement.Session` is the engine's open connection (`Connection`) and
+transaction (`Transaction`). Without EF Core, write through it directly: its
 `ExecuteAsync`, `QueryAsync` and `CreateCommand` take `?` placeholders on
-every dialect. `PaidAt` is Unix seconds.
+every dialect:
+
+```csharp
+var claimed = await settlement.Session!.ExecuteAsync(
+    "UPDATE orders SET state = 'paid', paid_at = ? WHERE id = ? AND state = 'awaiting_payment'",
+    new object?[] { settlement.PaidAt, settlement.Reference },
+    cancellationToken);
+```
+
+`PaidAt` is Unix seconds.
 
 Delivery is at-least-once. If `OnPaidAsync` throws, the transaction rolls
 back and the next pass retries. So keep it to database writes on the order:
@@ -102,19 +159,18 @@ again. Drain the `'paid'` flag after commit in one of two ways:
   `AfterPaidAsync(settlement, cancellationToken)` runs after COMMIT,
   best-effort (a throw is logged, never retried), with no session.
 
-**Write through the session, never through the `DbContext` injected into the
-host.** The host is resolved from a fresh DI scope for `OnPaidAsync`, so that
-`DbContext` is a second connection outside the engine's transaction: its
-write would not roll back with the settlement, and on SQLite it waits on the
-engine's write lock. Do not open a transaction of your own either.
+**Join the transaction before the first query.** The host is resolved from
+a fresh DI scope for `OnPaidAsync`, so its `DbContext` has not opened a
+connection yet, and `SetDbConnection` can swap in the engine's. Until it has
+joined, the `DbContext` is a second connection outside the engine's
+transaction: its write would not roll back with the settlement, and on SQLite
+it waits on the engine's write lock. Do not open a transaction of your own,
+and register the context with `AddDbContext`, not `AddDbContextPool`.
 
-**The conditional `UPDATE` skips your entity layer.** That is intended: the
-claim is atomic. If your entity owns the transition, build a `DbContext` on
-`session.Connection` (`UseNpgsql(session.Connection)`), join the engine's
-transaction with `db.Database.UseTransactionAsync(session.Transaction!)`, read
-the order with a row lock (`FromSql` with `FOR UPDATE`, or
-`WITH (UPDLOCK, ROWLOCK)` on SQL Server; SQLite already holds its one write
-lock), and `SaveChangesAsync` inside that transaction.
+**`SaveChangesAsync` works too**, once the context has joined. If your entity
+owns the transition, read the order with a row lock (`FromSql` with
+`FOR UPDATE`, or `WITH (UPDLOCK, ROWLOCK)` on SQL Server; SQLite already
+holds its one write lock), change it, and save inside that transaction.
 
 **Unlocking a download works the same way.** If the payer bought a file, do not
 unlock it in the browser. Gate the download endpoint on the paid order row
@@ -175,7 +231,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using OpenReceive;
 
-public sealed class ShopHost(ShopContext db) : IOpenReceiveHost   // YOUR DbContext — it could be named anything.
+public sealed class OpenReceiveHost(ShopContext db) : IOpenReceiveHost   // YOUR DbContext — it could be named anything.
 {
     // Your policy, called before every checkout/payment/swap request.
     //   context.Action      — "checkout.prepare", "checkout.create", "payment.check",
@@ -208,19 +264,29 @@ public sealed class ShopHost(ShopContext db) : IOpenReceiveHost   // YOUR DbCont
     }
 
     // Runs inside the settlement transaction, only for the order's first settled
-    // attempt. The WHERE clause is the lock: a second fulfillment path of yours
-    // (admin action, replayed message) updates zero rows and does nothing.
+    // attempt. The context joins that transaction first; the WHERE clause is the
+    // lock: a second fulfillment path of yours (admin action, replayed message)
+    // updates zero rows and does nothing.
     public async Task OnPaidAsync(PaymentSettlement settlement, CancellationToken cancellationToken)
     {
-        await settlement.Session!.ExecuteAsync(
-            "UPDATE orders SET state = 'paid', paid_at = ? WHERE id = ? AND state = 'awaiting_payment'",
-            new object?[] { settlement.PaidAt, settlement.Reference },
-            cancellationToken);
+        db.Database.SetDbConnection(settlement.Session!.Connection);
+        await db.Database.UseTransactionAsync(settlement.Session.Transaction, cancellationToken);
+        await db.Orders
+            .Where(o => o.Id == settlement.Reference && o.State == "awaiting_payment")
+            .ExecuteUpdateAsync(o => o
+                .SetProperty(x => x.State, "paid")
+                .SetProperty(x => x.PaidAt, DateTimeOffset.FromUnixTimeSeconds(settlement.PaidAt)), cancellationToken);
     }
 }
 ```
 
-`AddOpenReceive<ShopHost>` registers the host as a scoped service, so its
+`openreceive install` generated this class with two placeholders: an
+`AuthorizeAsync` that allows everyone and an `OnPaidAsync` that only logs,
+marked by `IPlaceholderAuthorize` and `IPlaceholderOnPaid` on the class. The
+engine warns at start and the doctor fails until you replace both methods
+and delete both markers, as above.
+
+`AddOpenReceive<OpenReceiveHost>` registers the host as a scoped service, so its
 constructor may take your `DbContext`. `AuthorizeAsync` runs in the request's
 scope; `AmountForAsync` and `OnPaidAsync` get a fresh scope per call. A
 sats-priced shop returns `OpenReceivePrice.OfSats(sats, description)`.
@@ -251,7 +317,7 @@ using Npgsql;
 using OpenReceive.AspNetCore;
 using OpenReceive.Server;
 
-builder.Services.AddOpenReceive<ShopHost>(options =>
+builder.Services.AddOpenReceive<OpenReceiveHost>(options =>
 {
     // The engine's rows live in your database; this is the only required call.
     options.UseConnection(_ => new NpgsqlConnection(builder.Configuration.GetConnectionString("Shop")));
@@ -264,6 +330,8 @@ app.UseForwardedHeaders();   // behind a proxy; see Rate limiting
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapOpenReceive("/openreceive");
+if (await app.TryRunOpenReceiveCommandAsync(args)) return;
+app.Run();
 ```
 
 `UseConnection` takes a connection factory (the dialect is detected from its
@@ -378,26 +446,26 @@ a periodic reconcile pass, as a hosted service in the process that turns it
 on. Run one per deployment, not one per web instance: a second container of
 the same image with `OPENRECEIVE_WORKER=true` and no traffic.
 
-The other backstop is one gated pass on a schedule,
-`OpenReceiveRuntime.ReconcileAsync()`. The engine's doctor report is
-`OpenReceiveRuntime.DoctorAsync()`: each credential as set or unset (never
-the value), the host class, the route prefix, and the wallet preflight.
-Neither has a console command, so give your app both as arguments:
+A worker of its own is `dotnet YourApp.dll openreceive notifications`: the
+same listener and periodic pass as a long-running process, which stops on
+Ctrl+C or SIGTERM. Use one or the other, not both.
 
-```csharp
-// Program.cs: `dotnet run -- doctor`, or `dotnet YourApp.dll reconcile` from cron.
-var command = args.FirstOrDefault(a => a is "doctor" or "reconcile");
-var builder = WebApplication.CreateBuilder(args.Where(a => a != command).ToArray());
-// … AddOpenReceive as above …
-var app = builder.Build();
-if (command is not null)
-{
-    var runtime = app.Services.GetRequiredService<OpenReceiveRuntime>();
-    if (command == "doctor") foreach (var line in await runtime.DoctorAsync()) Console.WriteLine(line);
-    else await runtime.ReconcileAsync();
-    return;
-}
-```
+The other backstop is one gated pass on a schedule:
+`dotnet YourApp.dll openreceive reconcile` from cron every minute (or
+`OpenReceiveRuntime.ReconcileAsync()` from a scheduler you already run).
+
+Two more commands help, each through the `TryRunOpenReceiveCommandAsync`
+line above (`dotnet run -- openreceive …` in development):
+
+- `openreceive doctor` reports every credential as set or unset (never the
+  value), the host class and any placeholder still in it, the prefix the
+  routes are really mounted at, whether the two tables exist, and the
+  receive-only wallet preflight. It exits 1 when a check fails;
+  `--no-wallet` skips the wallet.
+- `openreceive skills` copies the OpenReceive agent skills into
+  `.agents/skills` (`--dir .claude/skills` for Claude Code).
+
+`openreceive help` lists every command and option.
 
 → [When the payer leaves the page](deploying.md#when-the-payer-leaves-the-page)
 

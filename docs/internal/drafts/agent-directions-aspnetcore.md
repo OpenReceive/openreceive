@@ -150,17 +150,21 @@ again. Never set `AllowSpendCapableWallet` or
 
 ### Doctor
 
-`OpenReceiveRuntime.DoctorAsync()` reports every credential as set/unset
-(never the value), the host class, the route prefix, and the wallet
-preflight. It has no console command: add the `doctor` argument to
-`Program.cs` as the quickstart's Reconciliation section shows. Then
-`dotnet run -- doctor` (or `docker compose exec <service> dotnet <App>.dll doctor`)
-is the doctor everywhere below.
+The package's commands run through the app itself: `Program.cs` needs
+`if (await app.TryRunOpenReceiveCommandAsync(args)) return;` after
+`app.MapOpenReceive(...)` and before `app.Run()` (the quickstart's Install
+section). Then `dotnet run -- openreceive doctor` (or
+`docker compose exec <service> dotnet <App>.dll openreceive doctor`) is the
+doctor everywhere below. It reports every credential as set/unset (never the
+value), the host class and any placeholder still in it, the prefix the routes
+are really mounted at, the two tables, and the wallet preflight, and exits 1
+while a check fails.
 
 ### Upgrading an existing install
 
 This is not the opening move of a new integration. When OpenReceive is ALREADY
-installed here, run the doctor, then check `OpenReceive.AspNetCore`
+installed here, run the doctor (an install from before the `openreceive`
+commands has no `TryRunOpenReceiveCommandAsync` line: add it), then check `OpenReceive.AspNetCore`
 (`dotnet list package`) and `@openreceive/browser` against the release named
 at the top of this file: older versions lack the headless display models
 below, and the first tile click throws with nothing saying why. Upgrade first,
@@ -238,6 +242,9 @@ itself, and they hold for every integration.
   after adding a package or migration (`docker compose up -d --build`): the
   runtime image has no SDK. This machine's SDK and database path are not the
   app's; check `global.json` and the connection string the app uses.
+  `openreceive install` writes source files, so run it with the SDK in the
+  project folder (`dotnet run -- openreceive install`), never in a runtime
+  container, whose files the next build would lose.
 - To check that the running app sees the codes, run doctor: it reports each
   one as present or missing and never prints a value. Never print the
   environment (`printenv`, `env`, `docker compose config`,
@@ -250,8 +257,11 @@ itself, and they hold for every integration.
 - `AuthorizeAsync` runs on every request, and the reference it receives is a
   CLAIM the payer made, not proof. Read the `HttpContext` it is handed in
   `context.Request` — `User`, or the visitor cookie; never trust a body
-  field. Never ship an allow-all `AuthorizeAsync` (`Task.FromResult(true)`),
-  even for a first run: write the real ownership check from the start.
+  field. `openreceive install` scaffolds an allow-all `AuthorizeAsync`
+  (`Task.FromResult(true)`) marked `IPlaceholderAuthorize`, and the doctor
+  fails while it is there: replace it with this app's real ownership check,
+  and `OnPaidAsync` (marked `IPlaceholderOnPaid`) with the real fulfillment,
+  and delete both markers, before the first run.
 - `OnPaidAsync` must be idempotent. Its database fulfillment commits once per `reference` — your order
   id, one per thing you fulfill, created before checkout, kept across retries,
   never reused. A fresh id per page load lets one order be paid twice.
@@ -293,7 +303,8 @@ itself, and they hold for every integration.
 ## Your tables, not ours
 
 Your migration adds `openreceive_payments` and `openreceive_meta` to THIS
-application's database. That is the whole persistence OpenReceive needs. It does
+application's database (`openreceive install` writes it: an EF Core
+migration for the app's `DbContext`, or a SQL file for its own tool). That is the whole persistence OpenReceive needs. It does
 not replace your orders, users, or products, and you do not join them.
 
 - **Find this app's entities first.** They may be named `Order`, `Invoice`,
@@ -337,10 +348,17 @@ not replace your orders, users, or products, and you do not join them.
   navigation property, no foreign key either direction. `reference` is not
   unique (many attempts per order). Fulfillment is a guarded transition on
   YOUR order row inside `OnPaidAsync` — one conditional
-  `UPDATE … WHERE id = ? AND state = 'awaiting_payment'` through
-  `settlement.Session`, never through the `DbContext` injected into the host,
-  and with no transaction of your own around it. Database writes only in the
-  hook; emails, events and jobs after commit (`OpenReceive.IAfterPaid`).
+  `UPDATE … WHERE id = ? AND state = 'awaiting_payment'` inside the
+  settlement's transaction, and no transaction of your own around it. With
+  EF Core, the `DbContext` injected into the host joins that transaction
+  before its first query
+  (`db.Database.SetDbConnection(settlement.Session!.Connection)`, then
+  `await db.Database.UseTransactionAsync(settlement.Session.Transaction, ct)`)
+  and claims the order with `ExecuteUpdateAsync`; without EF Core, write
+  through `settlement.Session.ExecuteAsync`. A `DbContext` that has not
+  joined writes outside the settlement and does not roll back with it.
+  Database writes only in the hook; emails, events and jobs after commit
+  (`OpenReceive.IAfterPaid`).
 
 ## If you build your own checkout UI
 
