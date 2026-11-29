@@ -1,21 +1,25 @@
 # OpenReceive for .NET
 
-Accept Lightning payments in an ASP.NET Core app straight into your own
-wallet, with a receive-only Nostr Wallet Connect (NWC) code. This folder is
-the .NET engine: `OpenReceive` (the engine library) and
-`OpenReceive.AspNetCore` (the HTTP routes). The engine keeps one payment
-attempt row per invoice in **your** database, settles each attempt once, and
-fulfills each order once through your own `OnPaidAsync`.
+Accept Lightning payments in a .NET app straight into your own wallet, with a
+receive-only Nostr Wallet Connect (NWC) code. `OpenReceive` is the engine: it
+keeps one payment-attempt row per invoice in **your** database, settles each
+attempt once, and fulfills each order once through your own `OnPaidAsync`.
+An ASP.NET Core app installs
+[`OpenReceive.AspNetCore`](https://www.nuget.org/packages/OpenReceive.AspNetCore)
+instead, which brings this package and mounts the checkout routes:
+
+```sh
+dotnet add package OpenReceive.AspNetCore
+```
 
 OpenReceive also supports optional swaps from **USDT, USDC, SOL, and ETH**
 through a configured swap provider. The provider converts the payment to
 **BTC over Lightning**, which settles into the merchant's connected wallet.
 Available assets and networks depend on the provider; swaps are optional.
 
-Status: source only. The packages are not published to NuGet yet; reference
-the projects from a checkout. The engine also backs the BTCPay Server plugin
-(`packages/dotnet/BTCPayServer.Plugins.OpenReceive`), which uses its NWC and
-swap kernel.
+Quickstart: <https://openreceive.org/guides/quickstart-aspnetcore.md>. The
+engine also backs the BTCPay Server and nopCommerce plugins in the
+[OpenReceive repository](https://github.com/OpenReceive/openreceive/tree/master/packages/dotnet).
 
 ## Requirements
 
@@ -30,26 +34,32 @@ swap kernel.
 
 ## Quickstart (ASP.NET Core)
 
-1. Create the two tables through your own migration tool. The statements
-   come from the library, per dialect:
+1. Route the `openreceive` commands, then scaffold:
 
    ```csharp
-   // e.g. inside an EF Core migration's Up():
-   foreach (var sql in OpenReceive.Storage.PaymentsSchema.Statements(SqlDialect.SqlServer))
-       migrationBuilder.Sql(sql);
+   app.MapOpenReceive("/openreceive");
+   if (await app.TryRunOpenReceiveCommandAsync(args)) return;
    ```
 
-   `PaymentsSchema.DropStatements(dialect)` is the `Down()`.
-   `PaymentsSchema.MigrateAsync(database)` runs them in one call for scripts.
+   ```sh
+   dotnet run -- openreceive install
+   ```
+
+   It writes `OpenReceiveHost.cs` and the migration for the engine's two
+   tables: an EF Core migration when the app has a `DbContext`, a SQL file
+   otherwise. The statements come from the library, per dialect
+   (`PaymentsSchema.Statements(dialect)`, `PaymentsSchema.DropStatements(dialect)`
+   for a `Down()`); `PaymentsSchema.MigrateAsync(database)` runs them in one
+   call for scripts.
 
 2. Implement the host contract: who may pay, what an order costs, and what
    happens when it is paid.
 
    ```csharp
-   public sealed class ShopHost(ShopDb db) : IOpenReceiveHost
+   public sealed class OpenReceiveHost(ShopDb db) : IOpenReceiveHost
    {
        public Task<bool> AuthorizeAsync(AuthorizeContext context, CancellationToken ct) =>
-           Task.FromResult(/* does this payer own context.Reference? */ true);
+           db.IsOwnerAsync(context.Reference, context.Request, ct);   // your ownership check
 
        public async Task<OpenReceivePrice?> AmountForAsync(string reference, CancellationToken ct) =>
            await db.Orders.FindAsync([reference], ct) is { } order
@@ -58,22 +68,27 @@ swap kernel.
 
        // Runs INSIDE the settlement transaction, once per order.
        public Task OnPaidAsync(PaymentSettlement settlement, CancellationToken ct) =>
-           settlement.Session!.ExecuteAsync("UPDATE orders SET paid = 1 WHERE id = ?", settlement.Reference);
+           settlement.Session!.ExecuteAsync(
+               "UPDATE orders SET paid = 1 WHERE id = ? AND paid = 0",
+               new object?[] { settlement.Reference }, ct);
    }
    ```
 
    Prices are decimal strings (or `OpenReceivePrice.OfSats`), never binary
-   floats. Implement `IAfterPaid` as well for work that must run after the
-   commit (mail, events).
+   floats. An EF Core `DbContext` joins the settlement transaction with
+   `db.Database.SetDbConnection(settlement.Session.Connection)` and
+   `db.Database.UseTransactionAsync(settlement.Session.Transaction)`.
+   Implement `IAfterPaid` as well for work that must run after the commit
+   (mail, events).
 
-3. Register and mount:
+3. Register:
 
    ```csharp
-   builder.Services.AddOpenReceive<ShopHost>(o =>
+   builder.Services.AddOpenReceive<OpenReceiveHost>(o =>
        o.UseConnection(_ => new SqlConnection(builder.Configuration.GetConnectionString("Shop"))));
-
-   app.MapOpenReceive("/openreceive");
    ```
+
+   `dotnet run -- openreceive doctor` checks the result.
 
 `MapOpenReceive` serves exactly the routes in
 [`spec/openapi/openreceive-http.v1.yaml`](https://github.com/OpenReceive/openreceive/blob/master/spec/openapi/openreceive-http.v1.yaml):
@@ -92,9 +107,10 @@ explicit, not recommended, override.
 Every mounted payment route first runs one reconcile pass through a durable
 gate row in `openreceive_meta`, shared by every instance of the app (at most
 one real wallet scan every 3 to 12 seconds). `payments/check` is answered
-from that pass or from the stored row. Set `RunNotificationsWorker = true`
-to also run the NWC-02 notifications listener and its periodic pass as a
-hosted service. An unpaid attempt is closed only by a complete wallet scan
+from that pass or from the stored row. `dotnet run -- openreceive notifications`
+runs the NWC-02 notifications listener and its periodic pass as its own
+process (or set `RunNotificationsWorker = true` for a hosted service), and
+`openreceive reconcile` is one pass for a cron job. An unpaid attempt is closed only by a complete wallet scan
 at or after its expiry plus 900 seconds; a local clock never closes a row.
 
 ## Options worth knowing

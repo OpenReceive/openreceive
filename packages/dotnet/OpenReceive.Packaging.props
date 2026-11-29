@@ -1,0 +1,42 @@
+<Project>
+  <!--
+    NuGet metadata shared by the two packages that ship to nuget.org, OpenReceive and
+    OpenReceive.AspNetCore. Each project sets its own PackageId, Description, PackageTags
+    and <Version>; npm run release:prepare moves both versions with the workspace version,
+    and check:release compares them. The BTCPay Server and nopCommerce plugins do not
+    import this file: they ship through their own stores.
+  -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Authors>OpenReceive</Authors>
+    <Company>OpenReceive</Company>
+    <Copyright>Copyright (c) OpenReceive contributors</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://openreceive.org/integrations/aspnetcore</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/OpenReceive/openreceive</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReleaseNotes>https://github.com/OpenReceive/openreceive/blob/master/CHANGELOG.md</PackageReleaseNotes>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Public members without XML docs are fine; the package still ships the docs it has. -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <!-- Reproducible packages: deterministic compiles, Source Link from the .NET SDK, the
+         sources that are not in git embedded in the PDB, and a .snupkg beside each .nupkg. -->
+    <Deterministic>true</Deterministic>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <!-- CI builds map source paths to /_/ so the PDBs name no build machine's folders. -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' or '$(CI)' == 'true' or '$(OPENRECEIVE_CI_BUILD)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)icon.png" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+</Project>

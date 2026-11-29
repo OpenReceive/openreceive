@@ -219,7 +219,7 @@ public sealed class NwcUri
 }
 
 /// <summary>
-/// A connection string that could not be parsed. <see cref="Message"/> is the human-readable
+/// A connection string that could not be parsed. <see cref="Exception.Message"/> is the human-readable
 /// description and never contains the secret; <see cref="Redacted"/> is the loggable URI.
 /// </summary>
 public sealed class NwcUriParseException : Exception

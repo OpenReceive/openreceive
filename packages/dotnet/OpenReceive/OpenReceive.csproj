@@ -17,9 +17,12 @@
     <RootNamespace>OpenReceive</RootNamespace>
     <AssemblyName>OpenReceive</AssemblyName>
     <Version>0.6.3</Version>
-    <IsPackable>false</IsPackable>
-    <Description>Receive Lightning payments into your own wallet with a receive-only NWC code, and optionally accept USDT, USDC, SOL and ETH through a swap provider that converts them to BTC over Lightning. The .NET engine: payment attempts in your own database, write-once settlement, and reconciliation.</Description>
+    <PackageId>OpenReceive</PackageId>
+    <Description>Receive Lightning payments into your own wallet with a receive-only NWC code, and optionally accept USDT, USDC, SOL and ETH through a swap provider that converts them to BTC over Lightning. The .NET engine behind OpenReceive.AspNetCore: payment attempts in your own database over ADO.NET, write-once settlement, reconciliation and the receive-only NWC client.</Description>
+    <PackageTags>bitcoin;lightning;nwc;nostr-wallet-connect;payments;checkout;usdt;usdc;openreceive</PackageTags>
   </PropertyGroup>
+
+  <Import Project="../OpenReceive.Packaging.props" />
 
   <ItemGroup>
     <!-- NIP-47 over Nostr, with the NIP-44 v2 negotiation merged in 0.0.55. -->

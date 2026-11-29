@@ -1,9 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    ASP.NET Core integration for the OpenReceive engine: services.AddOpenReceive<THost>()
-    and app.MapOpenReceive("/openreceive"), the route set in
-    spec/openapi/openreceive-http.v1.yaml.
+    ASP.NET Core integration for the OpenReceive engine: services.AddOpenReceive<THost>(),
+    app.MapOpenReceive("/openreceive") (the route set in spec/openapi/openreceive-http.v1.yaml)
+    and app.TryRunOpenReceiveCommandAsync(args), the `openreceive` doctor, reconcile,
+    notifications, install and skills commands. The agent skills from the repository's
+    skills/ tree are embedded for the skills command.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -13,14 +15,32 @@
     <RootNamespace>OpenReceive.AspNetCore</RootNamespace>
     <AssemblyName>OpenReceive.AspNetCore</AssemblyName>
     <Version>0.6.3</Version>
-    <IsPackable>false</IsPackable>
-    <Description>ASP.NET Core routes for OpenReceive: Lightning checkout into your own wallet with a receive-only NWC code, plus optional USDT, USDC, SOL and ETH payments that a swap provider converts to BTC over Lightning.</Description>
+    <PackageId>OpenReceive.AspNetCore</PackageId>
+    <Description>Accept Bitcoin over Lightning in an ASP.NET Core app, paid straight into your own wallet with a receive-only NWC code, plus optional USDT, USDC, SOL and ETH payments that a swap provider converts to BTC over Lightning. AddOpenReceive and MapOpenReceive mount the checkout routes over payment rows in your own database; the openreceive doctor, install and reconcile commands run from your app.</Description>
+    <PackageTags>bitcoin;lightning;nwc;nostr-wallet-connect;payments;checkout;aspnetcore;usdt;usdc;openreceive</PackageTags>
   </PropertyGroup>
+
+  <Import Project="../OpenReceive.Packaging.props" />
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../OpenReceive/OpenReceive.csproj" />
   </ItemGroup>
+
+  <!--
+    The skills command writes these out. A build from a partial copy of the repository (a
+    Docker context with packages/dotnet only) has no skills/ tree and simply embeds none;
+    packing requires them.
+  -->
+  <PropertyGroup>
+    <OpenReceiveSkillsRoot>$(OpenReceiveSpecRoot)skills/</OpenReceiveSkillsRoot>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(OpenReceiveSkillsRoot)integrate-openreceive/SKILL.md')">
+    <EmbeddedResource Include="$(OpenReceiveSkillsRoot)**/*" LogicalName="openreceive-skills/%(RecursiveDir)%(Filename)%(Extension)" WithCulture="false" Visible="false" />
+  </ItemGroup>
+  <Target Name="OpenReceiveRequireSkills" BeforeTargets="GenerateNuspec" Condition="!Exists('$(OpenReceiveSkillsRoot)integrate-openreceive/SKILL.md')">
+    <Error Text="OpenReceive.AspNetCore packs the agent skills from $(OpenReceiveSkillsRoot), which is missing: pack from a full checkout of the repository." />
+  </Target>
 
   <ItemGroup>
     <InternalsVisibleTo Include="OpenReceive.Tests" />
