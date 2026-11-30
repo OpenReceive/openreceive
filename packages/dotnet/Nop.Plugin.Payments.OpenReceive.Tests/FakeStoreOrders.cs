@@ -37,7 +37,7 @@ public sealed class FakeStoreOrders : IStoreOrders
 
     public Task<string?> PrimaryCurrencyCodeAsync() => Task.FromResult<string?>(PrimaryCurrency);
 
-    public Task<IReadOnlyList<string>> StoreCurrencyCodesAsync() => Task.FromResult<IReadOnlyList<string>>(new[] { PrimaryCurrency, "EUR" });
+    public Task<IReadOnlyList<string>> StoreCurrencyCodesAsync() => Task.FromResult<IReadOnlyList<string>>(new[] { PrimaryCurrency, "EUR", "AUD" });
 
     public Task<IReadOnlyList<string>> NotesAsync(int orderId)
     {

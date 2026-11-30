@@ -44,6 +44,19 @@ public sealed class FiatToMsatsVectors
         Assert.Equal("45000.10", rates["eur"]);
         Assert.Throws<ArgumentException>(() => Rates.Rates.ParseSimplePriceResponse(JsonNode.Parse("{\"bitcoin\":{\"usd\":-1}}"), new[] { "USD" }));
     }
+
+    [Fact]
+    public void StaticPricesMatchTheSharedPriceSources()
+    {
+        var spec = JsonNode.Parse(File.ReadAllText(Path.Combine(TestVectors.Root, "spec", "data", "rates", "price-sources.json")))!;
+        var rates = spec["sources"]!.AsArray().First(source => (string?)source!["id"] == "static_mock")!["rates"]!["bitcoin"]!.AsObject();
+        Assert.Equal(new[] { "aud", "usd" }, rates.Select(rate => rate.Key).Order());
+        foreach (var (currency, price) in rates)
+        {
+            Assert.Equal((string?)price, Rates.Rates.StaticBtcFiatPrice(currency.ToUpperInvariant()));
+        }
+        Assert.Throws<ArgumentException>(() => Rates.Rates.StaticBtcFiatPrice("EUR"));
+    }
 }
 
 /// <summary>rate-limit-window.json and rate-limit-address.json.</summary>

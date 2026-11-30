@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OpenReceive\Rates;
 
-/** Serves the fixed static_mock table (BTC/USD 50000.00): tests, docs, the testkit demo mode. */
+/** Serves the fixed static_mock table (BTC/USD 50000.00, BTC/AUD 80000.00): tests, docs, the testkit demo mode. */
 final class StaticPriceProvider implements PriceProvider
 {
     public function source(): string

@@ -115,6 +115,7 @@ The index is [/guides.md](https://openreceive.org/guides.md).
 - [Security](https://openreceive.org/guides/security.md)
 - [Provider Registry](https://openreceive.org/guides/provider-registry.md)
 - [Price Feeds](https://openreceive.org/guides/price-feeds.md)
+- [Currencies](https://openreceive.org/guides/currencies.md)
 - [React Material UI Recipe](https://openreceive.org/guides/react-material-ui-recipe.md)
 - [TanStack Start Recipe](https://openreceive.org/guides/tanstack-start-recipe.md)
 - [Supabase Edge Functions Recipe](https://openreceive.org/guides/supabase-edge-functions-recipe.md)

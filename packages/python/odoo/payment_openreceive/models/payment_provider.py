@@ -114,6 +114,14 @@ class PaymentProvider(models.Model):
 
     # === BUSINESS METHODS === #
 
+    def _get_supported_currencies(self):
+        """Override of `payment`: only the currencies the price feeds quote,
+        so buyers paying in any other currency are not offered OpenReceive."""
+        supported_currencies = super()._get_supported_currencies()
+        if self.code != const.CODE:
+            return supported_currencies
+        return supported_currencies.filtered(lambda currency: runtime.is_quoted(currency.name))
+
     def _get_default_payment_method_codes(self):
         """Override of `payment`: the method buyers pick."""
         default_codes = super()._get_default_payment_method_codes()

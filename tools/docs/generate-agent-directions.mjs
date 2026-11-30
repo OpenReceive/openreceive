@@ -918,6 +918,7 @@ const UNLISTED_GUIDES_BY_STACK = {
     "custom-checkout-route": "the plugin mounts no OpenReceive routes to replace",
     "provider-registry": "no wallet wizard; BTCPay's checkout offers the wallets",
     "price-feeds": "BTCPay owns fiat rates",
+    currencies: "BTCPay owns fiat rates and the store currency",
     "host-testing": "no host hooks to test; packages/dotnet/docker is the end-to-end stack",
     "rate-limiting":
       "BTCPay owns request budgets; the swap routes are bounded by the invoice-id bearer and the provider weight budget",
@@ -987,6 +988,7 @@ const UNLISTED_GUIDES_BY_STACK = {
       "api-reference",
       "automated-swaps",
       "checkout-ux",
+      "currencies",
       "custom-checkout-route",
       "environment-variables",
       "headless-checkout",

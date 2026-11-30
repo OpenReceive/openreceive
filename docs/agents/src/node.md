@@ -410,6 +410,7 @@ enough; drop the `.md` for the same page a person would read.
 - https://openreceive.org/guides/automated-swaps.md — only if `LSC_URI_PRIMARY` is set
 - https://openreceive.org/guides/swap-refunds.md — the refund flow, and the route back to it. Read it before you turn swaps on
 - https://openreceive.org/guides/lightning-swap-connect.md — what an `LSC_URI_*` code actually is
+- https://openreceive.org/guides/currencies.md — supported currencies
 - https://openreceive.org/guides/price-feeds.md — where the fiat→sats rate comes from, and how to replace it
 - https://openreceive.org/guides/host-testing.md — testing your three hooks without a live wallet or provider
 - https://openreceive.org/guides/rate-limiting.md — before a public shop goes live

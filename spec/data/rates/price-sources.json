@@ -9,7 +9,8 @@
       "kind": "static",
       "rates": {
         "bitcoin": {
-          "usd": "50000.00"
+          "usd": "50000.00",
+          "aud": "80000.00"
         }
       },
       "use": ["tests", "docs", "screenshots", "deterministic_demo"]

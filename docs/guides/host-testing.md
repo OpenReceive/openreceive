@@ -125,7 +125,7 @@ The Python engine ships its own fakes in `openreceive.testing`:
   use the same fixtures as the Node testkit and the Rails demo. A payment hash
   is the mint counter written as 64 hex characters. Invoices look like
   `lnbcopenreceive000001`.
-- `StaticPriceProvider` prices BTC/USD at `50000.00`.
+- `StaticPriceProvider` prices BTC/USD at `50000.00` and BTC/AUD at `80000.00`.
 
 The FastAPI router takes them through keyword arguments that production code
 never sets:
@@ -179,7 +179,8 @@ The PHP engine ships its fakes in `OpenReceive\Testing`:
   fakes. A payment hash is the mint counter written as 64 hex characters.
   Invoices look like `lnbcopenreceive000001`. There is one Tron deposit
   address, and swap orders are `testkit-swap-N`.
-- `OpenReceive\Rates\StaticPriceProvider` prices BTC/USD at `50000.00`.
+- `OpenReceive\Rates\StaticPriceProvider` prices BTC/USD at `50000.00` and BTC/AUD at
+  `80000.00`.
 
 Pass them to the `Service` constructor. In production you call
 `Service::fromEnvironment()` instead. Everything after the `Service` is

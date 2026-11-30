@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (Medusa)
 
 ```sh
-# READ THIS FIRST: this file is 22 KB and a summary drops required steps. Download it whole:
+# READ THIS FIRST: this file is 23 KB and a summary drops required steps. Download it whole:
 curl -fsSL https://openreceive.org/agent-directions/medusa/full.md
 # If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md https://openreceive.org/agent-directions/medusa/full.md
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -209,6 +209,7 @@ inside Medusa.
 - [Swap Refunds](https://openreceive.org/guides/swap-refunds.md)
 - [Lightning Swap Connect URI](https://openreceive.org/guides/lightning-swap-connect.md)
 - [Security](https://openreceive.org/guides/security.md)
+- [Currencies](https://openreceive.org/guides/currencies.md)
 - [Price Feeds](https://openreceive.org/guides/price-feeds.md)
 
 ---

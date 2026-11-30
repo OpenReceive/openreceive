@@ -21,7 +21,9 @@ PRICE_FEED_PRIMARY_TIMEOUT_MS = 5000
 
 PRICE_SOURCE_IDS = ("static_mock", "primary", "fallback")
 STATIC_PRICE_SOURCE_ID = "static_mock"
-STATIC_BTC_FIAT_RATES: dict[str, dict[str, str]] = {"bitcoin": {"usd": "50000.00"}}
+STATIC_BTC_FIAT_RATES: dict[str, dict[str, str]] = {
+    "bitcoin": {"usd": "50000.00", "aud": "80000.00"}
+}
 
 # The fixed fiat list both live feeds price Bitcoin against.
 PRICE_FEED_VS_CURRENCIES = (

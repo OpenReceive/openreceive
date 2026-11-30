@@ -255,6 +255,7 @@ settings page shows a warning. That is expected, not something to fix.
 - [Swap Refunds](https://openreceive.org/guides/swap-refunds.md)
 - [Lightning Swap Connect URI](https://openreceive.org/guides/lightning-swap-connect.md)
 - [Security](https://openreceive.org/guides/security.md)
+- [Currencies](https://openreceive.org/guides/currencies.md)
 - [Price Feeds](https://openreceive.org/guides/price-feeds.md)
 
 ---

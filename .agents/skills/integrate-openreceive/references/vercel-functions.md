@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (Vercel Functions)
 
 ```sh
-# READ THIS FIRST: this file is 36 KB and a summary drops required steps. Download it whole:
+# READ THIS FIRST: this file is 37 KB and a summary drops required steps. Download it whole:
 curl -fsSL https://openreceive.org/agent-directions/vercel-functions/full.md
 # If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md https://openreceive.org/agent-directions/vercel-functions/full.md
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -375,6 +375,7 @@ enough; drop the `.md` for the same page a person would read.
 - https://openreceive.org/guides/automated-swaps.md — only if `LSC_URI_PRIMARY` is set
 - https://openreceive.org/guides/swap-refunds.md — the refund flow, and the route back to it. Read it before you turn swaps on
 - https://openreceive.org/guides/lightning-swap-connect.md — what an `LSC_URI_*` code actually is
+- https://openreceive.org/guides/currencies.md — supported currencies
 - https://openreceive.org/guides/price-feeds.md — where the fiat→sats rate comes from, and how to replace it
 - https://openreceive.org/guides/host-testing.md — testing your three hooks without a live wallet or provider
 - https://openreceive.org/guides/rate-limiting.md — before a public shop goes live

@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import tls from "node:tls";
@@ -112,6 +113,33 @@ async function waitForWorker(worker, base, output) {
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   throw new Error(`wrangler dev did not answer within 90 s:\n${output.join("")}`);
+}
+
+/**
+ * A Simple Price feed on localhost serving the shared static_mock table
+ * (spec/data/rates/price-sources.json): BTC/USD 50000.00 and BTC/AUD 80000.00.
+ * `env` points both live feed URLs at it, so a real server prices orders
+ * exactly and offline. `close()` stops it.
+ */
+export async function startStaticPriceFeed() {
+  const spec = JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL("../../spec/data/rates/price-sources.json", import.meta.url)),
+      "utf8",
+    ),
+  );
+  const body = JSON.stringify(spec.sources.find((source) => source.id === "static_mock").rates);
+  const server = http.createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(body);
+  });
+  const url = `http://127.0.0.1:${await listen(server)}/api/v3/simple/price`;
+  return {
+    env: { OPENRECEIVE_PRICE_FEED_PRIMARY_URL: url, OPENRECEIVE_PRICE_FEED_FALLBACK_URL: url },
+    close() {
+      server.close();
+    },
+  };
 }
 
 /** The fake wallet behind a TLS front; `ca` is the file workerd must trust. */

@@ -14,7 +14,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { promisify } from "node:util";
 import pg from "pg";
-import { freePort, startTlsWallet } from "../workers/harness.mjs";
+import { freePort, startStaticPriceFeed, startTlsWallet } from "../workers/harness.mjs";
 
 // @openreceive/medusa in a real Medusa 2: the Medusa trial's Widget Shop
 // server (trials/platforms/medusa/fixture/medusa, Medusa 2.23.0), with the
@@ -74,10 +74,99 @@ module.exports = defineConfig({
 })
 `;
 
+// A second region that sells in Australian dollars, with one product priced
+// only there (A$20) and free shipping, as a merchant would add it in the admin.
+// It runs before the plugin starts: the plugin reads the store's currencies once.
+const AUSTRALIA_SCRIPT = `import { ExecArgs } from "@medusajs/framework/types"
+import { Modules, ProductStatus } from "@medusajs/framework/utils"
+import {
+  createProductsWorkflow,
+  createRegionsWorkflow,
+  createShippingOptionsWorkflow,
+  createTaxRegionsWorkflow,
+  updateStoresWorkflow,
+} from "@medusajs/medusa/core-flows"
+
+export default async function australia({ container }: ExecArgs) {
+  const [store] = await container.resolve(Modules.STORE).listStores()
+  await updateStoresWorkflow(container).run({
+    input: {
+      selector: { id: store.id },
+      update: {
+        supported_currencies: [
+          { currency_code: "usd", is_default: true },
+          { currency_code: "aud" },
+        ],
+      },
+    },
+  })
+  await createRegionsWorkflow(container).run({
+    input: {
+      regions: [
+        { name: "Australia", currency_code: "aud", countries: ["au"], payment_providers: ["pp_system_default"] },
+      ],
+    },
+  })
+  await createTaxRegionsWorkflow(container).run({ input: [{ country_code: "au", provider_id: "tp_system" }] })
+  const fulfillment = container.resolve(Modules.FULFILLMENT)
+  const [set] = await fulfillment.listFulfillmentSets({ type: "shipping" })
+  const zone = await fulfillment.createServiceZones({
+    name: "Australia",
+    fulfillment_set_id: set.id,
+    geo_zones: [{ country_code: "au", type: "country" }],
+  })
+  const [profile] = await fulfillment.listShippingProfiles({ type: "default" })
+  await createShippingOptionsWorkflow(container).run({
+    input: [
+      {
+        name: "Free Shipping",
+        price_type: "flat",
+        provider_id: "manual_manual",
+        service_zone_id: zone.id,
+        shipping_profile_id: profile.id,
+        type: { label: "Free", description: "Ships in 5-7 days.", code: "free-au" },
+        prices: [{ currency_code: "aud", amount: 0 }],
+        rules: [
+          { attribute: "enabled_in_store", value: "true", operator: "eq" },
+          { attribute: "is_return", value: "false", operator: "eq" },
+        ],
+      },
+    ],
+  })
+  const [channel] = await container
+    .resolve(Modules.SALES_CHANNEL)
+    .listSalesChannels({ name: "Default Sales Channel" })
+  await createProductsWorkflow(container).run({
+    input: {
+      products: [
+        {
+          title: "Gauge",
+          handle: "gauge",
+          status: ProductStatus.PUBLISHED,
+          shipping_profile_id: profile.id,
+          options: [{ title: "Finish", values: ["Standard"] }],
+          variants: [
+            {
+              title: "Standard",
+              sku: "GAUGE",
+              manage_inventory: false,
+              options: { Finish: "Standard" },
+              prices: [{ amount: 20, currency_code: "aud" }],
+            },
+          ],
+          sales_channels: [{ id: channel.id }],
+        },
+      ],
+    },
+  })
+}
+`;
+
 let scratch;
 let app;
 let env;
 let relay;
+let priceFeed;
 let wallet;
 let medusa;
 let base;
@@ -125,9 +214,12 @@ before(
       filter: (source) => !source.split(path.sep).includes("node_modules"),
     });
     writeFileSync(path.join(app, "medusa-config.ts"), MEDUSA_CONFIG);
+    writeFileSync(path.join(app, "src/scripts/australia.ts"), AUSTRALIA_SCRIPT);
 
     relay = await startTlsWallet(relayUrl, scratch);
     wallet = relay.wallet;
+    // Prices from the shared static table, so the A$20 Gauge costs exactly 25,000 sats.
+    priceFeed = await startStaticPriceFeed();
     const url = new URL(databaseUrl);
     url.searchParams.set("sslmode", "disable");
     env = {
@@ -135,6 +227,7 @@ before(
       DATABASE_URL: url.toString(),
       NWC_URI: wallet.nwcUri,
       NODE_EXTRA_CA_CERTS: relay.ca,
+      ...priceFeed.env,
       STORE_CORS: "http://localhost:8000",
       ADMIN_CORS: "http://localhost:9000",
       AUTH_CORS: "http://localhost:9000",
@@ -171,6 +264,7 @@ before(
     ]);
     await run("npx", ["medusa", "db:migrate"]);
     await run("npx", ["medusa", "exec", "./src/scripts/seed.ts"]);
+    await run("npx", ["medusa", "exec", "./src/scripts/australia.ts"]);
     await run("npx", [
       "medusa",
       "exec",
@@ -203,6 +297,7 @@ after(async () => {
   }
   await db?.end();
   relay?.close();
+  priceFeed?.close();
   if (scratch) rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -224,10 +319,18 @@ function must(result, label) {
   return result.body;
 }
 
-/** A cart with one product, an address and the free shipping, and a payment session with `provider`. */
-async function openCart(handle, provider = PROVIDER) {
+const US_ADDRESS = { city: "Portland", province: "OR", postal_code: "97201", country_code: "us" };
+const AU_ADDRESS = { city: "Sydney", province: "NSW", postal_code: "2000", country_code: "au" };
+
+/**
+ * A cart with one product, an address and the free shipping, and a payment
+ * session with `provider`, in the region (and its currency) of `place`.
+ */
+async function openCart(handle, provider = PROVIDER, place = US_ADDRESS) {
   const { regions } = must(await store("/store/regions"), "regions");
-  const region = regions[0];
+  const region = regions.find((item) =>
+    item.countries.some((country) => country.iso_2 === place.country_code),
+  );
   const { products } = must(
     await store(`/store/products?handle=${handle}&region_id=${region.id}`),
     "products",
@@ -247,10 +350,7 @@ async function openCart(handle, provider = PROVIDER) {
     first_name: "Widget",
     last_name: "Buyer",
     address_1: "1 Main Street",
-    city: "Portland",
-    province: "OR",
-    postal_code: "97201",
-    country_code: "us",
+    ...place,
   };
   must(
     await store(`/store/carts/${cart.id}`, {
@@ -340,6 +440,17 @@ test("a payment session gets a Lightning invoice for the cart, and asking again 
   assert.equal(again.status, 201, JSON.stringify(again.body));
   assert.equal(again.body.checkout.payment_hash, checkout.payment_hash);
   paid = { ...cart, paymentHash: checkout.payment_hash };
+});
+
+test("a cart in Australian dollars is quoted in AUD at the AUD price", { skip }, async () => {
+  const cart = await openCart("gauge", PROVIDER, AU_ADDRESS);
+  const created = await openreceive("checkouts", { reference: cart.sessionId });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const checkout = created.body.checkout;
+  // The Gauge is A$20 and the static table prices BTC at A$80,000: 25,000 sats.
+  assert.deepEqual(checkout.fiat_quote.fiat, { currency: "AUD", value: "20.00" });
+  assert.equal(checkout.fiat_quote.btc_fiat_price, "80000.00");
+  assert.equal(checkout.amount_msats, 25_000_000);
 });
 
 test("the routes refuse an unknown session, another provider's session and a call without the publishable key", {

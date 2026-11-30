@@ -62,7 +62,7 @@ class OpenReceiveCommon(TransactionCase):
     def app(self):
         return runtime.get_app(self.env, database=self.database())
 
-    def make_transaction(self, amount=12.0):
+    def make_transaction(self, amount=12.0, currency=None):
         Transaction = self.env["payment.transaction"].sudo()
         return Transaction.create(
             {
@@ -70,7 +70,7 @@ class OpenReceiveCommon(TransactionCase):
                 "payment_method_id": self.method.id,
                 "reference": Transaction._compute_reference(const.CODE, prefix="ORTEST"),
                 "amount": amount,
-                "currency_id": self.usd.id,
+                "currency_id": (currency or self.usd).id,
                 "partner_id": self.partner.id,
                 "operation": "online_redirect",
                 "landing_route": "/",

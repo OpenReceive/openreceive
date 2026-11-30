@@ -7,6 +7,10 @@ namespace OpenReceiveHikaShop\Tests;
 use OpenReceiveHikaShop\Amounts;
 use OpenReceiveHikaShop\Codes;
 use OpenReceiveHikaShop\Grants;
+use OpenReceiveHikaShop\Runtime;
+use OpenReceive\Rates\StaticPriceProvider;
+use OpenReceive\Server\Service;
+use OpenReceive\Testing\FakeWallet;
 use PHPUnit\Framework\TestCase;
 
 /** The plugin's pure parts: the session's grants, order totals and the sealed codes. */
@@ -82,5 +86,18 @@ final class GrantsAmountsCodesTest extends TestCase
     {
         $this->expectException(\RuntimeException::class);
         Codes::seal('nostr+walletconnect://x', '');
+    }
+
+    public function testAnOrderInAustralianDollarsIsQuotedInAustralianDollars(): void
+    {
+        // A shop whose main currency is AUD (id 2), with USD published too.
+        $codes = Runtime::currencyCodes([['currency_id' => '1', 'currency_code' => 'USD'], ['currency_id' => '2', 'currency_code' => 'aud']], 2);
+        $this->assertSame(['AUD', 'USD'], $codes);
+        // What Host::amountFor sends for an order of A$20.00 in that currency.
+        $amount = ['currency' => 'AUD', 'value' => Amounts::total('20.00000', 2)];
+        $quote = (new Service(new FakeWallet(), new StaticPriceProvider(), [], $codes))->prepareCheckout(['amount' => $amount]);
+        // The static price is BTC/AUD 80000.00: A$20.00 is 25,000 sats.
+        $this->assertSame(25_000_000, $quote['amount_msats']);
+        $this->assertSame(['currency' => 'AUD', 'value' => '20.00'], $quote['fiat_quote']['fiat']);
     }
 }

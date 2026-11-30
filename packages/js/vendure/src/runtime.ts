@@ -321,7 +321,11 @@ async function startOrder(ctx: RequestContext, req: RouteRequest): Promise<Respo
     throw new HttpError(404, "NOT_FOUND", "This session has no active order.");
   }
   if (order.state === "AddingItems") {
-    const moved = await orders.transitionToState(ctx, order.id, "ArrangingPayment");
+    const moved = await orders.transitionToState(
+      await inOrderCurrency(ctx, order),
+      order.id,
+      "ArrangingPayment",
+    );
     if (isErrorResult(moved)) {
       throw new HttpError(409, "CONFLICT", moved.transitionError ?? moved.message);
     }
@@ -439,9 +443,25 @@ function trackedPlaceOrder(reference: string): Promise<void> {
 }
 
 /**
- * A request context for the order's own channel, as Vendure's payment plugins
- * build one for a webhook. By the channel's token, so Vendure loads the
- * channel with its tax zones, which pricing the order needs.
+ * The request's context, in the order's own currency. Vendure prices an order
+ * again in the context's currency when it changes state, and a request without
+ * `?currencyCode=` is in the channel's default: an A$20.00 order in a US dollar
+ * channel would become a US dollar order.
+ */
+async function inOrderCurrency(ctx: RequestContext, order: Order): Promise<RequestContext> {
+  if (ctx.currencyCode === order.currencyCode) return ctx;
+  return get(RequestContextService).create({
+    apiType: ctx.apiType,
+    channelOrToken: ctx.channel,
+    languageCode: ctx.languageCode,
+    currencyCode: order.currencyCode,
+  });
+}
+
+/**
+ * A request context for the order's own channel and currency, as Vendure's
+ * payment plugins build one for a webhook. By the channel's token, so Vendure
+ * loads the channel with its tax zones, which pricing the order needs.
  */
 async function adminContext(order: Order): Promise<RequestContext> {
   const channels = order.channels ?? [];
@@ -449,6 +469,7 @@ async function adminContext(order: Order): Promise<RequestContext> {
     channels.find((candidate) => candidate.code !== "__default_channel__") ?? channels[0];
   return get(RequestContextService).create({
     apiType: "admin",
+    currencyCode: order.currencyCode,
     ...(channel === undefined ? {} : { channelOrToken: channel.token }),
   });
 }

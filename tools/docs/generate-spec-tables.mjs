@@ -2,7 +2,8 @@
 
 // Generates the route/error markdown tables that docs restate from the spec.
 // The spec is the single source: this script reads
-// spec/openapi/openreceive-http.v1.yaml and spec/schemas/error.schema.json and
+// spec/openapi/openreceive-http.v1.yaml, spec/schemas/error.schema.json and
+// spec/data/rates/price-sources.json (the currencies the price feeds quote) and
 // rewrites the content between `<!-- generated:<name> -->` /
 // `<!-- /generated:<name> -->` markers in the registered docs files.
 // Hand-written prose outside the markers is never touched.
@@ -20,12 +21,14 @@ const check = process.argv.includes("--check");
 
 const OPENAPI_PATH = "spec/openapi/openreceive-http.v1.yaml";
 const ERROR_SCHEMA_PATH = "spec/schemas/error.schema.json";
+const PRICE_SOURCES_PATH = "spec/data/rates/price-sources.json";
 const HTTP_METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 
 // Which generated blocks each docs file must carry.
 const targets = {
   "docs/guides/api-reference.md": ["routes", "error-codes", "route-errors"],
   "docs/internal/shipped-routes.md": ["route-list"],
+  "docs/guides/currencies.md": ["price-currencies"],
 };
 
 const GENERATED_NOTE =
@@ -200,8 +203,35 @@ function buildBlocks() {
     operations.map((entry) => [routeCell(entry, serverPrefix), operationSummary(entry)]),
   );
 
+  // The fiat currencies both live price feeds quote, read from the primary
+  // feed's vs_currencies; the fallback must ask for the same list.
+  const sources = JSON.parse(readFile(PRICE_SOURCES_PATH)).sources;
+  const feedCurrencies = (id) => {
+    const source = sources.find((entry) => entry.id === id);
+    assert(source, `${PRICE_SOURCES_PATH}: no ${id} source`);
+    return new URL(source.url).searchParams.get("vs_currencies").split(",");
+  };
+  const currencies = feedCurrencies("primary");
+  assert(
+    currencies.join(",") === feedCurrencies("fallback").join(","),
+    `${PRICE_SOURCES_PATH}: the primary and fallback feeds quote different currencies`,
+  );
+  const names = new Intl.DisplayNames(["en"], { type: "currency" });
+  const priceCurrencies = [
+    `The price feeds quote these ${currencies.length} currencies:`,
+    "",
+    table(
+      ["Code", "Currency"],
+      currencies
+        .map((code) => code.toUpperCase())
+        .sort()
+        .map((code) => [`\`${code}\``, names.of(code)]),
+    ),
+  ].join("\n");
+
   return {
     routes,
+    "price-currencies": priceCurrencies,
     "route-errors": routeErrors,
     "error-codes": errorCodesBlock,
     "route-list": routeList,

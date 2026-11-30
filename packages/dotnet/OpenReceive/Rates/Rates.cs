@@ -32,6 +32,8 @@ public static partial class Rates
     public const int PriceFeedPrimaryTimeoutMs = 5000;
     public const string StaticPriceSourceId = "static_mock";
     public const string StaticBtcUsdPrice = "50000.00";
+    /// <summary>A second static currency, so every store's tests can price an order that is not in US dollars.</summary>
+    public const string StaticBtcAudPrice = "80000.00";
     public const string PriceFeedVsCurrencies = "usd,aed,ars,aud,bdt,bhd,bmd,brl,cad,chf,clp,cny,czk,dkk,eur,gbp,gel,hkd,huf,idr,ils,inr,jpy,krw,kwd,lkr,mmk,mxn,myr,ngn,nok,nzd,php,pkr,pln,rub,sar,sek,sgd,thb,try,twd,uah,vnd,zar";
     public const string SimplePriceBaseUrl = "https://api.coingecko.com/api/v3/simple/price";
     public const string PrimaryPriceFeedUrl = SimplePriceBaseUrl + "?ids=bitcoin&vs_currencies=" + PriceFeedVsCurrencies;
@@ -51,8 +53,12 @@ public static partial class Rates
         return currency.ToLowerInvariant();
     }
 
-    public static string StaticBtcFiatPrice(string currency) =>
-        NormalizeFiatCurrency(currency) == "usd" ? StaticBtcUsdPrice : throw new ArgumentException($"unsupported static fiat currency: {currency}");
+    public static string StaticBtcFiatPrice(string currency) => NormalizeFiatCurrency(currency) switch
+    {
+        "usd" => StaticBtcUsdPrice,
+        "aud" => StaticBtcAudPrice,
+        _ => throw new ArgumentException($"unsupported static fiat currency: {currency}"),
+    };
 
     /// <summary>Strict select: every requested currency must be present and well formed.</summary>
     public static IReadOnlyDictionary<string, string> ParseSimplePriceResponse(JsonNode? response, IEnumerable<string> currencies)
@@ -154,7 +160,7 @@ public static partial class Rates
     }
 }
 
-/// <summary>Serves the fixed static_mock table (BTC/USD 50000.00): tests, docs, the testkit demo mode.</summary>
+/// <summary>Serves the fixed static_mock table (BTC/USD 50000.00, BTC/AUD 80000.00): tests, docs, the testkit demo mode.</summary>
 public sealed class StaticPriceProvider : IPriceProvider
 {
     public string Source => Rates.StaticPriceSourceId;

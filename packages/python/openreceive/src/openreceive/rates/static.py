@@ -1,4 +1,4 @@
-"""The fixed static_mock table (BTC/USD 50000.00) — the one price fixture
+"""The fixed static_mock table (BTC/USD 50000.00, BTC/AUD 80000.00) — the one price fixture
 every engine's testkit shares: a $1.00 button is 2,000 sats."""
 
 from __future__ import annotations

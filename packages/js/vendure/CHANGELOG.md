@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: an order in a channel's second currency (for example AUD in a USD
+  channel) stays in that currency. Vendure prices an order again in the
+  request's currency when it moves to payment, and the plugin's order route
+  ran in the channel's default; it now uses the order's own currency, for
+  the move and for the settled payment it adds.
+
 ## 0.6.6 - 2026-11-29
 
 - No changes to the plugin's own code. Released with the complete 0.6.6

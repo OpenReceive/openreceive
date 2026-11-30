@@ -202,7 +202,7 @@ def doctor(env: Any) -> tuple[bool, list[str]]:
 
     if codes.get(const.NWC_KEY) and report.ok:
         try:
-            service = runtime.build_service(codes, runtime.company_currencies(env))
+            service = runtime.build_service(codes, runtime.price_currencies(env))
         except Exception as error:
             lines.append(f"engine: {sanitize_failure_message(error)}")
             return False, lines
@@ -213,7 +213,7 @@ def doctor(env: Any) -> tuple[bool, list[str]]:
             lines.append(f"engine: the wallet check has not passed ({pending})")
             return False, lines
         price = service.price_provider
-        for currency in runtime.company_currencies(env):
+        for currency in runtime.price_currencies(env):
             try:
                 rate = price.btc_fiat_price(currency) if price else None
                 lines.append(f"price feed: 1 BTC = {rate} {currency}")

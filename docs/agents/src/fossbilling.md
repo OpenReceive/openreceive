@@ -228,4 +228,5 @@ the entry for the web user's crontab, with this install's folder:
 - [Swap Refunds](https://openreceive.org/guides/swap-refunds.md)
 - [Lightning Swap Connect URI](https://openreceive.org/guides/lightning-swap-connect.md)
 - [Security](https://openreceive.org/guides/security.md)
+- [Currencies](https://openreceive.org/guides/currencies.md)
 - [Price Feeds](https://openreceive.org/guides/price-feeds.md)

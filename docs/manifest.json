@@ -378,6 +378,14 @@
       "public": true
     },
     {
+      "slug": "currencies",
+      "title": "Currencies",
+      "source_path": "docs/guides/currencies.md",
+      "category": "guide",
+      "audience": "developer",
+      "public": true
+    },
+    {
       "slug": "react-material-ui-recipe",
       "title": "React Material UI Recipe",
       "source_path": "docs/recipes/react-material-ui.md",

@@ -202,14 +202,14 @@ abstract class PluginTestCase extends WebTestCase
         return $user;
     }
 
-    /** A placed order of $12.50, waiting for its payment by $method. */
-    protected function placeOrder(?PaymentMethodInterface $method = null, int $amount = 1250, string $email = 'info@openreceive.org'): OrderInterface
+    /** A placed order of $12.50 (in hundredths of $currency), waiting for its payment by $method. */
+    protected function placeOrder(?PaymentMethodInterface $method = null, int $amount = 1250, string $email = 'info@openreceive.org', string $currency = 'USD'): OrderInterface
     {
         $method ??= $this->paymentMethod();
         $order = static::getContainer()->get('sylius.factory.order')->createNew();
         \assert($order instanceof OrderInterface);
         $order->setChannel($this->channel());
-        $order->setCurrencyCode('USD');
+        $order->setCurrencyCode($currency);
         $order->setLocaleCode('en_US');
         $order->setCustomer($this->customer($email));
         $order->setNumber(sprintf('%09d', random_int(1, 999_999_999)));
@@ -225,7 +225,7 @@ abstract class PluginTestCase extends WebTestCase
         $adjustment->setAmount($amount);
         $order->addAdjustment($adjustment);
 
-        $payment = static::getContainer()->get('sylius.factory.payment')->createWithAmountAndCurrencyCode($amount, 'USD');
+        $payment = static::getContainer()->get('sylius.factory.payment')->createWithAmountAndCurrencyCode($amount, $currency);
         \assert($payment instanceof PaymentInterface);
         $payment->setMethod($method);
         $payment->setState(PaymentInterface::STATE_NEW);

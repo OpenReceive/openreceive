@@ -11,8 +11,11 @@ declare module "@vendure/core" {
   }
 
   export class RequestContext {
-    readonly apiType: string;
+    readonly apiType: "admin" | "shop";
+    readonly channel: Channel;
     readonly channelId: ID;
+    readonly currencyCode: string;
+    readonly languageCode: string;
     readonly activeUserId: ID | undefined;
     readonly session: CachedSession | undefined;
   }
@@ -139,7 +142,9 @@ declare module "@vendure/core" {
   export class RequestContextService {
     create(config: {
       readonly apiType: "admin" | "shop";
-      readonly channelOrToken?: string;
+      readonly channelOrToken?: Channel | string;
+      readonly languageCode?: string;
+      readonly currencyCode?: string;
     }): Promise<RequestContext>;
   }
 

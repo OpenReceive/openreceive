@@ -117,6 +117,17 @@ final class Shop
         return [$orderId, $transactionId, $code];
     }
 
+    /**
+     * Adds a currency to the sales channel and places the orders made after
+     * this in it, as a shop that sells in that currency does.
+     */
+    public function sellIn(string $isoCode): void
+    {
+        $this->currency = bin2hex(random_bytes(16));
+        $this->insert('currency', ['id' => hex2bin($this->currency), 'iso_code' => $isoCode]);
+        $this->insert('sales_channel_currency', ['sales_channel_id' => hex2bin(self::SALES_CHANNEL), 'currency_id' => hex2bin($this->currency)]);
+    }
+
     /** A further transaction on the order, newer than its others. */
     public function transaction(string $orderId, string $state = 'open', ?string $method = null, string $amount = '{"unitPrice":23.99,"quantity":1,"totalPrice":23.99,"calculatedTaxes":[]}'): string
     {

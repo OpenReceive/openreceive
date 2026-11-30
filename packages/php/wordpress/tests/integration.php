@@ -154,6 +154,24 @@ try {
     $check((new ReflectionProperty(Plugin::class, 'engine'))->getValue() === null, 'availability builds no engine: no wallet preflight, no price feed');
     update_option('woocommerce_currency', 'KES');
     $check(!$gateway->is_available(), 'a currency the price feeds never quote hides the gateway');
+    // A shop that sells in Australian dollars: the order is in AUD and is
+    // priced at the BTC/AUD rate (80000.00 in testkit mode), never read as
+    // US dollars. A$5.00 is 6,250 sats; $5.00 would be 10,000.
+    update_option('woocommerce_currency', 'AUD');
+    Plugin::resetEngine();
+    $check($gateway->is_available(), 'gateway available for AUD');
+    $audOrder = $makeOrder();
+    $check($audOrder->get_currency() === 'AUD' && $audOrder->get_total() === '5.00', 'order in the shop currency: ' . $audOrder->get_currency() . ' ' . $audOrder->get_total());
+    $_COOKIE['openreceive_pay_' . $audOrder->get_id()] = OrderHost::cookie($audOrder, time() + 3600);
+    $audCreated = $dispatch('/checkouts', ['reference' => (string) $audOrder->get_id()]);
+    $check($audCreated->get_status() === 201, 'AUD create route: ' . wp_json_encode($audCreated->get_data()));
+    $audCheckout = $audCreated->get_data()['checkout'];
+    $check($audCheckout['fiat_quote']['fiat'] === ['currency' => 'AUD', 'value' => '5.00'] && $audCheckout['fiat_quote']['btc_fiat_price'] === '80000.00', 'AUD quote: ' . wp_json_encode($audCheckout['fiat_quote']));
+    $check($audCheckout['amount_msats'] === 6_250_000, 'A$5.00 is 6,250 sats: ' . $audCheckout['amount_msats']);
+    ob_start(); $gateway->receipt_page($audOrder->get_id()); $audMarkup = ob_get_clean();
+    $check(str_contains($audMarkup, 'resume-payment-hash="' . $audCheckout['payment_hash'] . '"'), 'AUD order-pay page resumes its invoice');
+    unset($_COOKIE['openreceive_pay_' . $audOrder->get_id()]);
+    $audOrder->delete(true);
 } finally {
     update_option('woocommerce_currency', $currency);
     Plugin::resetEngine();

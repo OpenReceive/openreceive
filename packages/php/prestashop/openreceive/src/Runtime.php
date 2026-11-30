@@ -162,8 +162,19 @@ final class Runtime
     {
         $default = (int) \Configuration::get('PS_CURRENCY_DEFAULT');
         $rows = \Db::getInstance()->executeS('SELECT id_currency, iso_code FROM `' . _DB_PREFIX_ . 'currency` WHERE active = 1 AND deleted = 0 ORDER BY id_currency');
+        return self::currencyCodes(is_array($rows) ? $rows : [], $default);
+    }
+
+    /**
+     * The ISO codes of currency rows, the default first; USD when there are none.
+     *
+     * @param array<array-key, mixed> $rows rows of id_currency and iso_code
+     * @return list<string>
+     */
+    public static function currencyCodes(array $rows, int $default): array
+    {
         $codes = [];
-        foreach (is_array($rows) ? $rows : [] as $row) {
+        foreach ($rows as $row) {
             $code = strtoupper((string) $row['iso_code']);
             (int) $row['id_currency'] === $default ? array_unshift($codes, $code) : $codes[] = $code;
         }

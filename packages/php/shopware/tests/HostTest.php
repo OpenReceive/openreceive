@@ -35,6 +35,22 @@ final class HostTest extends TestCase
         self::assertStringStartsWith('Order ', (string) ($amount['description'] ?? ''));
     }
 
+    public function testAnOrderInAustralianDollarsIsQuotedInAustralianDollars(): void
+    {
+        $shop = $this->plugin->shop;
+        $shop->sellIn('AUD');
+        self::assertSame(['AUD', 'USD'], $this->plugin->runtime->currencies());
+        [$order] = $shop->order(amount: '{"unitPrice":20,"quantity":1,"totalPrice":20,"calculatedTaxes":[]}');
+        $amount = $this->plugin->host->amountFor($order);
+        self::assertSame(['AUD', '20.00'], [$amount['currency'] ?? null, $amount['value'] ?? null]);
+        $answer = $this->plugin->createCheckout($order);
+        self::assertSame(201, $answer['status'], json_encode($answer['body']));
+        $checkout = $answer['body']['checkout'];
+        // The static price is BTC/AUD 80000.00: A$20.00 is 25,000 sats.
+        self::assertSame(25_000_000, $checkout['amount_msats']);
+        self::assertSame('AUD', $checkout['fiat_quote']['fiat']['currency'] ?? null, json_encode($checkout['fiat_quote'] ?? null));
+    }
+
     public function testNoAmountOnceTheOrderNoLongerWaits(): void
     {
         $shop = $this->plugin->shop;

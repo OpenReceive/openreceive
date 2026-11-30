@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../e2e/page-checks.ts";
 
 function wp(code: string): string {
@@ -24,30 +25,39 @@ test.afterAll(() => {
   );
 });
 
+function useCheckoutPage(content: string, permalinks: string): string {
+  const encoded = Buffer.from(content).toString("base64");
+  return wp(
+    `wp_update_post(["ID"=>wc_get_page_id("checkout"), "post_content"=>base64_decode("${encoded}")]); update_option("permalink_structure", "${permalinks}"); flush_rewrite_rules(); echo wc_get_checkout_url();`,
+  );
+}
+
+// Adds the $5.00 Safety Orange to the cart and fills the guest checkout form.
+async function fillGuestCheckout(page: Page, checkoutUrl: string): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Safety Orange", exact: true }).first().click();
+  await page.getByRole("button", { name: "Add to cart", exact: true }).click();
+  await page.goto(checkoutUrl);
+  await page.getByLabel("Email address", { exact: false }).first().fill("guest@example.test");
+  await page.getByLabel("First name", { exact: false }).first().fill("Demo");
+  await page.getByLabel("Last name", { exact: false }).first().fill("Payer");
+  const address = page.getByLabel("Address", { exact: true }).first();
+  if (await address.isVisible()) await address.fill("1 Demo Street");
+  const street = page.getByRole("textbox", { name: /Street address/ }).first();
+  if (await street.isVisible()) await street.fill("1 Demo Street");
+  const city = page.getByLabel(/City|Town/).first();
+  if (await city.isVisible()) await city.fill("Los Angeles");
+  const postcode = page.getByLabel(/ZIP Code|Postal code|Postcode/).first();
+  if (await postcode.isVisible()) await postcode.fill("90001");
+}
+
 for (const mode of ["blocks", "classic", "plain-permalinks", "swap-refund"] as const) {
   test(`guest ${mode} checkout`, async ({ page, browser }, testInfo) => {
-    const content = Buffer.from(
+    const checkoutUrl = useCheckoutPage(
       mode === "classic" ? "[woocommerce_checkout]" : original.content,
-    ).toString("base64");
-    const permalinks = mode === "plain-permalinks" ? "" : "/%postname%/";
-    const checkoutUrl = wp(
-      `wp_update_post(["ID"=>wc_get_page_id("checkout"), "post_content"=>base64_decode("${content}")]); update_option("permalink_structure", "${permalinks}"); flush_rewrite_rules(); echo wc_get_checkout_url();`,
+      mode === "plain-permalinks" ? "" : "/%postname%/",
     );
-    await page.goto("/");
-    await page.getByRole("link", { name: "Safety Orange", exact: true }).first().click();
-    await page.getByRole("button", { name: "Add to cart", exact: true }).click();
-    await page.goto(checkoutUrl);
-    await page.getByLabel("Email address", { exact: false }).first().fill("guest@example.test");
-    await page.getByLabel("First name", { exact: false }).first().fill("Demo");
-    await page.getByLabel("Last name", { exact: false }).first().fill("Payer");
-    const address = page.getByLabel("Address", { exact: true }).first();
-    if (await address.isVisible()) await address.fill("1 Demo Street");
-    const street = page.getByRole("textbox", { name: /Street address/ }).first();
-    if (await street.isVisible()) await street.fill("1 Demo Street");
-    const city = page.getByLabel(/City|Town/).first();
-    if (await city.isVisible()) await city.fill("Los Angeles");
-    const postcode = page.getByLabel(/ZIP Code|Postal code|Postcode/).first();
-    if (await postcode.isVisible()) await postcode.fill("90001");
+    await fillGuestCheckout(page, checkoutUrl);
     // The order page prints <openreceive-checkout> with its attributes before
     // the module script defines it, so the element is upgraded: it must still
     // prepare once, with nothing aborted (#137).
@@ -149,3 +159,39 @@ for (const mode of ["blocks", "classic", "plain-permalinks", "swap-refund"] as c
     await expect(page.getByText(/Thank you. Your order has been received./)).toBeVisible();
   });
 }
+
+// A shop whose currency is the Australian dollar (WooCommerce prints it as
+// $5.00, its AUD symbol): the order is in AUD and the invoice is priced at
+// the BTC/AUD rate (80000.00 in testkit mode), so it is 6,250 sats. Read as
+// US dollars it would be 10,000.
+test("guest checkout in an AUD shop", async ({ page }) => {
+  const currency = wp('echo get_option("woocommerce_currency");');
+  wp('update_option("woocommerce_currency", "AUD");');
+  try {
+    await fillGuestCheckout(page, useCheckoutPage(original.content, "/%postname%/"));
+    const invoiceResponse = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/openreceive/v1/checkouts") && response.status() === 201,
+    );
+    await page.getByRole("button", { name: /Place order/i }).click();
+    await expect(page).toHaveURL(/order-pay/);
+    const checkout = page.locator("openreceive-checkout");
+    await checkout
+      .getByRole("button", { name: /Bitcoin/ })
+      .first()
+      .click();
+    const { checkout: invoice } = await (await invoiceResponse).json();
+    expect(invoice.fiat_quote.fiat).toEqual({ currency: "AUD", value: "5.00" });
+    expect(invoice.fiat_quote.btc_fiat_price).toBe("80000.00");
+    expect(invoice.amount_msats).toBe(6_250_000);
+    await expect(checkout.getByRole("button", { name: /Copy invoice/i })).toBeVisible();
+    const settled = await page.request.post("/?rest_route=/openreceive/testkit/settle", {
+      data: { payment_hash: invoice.payment_hash },
+    });
+    expect(settled.ok()).toBeTruthy();
+    await expect(page).toHaveURL(/order-received/, { timeout: 60_000 });
+    await expect(page.getByText(/Thank you. Your order has been received./)).toBeVisible();
+  } finally {
+    wp(`update_option("woocommerce_currency", "${currency}");`);
+  }
+});

@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Vendure: an order in a channel's second currency stays in that
+  currency.** Moving the order to payment ran in the request's currency,
+  which is the channel's default when the request names none, so Vendure
+  priced an A$20.00 order again as a US dollar order before OpenReceive
+  quoted it. The plugin now moves the order, and adds its settled payment,
+  in the order's own currency.
+- **Odoo: a website pricelist in another currency can be paid.** The module
+  priced only the companies' currencies, so a USD company selling through an
+  AUD pricelist refused the payment. It now prices every active currency the
+  price feeds quote, the companies' first, builds a new engine when that list
+  changes, and hides the provider in a currency the feeds do not quote.
+
+### Added
+
+- **A Currencies guide** (`docs/guides/currencies.md`): how OpenReceive turns
+  an order total in the store's currency into an invoice, the 45 currencies the
+  price feeds quote (generated from `spec/data/rates/price-sources.json`), and
+  which currencies each store plugin accepts.
+- **Tests in Australian dollars for every store.** The static test prices add
+  BTC/AUD `80000.00` beside BTC/USD `50000.00` in all five engines. WooCommerce,
+  Easy Digital Downloads, Medusa, Vendure, Odoo, nopCommerce, Shopware, Sylius,
+  Paymenter and FOSSBilling price an AUD order through the plugin and the
+  engine; PrestaShop, HikaShop and Magento test their currency lists and
+  amounts with an engine quote. The WooCommerce browser suite buys an A$5.00
+  item and checks the invoice is 6,250 sats.
+
 ## 0.6.6 - 2026-11-29
 
 ### Fixed

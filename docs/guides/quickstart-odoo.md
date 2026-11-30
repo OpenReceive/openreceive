@@ -111,7 +111,7 @@ you gave it yourself stays. Skip the swap code for Bitcoin-only checkout.
 `doctor` checks the module and the Python package versions, each code as set
 or unset (never its value), the wallet, the tables, the provider in each
 company, the payment method, the checkout's files, the scheduled action, the
-price feed for each company's currency and the swap provider. It exits nonzero
+price feed for each currency the shop sells in and the swap provider. It exits nonzero
 when a check fails.
 
 One wallet serves the whole database: every company's OpenReceive provider

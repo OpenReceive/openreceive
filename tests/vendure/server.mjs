@@ -2,16 +2,22 @@
 // test starts it as its own process, so Node trusts the test relay's CA from
 // NODE_EXTRA_CA_CERTS. It runs its migrations (the plugin's included), seeds
 // a channel with free shipping, no tax and two products on its first start,
-// and runs the plugin's scheduled task itself rather than in a worker.
+// and runs the plugin's scheduled task itself rather than in a worker. The
+// channel also sells in Australian dollars, with the Bezel at A$20.00.
 import path from "node:path";
 import { OpenReceivePlugin } from "@openreceive/vendure/plugin";
 import {
   bootstrap,
+  ChannelService,
+  CurrencyCode,
   DefaultJobQueuePlugin,
   DefaultSchedulerPlugin,
   dummyPaymentHandler,
   LanguageCode,
   Product,
+  ProductVariant,
+  ProductVariantService,
+  RequestContextService,
   runMigrations,
   TransactionalConnection,
 } from "@vendure/core";
@@ -50,6 +56,11 @@ const config = {
   ],
 };
 
+// The plugin reads the channels' currencies once, on its first use, and its
+// scheduled task uses it once NWC_URI is set: the wallet code waits until the
+// shop sells in both currencies.
+const nwcUri = process.env.NWC_URI;
+delete process.env.NWC_URI;
 await runMigrations(config);
 const app = await bootstrap(config);
 if ((await app.get(TransactionalConnection).rawConnection.getRepository(Product).count()) === 0) {
@@ -67,4 +78,21 @@ if ((await app.get(TransactionalConnection).rawConnection.getRepository(Product)
     path.join(import.meta.dirname, "products.csv"),
   );
 }
+const ctx = await app.get(RequestContextService).create({ apiType: "admin" });
+const channels = app.get(ChannelService);
+const channel = await channels.getDefaultChannel(ctx);
+if (!channel.availableCurrencyCodes.includes(CurrencyCode.AUD)) {
+  await channels.update(ctx, {
+    id: channel.id,
+    availableCurrencyCodes: [CurrencyCode.USD, CurrencyCode.AUD],
+  });
+  const bezel = await app
+    .get(TransactionalConnection)
+    .rawConnection.getRepository(ProductVariant)
+    .findOneByOrFail({ sku: "bezel" });
+  await app
+    .get(ProductVariantService)
+    .update(ctx, [{ id: bezel.id, prices: [{ currencyCode: CurrencyCode.AUD, price: 2000 }] }]);
+}
+if (nwcUri !== undefined) process.env.NWC_URI = nwcUri;
 console.log("vendure test server ready");

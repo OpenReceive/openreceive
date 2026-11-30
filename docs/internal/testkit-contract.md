@@ -126,8 +126,11 @@ The provider knows nothing about the host's reference.
 ## The static price
 
 In testkit mode the engine's `StaticPriceProvider` sets prices: BTC/USD
-`50000.00`. Every stack's E2E asserts that a $5.00 button costs 10,000 sats. This
-is the one fixture shared across all languages and all price code.
+`50000.00` and BTC/AUD `80000.00`. Every stack's E2E asserts that a $5.00 button
+costs 10,000 sats. The AUD price lets a store's tests charge an order that is not
+in US dollars: A$20.00 costs 25,000 sats. Any other currency fails, as a
+currency the live feeds do not quote would. This is the one fixture shared across
+all languages and all price code.
 
 ## The `__testkit` control routes
 

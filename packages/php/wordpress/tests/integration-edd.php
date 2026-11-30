@@ -25,11 +25,11 @@ $scan = static function () use ($check): void {
 };
 $download = get_page_by_path('safety-orange-download', OBJECT, 'download');
 $check($download instanceof WP_Post, 'the demo seeded an Easy Digital Downloads download');
-$makeOrder = static function (int $userId = 0) use ($download): int {
+$makeOrder = static function (int $userId = 0, string $currency = 'USD') use ($download): int {
     $email = 'edd-' . wp_generate_uuid4() . '@example.test';
     $item = ['id' => $download->ID, 'quantity' => 1, 'options' => []];
     return (int) edd_insert_payment([
-        'price' => 7.0, 'user_email' => $email, 'purchase_key' => strtolower(md5($email)), 'currency' => 'USD',
+        'price' => 7.0, 'user_email' => $email, 'purchase_key' => strtolower(md5($email)), 'currency' => $currency,
         'downloads' => [$item], 'gateway' => EddGateway::ID, 'status' => 'pending',
         'user_info' => ['id' => $userId, 'email' => $email, 'first_name' => 'Demo', 'last_name' => 'Payer', 'discount' => 'none'],
         'cart_details' => [['name' => $download->post_title, 'id' => $download->ID, 'item_number' => $item, 'item_price' => 7.0, 'quantity' => 1, 'discount' => 0, 'subtotal' => 7.0, 'tax' => 0, 'fees' => [], 'price' => 7.0]],
@@ -58,6 +58,19 @@ try {
     $check((new ReflectionProperty(Plugin::class, 'engine'))->getValue() === null, 'offering the gateway builds no engine: no wallet preflight, no price feed');
     edd_update_option('currency', 'KES');
     $check(!isset(edd_get_enabled_payment_gateways()[EddGateway::ID]), 'a currency the price feeds never quote is not offered');
+    // A shop that sells in Australian dollars, beside a WooCommerce shop in
+    // US dollars: both currencies are priced, each at its own BTC rate.
+    // A$7.00 at the testkit's 80000.00 is 8,750 sats; $7.00 would be 14,000.
+    edd_update_option('currency', 'AUD');
+    Plugin::resetEngine();
+    $check(isset(edd_get_enabled_payment_gateways()[EddGateway::ID]), 'checkout offers the gateway in AUD');
+    $check(Plugin::engine()->service()->priceCurrencies() === ['USD', 'AUD'], 'both shops\' currencies are priced: ' . implode(', ', Plugin::engine()->service()->priceCurrencies()));
+    $audRef = EddOrderHost::reference($makeOrder(0, 'AUD'));
+    $audAmount = (new EddOrderHost())->amountFor($audRef);
+    $check(($audAmount['currency'] ?? null) === 'AUD' && ($audAmount['value'] ?? null) === '7.00', 'the EDD order is priced in AUD: ' . wp_json_encode($audAmount));
+    $audCheckout = Plugin::engine()->service()->createCheckout(['reference' => $audRef, 'amount' => $audAmount]);
+    $check($audCheckout['fiat_quote']['fiat'] === ['currency' => 'AUD', 'value' => '7.00'] && $audCheckout['fiat_quote']['btc_fiat_price'] === '80000.00', 'AUD quote: ' . wp_json_encode($audCheckout['fiat_quote']));
+    $check($audCheckout['amount_msats'] === 8_750_000, 'A$7.00 is 8,750 sats: ' . $audCheckout['amount_msats']);
 } finally {
     edd_update_option('currency', $currency);
     Plugin::resetEngine();

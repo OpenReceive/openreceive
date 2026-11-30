@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace PrestaShop\Module\OpenReceive\Tests;
 
+use OpenReceive\Rates\StaticPriceProvider;
+use OpenReceive\Server\Service;
+use OpenReceive\Testing\FakeWallet;
 use PHPUnit\Framework\TestCase;
 use PrestaShop\Module\OpenReceive\Amounts;
 use PrestaShop\Module\OpenReceive\Grants;
+use PrestaShop\Module\OpenReceive\Runtime;
 
 /**
  * The cookie's list of orders a browser may pay, the checkout's token check,
@@ -65,5 +69,18 @@ final class GrantsAndAmountsTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         Amounts::total(['-1.00'], 2);
+    }
+
+    public function testAnOrderInAustralianDollarsIsQuotedInAustralianDollars(): void
+    {
+        // A shop whose default currency is AUD (id 3), selling in USD too.
+        $codes = Runtime::currencyCodes([['id_currency' => '1', 'iso_code' => 'usd'], ['id_currency' => '3', 'iso_code' => 'AUD']], 3);
+        $this->assertSame(['AUD', 'USD'], $codes);
+        // What Host::amountFor sends for an order of A$20.00 in that currency.
+        $amount = ['currency' => 'AUD', 'value' => Amounts::total(['20.000000'], 2)];
+        $quote = (new Service(new FakeWallet(), new StaticPriceProvider(), [], $codes))->prepareCheckout(['amount' => $amount]);
+        // The static price is BTC/AUD 80000.00: A$20.00 is 25,000 sats.
+        $this->assertSame(25_000_000, $quote['amount_msats']);
+        $this->assertSame(['currency' => 'AUD', 'value' => '20.00'], $quote['fiat_quote']['fiat']);
     }
 }

@@ -22,6 +22,9 @@ export const OPENRECEIVE_STATIC_PRICE_SOURCE_ID = "static_mock" as const;
 export const OPENRECEIVE_STATIC_BTC_FIAT_RATES = {
   bitcoin: {
     usd: "50000.00",
+    // A second currency, so every store's tests can price an order that is
+    // not in US dollars end to end.
+    aud: "80000.00",
   },
 } as const;
 

@@ -257,6 +257,17 @@ final class Runtime
         self::hikashop();
         $main = (int) hikashop_config()->get('main_currency', 1);
         $rows = self::connection()->query('SELECT currency_id, currency_code FROM ' . self::prefix() . 'hikashop_currency WHERE currency_published = 1 ORDER BY currency_id');
+        return self::currencyCodes($rows, $main);
+    }
+
+    /**
+     * The ISO codes of currency rows, the main currency first; USD when there are none.
+     *
+     * @param array<array-key, mixed> $rows rows of currency_id and currency_code
+     * @return list<string>
+     */
+    public static function currencyCodes(array $rows, int $main): array
+    {
         $codes = [];
         foreach ($rows as $row) {
             $code = strtoupper((string) $row['currency_code']);

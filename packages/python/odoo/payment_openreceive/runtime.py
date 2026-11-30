@@ -26,6 +26,7 @@ from typing import Any
 from odoo import SUPERUSER_ID, api
 from odoo.modules.registry import Registry
 
+from openreceive.rates import PRICE_FEED_CURRENCIES
 from openreceive.server import HookContext, Host, OpenReceiveApp, Service
 from openreceive.server.service import sanitize_failure_message
 from openreceive.storage import PaymentSettlement
@@ -178,9 +179,27 @@ def build_app(
     )
 
 
-def company_currencies(env: api.Environment) -> list[str]:
-    names = env["res.company"].sudo().search([]).mapped("currency_id.name")
-    return sorted({str(name) for name in names if name}) or ["USD"]
+def price_currencies(env: api.Environment) -> list[str]:
+    """Every currency a buyer can be charged in: the companies' own first,
+    then each other active currency the price feeds quote, since a website
+    pricelist can sell in any active currency."""
+    companies = sorted(
+        {
+            str(name)
+            for name in env["res.company"].sudo().search([]).mapped("currency_id.name")
+            if name
+        }
+    )
+    active = env["res.currency"].sudo().search([("active", "=", True)]).mapped("name")
+    others = sorted(
+        {str(name) for name in active if name and is_quoted(str(name))} - set(companies)
+    )
+    return [*companies, *others] or ["USD"]
+
+
+def is_quoted(currency: str) -> bool:
+    """The price feeds quote BTC in this currency."""
+    return currency.lower() in PRICE_FEED_CURRENCIES
 
 
 def get_app(env: api.Environment, database: Database | None = None) -> OpenReceiveApp:
@@ -190,7 +209,9 @@ def get_app(env: api.Environment, database: Database | None = None) -> OpenRecei
     codes = read_codes(env.cr)
     if not codes.get(const.NWC_KEY) and SERVICE_FACTORY is None:
         raise NotConfigured(const.NOT_CONFIGURED_MESSAGE)
-    revision = codes_revision(codes)
+    currencies = price_currencies(env)
+    # A currency the shop starts selling in builds a new engine too.
+    revision = f"{codes_revision(codes)}:{','.join(currencies)}"
     cached = _apps.get(dbname)
     if cached is not None and cached[0] == revision and database is None:
         return cached[1]
@@ -198,7 +219,7 @@ def get_app(env: api.Environment, database: Database | None = None) -> OpenRecei
         cached = _apps.get(dbname)
         if cached is not None and cached[0] == revision and database is None:
             return cached[1]
-        app = build_app(database or Database(dbname), codes, company_currencies(env))
+        app = build_app(database or Database(dbname), codes, currencies)
         if database is None:
             _apps[dbname] = (revision, app)
         return app

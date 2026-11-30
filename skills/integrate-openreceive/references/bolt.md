@@ -299,6 +299,7 @@ enough.
 - https://openreceive.org/guides/swap-refunds.md — the refund flow, and the route back to it
 - https://openreceive.org/guides/lightning-swap-connect.md — what an `LSC_URI_*` code actually is
 - https://openreceive.org/guides/environment-variables.md — every variable, and what is deliberately not one
+- https://openreceive.org/guides/currencies.md — supported currencies
 - https://openreceive.org/guides/price-feeds.md — where the fiat→sats rate comes from
 - https://openreceive.org/guides/rate-limiting.md — before a public shop goes live
 - https://openreceive.org/guides/security.md and https://openreceive.org/guides/deploying.md — before this goes anywhere real

@@ -33,7 +33,8 @@ module OpenReceive
 
     STATIC_BTC_FIAT_RATES = {
       "bitcoin" => {
-        "usd" => "50000.00"
+        "usd" => "50000.00",
+        "aud" => "80000.00"
       }.freeze
     }.freeze
 

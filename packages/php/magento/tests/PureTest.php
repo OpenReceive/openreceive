@@ -11,6 +11,9 @@ use OpenReceive\Payment\Model\CronStatus;
 use OpenReceive\Payment\Model\Endpoint;
 use OpenReceive\Payment\Model\Grants;
 use OpenReceive\Payment\Model\PayToken;
+use OpenReceive\Magento\Vendor\OpenReceive\Rates\StaticPriceProvider;
+use OpenReceive\Magento\Vendor\OpenReceive\Server\Service;
+use OpenReceive\Magento\Vendor\OpenReceive\Testing\FakeWallet;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -115,5 +118,17 @@ class PureTest extends TestCase
         $this->assertStringContainsString('last ran', (string) CronStatus::warning($now - CronStatus::STALE_SECONDS, $now));
         $this->assertStringContainsString('bin/magento cron:install', CronStatus::describe(0, $now));
         $this->assertStringContainsString('over 15 minutes ago', CronStatus::describe($now - 3600, $now));
+    }
+
+    public function testAnOrderInAustralianDollarsIsQuotedInAustralianDollars(): void
+    {
+        // What Host::amountFor sends for an order whose grand total is A$20.00
+        // in its order currency, to an engine whose currencies list the store's AUD.
+        $amount = ['currency' => 'AUD', 'value' => Amounts::total('20.0000')];
+        $service = new Service(new FakeWallet(), new StaticPriceProvider(), [], ['USD', 'AUD']);
+        $quote = $service->prepareCheckout(['amount' => $amount]);
+        // The static price is BTC/AUD 80000.00: A$20.00 is 25,000 sats.
+        $this->assertSame(25_000_000, $quote['amount_msats']);
+        $this->assertSame(['currency' => 'AUD', 'value' => '20.00'], $quote['fiat_quote']['fiat']);
     }
 }

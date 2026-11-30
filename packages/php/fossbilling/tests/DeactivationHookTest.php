@@ -7,36 +7,6 @@ declare(strict_types=1);
 // loaded, and keep to what a FOSSBilling 0.8.0 install has: no extension
 // repository (that class arrived in 0.8.5).
 
-namespace Pimple {
-    if (!class_exists(Container::class)) {
-        class Container implements \ArrayAccess
-        {
-            /** @var array<string, mixed> */
-            private array $values = [];
-
-            public function offsetExists(mixed $offset): bool
-            {
-                return isset($this->values[$offset]);
-            }
-
-            public function offsetGet(mixed $offset): mixed
-            {
-                return $this->values[$offset];
-            }
-
-            public function offsetSet(mixed $offset, mixed $value): void
-            {
-                $this->values[$offset] = $value;
-            }
-
-            public function offsetUnset(mixed $offset): void
-            {
-                unset($this->values[$offset]);
-            }
-        }
-    }
-}
-
 namespace FOSSBilling {
     if (!interface_exists(InjectionAwareInterface::class)) {
         interface InjectionAwareInterface
@@ -46,6 +16,8 @@ namespace FOSSBilling {
 }
 
 namespace {
+    require_once __DIR__ . '/Fixtures/Pimple.php';
+
     if (!class_exists('Box_Event')) {
         class Box_Event
         {

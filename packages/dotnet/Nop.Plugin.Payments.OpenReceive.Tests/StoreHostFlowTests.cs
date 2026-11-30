@@ -40,14 +40,16 @@ public sealed class StoreHostFlowTests : IAsyncLifetime
         collection.AddSingleton<IStoreOrders>(_orders);
         collection.AddSingleton(new PaymentGrants(new EphemeralDataProtectionProvider()));
         _services = collection.BuildServiceProvider();
+        // The store's quotable currencies, as StoreRuntime builds them: USD, EUR, AUD.
+        var currencies = OrderRules.PriceCurrencies(_orders.PrimaryCurrency, await _orders.StoreCurrencyCodesAsync());
         var service = await Service.CreateAsync(_wallet, new ServiceOptions
         {
             PriceProvider = new StaticPriceProvider(),
-            PriceCurrencies = new[] { "USD" },
+            PriceCurrencies = currencies,
             SwapProviders = Array.Empty<ISwapProvider>(),
             Environment = new Dictionary<string, string?>(),
         });
-        var host = new StoreHost(_services, _accessor, () => new[] { "USD" });
+        var host = new StoreHost(_services, _accessor, () => currencies);
         _engine = new Engine(host, new SqlPaymentRepository(_database), service, new EngineOptions { Prefix = OpenReceiveDefaults.ApiPrefix });
         _orders.Add(OrderRulesTests.NewOrder(id: 7, total: 10m));
         _orders.CurrentCustomerId = 41;
@@ -99,6 +101,21 @@ public sealed class StoreHostFlowTests : IAsyncLifetime
     }
 
     private Task<bool> SettleAsync(string hash) => _engine.SettleAsync(new SettlementEvent(hash, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), null));
+
+    [Fact]
+    public async Task AnOrderInAustralianDollarsIsQuotedInAud()
+    {
+        // nopCommerce keeps the total in the primary currency (US$12.50) with the rate the
+        // customer checked out at (1.6): A$20.00, at the static 80000.00 BTC/AUD.
+        _orders.Add(OrderRulesTests.NewOrder(id: 8, total: 12.50m, currency: "AUD", rate: 1.6m));
+        var (status, created) = await PostAsync("/checkouts", new JsonObject { ["reference"] = "8" });
+        Assert.Equal(HttpStatusCode.Created, status);
+        var checkout = created["checkout"]!;
+        Assert.Equal(25_000_000, checkout["amount_msats"]!.GetValue<long>());
+        Assert.Equal("AUD", checkout["fiat_quote"]!["fiat"]!["currency"]!.GetValue<string>());
+        Assert.Equal("20.00", checkout["fiat_quote"]!["fiat"]!["value"]!.GetValue<string>());
+        Assert.Equal("80000.00", checkout["fiat_quote"]!["btc_fiat_price"]!.GetValue<string>());
+    }
 
     [Fact]
     public async Task TheOrdersCustomerPaysAndTheOrderIsMarkedPaid()

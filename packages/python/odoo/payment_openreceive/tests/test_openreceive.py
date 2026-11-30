@@ -47,6 +47,41 @@ class TestOpenReceive(OpenReceiveCommon):
         tx.with_context(payment_safe_write=True)._set_done()
         self.assertIsNone(host.amount_for(tx.reference), "A paid transaction mints nothing.")
 
+    def test_a_pricelist_currency_is_quoted_in_that_currency(self):
+        # A website pricelist can sell in any active currency, not only the
+        # company's: a transaction in Australian dollars is priced in AUD.
+        aud = self.env.ref("base.AUD")
+        aud.active = True
+        self.env.ref("base.KES").active = True
+        currencies = runtime.price_currencies(self.env)
+        self.assertEqual(currencies[0], self.env.company.currency_id.name)
+        self.assertIn("AUD", currencies)
+        self.assertNotIn("KES", currencies, "The price feeds do not quote KES.")
+
+        previous = runtime.SERVICE_FACTORY
+        runtime.SERVICE_FACTORY = lambda _codes, env: Service(
+            self.wallet,
+            price_provider=StaticPriceProvider(),
+            swap_providers=[],
+            price_currencies=currencies,
+            env=env,
+        )
+        try:
+            tx = self.make_transaction(20.0, currency=aud)
+            status, created = self.call(self.app(), "/checkouts", {"reference": tx.reference})
+        finally:
+            runtime.SERVICE_FACTORY = previous
+        self.assertEqual(status, 201, created)
+        payment = created["checkout"]
+        self.assertEqual(payment["fiat_quote"]["fiat"], {"currency": "AUD", "value": "20.00"})
+        self.assertEqual(payment["amount_msats"], 25_000_000, "A$20 at the static A$80,000.")
+
+    def test_openreceive_is_offered_only_in_currencies_the_feeds_quote(self):
+        supported = self.provider._get_supported_currencies()
+        self.assertIn(self.env.ref("base.AUD"), supported)
+        self.assertIn(self.usd, supported)
+        self.assertNotIn(self.env.ref("base.KES"), supported)
+
     def test_only_the_paying_session_is_authorized(self):
         tx = self.make_transaction()
         other = self.make_transaction()

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OpenReceive\SyliusPlugin\Tests;
 
+use OpenReceive\SyliusPlugin\Gateway\GatewaySettings;
 use Sylius\Component\Core\Model\PaymentInterface;
 use Sylius\Component\Core\OrderPaymentStates;
 use Sylius\Component\Payment\Model\PaymentRequestInterface;
@@ -42,6 +43,33 @@ final class PayFlowTest extends PluginTestCase
         // $12.50 at the static $50,000: 25,000 sats.
         self::assertSame(25_000_000, $body['amount_msats']);
         self::assertSame('Order #' . $order->getNumber(), $body['description']);
+    }
+
+    public function testAChannelSellingInAustralianDollarsIsQuotedInAustralianDollars(): void
+    {
+        // The one web store channel sells in AUD for this test; the database is shared, so it goes back after.
+        $channel = $this->channel();
+        $aud = $this->service('sylius.factory.currency')->createNew();
+        $aud->setCode('AUD');
+        $this->manager()->persist($aud);
+        $channel->addCurrency($aud);
+        $channel->setBaseCurrency($aud);
+        $this->manager()->flush();
+        try {
+            $settings = $this->service(GatewaySettings::class);
+            \assert($settings instanceof GatewaySettings);
+            self::assertContains('AUD', $settings->priceCurrencies([]), 'the channel\'s base currency is priced');
+            $order = $this->placeOrder(amount: 2000, currency: 'AUD');
+            $this->openPayPage($order);
+            [$status, $body] = $this->json('POST', '/openreceive/checkouts/prepare', ['reference' => (string) $order->getId()]);
+            self::assertSame(200, $status, json_encode($body) ?: '');
+            // A$20.00 at the static BTC/AUD 80,000.00: 25,000 sats.
+            self::assertSame(25_000_000, $body['amount_msats']);
+            self::assertSame('AUD', $body['fiat_quote']['fiat']['currency'] ?? null, json_encode($body) ?: '');
+        } finally {
+            $this->channel()->setBaseCurrency($this->service('sylius.repository.currency')->findOneBy(['code' => 'USD']));
+            $this->manager()->flush();
+        }
     }
 
     public function testAnotherBrowserMayNotPayTheOrder(): void

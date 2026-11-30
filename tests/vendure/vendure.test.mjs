@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { freePort, startTlsWallet } from "../workers/harness.mjs";
+import { freePort, startStaticPriceFeed, startTlsWallet } from "../workers/harness.mjs";
 
 // The Vendure plugin against a real Vendure 3 server on PostgreSQL. server.mjs
 // runs as its own process with the built @openreceive/vendure, reaching a
@@ -29,6 +29,7 @@ const skip =
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pluginDir = path.resolve(here, "../../packages/js/vendure");
 let relay;
+let priceFeed;
 let server;
 let scratch;
 let base;
@@ -75,9 +76,12 @@ before(async () => {
   installPlugin();
   await resetDatabase();
   relay = await startTlsWallet(relayUrl, scratch);
+  // Prices from the shared static table, so the A$20 Bezel costs exactly 25,000 sats.
+  priceFeed = await startStaticPriceFeed();
   ({ child: server, base } = await startServer({
     NWC_URI: relay.wallet.nwcUri,
     NODE_EXTRA_CA_CERTS: relay.ca,
+    ...priceFeed.env,
   }));
   const enable = spawnSync(
     process.execPath,
@@ -103,15 +107,20 @@ after(async () => {
     await exited;
   }
   relay?.close();
+  priceFeed?.close();
   if (scratch) rmSync(scratch, { recursive: true, force: true });
 });
 
-/** A guest of the shop: a Vendure session that holds its bearer token. */
+/** A guest of the shop: a Vendure session that holds its bearer token, shopping in `currency`. */
 class Guest {
   token = undefined;
 
+  constructor(currency = "USD") {
+    this.currency = currency;
+  }
+
   async gql(query, variables = {}) {
-    const response = await fetch(`${base}/shop-api`, {
+    const response = await fetch(`${base}/shop-api?currencyCode=${this.currency}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -179,7 +188,7 @@ class Guest {
   /** The order as Vendure lets its guest see it once placed; undefined before. */
   async placed(code) {
     const { data } = await this.gql(
-      "query ($code: String!) { orderByCode(code: $code) { state payments { method state amount transactionId } } }",
+      "query ($code: String!) { orderByCode(code: $code) { state currencyCode totalWithTax payments { method state amount transactionId } } }",
       { code },
     );
     return data?.orderByCode ?? undefined;
@@ -225,6 +234,46 @@ test("a guest pays an order: the plugin adds a settled payment and Vendure place
   assert.equal(order?.state, "PaymentSettled", output.join("").slice(-2000));
   assert.deepEqual(order.payments, [
     { method: "openreceive", state: "Settled", amount: 1200, transactionId: hash },
+  ]);
+});
+
+test("an order in Australian dollars is quoted in AUD at the AUD price", { skip }, async () => {
+  const guest = new Guest("AUD");
+  const code = await guest.cart("bezel");
+  const started = await guest.route("/order", {});
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  assert.deepEqual(started.body, {
+    reference: `${code}:AUD:2000`,
+    order_code: code,
+    amount: "20.00",
+    currency: "AUD",
+  });
+  const created = await guest.route("/checkouts", { reference: started.body.reference });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const { checkout } = created.body;
+  // The static table prices BTC at A$80,000: A$20.00 is 25,000 sats.
+  assert.deepEqual(checkout.fiat_quote.fiat, { currency: "AUD", value: "20.00" });
+  assert.equal(checkout.fiat_quote.btc_fiat_price, "80000.00");
+  assert.equal(checkout.amount_msats, 25_000_000);
+
+  // Paid, the order is placed as it was sold: in AUD, for A$20.00, not moved
+  // into the channel's default currency on its way to payment.
+  const hash = checkout.payment_hash;
+  relay.wallet.settle(hash);
+  const settled = await until(async () => {
+    const check = await guest.route("/payments/check", {
+      reference: started.body.reference,
+      payment_hash: hash,
+    });
+    return check.body.status === "settled" ? check : undefined;
+  }, 60_000);
+  assert.ok(settled, "the checkout's poll saw the payment settle");
+  const order = await guest.placed(code);
+  assert.equal(order?.state, "PaymentSettled", output.join("").slice(-2000));
+  assert.equal(order.currencyCode, "AUD");
+  assert.equal(order.totalWithTax, 2000);
+  assert.deepEqual(order.payments, [
+    { method: "openreceive", state: "Settled", amount: 2000, transactionId: hash },
   ]);
 });
 
