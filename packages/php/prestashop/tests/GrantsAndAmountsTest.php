@@ -83,4 +83,15 @@ final class GrantsAndAmountsTest extends TestCase
         $this->assertSame(25_000_000, $quote['amount_msats']);
         $this->assertSame(['currency' => 'AUD', 'value' => '20.00'], $quote['fiat_quote']['fiat']);
     }
+
+    public function testACurrencyThePriceFeedsNeverQuoteIsDroppedAndNotOffered(): void
+    {
+        // Kenyan shillings, the default, beside AUD and USD: the feeds quote no KES.
+        $rows = [['id_currency' => '1', 'iso_code' => 'USD'], ['id_currency' => '2', 'iso_code' => 'KES'], ['id_currency' => '3', 'iso_code' => 'AUD']];
+        $this->assertSame(['USD', 'AUD'], Runtime::currencyCodes($rows, 2));
+        $this->assertSame(['USD'], Runtime::currencyCodes([['id_currency' => '2', 'iso_code' => 'KES']], 2), 'nothing quoted keeps the USD fallback');
+        $this->assertFalse(Runtime::quoted('KES'), 'checkout hides the method in KES');
+        $this->assertTrue(Runtime::quoted('AUD'));
+        $this->assertTrue(Runtime::quoted('usd'));
+    }
 }

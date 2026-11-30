@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PrestaShop\Module\OpenReceive;
 
 use OpenReceive\Nwc\Errors;
+use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
@@ -157,28 +158,59 @@ final class Runtime
         return $env;
     }
 
-    /** @return list<string> The shop's active currencies, the default first. */
+    /** @return list<string> The shop's active currencies the price feeds quote, the default first. */
     public static function currencies(): array
     {
-        $default = (int) \Configuration::get('PS_CURRENCY_DEFAULT');
-        $rows = \Db::getInstance()->executeS('SELECT id_currency, iso_code FROM `' . _DB_PREFIX_ . 'currency` WHERE active = 1 AND deleted = 0 ORDER BY id_currency');
-        return self::currencyCodes(is_array($rows) ? $rows : [], $default);
+        return self::currencyCodes(self::currencyRows(), (int) \Configuration::get('PS_CURRENCY_DEFAULT'));
+    }
+
+    /** @return list<string> The shop's active currencies the price feeds never quote: OpenReceive is hidden in these. */
+    public static function unquotedCurrencies(): array
+    {
+        return array_values(array_filter(self::storeCurrencyCodes(self::currencyRows(), 0), static fn (string $code): bool => !self::quoted($code)));
     }
 
     /**
-     * The ISO codes of currency rows, the default first; USD when there are none.
+     * The ISO codes of currency rows the price feeds quote, the default first;
+     * USD when there are none.
      *
      * @param array<array-key, mixed> $rows rows of id_currency and iso_code
      * @return list<string>
      */
     public static function currencyCodes(array $rows, int $default): array
     {
+        $codes = array_values(array_filter(self::storeCurrencyCodes($rows, $default), self::quoted(...)));
+        return $codes === [] ? ['USD'] : $codes;
+    }
+
+    /**
+     * Whether the price feeds quote BTC in this currency. A fixed list, so
+     * checkout can ask without a network call or an engine.
+     */
+    public static function quoted(string $code): bool
+    {
+        return in_array(strtolower(trim($code)), explode(',', Rates::PRICE_FEED_VS_CURRENCIES), true);
+    }
+
+    /**
+     * @param array<array-key, mixed> $rows rows of id_currency and iso_code
+     * @return list<string> every row's ISO code once, the default first
+     */
+    private static function storeCurrencyCodes(array $rows, int $default): array
+    {
         $codes = [];
         foreach ($rows as $row) {
             $code = strtoupper((string) $row['iso_code']);
             (int) $row['id_currency'] === $default ? array_unshift($codes, $code) : $codes[] = $code;
         }
-        return $codes === [] ? ['USD'] : array_values(array_unique($codes));
+        return array_values(array_unique($codes));
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function currencyRows(): array
+    {
+        $rows = \Db::getInstance()->executeS('SELECT id_currency, iso_code FROM `' . _DB_PREFIX_ . 'currency` WHERE active = 1 AND deleted = 0 ORDER BY id_currency');
+        return is_array($rows) ? $rows : [];
     }
 
     /** @param array<string, mixed>|null $env */

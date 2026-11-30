@@ -10,7 +10,10 @@
 //   --name <name>       the method's name at checkout
 
 import { existsSync } from "node:fs";
-import { OPENRECEIVE_VENDURE_HANDLER_CODE } from "./index.ts";
+import {
+  OPENRECEIVE_VENDURE_CURRENCY_CHECKER_CODE,
+  OPENRECEIVE_VENDURE_HANDLER_CODE,
+} from "./index.ts";
 
 const METHOD_CODE = "openreceive";
 
@@ -90,15 +93,25 @@ const { paymentMethods } = await call<{
       name: string;
       enabled: boolean;
       handler: { code: string };
+      checker: { code: string } | null;
     }[];
   };
 }>(
-  `query { paymentMethods(options: { take: 100 }) { items { id code name enabled handler { code } } } }`,
+  `query { paymentMethods(options: { take: 100 }) { items { id code name enabled handler { code } checker { code } } } }`,
 );
+// The method is offered only in a currency the price feeds quote. A checker
+// the merchant chose in the dashboard stays.
+const checker = { code: OPENRECEIVE_VENDURE_CURRENCY_CHECKER_CODE, arguments: [] };
 
 const existing = paymentMethods.items.find(
   (method) => method.handler.code === OPENRECEIVE_VENDURE_HANDLER_CODE,
 );
+if (existing !== undefined && existing.checker === null) {
+  await call(
+    `mutation ($id: ID!, $checker: ConfigurableOperationInput!) { updatePaymentMethod(input: { id: $id, checker: $checker }) { id } }`,
+    { id: existing.id, checker },
+  );
+}
 if (existing?.enabled) {
   console.log(
     `OpenReceive: payment method "${existing.name}" (${existing.code}) is already enabled.`,
@@ -119,6 +132,7 @@ if (existing?.enabled) {
         code: METHOD_CODE,
         enabled: true,
         handler: { code: OPENRECEIVE_VENDURE_HANDLER_CODE, arguments: [] },
+        checker,
         translations: [{ languageCode: "en", name, description }],
       },
     },

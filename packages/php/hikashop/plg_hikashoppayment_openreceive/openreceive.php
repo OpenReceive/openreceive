@@ -45,10 +45,21 @@ class plgHikashoppaymentOpenreceive extends hikashopPaymentPlugin
     /** Checkout offers the method only once a wallet code is saved. */
     public function onPaymentDisplay(&$order, &$methods, &$usable_methods)
     {
-        if (!Runtime::ready()) {
+        if (!Runtime::ready() || !self::quotedCart($order)) {
             return true;
         }
         return parent::onPaymentDisplay($order, $methods, $usable_methods);
+    }
+
+    /**
+     * Whether the cart is in a currency the price feeds quote. A cart whose
+     * currency cannot be read is not hidden. A database read, no network call.
+     */
+    private static function quotedCart(mixed $cart): bool
+    {
+        $currencyId = Runtime::cartCurrencyId($cart);
+        $currency = $currencyId > 0 ? Host::currency($currencyId) : null;
+        return $currency === null || Runtime::quoted($currency['code']);
     }
 
     /**

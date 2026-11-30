@@ -1,4 +1,10 @@
-export { OpenReceiveError } from "@openreceive/core";
+// Store plugins offer OpenReceive only in currencies the live feeds quote.
+export {
+  isQuotedFiatCurrency,
+  OpenReceiveError,
+  quotedFiatCurrencies,
+  unquotedFiatCurrencyMessage,
+} from "@openreceive/core";
 export type {
   ErrorBody,
   ErrorCode,

@@ -73,6 +73,17 @@ module OpenReceive
       currency.downcase
     end
 
+    # Whether the built-in live price feeds quote Bitcoin in this fiat currency.
+    def quoted_fiat_currency?(currency)
+      PRICE_FEED_CURRENCIES.include?(currency.to_s.strip.downcase)
+    end
+
+    # The payer-facing refusal for an amount in a currency the live feeds never quote.
+    def unquoted_fiat_currency_message(currency)
+      "The price feeds do not quote #{currency}, so OpenReceive cannot price an amount in it. " \
+        "Supported currencies: https://openreceive.org/guides/currencies"
+    end
+
     def static_btc_fiat_price(currency)
       rate = STATIC_BTC_FIAT_RATES.fetch("bitcoin")[normalize_fiat_currency(currency)]
       raise ArgumentError, "unsupported static fiat currency: #{currency}" if rate.nil?

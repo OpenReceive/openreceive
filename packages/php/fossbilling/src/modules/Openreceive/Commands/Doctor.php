@@ -113,6 +113,10 @@ class Doctor extends Command implements \FOSSBilling\InjectionAwareInterface
                 $service->listRates(['currencies' => $currencies]);
                 return 'available for ' . implode(', ', $currencies);
             });
+            $unquoted = Runtime::unquotedCurrencies();
+            if ($unquoted !== []) {
+                $this->lines[] = 'Not quoted by the price feeds (OpenReceive is hidden in these): ' . implode(', ', $unquoted);
+            }
             foreach ($service->swapProviders() as $provider) {
                 $this->check('Swap provider ' . $provider->name(), static fn (): string => self::swapProviderStatus($provider));
             }

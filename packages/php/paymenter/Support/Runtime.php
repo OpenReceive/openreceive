@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use OpenReceive\Nwc\Errors;
+use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
@@ -108,11 +109,38 @@ final class Runtime
         return $env;
     }
 
-    /** @return list<string> */
+    /** @return list<string> Paymenter's currencies the price feeds quote; USD when there are none. */
     public static function currencies(): array
     {
-        $codes = Currency::query()->pluck('code')->map(static fn (mixed $code): string => strtoupper((string) $code))->values()->all();
+        $codes = array_values(array_filter(self::storeCurrencies(), self::quoted(...)));
         return $codes === [] ? ['USD'] : $codes;
+    }
+
+    /** @return list<string> Paymenter's currencies the price feeds never quote: OpenReceive is hidden in these. */
+    public static function unquotedCurrencies(): array
+    {
+        return array_values(array_filter(self::storeCurrencies(), static fn (string $code): bool => !self::quoted($code)));
+    }
+
+    /**
+     * Whether the price feeds quote BTC in this currency. A fixed list, so
+     * checkout can ask without a network call or an engine.
+     */
+    public static function quoted(string $code): bool
+    {
+        return in_array(strtolower(trim($code)), explode(',', Rates::PRICE_FEED_VS_CURRENCIES), true);
+    }
+
+    /** The ISO code checkout passes to canUseGateway: a code, or a Currency. */
+    public static function currencyCode(mixed $currency): string
+    {
+        return is_object($currency) ? (string) ($currency->code ?? '') : (string) $currency;
+    }
+
+    /** @return list<string> */
+    private static function storeCurrencies(): array
+    {
+        return array_values(array_unique(Currency::query()->pluck('code')->map(static fn (mixed $code): string => strtoupper((string) $code))->values()->all()));
     }
 
     /**

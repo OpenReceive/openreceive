@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Box\Mod\Openreceive\Support;
 
 use OpenReceive\Nwc\Errors;
+use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
@@ -108,6 +109,7 @@ final class Runtime
         $gateway->name = self::DEFAULT_NAME;
         $gateway->allow_single = 1;
         $gateway->allow_recurrent = 0;
+        self::acceptQuotedCurrencies($gateway);
         self::di()['db']->store($gateway);
         return $gateway;
     }
@@ -141,6 +143,7 @@ final class Runtime
         if (trim((string) (self::settings()['nwc_uri'] ?? '')) !== '') {
             $gateway->enabled = 1;
         }
+        self::acceptQuotedCurrencies($gateway);
         self::di()['db']->store($gateway);
     }
 
@@ -157,6 +160,7 @@ final class Runtime
         $gateway = self::ensureGateway();
         $gateway->enabled = 1;
         $gateway->allow_single = 1;
+        self::acceptQuotedCurrencies($gateway);
         if ($name !== null && trim($name) !== '') {
             $gateway->name = trim($name);
         }
@@ -213,11 +217,75 @@ final class Runtime
         return $env;
     }
 
-    /** @return list<string> */
+    /** @return list<string> FOSSBilling's currencies the price feeds quote, the default first; USD when there are none. */
     public static function currencies(): array
     {
+        $codes = self::quotedCurrencies(self::storeCurrencies());
+        return $codes === [] ? ['USD'] : $codes;
+    }
+
+    /** @return list<string> FOSSBilling's currencies the price feeds never quote: OpenReceive is hidden in these. */
+    public static function unquotedCurrencies(): array
+    {
+        return array_values(array_diff(self::storeCurrencies(), self::quotedCurrencies(self::storeCurrencies())));
+    }
+
+    /**
+     * Whether the price feeds quote BTC in this currency. A fixed list, so
+     * checkout can ask without a network call or an engine.
+     */
+    public static function quoted(string $code): bool
+    {
+        return in_array(strtolower(trim($code)), explode(',', Rates::PRICE_FEED_VS_CURRENCIES), true);
+    }
+
+    /**
+     * @param array<array-key, mixed> $codes
+     * @return list<string> the codes the price feeds quote, once each, in order
+     */
+    public static function quotedCurrencies(array $codes): array
+    {
+        $codes = array_unique(array_map(static fn (mixed $code): string => strtoupper(trim((string) $code)), $codes));
+        return array_values(array_filter($codes, self::quoted(...)));
+    }
+
+    /**
+     * FOSSBilling's invoice and order pages offer a gateway only in its
+     * accepted currencies (all of them when none are set). OpenReceive's
+     * accepts the ones the admin ticked, or every currency when none are,
+     * less those the price feeds never quote. A currency added later is
+     * ticked under Payment gateways, as for any gateway with a list.
+     */
+    public static function acceptQuotedCurrencies(\Model_PayGateway $gateway): void
+    {
+        $ticked = json_decode((string) ($gateway->accepted_currencies ?? ''), true);
+        $codes = is_array($ticked) && $ticked !== [] ? $ticked : self::storeCurrencies();
+        $gateway->accepted_currencies = json_encode(self::quotedCurrencies($codes));
+    }
+
+    /**
+     * Drops the currencies the price feeds never quote from the gateway's
+     * accepted list. Activation and FOSSBilling's cron run it, so a module
+     * installed before this check, or a currency ticked later, is caught.
+     */
+    public static function syncAcceptedCurrencies(): void
+    {
+        $gateway = self::gateway();
+        if ($gateway === null) {
+            return;
+        }
+        $before = $gateway->accepted_currencies ?? null;
+        self::acceptQuotedCurrencies($gateway);
+        if ($gateway->accepted_currencies !== $before) {
+            self::di()['db']->store($gateway);
+        }
+    }
+
+    /** @return list<string> */
+    private static function storeCurrencies(): array
+    {
         $codes = array_map(static fn (mixed $code): string => strtoupper((string) $code), self::di()['dbal']->fetchFirstColumn('SELECT code FROM currency ORDER BY is_default DESC, id'));
-        return $codes === [] ? ['USD'] : array_values(array_unique($codes));
+        return array_values(array_unique($codes));
     }
 
     /**

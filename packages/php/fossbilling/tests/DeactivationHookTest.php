@@ -38,14 +38,7 @@ namespace {
             }
         }
     }
-    if (!class_exists('Model_PayGateway')) {
-        class Model_PayGateway
-        {
-            public int $enabled = 1;
-
-            public ?string $config = null;
-        }
-    }
+    require_once __DIR__ . '/Fixtures/PayGateway.php';
 }
 
 namespace Box\Mod\Openreceive\Tests {

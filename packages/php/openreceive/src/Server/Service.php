@@ -501,6 +501,11 @@ final class Service
             if ($e instanceof HttpError) {
                 throw $e;
             }
+            // A currency the live feeds never quote is not an outage: retrying
+            // cannot help. A custom provider that quotes it never gets here.
+            if (!Rates::isQuotedFiatCurrency($currency)) {
+                throw new ValidationError(Rates::unquotedFiatCurrencyMessage($currency));
+            }
             throw new ServiceError(503, 'INTERNAL', 'Exchange rates are temporarily unavailable — please try again in a moment.', true);
         }
     }

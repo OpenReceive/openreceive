@@ -444,6 +444,14 @@ module OpenReceive
       rescue ServiceError, ValidationError
         raise
       rescue StandardError
+        # A currency the live feeds never quote is not an outage: retrying
+        # cannot help. A custom provider that quotes it never gets here. A
+        # ServiceError, not ValidationError: resolve_amount reads that as a
+        # malformed host amount (500), and this one is well formed.
+        unless OpenReceive::Rates.quoted_fiat_currency?(currency)
+          raise ServiceError.new(400, "INVALID_REQUEST", OpenReceive::Rates.unquoted_fiat_currency_message(currency))
+        end
+
         raise ServiceError.new(
           503, "INTERNAL",
           "Exchange rates are temporarily unavailable — please try again in a moment.",

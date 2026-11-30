@@ -22,6 +22,7 @@ use OpenReceive\Shopware\ScheduledTask\ReconcileTask;
 use OpenReceive\Shopware\ScheduledTask\ReconcileTaskHandler;
 use OpenReceive\Shopware\Storefront\Controller\OpenReceiveController;
 use OpenReceive\Shopware\Subscriber\CodeSettingsSubscriber;
+use OpenReceive\Shopware\Subscriber\QuotedCurrencySubscriber;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
 use Shopware\Core\System\SystemConfig\SystemConfigService;
 use Shopware\Storefront\Page\GenericPageLoader;
@@ -54,6 +55,8 @@ return static function (ContainerConfigurator $container): void {
         ->args([param('kernel.secret'), service(Runtime::class)]);
     $services->set(CodeSettingsSubscriber::class)
         ->args([service(CodeGuard::class), service(Runtime::class), service(PaymentMethods::class)])
+        ->tag('kernel.event_subscriber');
+    $services->set(QuotedCurrencySubscriber::class)
         ->tag('kernel.event_subscriber');
 
     $services->set(LightningPaymentHandler::class)

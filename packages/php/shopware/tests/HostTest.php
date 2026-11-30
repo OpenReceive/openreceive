@@ -6,11 +6,16 @@ namespace OpenReceive\Shopware\Tests;
 
 use OpenReceive\Server\AuthorizeContext;
 use OpenReceive\Shopware\OpenReceive\Grants;
+use OpenReceive\Shopware\Subscriber\QuotedCurrencySubscriber;
 use OpenReceive\Shopware\Tests\Fixtures\Plugin;
 use OpenReceive\Shopware\Tests\Fixtures\Shop;
 use PHPUnit\Framework\TestCase;
 use Shopware\Core\Checkout\Customer\CustomerEntity;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
+use Shopware\Core\Framework\Uuid\Uuid;
 use Shopware\Core\PlatformRequest;
+use Shopware\Core\System\Currency\CurrencyEntity;
+use Shopware\Core\System\SalesChannel\Event\SalesChannelProcessCriteriaEvent;
 use Shopware\Core\Test\Generator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -49,6 +54,28 @@ final class HostTest extends TestCase
         // The static price is BTC/AUD 80000.00: A$20.00 is 25,000 sats.
         self::assertSame(25_000_000, $checkout['amount_msats']);
         self::assertSame('AUD', $checkout['fiat_quote']['fiat']['currency'] ?? null, json_encode($checkout['fiat_quote'] ?? null));
+    }
+
+    public function testACurrencyThePriceFeedsNeverQuoteIsDroppedAndNotOffered(): void
+    {
+        $shop = $this->plugin->shop;
+        $shop->sellIn('KES');
+        $shop->sellIn('AUD');
+        self::assertSame(['AUD', 'USD'], $this->plugin->runtime->currencies());
+        self::assertSame(['KES'], $this->plugin->runtime->unquotedCurrencies());
+
+        $hidden = static function (string $isoCode): bool {
+            $currency = new CurrencyEntity();
+            $currency->setId(Uuid::randomHex());
+            $currency->setIsoCode($isoCode);
+            $criteria = new Criteria();
+            (new QuotedCurrencySubscriber())->hideInUnquotedCurrency(new SalesChannelProcessCriteriaEvent($criteria, Generator::generateSalesChannelContext(currency: $currency)));
+
+            return $criteria->getFilters() !== [];
+        };
+        self::assertTrue($hidden('KES'), 'the payment method list leaves OpenReceive out in KES');
+        self::assertFalse($hidden('AUD'));
+        self::assertFalse($hidden('USD'));
     }
 
     public function testNoAmountOnceTheOrderNoLongerWaits(): void

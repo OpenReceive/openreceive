@@ -197,8 +197,12 @@ class OpenReceive extends PaymentModule
         return $order->hasBeenPaid() ? '<p class="openreceive-paid">Payment received. Thank you.</p>' : '';
     }
 
+    /** A currency ticked for the module that the price feeds quote. No network call, no engine. */
     private function offersCurrency(int $currencyId): bool
     {
+        if (!Runtime::quoted((string) (new Currency($currencyId))->iso_code)) {
+            return false;
+        }
         $currencies = $this->getCurrency($currencyId);
         foreach (is_array($currencies) ? $currencies : [] as $currency) {
             if ((int) $currency['id_currency'] === $currencyId) {

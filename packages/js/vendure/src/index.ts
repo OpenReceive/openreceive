@@ -5,6 +5,12 @@
 /** The payment method handler's code, the one a Vendure payment method picks in the dashboard. */
 export const OPENRECEIVE_VENDURE_HANDLER_CODE = "openreceive";
 
+/**
+ * The eligibility checker that offers the method only for an order in a
+ * currency the price feeds quote. enable-openreceive attaches it.
+ */
+export const OPENRECEIVE_VENDURE_CURRENCY_CHECKER_CODE = "openreceive-quoted-currency";
+
 /** Where the plugin mounts the checkout's routes on the Vendure server. */
 export const OPENRECEIVE_VENDURE_ROUTE_PREFIX = "/openreceive";
 

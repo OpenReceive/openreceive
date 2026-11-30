@@ -15,6 +15,7 @@ use Joomla\CMS\Session\Session;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Database\DatabaseInterface;
 use OpenReceive\Nwc\Errors;
+use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\DatabaseConnection;
@@ -251,29 +252,75 @@ final class Runtime
         return $env;
     }
 
-    /** @return list<string> The shop's published currencies, its main currency first. */
+    /** @return list<string> The shop's published currencies the price feeds quote, its main currency first. */
     public static function currencies(): array
     {
         self::hikashop();
-        $main = (int) hikashop_config()->get('main_currency', 1);
-        $rows = self::connection()->query('SELECT currency_id, currency_code FROM ' . self::prefix() . 'hikashop_currency WHERE currency_published = 1 ORDER BY currency_id');
-        return self::currencyCodes($rows, $main);
+        return self::currencyCodes(self::currencyRows(), (int) hikashop_config()->get('main_currency', 1));
+    }
+
+    /** @return list<string> The shop's published currencies the price feeds never quote: OpenReceive is hidden in these. */
+    public static function unquotedCurrencies(): array
+    {
+        self::hikashop();
+        return array_values(array_filter(self::storeCurrencyCodes(self::currencyRows(), 0), static fn (string $code): bool => !self::quoted($code)));
     }
 
     /**
-     * The ISO codes of currency rows, the main currency first; USD when there are none.
+     * The ISO codes of currency rows the price feeds quote, the main currency
+     * first; USD when there are none.
      *
      * @param array<array-key, mixed> $rows rows of currency_id and currency_code
      * @return list<string>
      */
     public static function currencyCodes(array $rows, int $main): array
     {
+        $codes = array_values(array_filter(self::storeCurrencyCodes($rows, $main), self::quoted(...)));
+        return $codes === [] ? ['USD'] : $codes;
+    }
+
+    /**
+     * Whether the price feeds quote BTC in this currency. A fixed list, so
+     * checkout can ask without a network call or an engine.
+     */
+    public static function quoted(string $code): bool
+    {
+        return in_array(strtolower(trim($code)), explode(',', Rates::PRICE_FEED_VS_CURRENCIES), true);
+    }
+
+    /**
+     * The currency a cart at checkout is in: its total's, else the shopper's
+     * current currency; 0 when neither is known.
+     */
+    public static function cartCurrencyId(mixed $cart): int
+    {
+        foreach (['total', 'full_total'] as $field) {
+            $price = is_object($cart) && is_object($cart->{$field} ?? null) ? ($cart->{$field}->prices[0] ?? null) : null;
+            if (is_object($price) && (int) ($price->price_currency_id ?? 0) > 0) {
+                return (int) $price->price_currency_id;
+            }
+        }
+        return function_exists('hikashop_getCurrency') ? (int) hikashop_getCurrency() : 0;
+    }
+
+    /**
+     * @param array<array-key, mixed> $rows rows of currency_id and currency_code
+     * @return list<string> every row's ISO code once, the main currency first
+     */
+    private static function storeCurrencyCodes(array $rows, int $main): array
+    {
         $codes = [];
         foreach ($rows as $row) {
             $code = strtoupper((string) $row['currency_code']);
             (int) $row['currency_id'] === $main ? array_unshift($codes, $code) : $codes[] = $code;
         }
-        return $codes === [] ? ['USD'] : array_values(array_unique($codes));
+        return array_values(array_unique($codes));
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function currencyRows(): array
+    {
+        return self::connection()->query('SELECT currency_id, currency_code FROM ' . self::prefix() . 'hikashop_currency WHERE currency_published = 1 ORDER BY currency_id');
     }
 
     /** @param array<string, mixed>|null $env */

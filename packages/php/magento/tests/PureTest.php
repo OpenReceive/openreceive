@@ -10,7 +10,9 @@ use OpenReceive\Payment\Model\Amounts;
 use OpenReceive\Payment\Model\CronStatus;
 use OpenReceive\Payment\Model\Endpoint;
 use OpenReceive\Payment\Model\Grants;
+use OpenReceive\Payment\Model\Host;
 use OpenReceive\Payment\Model\PayToken;
+use OpenReceive\Payment\Model\Runtime;
 use OpenReceive\Magento\Vendor\OpenReceive\Rates\StaticPriceProvider;
 use OpenReceive\Magento\Vendor\OpenReceive\Server\Service;
 use OpenReceive\Magento\Vendor\OpenReceive\Testing\FakeWallet;
@@ -130,5 +132,23 @@ class PureTest extends TestCase
         // The static price is BTC/AUD 80000.00: A$20.00 is 25,000 sats.
         $this->assertSame(25_000_000, $quote['amount_msats']);
         $this->assertSame(['currency' => 'AUD', 'value' => '20.00'], $quote['fiat_quote']['fiat']);
+        // amountFor's price for that order: its own currency, which the feeds quote.
+        $this->assertSame(['currency' => 'AUD', 'value' => '20.00'], Host::price('AUD', '20.0000', 'USD', '12.5000'));
+    }
+
+    public function testACurrencyThePriceFeedsNeverQuoteIsDroppedAndNotOffered(): void
+    {
+        // A store selling in KES beside USD and AUD: the feeds quote no KES.
+        $this->assertSame(['USD', 'AUD'], Runtime::quotedCurrencies(['USD', 'KES', 'AUD']));
+        // Checkout's currency validator (canUseForCurrency) hides the method in KES.
+        $this->assertFalse(Runtime::quoted('KES'));
+        $this->assertTrue(Runtime::quoted('AUD'));
+        $this->assertTrue(Runtime::quoted('usd'));
+        // Magento offers the method by the base currency; a customer who sees
+        // KES pays the base total, in the base currency.
+        $this->assertSame(['currency' => 'USD', 'value' => '7.50'], Host::price('KES', '1000.0000', 'USD', '7.5000'));
+        // With neither quoted, the order's own currency stays (and fails to price).
+        $this->assertSame(['currency' => 'KES', 'value' => '1000.00'], Host::price('kes', '1000.0000', 'XOF', '4000.0000'));
+        $this->assertNull(Host::price('AUD', '0.0000', 'USD', '0.0000'));
     }
 }

@@ -172,15 +172,40 @@ class Host implements OpenReceiveHost, AfterPaid
         if ($order === null || $order->getState() !== Order::STATE_PENDING_PAYMENT) {
             return null;
         }
-        $total = Amounts::total(self::decimal($order->getGrandTotal()));
+        $price = self::price(
+            (string) $order->getOrderCurrencyCode(),
+            self::decimal($order->getGrandTotal()),
+            (string) $order->getBaseCurrencyCode(),
+            self::decimal($order->getBaseGrandTotal())
+        );
+        if ($price === null) {
+            return null;
+        }
+        return $price + ['description' => 'Order #' . $order->getIncrementId()];
+    }
+
+    /**
+     * The total in the currency the customer saw, or in the store's base
+     * currency when the price feeds do not quote that one. Magento offers
+     * the method by the base currency, so a display currency the feeds never
+     * quote is charged as the base total the store books.
+     *
+     * @param string $orderCurrency
+     * @param string $grandTotal
+     * @param string $baseCurrency
+     * @param string $baseGrandTotal
+     * @return array{currency: string, value: string}|null
+     */
+    public static function price(string $orderCurrency, string $grandTotal, string $baseCurrency, string $baseGrandTotal): ?array
+    {
+        [$currency, $total] = Runtime::quoted($orderCurrency) || !Runtime::quoted($baseCurrency)
+            ? [$orderCurrency, $grandTotal]
+            : [$baseCurrency, $baseGrandTotal];
+        $total = Amounts::total($total);
         if (!Amounts::isPositive($total)) {
             return null;
         }
-        return [
-            'currency' => strtoupper((string) $order->getOrderCurrencyCode()),
-            'value' => $total,
-            'description' => 'Order #' . $order->getIncrementId(),
-        ];
+        return ['currency' => strtoupper($currency), 'value' => $total];
     }
 
     /**

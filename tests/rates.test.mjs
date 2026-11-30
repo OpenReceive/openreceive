@@ -94,6 +94,59 @@ test("a provider currency gap maps to the same retryable 503, not a payer 400", 
   );
 });
 
+test("an amount in a currency the live feeds never quote is a 400 that names it", async () => {
+  const service = await createOpenReceive({
+    client: createTestkitReceiveClient({ now: () => 1000 }),
+    clock: () => 1000,
+    priceCurrencies: ["USD", "EUR", "KES"],
+    priceProviders: [new StaticPriceProvider()],
+  });
+  await assert.rejects(
+    service.createCheckout({ reference: "order-kes", amount: { currency: "KES", value: "500" } }),
+    (error) => {
+      assert.equal(error.status, 400);
+      assert.equal(error.body.code, "INVALID_REQUEST");
+      assert.notEqual(error.body.retryable, true);
+      assert.equal(
+        error.body.message,
+        "The price feeds do not quote KES, so OpenReceive cannot price an amount in it. Supported currencies: https://openreceive.org/guides/currencies",
+      );
+      return true;
+    },
+  );
+  await assert.rejects(service.listRates({ currencies: ["KES"] }), (error) => {
+    assert.equal(error.status, 400);
+    return true;
+  });
+  // EUR is on the feeds' list: the static table lacking it reads as an outage.
+  await assert.rejects(
+    service.createCheckout({ reference: "order-eur", amount: { currency: "EUR", value: "50" } }),
+    (error) => {
+      assert.equal(error.status, 503);
+      assert.equal(error.body.retryable, true);
+      return true;
+    },
+  );
+});
+
+test("a custom provider that quotes an off-list currency still prices it", async () => {
+  const service = await createOpenReceive({
+    client: createTestkitReceiveClient({ now: () => 1000 }),
+    clock: () => 1000,
+    priceCurrencies: ["KES"],
+    priceProviders: [
+      {
+        source: "kes-desk",
+        async getBtcFiatRates() {
+          return { bitcoin: { kes: "10000000.00" } };
+        },
+      },
+    ],
+  });
+  const prepared = await service.prepareCheckout({ amount: { currency: "KES", value: "1000" } });
+  assert.equal(prepared.amountMsats, 10_000_000);
+});
+
 test("explicit StaticPriceProvider opt-in still works for tests and offline dev", async () => {
   const service = await createOpenReceive({
     client: createTestkitReceiveClient({ now: () => 1000 }),

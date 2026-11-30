@@ -139,6 +139,10 @@ class Doctor extends Command
                 $service->listRates(['currencies' => $currencies]);
                 return 'available for ' . implode(', ', $currencies);
             });
+            $unquoted = $this->runtime->unquotedCurrencies();
+            if ($unquoted !== []) {
+                $this->lines[] = 'Not quoted by the price feeds (OpenReceive is hidden in these): ' . implode(', ', $unquoted);
+            }
             foreach ($service->swapProviders() as $provider) {
                 $this->check('Swap provider ' . $provider->name(), static fn (): string => self::swapProviderStatus($provider));
             }

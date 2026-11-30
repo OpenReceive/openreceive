@@ -277,6 +277,25 @@ test("an order in Australian dollars is quoted in AUD at the AUD price", { skip 
   ]);
 });
 
+test("an order in a currency the price feeds never quote is not offered OpenReceive", {
+  skip,
+}, async () => {
+  const guest = new Guest("KES");
+  await guest.cart("bezel");
+  const message =
+    "The price feeds do not quote KES, so OpenReceive cannot price an amount in it. Supported currencies: https://openreceive.org/guides/currencies";
+  const { data } = await guest.gql(
+    "query { eligiblePaymentMethods { code isEligible eligibilityMessage } }",
+  );
+  assert.deepEqual(
+    data.eligiblePaymentMethods.find((method) => method.code === "openreceive"),
+    { code: "openreceive", isEligible: false, eligibilityMessage: message },
+  );
+  const started = await guest.route("/order", {});
+  assert.equal(started.status, 409, JSON.stringify(started.body));
+  assert.equal(started.body.message, message);
+});
+
 test("only the guest's session may pay its order, at the order's own price", { skip }, async () => {
   const guest = new Guest();
   const code = await guest.cart("facet");

@@ -486,7 +486,7 @@
       "slug": "currencies",
       "title": "Currencies",
       "category": "guide",
-      "bytes": 6683
+      "bytes": 7070
     },
     {
       "path": "/guides/react-material-ui-recipe",
@@ -916,7 +916,7 @@
       "slug": "quickstart-odoo",
       "title": "Odoo Quickstart",
       "category": "quickstart",
-      "bytes": 9493
+      "bytes": 9501
     },
     {
       "path": "/guides/wordpress-hosting",
@@ -1056,7 +1056,7 @@
       "slug": "agent-directions-odoo",
       "title": "Agent directions (Odoo)",
       "category": "agent-directions",
-      "bytes": 23247
+      "bytes": 23255
     },
     {
       "path": "/api_docs",
@@ -1605,7 +1605,7 @@
       "kind": "agent-directions-payload",
       "stack": "odoo",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 23247,
+      "bytes": 23255,
       "copy_button": true,
       "self_contained": true
     },

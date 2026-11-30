@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use OpenReceive\Symfony\RuntimeSettings;
 use OpenReceive\SyliusPlugin\OpenReceiveSyliusPlugin;
+use OpenReceive\SyliusPlugin\Payment\QuotedCurrencyPaymentMethodsResolver;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Sylius\Component\Core\Model\ChannelInterface;
@@ -24,7 +25,9 @@ use Sylius\Component\Payment\Model\PaymentMethodInterface;
  * One shop has one wallet: every OpenReceive method pays into it.
  *
  * The currencies are the bundle's price_currencies plus every channel's
- * base currency, the currency Sylius charges an order in.
+ * base currency, the currency Sylius charges an order in, when the price
+ * feeds quote it. Checkout leaves OpenReceive out in any other
+ * (QuotedCurrencyPaymentMethodsResolver).
  */
 final class GatewaySettings implements RuntimeSettings
 {
@@ -67,7 +70,7 @@ final class GatewaySettings implements RuntimeSettings
         try {
             foreach ($this->manager($this->channelClass)->getRepository($this->channelClass)->findAll() as $channel) {
                 $code = $channel instanceof ChannelInterface ? $channel->getBaseCurrency()?->getCode() : null;
-                if (is_string($code) && $code !== '') {
+                if (is_string($code) && $code !== '' && QuotedCurrencyPaymentMethodsResolver::quoted($code)) {
                     $currencies[] = strtoupper($code);
                 }
             }

@@ -7,6 +7,14 @@
   request's currency when it moves to payment, and the plugin's order route
   ran in the channel's default; it now uses the order's own currency, for
   the move and for the settled payment it adds.
+- Changed: OpenReceive is offered only for an order in a currency the price
+  feeds quote. The plugin registers the `openreceive-quoted-currency`
+  eligibility checker, and `enable-openreceive` attaches it to the payment
+  method (a method that already has a checker keeps its own); POST
+  /openreceive/order refuses such an order with a message naming the
+  currency. The plugin now prices every currency the feeds quote, the
+  channels' own first, so a currency a channel starts selling in needs no
+  restart.
 
 ## 0.6.6 - 2026-11-29
 

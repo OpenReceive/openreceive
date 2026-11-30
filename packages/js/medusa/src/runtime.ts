@@ -28,7 +28,13 @@ import {
   paymentsSchemaSql,
   webRequest,
 } from "@openreceive/http";
-import { createOpenReceive, type OpenReceive } from "@openreceive/node";
+import {
+  createOpenReceive,
+  isQuotedFiatCurrency,
+  type OpenReceive,
+  quotedFiatCurrencies,
+  unquotedFiatCurrencyMessage,
+} from "@openreceive/node";
 import { isOpenReceiveProvider, OPENRECEIVE_MEDUSA_ROUTE_PREFIX } from "./index.ts";
 import { decimalAmount, exactOrigins, isPayableStatus, settledAttempt } from "./logic.ts";
 
@@ -178,7 +184,8 @@ export function host(): Host {
 
 /**
  * The wallet: NWC_URI and the optional LSC_URI_PRIMARY from Medusa's
- * environment, pricing in the store's own currencies.
+ * environment, pricing in every currency the price feeds quote, the store's
+ * own first. A currency the store starts selling in later needs no restart.
  */
 export function service(container: MedusaContainer): Promise<OpenReceive> {
   const state = runtime();
@@ -195,7 +202,11 @@ export function service(container: MedusaContainer): Promise<OpenReceive> {
   return state.service;
 }
 
-/** The currencies the store sells in (Settings → Store), which the price feed must quote. */
+/**
+ * The currencies the store sells in (Settings → Store) that the price feeds
+ * quote, then every other currency they quote. One they never quote is left
+ * out: a payment session in it is refused with a message naming it.
+ */
 async function storeCurrencies(container: MedusaContainer): Promise<string[]> {
   const { data } = await container.resolve<Query>("query").graph({
     entity: "store",
@@ -209,7 +220,19 @@ async function storeCurrencies(container: MedusaContainer): Promise<string[]> {
         codes.add(currency.currency_code.toUpperCase());
     }
   }
-  return codes.size === 0 ? ["USD"] : [...codes];
+  return [...new Set([...[...codes].filter(isQuotedFiatCurrency), ...quotedFiatCurrencies()])];
+}
+
+/**
+ * Why a payment session in this currency cannot be priced: one the price
+ * feeds never quote. Undefined when it can. Medusa enables a payment provider
+ * per region, with no per-currency rule, so the provider refuses the session.
+ */
+export function unquotedCurrencyRefusal(currencyCode: unknown): string | undefined {
+  const currency = String(currencyCode ?? "").toUpperCase();
+  return currency === "" || isQuotedFiatCurrency(currency)
+    ? undefined
+    : unquotedFiatCurrencyMessage(currency);
 }
 
 async function findSessions(

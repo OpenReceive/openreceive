@@ -33,6 +33,32 @@ export const OPENRECEIVE_STATIC_BTC_FIAT_RATES = {
 export const OPENRECEIVE_PRICE_FEED_VS_CURRENCIES =
   "usd,aed,ars,aud,bdt,bhd,bmd,brl,cad,chf,clp,cny,czk,dkk,eur,gbp,gel,hkd,huf,idr,ils,inr,jpy,krw,kwd,lkr,mmk,mxn,myr,ngn,nok,nzd,php,pkr,pln,rub,sar,sek,sgd,thb,try,twd,uah,vnd,zar" as const;
 
+const OPENRECEIVE_QUOTED_FIAT_CURRENCIES: ReadonlySet<string> = new Set(
+  OPENRECEIVE_PRICE_FEED_VS_CURRENCIES.split(","),
+);
+
+/**
+ * Whether the built-in live price feeds quote Bitcoin in this fiat currency
+ * (an ISO 4217 code, any case). A store plugin offers OpenReceive only in
+ * these; a custom price provider may quote others.
+ */
+export function isQuotedFiatCurrency(currency: string): boolean {
+  return OPENRECEIVE_QUOTED_FIAT_CURRENCIES.has(currency.trim().toLowerCase());
+}
+
+/** Every fiat currency the built-in live price feeds quote, as uppercase ISO 4217 codes. */
+export function quotedFiatCurrencies(): readonly string[] {
+  return [...OPENRECEIVE_QUOTED_FIAT_CURRENCIES].map((currency) => currency.toUpperCase());
+}
+
+/**
+ * The payer-facing refusal for an amount in a currency the live feeds never
+ * quote: not an outage, so not retryable. Shared wording across engines.
+ */
+export function unquotedFiatCurrencyMessage(currency: string): string {
+  return `The price feeds do not quote ${currency}, so OpenReceive cannot price an amount in it. Supported currencies: https://openreceive.org/guides/currencies`;
+}
+
 const OPENRECEIVE_SIMPLE_PRICE_BASE_URL = "https://api.coingecko.com/api/v3/simple/price" as const;
 
 // Primary live feed: the canonical public Simple Price endpoint.

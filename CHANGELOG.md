@@ -16,6 +16,26 @@
   price feeds quote, the companies' first, builds a new engine when that list
   changes, and hides the provider in a currency the feeds do not quote.
 
+- **A currency the price feeds do not quote gets a clear answer.** An
+  amount in a currency outside the feeds' 45 (KES, say) used to fail as a
+  retryable 503 "Exchange rates are temporarily unavailable", which no retry
+  could fix. All five engines now answer 400 `INVALID_REQUEST`: "The price
+  feeds do not quote KES, so OpenReceive cannot price an amount in it." A
+  currency on the list still gets the 503 during an outage, and a custom
+  price provider that quotes another currency keeps working.
+- **Store plugins hide OpenReceive in a currency the feeds do not quote.**
+  PrestaShop, Magento, Shopware, Sylius, HikaShop, Paymenter, FOSSBilling and
+  Vendure leave the method out of checkout for such an order, through each
+  platform's own availability hook; Medusa, which has none, refuses the
+  payment step with the reason. Their currency lists keep only quoted
+  currencies, so the `doctor` price-feed check no longer fails because one
+  store currency is unquoted, and it names those currencies on a line of
+  their own. Magento charges an order in the base currency when the
+  shopper's display currency is unquoted, as nopCommerce already did.
+- **Medusa and Vendure price every quoted currency**, the store's or
+  channels' own first, so a currency added after the server started works
+  without a restart.
+
 ### Added
 
 - **A Currencies guide** (`docs/guides/currencies.md`): how OpenReceive turns

@@ -100,14 +100,14 @@ nothing to set up in OpenReceive:
 | WooCommerce | The store currency (WooCommerce → Settings → General) |
 | Easy Digital Downloads | The store currency (Downloads → Settings → Payments → Currency) |
 | PrestaShop | The shop's active currencies, limited to the ones ticked for OpenReceive under Payment → Preferences |
-| Magento / Adobe Commerce | Every store view's base and allowed display currencies |
+| Magento / Adobe Commerce | Every store view's base and allowed display currencies. When the shopper's display currency is not on the list, the order is charged in the base currency |
 | Shopware | The currencies of your sales channels |
 | HikaShop | The published currencies |
 | Paymenter | The currencies set up in Paymenter |
-| FOSSBilling | The currencies set up in FOSSBilling |
+| FOSSBilling | The currencies set up in FOSSBilling, limited to the ones ticked under the gateway's accepted currencies |
 | Odoo | The companies' currencies and every other active currency, for website pricelists |
-| Medusa | The store's supported currencies |
-| Vendure | The channels' currencies |
+| Medusa | Every currency on the list above, the store's own first |
+| Vendure | Every currency on the list above, the channels' own first |
 | nopCommerce | The primary store currency and the published currencies. An order in a currency the feeds do not quote is charged in the primary currency |
 | Sylius | Each channel's base currency, plus any in the bundle's `price_currencies` |
 | BTCPay Server | BTCPay converts with its own rate settings |
@@ -116,14 +116,15 @@ An order is always charged in the currency it was placed in. If your store
 sells in Australian dollars, the invoice is priced from the BTC/AUD rate,
 never through US dollars.
 
-The WooCommerce, Easy Digital Downloads and Odoo plugins hide OpenReceive at
-checkout in a currency that is not on the list above, so a customer never picks
-a method that cannot price their order. The other plugins still offer it, and
-checkout then fails with an error, so check that your store's currency is on the
-list before you switch OpenReceive on.
+A store can sell in a currency that is not on the list above. Every plugin
+then leaves OpenReceive out of the checkout for an order in that currency, so a
+customer never picks a method that cannot price their order. Medusa has no way
+to hide a payment provider by currency, so there the payment step refuses with
+the reason instead. Each plugin's `doctor` names the store currencies that are
+not on the list.
 
-Medusa, Vendure and nopCommerce read your currencies when the server starts.
-After you add a currency, restart the server.
+nopCommerce reads your currencies when the app starts. After you add one,
+restart the app.
 
 ## Frameworks and your own code
 
@@ -143,7 +144,8 @@ name none:
 Your server passes each order's real currency and total, for example
 `amount: { currency: "AUD", value: "49.95" }`. An order in a currency you did
 not name is refused, so a mistake shows up as an error instead of a wrongly
-priced invoice. [Price Feeds](price-feeds.md) covers the feed itself: sources,
+priced invoice. So is a currency that is not on the list above: the error says
+that the price feeds do not quote it, and the payer is not asked to try again. [Price Feeds](price-feeds.md) covers the feed itself: sources,
 caching and how to replace the URLs.
 
 ## How we test it

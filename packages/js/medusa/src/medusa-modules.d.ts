@@ -15,6 +15,10 @@ declare module "@medusajs/framework/utils" {
     definition: { readonly services: readonly unknown[] },
   ): unknown;
   export const Modules: { readonly PAYMENT: string };
+  export class MedusaError extends Error {
+    static readonly Types: { readonly NOT_ALLOWED: string; readonly INVALID_DATA: string };
+    constructor(type: string, message: string);
+  }
 }
 
 declare module "@medusajs/medusa/core-flows" {

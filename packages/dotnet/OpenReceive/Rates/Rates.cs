@@ -47,6 +47,15 @@ public static partial class Rates
     [GeneratedRegex("^[a-z]{3}$")]
     private static partial Regex LowerCurrency();
 
+    private static readonly HashSet<string> QuotedFiatCurrencies = new(PriceFeedVsCurrencies.Split(','), StringComparer.Ordinal);
+
+    /// <summary>Whether the built-in live price feeds quote Bitcoin in this fiat currency (any case).</summary>
+    public static bool IsQuotedFiatCurrency(string currency) => QuotedFiatCurrencies.Contains(currency.Trim().ToLowerInvariant());
+
+    /// <summary>The payer-facing refusal for an amount in a currency the live feeds never quote.</summary>
+    public static string UnquotedFiatCurrencyMessage(string currency) =>
+        $"The price feeds do not quote {currency}, so OpenReceive cannot price an amount in it. Supported currencies: https://openreceive.org/guides/currencies";
+
     public static string NormalizeFiatCurrency(string? currency)
     {
         if (currency is null || !UpperCurrency().IsMatch(currency)) throw new ArgumentException("fiat.currency must be an ISO 4217 uppercase code");

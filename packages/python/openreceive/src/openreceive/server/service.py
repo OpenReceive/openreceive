@@ -26,7 +26,9 @@ from openreceive.payments import scan
 from openreceive.rates import (
     CachedPriceFeed,
     create_cached_live_price_feed,
+    is_quoted_fiat_currency,
     read_price_feed_url_overrides,
+    unquoted_fiat_currency_message,
 )
 from openreceive.server.errors import (
     ConflictError,
@@ -531,6 +533,14 @@ class Service:
         except ServiceError:
             raise
         except Exception:
+            # A currency the live feeds never quote is not an outage: retrying
+            # cannot help. A custom provider that quotes it never gets here.
+            # A plain ServiceError, not ValidationError: _resolve_amount reads
+            # that as a malformed host amount (500), and this one is well formed.
+            if not is_quoted_fiat_currency(currency):
+                raise ServiceError(
+                    400, "INVALID_REQUEST", unquoted_fiat_currency_message(currency)
+                ) from None
             raise ServiceError(
                 503,
                 "INTERNAL",

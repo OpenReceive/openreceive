@@ -74,9 +74,10 @@ module.exports = defineConfig({
 })
 `;
 
-// A second region that sells in Australian dollars, with one product priced
-// only there (A$20) and free shipping, as a merchant would add it in the admin.
-// It runs before the plugin starts: the plugin reads the store's currencies once.
+// Two more regions, as a merchant would add them in the admin: Australia, in
+// Australian dollars, and Kenya, in Kenyan shillings, a currency the price
+// feeds never quote. One product is priced only there (A$20, KSh 2,500), with
+// free shipping to both.
 const AUSTRALIA_SCRIPT = `import { ExecArgs } from "@medusajs/framework/types"
 import { Modules, ProductStatus } from "@medusajs/framework/utils"
 import {
@@ -96,6 +97,7 @@ export default async function australia({ container }: ExecArgs) {
         supported_currencies: [
           { currency_code: "usd", is_default: true },
           { currency_code: "aud" },
+          { currency_code: "kes" },
         ],
       },
     },
@@ -104,35 +106,43 @@ export default async function australia({ container }: ExecArgs) {
     input: {
       regions: [
         { name: "Australia", currency_code: "aud", countries: ["au"], payment_providers: ["pp_system_default"] },
+        { name: "Kenya", currency_code: "kes", countries: ["ke"], payment_providers: ["pp_system_default"] },
       ],
     },
   })
-  await createTaxRegionsWorkflow(container).run({ input: [{ country_code: "au", provider_id: "tp_system" }] })
-  const fulfillment = container.resolve(Modules.FULFILLMENT)
-  const [set] = await fulfillment.listFulfillmentSets({ type: "shipping" })
-  const zone = await fulfillment.createServiceZones({
-    name: "Australia",
-    fulfillment_set_id: set.id,
-    geo_zones: [{ country_code: "au", type: "country" }],
-  })
-  const [profile] = await fulfillment.listShippingProfiles({ type: "default" })
-  await createShippingOptionsWorkflow(container).run({
+  await createTaxRegionsWorkflow(container).run({
     input: [
-      {
-        name: "Free Shipping",
-        price_type: "flat",
-        provider_id: "manual_manual",
-        service_zone_id: zone.id,
-        shipping_profile_id: profile.id,
-        type: { label: "Free", description: "Ships in 5-7 days.", code: "free-au" },
-        prices: [{ currency_code: "aud", amount: 0 }],
-        rules: [
-          { attribute: "enabled_in_store", value: "true", operator: "eq" },
-          { attribute: "is_return", value: "false", operator: "eq" },
-        ],
-      },
+      { country_code: "au", provider_id: "tp_system" },
+      { country_code: "ke", provider_id: "tp_system" },
     ],
   })
+  const fulfillment = container.resolve(Modules.FULFILLMENT)
+  const [set] = await fulfillment.listFulfillmentSets({ type: "shipping" })
+  const [profile] = await fulfillment.listShippingProfiles({ type: "default" })
+  for (const [name, country, currency] of [["Australia", "au", "aud"], ["Kenya", "ke", "kes"]]) {
+    const zone = await fulfillment.createServiceZones({
+      name,
+      fulfillment_set_id: set.id,
+      geo_zones: [{ country_code: country, type: "country" }],
+    })
+    await createShippingOptionsWorkflow(container).run({
+      input: [
+        {
+          name: "Free Shipping",
+          price_type: "flat",
+          provider_id: "manual_manual",
+          service_zone_id: zone.id,
+          shipping_profile_id: profile.id,
+          type: { label: "Free", description: "Ships in 5-7 days.", code: "free-" + country },
+          prices: [{ currency_code: currency, amount: 0 }],
+          rules: [
+            { attribute: "enabled_in_store", value: "true", operator: "eq" },
+            { attribute: "is_return", value: "false", operator: "eq" },
+          ],
+        },
+      ],
+    })
+  }
   const [channel] = await container
     .resolve(Modules.SALES_CHANNEL)
     .listSalesChannels({ name: "Default Sales Channel" })
@@ -151,7 +161,10 @@ export default async function australia({ container }: ExecArgs) {
               sku: "GAUGE",
               manage_inventory: false,
               options: { Finish: "Standard" },
-              prices: [{ amount: 20, currency_code: "aud" }],
+              prices: [
+                { amount: 20, currency_code: "aud" },
+                { amount: 2500, currency_code: "kes" },
+              ],
             },
           ],
           sales_channels: [{ id: channel.id }],
@@ -321,6 +334,7 @@ function must(result, label) {
 
 const US_ADDRESS = { city: "Portland", province: "OR", postal_code: "97201", country_code: "us" };
 const AU_ADDRESS = { city: "Sydney", province: "NSW", postal_code: "2000", country_code: "au" };
+const KE_ADDRESS = { city: "Nairobi", postal_code: "00100", country_code: "ke" };
 
 /**
  * A cart with one product, an address and the free shipping, and a payment
@@ -451,6 +465,18 @@ test("a cart in Australian dollars is quoted in AUD at the AUD price", { skip },
   assert.deepEqual(checkout.fiat_quote.fiat, { currency: "AUD", value: "20.00" });
   assert.equal(checkout.fiat_quote.btc_fiat_price, "80000.00");
   assert.equal(checkout.amount_msats, 25_000_000);
+});
+
+test("a cart in a currency the price feeds never quote gets no OpenReceive session", {
+  skip,
+}, async () => {
+  await assert.rejects(openCart("gauge", PROVIDER, KE_ADDRESS), (error) => {
+    assert.match(
+      error.message,
+      /^payment session: \d+ .*The price feeds do not quote KES, so OpenReceive cannot price an amount in it\. Supported currencies: https:\/\/openreceive\.org\/guides\/currencies/,
+    );
+    return true;
+  });
 });
 
 test("the routes refuse an unknown session, another provider's session and a call without the publishable key", {

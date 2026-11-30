@@ -31,6 +31,18 @@ final class Rates
     public const PRICE_FEED_PRIMARY_URL_ENV = 'OPENRECEIVE_PRICE_FEED_PRIMARY_URL';
     public const PRICE_FEED_FALLBACK_URL_ENV = 'OPENRECEIVE_PRICE_FEED_FALLBACK_URL';
 
+    /** Whether the built-in live price feeds quote Bitcoin in this fiat currency (any case). */
+    public static function isQuotedFiatCurrency(string $currency): bool
+    {
+        return in_array(strtolower(trim($currency)), explode(',', self::PRICE_FEED_VS_CURRENCIES), true);
+    }
+
+    /** The payer-facing refusal for an amount in a currency the live feeds never quote. */
+    public static function unquotedFiatCurrencyMessage(string $currency): string
+    {
+        return "The price feeds do not quote {$currency}, so OpenReceive cannot price an amount in it. Supported currencies: https://openreceive.org/guides/currencies";
+    }
+
     public static function normalizeFiatCurrency(mixed $currency): string
     {
         if (!is_string($currency) || preg_match('/\A[A-Z]{3}\z/', $currency) !== 1) {

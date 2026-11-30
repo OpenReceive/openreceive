@@ -123,6 +123,7 @@ export {
   CachedPriceFeed,
   createCachedLivePriceFeed,
   getBtcFiatRatesWithFallback,
+  isQuotedFiatCurrency,
   isResolvedPriceProvider,
   OPENRECEIVE_MAX_AMOUNT_MSATS,
   OPENRECEIVE_MIN_AMOUNT_MSATS,
@@ -130,7 +131,9 @@ export {
   OPENRECEIVE_PRICE_FEED_PRIMARY_URL_ENV,
   quoteBitcoinAmountToMsats,
   quoteFiatToMsatsWithPrice,
+  quotedFiatCurrencies,
   StaticPriceProvider,
+  unquotedFiatCurrencyMessage,
 } from "./rates/index.ts";
 export type {
   SettlementFinalitySignal,

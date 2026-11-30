@@ -200,6 +200,16 @@ declare module "@vendure/core" {
     });
   }
 
+  export class PaymentMethodEligibilityChecker {
+    readonly code: string;
+    constructor(config: {
+      code: string;
+      description: LocalizedString[];
+      args: Record<string, never>;
+      check: (ctx: RequestContext, order: Order) => boolean | string | Promise<boolean | string>;
+    });
+  }
+
   export class ScheduledTask {
     readonly id: string;
     constructor(config: {
@@ -212,7 +222,10 @@ declare module "@vendure/core" {
 
   /** The parts of VendureConfig the plugin's configuration step changes. */
   export interface RuntimeVendureConfig {
-    paymentOptions: { paymentMethodHandlers: PaymentMethodHandler[] };
+    paymentOptions: {
+      paymentMethodHandlers: PaymentMethodHandler[];
+      paymentMethodEligibilityCheckers?: PaymentMethodEligibilityChecker[];
+    };
     schedulerOptions: { tasks?: ScheduledTask[] };
     dbConnectionOptions: { migrations?: unknown };
   }

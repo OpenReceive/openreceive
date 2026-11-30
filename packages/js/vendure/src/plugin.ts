@@ -11,6 +11,7 @@ import {
   Allow,
   Ctx,
   Logger,
+  PaymentMethodEligibilityChecker,
   PaymentMethodHandler,
   Permission,
   PluginCommonModule,
@@ -19,10 +20,15 @@ import {
   ScheduledTask,
   VendurePlugin,
 } from "@vendure/core";
-import { OPENRECEIVE_VENDURE_HANDLER_CODE, OPENRECEIVE_VENDURE_ROUTE_PREFIX } from "./index.ts";
+import {
+  OPENRECEIVE_VENDURE_CURRENCY_CHECKER_CODE,
+  OPENRECEIVE_VENDURE_HANDLER_CODE,
+  OPENRECEIVE_VENDURE_ROUTE_PREFIX,
+} from "./index.ts";
 import {
   checkTables,
   paymentTableStatements,
+  quotedCurrencyEligibility,
   type RouteRequest,
   type RouteResponse,
   reconcileAndPlaceOrders,
@@ -32,6 +38,7 @@ import {
 } from "./runtime.ts";
 
 export {
+  OPENRECEIVE_VENDURE_CURRENCY_CHECKER_CODE,
   OPENRECEIVE_VENDURE_HANDLER_CODE,
   OPENRECEIVE_VENDURE_ORDER_ROUTE,
   OPENRECEIVE_VENDURE_ROUTE_PREFIX,
@@ -107,6 +114,24 @@ export const openReceivePaymentHandler = new PaymentMethodHandler({
     );
     return { state: "Pending", metadata: { paymentHash: payment.transactionId } };
   },
+});
+
+/**
+ * Offers the method only for an order in a currency the price feeds quote.
+ * enable-openreceive attaches it to the OpenReceive payment method; in the
+ * dashboard it is "OpenReceive: the order's currency is one the price feeds
+ * quote". Without it, POST /openreceive/order still refuses such an order.
+ */
+export const openReceiveCurrencyChecker = new PaymentMethodEligibilityChecker({
+  code: OPENRECEIVE_VENDURE_CURRENCY_CHECKER_CODE,
+  description: [
+    {
+      languageCode: "en",
+      value: "OpenReceive: the order's currency is one the price feeds quote",
+    },
+  ],
+  args: {},
+  check: (_ctx, order) => quotedCurrencyEligibility(order.currencyCode),
 });
 
 /**
@@ -189,6 +214,10 @@ decorate(
       compatibility: "^3.3.0",
       configuration: (config: RuntimeVendureConfig) => {
         config.paymentOptions.paymentMethodHandlers.push(openReceivePaymentHandler);
+        config.paymentOptions.paymentMethodEligibilityCheckers = [
+          ...(config.paymentOptions.paymentMethodEligibilityCheckers ?? []),
+          openReceiveCurrencyChecker,
+        ];
         config.schedulerOptions.tasks = [
           ...(config.schedulerOptions.tasks ?? []),
           openReceiveReconcileTask,

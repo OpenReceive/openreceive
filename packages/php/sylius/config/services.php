@@ -15,6 +15,7 @@ use OpenReceive\SyliusPlugin\Gateway\WalletCheck;
 use OpenReceive\SyliusPlugin\OpenReceive\Completion;
 use OpenReceive\SyliusPlugin\OpenReceive\Host;
 use OpenReceive\SyliusPlugin\OpenReceiveSyliusPlugin;
+use OpenReceive\SyliusPlugin\Payment\QuotedCurrencyPaymentMethodsResolver;
 use OpenReceive\SyliusPlugin\PaymentRequest\CapturePaymentRequest;
 use OpenReceive\SyliusPlugin\PaymentRequest\CapturePaymentRequestHandler;
 use OpenReceive\SyliusPlugin\PaymentRequest\CommandProvider;
@@ -54,6 +55,11 @@ return static function (ContainerConfigurator $container): void {
             service('logger')->nullOnInvalid(),
         ]);
     $services->alias(GatewaySettings::class, 'openreceive.runtime_settings');
+
+    // Checkout leaves OpenReceive out in a currency the price feeds never quote.
+    $services->set(QuotedCurrencyPaymentMethodsResolver::class)
+        ->decorate('sylius.resolver.payment_methods')
+        ->args([service('.inner')]);
 
     // The admin's gateway configuration form.
     $services->set(WalletCheck::class)

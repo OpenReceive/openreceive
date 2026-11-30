@@ -423,6 +423,9 @@ public sealed partial class Service
         }
         catch (Exception)
         {
+            // A currency the live feeds never quote is not an outage: retrying
+            // cannot help. A custom provider that quotes it never gets here.
+            if (!Rates.Rates.IsQuotedFiatCurrency(currency)) throw new ValidationException(Rates.Rates.UnquotedFiatCurrencyMessage(currency));
             throw new ServiceException(503, "INTERNAL", "Exchange rates are temporarily unavailable — please try again in a moment.", true);
         }
     }

@@ -100,4 +100,20 @@ final class GrantsAmountsCodesTest extends TestCase
         $this->assertSame(25_000_000, $quote['amount_msats']);
         $this->assertSame(['currency' => 'AUD', 'value' => '20.00'], $quote['fiat_quote']['fiat']);
     }
+
+    public function testACurrencyThePriceFeedsNeverQuoteIsDroppedAndNotOffered(): void
+    {
+        // Kenyan shillings, the main currency, beside AUD and USD: the feeds quote no KES.
+        $rows = [['currency_id' => '1', 'currency_code' => 'USD'], ['currency_id' => '2', 'currency_code' => 'KES'], ['currency_id' => '3', 'currency_code' => 'AUD']];
+        $this->assertSame(['USD', 'AUD'], Runtime::currencyCodes($rows, 2));
+        $this->assertSame(['USD'], Runtime::currencyCodes([['currency_id' => '2', 'currency_code' => 'KES']], 2), 'nothing quoted keeps the USD fallback');
+        $this->assertFalse(Runtime::quoted('KES'), 'checkout hides the method in KES');
+        $this->assertTrue(Runtime::quoted('AUD'));
+        $this->assertTrue(Runtime::quoted('usd'));
+        // The cart's currency comes from its total, as onPaymentDisplay reads it.
+        $cart = (object) ['total' => (object) ['prices' => [(object) ['price_currency_id' => 2]]]];
+        $this->assertSame(2, Runtime::cartCurrencyId($cart));
+        $cart = (object) ['full_total' => (object) ['prices' => [(object) ['price_currency_id' => 3]]]];
+        $this->assertSame(3, Runtime::cartCurrencyId($cart));
+    }
 }

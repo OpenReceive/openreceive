@@ -54,6 +54,19 @@ def normalize_fiat_currency(currency: object) -> str:
     return currency.lower()
 
 
+def is_quoted_fiat_currency(currency: str) -> bool:
+    """Whether the built-in live price feeds quote Bitcoin in this fiat currency."""
+    return currency.strip().lower() in PRICE_FEED_CURRENCIES
+
+
+def unquoted_fiat_currency_message(currency: str) -> str:
+    """The payer-facing refusal for an amount in a currency the live feeds never quote."""
+    return (
+        f"The price feeds do not quote {currency}, so OpenReceive cannot price an amount"
+        " in it. Supported currencies: https://openreceive.org/guides/currencies"
+    )
+
+
 def static_btc_fiat_price(currency: object) -> str:
     rate = STATIC_BTC_FIAT_RATES["bitcoin"].get(normalize_fiat_currency(currency))
     if rate is None:
@@ -193,4 +206,6 @@ __all__ = [
     "parse_simple_price_response",
     "read_price_feed_url_overrides",
     "static_btc_fiat_price",
+    "is_quoted_fiat_currency",
+    "unquoted_fiat_currency_message",
 ]

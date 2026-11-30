@@ -1,6 +1,12 @@
-import { AbstractPaymentProvider } from "@medusajs/framework/utils";
+import { AbstractPaymentProvider, MedusaError } from "@medusajs/framework/utils";
 import { formatAmount, sessionIdOf } from "../../../logic.ts";
-import { type Logger, PG_CONNECTION, settledPayment, useConnection } from "../../../runtime.ts";
+import {
+  type Logger,
+  PG_CONNECTION,
+  settledPayment,
+  unquotedCurrencyRefusal,
+  useConnection,
+} from "../../../runtime.ts";
 
 /** medusa-config takes no options: the codes come from NWC_URI and LSC_URI_PRIMARY. */
 export type OpenReceiveProviderOptions = Record<string, never>;
@@ -43,6 +49,10 @@ export class OpenReceivePaymentProviderService extends AbstractPaymentProvider<O
 
   /** The session's own id is the payment's reference; the checkout makes the invoice. */
   async initiatePayment(input: Input): Promise<{ id: string; data: Data; status: "pending" }> {
+    // A buyer in a currency the price feeds never quote is turned away
+    // before any session is made, in words the storefront can show.
+    const refusal = unquotedCurrencyRefusal(input.currency_code);
+    if (refusal !== undefined) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal);
     const sessionId = sessionIdOf(input.data, input.context);
     if (sessionId === undefined) {
       throw new Error("OpenReceive needs Medusa's payment session id, which Medusa did not pass.");

@@ -50,6 +50,7 @@
             <argument name="validators" xsi:type="array">
                 <item name="country" xsi:type="string">OpenReceivePaymentCountryValidator</item>
                 <item name="availability" xsi:type="string">OpenReceive\Payment\Gateway\Validator\WalletConfigured</item>
+                <item name="currency" xsi:type="string">OpenReceive\Payment\Gateway\Validator\QuotedCurrency</item>
             </argument>
         </arguments>
     </virtualType>

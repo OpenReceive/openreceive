@@ -19,6 +19,7 @@ use Magento\Sales\Api\Data\OrderInterface;
 use Magento\Sales\Model\ResourceModel\Order as OrderResource;
 use Magento\Store\Model\StoreManagerInterface;
 use OpenReceive\Magento\Vendor\OpenReceive\Nwc\Errors;
+use OpenReceive\Magento\Vendor\OpenReceive\Rates\Rates;
 use OpenReceive\Magento\Vendor\OpenReceive\Server\Engine;
 use OpenReceive\Magento\Vendor\OpenReceive\Server\Service;
 use OpenReceive\Magento\Vendor\OpenReceive\Storage\PaymentsSchema;
@@ -286,11 +287,57 @@ class Runtime
     }
 
     /**
-     * Every store's base and display currencies, the default store's base currency first.
+     * Every store's base and display currencies the price feeds quote, the
+     * default store's base currency first; USD when there are none.
      *
      * @return list<string>
      */
     public function currencies(): array
+    {
+        $codes = self::quotedCurrencies($this->storeCurrencies());
+        return $codes === [] ? ['USD'] : $codes;
+    }
+
+    /**
+     * The stores' currencies the price feeds never quote: checkout hides OpenReceive in these.
+     *
+     * @return list<string>
+     */
+    public function unquotedCurrencies(): array
+    {
+        $codes = $this->storeCurrencies();
+        return array_values(array_diff($codes, self::quotedCurrencies($codes)));
+    }
+
+    /**
+     * Whether the price feeds quote BTC in this currency. A fixed list, so
+     * checkout can ask without a network call or an engine.
+     *
+     * @param string $code
+     * @return bool
+     */
+    public static function quoted(string $code): bool
+    {
+        return in_array(strtolower(trim($code)), explode(',', Rates::PRICE_FEED_VS_CURRENCIES), true);
+    }
+
+    /**
+     * The codes the price feeds quote, in order.
+     *
+     * @param list<string> $codes
+     * @return list<string>
+     */
+    public static function quotedCurrencies(array $codes): array
+    {
+        return array_values(array_filter($codes, [self::class, 'quoted']));
+    }
+
+    /**
+     * Every store's base and display currencies, the default store's base currency first.
+     *
+     * @return list<string>
+     */
+    private function storeCurrencies(): array
     {
         $codes = [];
         try {
@@ -304,8 +351,7 @@ class Runtime
         } catch (\Throwable $error) {
             $this->logger->warning('Could not read the stores\' currencies: ' . $this->errorMessage($error));
         }
-        $codes = array_values(array_unique(array_filter(array_map('strtoupper', $codes))));
-        return $codes === [] ? ['USD'] : $codes;
+        return array_values(array_unique(array_filter(array_map('strtoupper', $codes))));
     }
 
     /**

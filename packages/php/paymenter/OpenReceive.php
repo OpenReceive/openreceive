@@ -54,10 +54,13 @@ class OpenReceive extends Gateway
         ];
     }
 
-    /** Hidden at checkout until a wallet code is saved. */
+    /**
+     * Hidden at checkout until a wallet code is saved, and in a currency the
+     * price feeds never quote. No network call.
+     */
     public function canUseGateway($total, $currency, $type, $items = [])
     {
-        return trim((string) $this->config('nwc_uri')) !== '';
+        return trim((string) $this->config('nwc_uri')) !== '' && Runtime::quoted(Runtime::currencyCode($currency));
     }
 
     /** The checkout, rendered inside the invoice's payment dialog. */

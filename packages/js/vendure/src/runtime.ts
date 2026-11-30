@@ -26,7 +26,13 @@ import {
   typeOrmDb,
   webRequest,
 } from "@openreceive/http";
-import { createOpenReceive, type OpenReceive } from "@openreceive/node";
+import {
+  createOpenReceive,
+  isQuotedFiatCurrency,
+  type OpenReceive,
+  quotedFiatCurrencies,
+  unquotedFiatCurrencyMessage,
+} from "@openreceive/node";
 import {
   Channel,
   ConfigService,
@@ -153,7 +159,9 @@ export function host(): Host {
 
 /**
  * The wallet: NWC_URI and the optional LSC_URI_PRIMARY from the Vendure
- * server's environment, pricing in every currency its channels sell in.
+ * server's environment, pricing in every currency the price feeds quote,
+ * the channels' own first. A currency a channel starts selling in later
+ * needs no restart.
  */
 export function service(): Promise<OpenReceive> {
   const state = runtime();
@@ -178,7 +186,14 @@ async function channelCurrencies(): Promise<string[]> {
       if (typeof code === "string" && code.length > 0) codes.add(code.toUpperCase());
     }
   }
-  return codes.size === 0 ? ["USD"] : [...codes];
+  // A channel currency the feeds never quote is left out: the plugin is not
+  // offered in it, and a checkout in it is refused with a message naming it.
+  return [...new Set([...[...codes].filter(isQuotedFiatCurrency), ...quotedFiatCurrencies()])];
+}
+
+/** Whether OpenReceive can price an order in this currency: the eligibility checker's rule. */
+export function quotedCurrencyEligibility(currencyCode: string): true | string {
+  return isQuotedFiatCurrency(currencyCode) || unquotedFiatCurrencyMessage(currencyCode);
 }
 
 /** An order by its code, in any channel, with its payments, customer and channels. */
@@ -320,6 +335,8 @@ async function startOrder(ctx: RequestContext, req: RouteRequest): Promise<Respo
   if (order === undefined || !order.active) {
     throw new HttpError(404, "NOT_FOUND", "This session has no active order.");
   }
+  const priceable = quotedCurrencyEligibility(order.currencyCode);
+  if (priceable !== true) throw new HttpError(409, "CONFLICT", priceable);
   if (order.state === "AddingItems") {
     const moved = await orders.transitionToState(
       await inOrderCurrency(ctx, order),

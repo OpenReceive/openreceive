@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace OpenReceive\SyliusPlugin\Tests;
 
 use OpenReceive\SyliusPlugin\Gateway\GatewaySettings;
+use OpenReceive\SyliusPlugin\OpenReceive\Completion;
 use Sylius\Component\Core\Model\PaymentInterface;
 use Sylius\Component\Core\OrderPaymentStates;
 use Sylius\Component\Payment\Model\PaymentRequestInterface;
+use Sylius\Component\Payment\Resolver\PaymentMethodsResolverInterface;
 
 /**
  * The customer's way through Sylius's own order-pay routes: the pay page
@@ -66,6 +68,35 @@ final class PayFlowTest extends PluginTestCase
             // A$20.00 at the static BTC/AUD 80,000.00: 25,000 sats.
             self::assertSame(25_000_000, $body['amount_msats']);
             self::assertSame('AUD', $body['fiat_quote']['fiat']['currency'] ?? null, json_encode($body) ?: '');
+        } finally {
+            $this->channel()->setBaseCurrency($this->service('sylius.repository.currency')->findOneBy(['code' => 'USD']));
+            $this->manager()->flush();
+        }
+    }
+
+    public function testACurrencyThePriceFeedsNeverQuoteIsDroppedAndNotOffered(): void
+    {
+        // The one web store channel sells in KES for this test, which the feeds never quote.
+        $channel = $this->channel();
+        $kes = $this->service('sylius.repository.currency')->findOneBy(['code' => 'KES']) ?? $this->service('sylius.factory.currency')->createNew();
+        $kes->setCode('KES');
+        $this->manager()->persist($kes);
+        $channel->addCurrency($kes);
+        $channel->setBaseCurrency($kes);
+        $this->manager()->flush();
+        try {
+            $settings = $this->service(GatewaySettings::class);
+            \assert($settings instanceof GatewaySettings);
+            self::assertNotContains('KES', $settings->priceCurrencies(['USD']), 'a currency the feeds never quote is not priced');
+            $resolver = $this->service('sylius.resolver.payment_methods');
+            \assert($resolver instanceof PaymentMethodsResolverInterface);
+            $offered = fn (string $currency): bool => array_filter(
+                $resolver->getSupportedMethods($this->placeOrder(currency: $currency)->getLastPayment()),
+                Completion::isOpenReceive(...),
+            ) !== [];
+            self::assertFalse($offered('KES'), 'checkout leaves OpenReceive out in KES');
+            self::assertTrue($offered('AUD'));
+            self::assertTrue($offered('USD'));
         } finally {
             $this->channel()->setBaseCurrency($this->service('sylius.repository.currency')->findOneBy(['code' => 'USD']));
             $this->manager()->flush();

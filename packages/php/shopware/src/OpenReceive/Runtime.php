@@ -6,6 +6,7 @@ namespace OpenReceive\Shopware\OpenReceive;
 
 use Doctrine\DBAL\Connection;
 use OpenReceive\Nwc\Errors;
+use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
 use OpenReceive\Shopware\Storage\DbalConnection;
@@ -89,9 +90,36 @@ final class Runtime
     }
 
     /**
-     * @return list<string>
+     * @return list<string> the shop's currencies the price feeds quote; EUR when there are none
      */
     public function currencies(): array
+    {
+        $codes = array_values(array_filter($this->storeCurrencies(), self::quoted(...)));
+
+        return $codes === [] ? ['EUR'] : $codes;
+    }
+
+    /**
+     * @return list<string> the shop's currencies the price feeds never quote: OpenReceive is hidden in these
+     */
+    public function unquotedCurrencies(): array
+    {
+        return array_values(array_filter($this->storeCurrencies(), static fn (string $code): bool => !self::quoted($code)));
+    }
+
+    /**
+     * Whether the price feeds quote BTC in this currency. A fixed list, so
+     * checkout can ask without a network call or an engine.
+     */
+    public static function quoted(string $code): bool
+    {
+        return \in_array(strtolower(trim($code)), explode(',', Rates::PRICE_FEED_VS_CURRENCIES), true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function storeCurrencies(): array
     {
         try {
             return $this->orders->currencies();

@@ -2,6 +2,7 @@ import {
   type CachedPriceFeed,
   createCachedLivePriceFeed,
   getBtcFiatRatesWithFallback,
+  isQuotedFiatCurrency,
   isResolvedPriceProvider,
   OPENRECEIVE_PRICE_FEED_FALLBACK_URL_ENV,
   OPENRECEIVE_PRICE_FEED_PRIMARY_URL_ENV,
@@ -14,6 +15,7 @@ import {
   quoteBitcoinAmountToMsats,
   quoteFiatToMsatsWithPrice,
   type SimplePriceFetch,
+  unquotedFiatCurrencyMessage,
 } from "@openreceive/core";
 import { ConfigError } from "../config-error.ts";
 import { asRecord, ServiceError, parseOptionalRecord, serviceError } from "./core-utils.ts";
@@ -40,7 +42,8 @@ export async function listRates(
     });
     return rates.rates;
   } catch (error) {
-    throw mapPriceError(error);
+    const unquoted = currencies.find((currency) => !isQuotedFiatCurrency(currency));
+    throw mapPriceError(unquoted === undefined ? error : unquotedOr(unquoted, error));
   }
 }
 
@@ -166,17 +169,23 @@ export async function quoteFiatAmount(input: {
   asOf: number;
   priceProviders: readonly SourcedPriceProvider[];
 }): Promise<RateQuote> {
-  const rates = await fetchRatesOrUnavailable({
-    currencies: [input.fiat.currency],
-    priceProviders: input.priceProviders,
-  });
+  let rates: BtcFiatRateMapWithSource;
+  try {
+    rates = await fetchRatesOrUnavailable({
+      currencies: [input.fiat.currency],
+      priceProviders: input.priceProviders,
+    });
+  } catch (error) {
+    throw unquotedOr(input.fiat.currency, error);
+  }
   const btcFiatPrice = rates.rates.bitcoin[input.fiat.currency.toLowerCase()];
 
   if (btcFiatPrice === undefined) {
     // A provider gap is a feed outage, never the payer's fault: retryable 503,
     // same as every other rates-unavailable path.
-    throw ratesUnavailableError(
-      `price provider ${rates.source} did not return ${input.fiat.currency}`,
+    throw unquotedOr(
+      input.fiat.currency,
+      ratesUnavailableError(`price provider ${rates.source} did not return ${input.fiat.currency}`),
     );
   }
 
@@ -293,6 +302,17 @@ export function ratesUnavailableError(internalDetail?: string): ServiceError {
   );
   if (internalDetail !== undefined) error.cause = new Error(internalDetail);
   return error;
+}
+
+/**
+ * A failed price lookup in a currency the live feeds never quote is not an
+ * outage: retrying cannot help, so it is a 400 that names the currency. A
+ * currency the feeds do quote keeps the retryable 503. A custom provider
+ * that quotes an off-list currency never gets here: its lookup succeeded.
+ */
+function unquotedOr(currency: string, error: unknown): unknown {
+  if (isQuotedFiatCurrency(currency)) return error;
+  return serviceError(400, "INVALID_REQUEST", unquotedFiatCurrencyMessage(currency));
 }
 
 export function mapPriceError(error: unknown): ServiceError {

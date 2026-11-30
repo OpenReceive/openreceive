@@ -51,6 +51,7 @@ class Service implements \FOSSBilling\InjectionAwareInterface
         Runtime::migrate();
         Runtime::ensureGateway();
         Runtime::resumeGateway();
+        Runtime::syncAcceptedCurrencies();
         return true;
     }
 
@@ -88,6 +89,11 @@ class Service implements \FOSSBilling\InjectionAwareInterface
             Runtime::reconcile();
         } catch (\Throwable $error) {
             $event->getDi()['logger']->error('OpenReceive reconcile failed: ' . Runtime::errorMessage($error));
+        }
+        try {
+            Runtime::syncAcceptedCurrencies();
+        } catch (\Throwable $error) {
+            $event->getDi()['logger']->error('OpenReceive could not update its gateway\'s currencies: ' . Runtime::errorMessage($error));
         }
     }
 }

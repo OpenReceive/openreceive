@@ -57,4 +57,24 @@ final class CurrencyTest extends TestCase
         self::assertSame(25_000_000, $quote['amount_msats']);
         self::assertSame(['currency' => 'AUD', 'value' => '20.00'], $quote['fiat_quote']['fiat']);
     }
+
+    public function testACurrencyThePriceFeedsNeverQuoteIsDroppedAndNotOffered(): void
+    {
+        Currency::query()->create(['code' => 'KES']);
+        Currency::query()->create(['code' => 'USD']);
+        Currency::query()->create(['code' => 'AUD']);
+
+        self::assertSame(['USD', 'AUD'], Runtime::currencies());
+        self::assertSame(['KES'], Runtime::unquotedCurrencies());
+        // canUseGateway hides the method in KES and keeps it in AUD and USD.
+        self::assertFalse(Runtime::quoted(Runtime::currencyCode('KES')));
+        self::assertTrue(Runtime::quoted(Runtime::currencyCode('AUD')));
+        self::assertTrue(Runtime::quoted(Runtime::currencyCode((object) ['code' => 'USD'])));
+    }
+
+    public function testOnlyUnquotedCurrenciesKeepTheUsdFallback(): void
+    {
+        Currency::query()->create(['code' => 'KES']);
+        self::assertSame(['USD'], Runtime::currencies());
+    }
 }

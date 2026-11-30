@@ -326,6 +326,7 @@
         "getSwapRefundAddressError",
         "isBitcoinAmountCurrency",
         "isErrorCode",
+        "isQuotedFiatCurrency",
         "isRecord",
         "isResolvedPriceProvider",
         "isRetryableErrorCode",
@@ -366,6 +367,7 @@
         "PriceFeedError",
         "publicErrorBody",
         "quoteBitcoinAmountToMsats",
+        "quotedFiatCurrencies",
         "quoteFiatToMsatsWithPrice",
         "reconcilePaymentAttempts",
         "recordOrEmpty",
@@ -378,7 +380,8 @@
         "supabasePaymentsMigrationSql",
         "swapAddressNetworkForPayInAsset",
         "swapPayInAssetPeggedTo",
-        "unixSeconds"
+        "unixSeconds",
+        "unquotedFiatCurrencyMessage"
       ],
       "types": [
         "BitcoinAmount",
@@ -890,13 +893,16 @@
         "fixedFloatCompatibleSwapProvider",
         "fixedFloatProvider",
         "formatLscUri",
+        "isQuotedFiatCurrency",
         "OPENRECEIVE_SWAP_PAY_IN_ASSETS",
         "OPENRECEIVE_SWAP_STATES",
         "OpenReceiveError",
+        "quotedFiatCurrencies",
         "readNwcFromEnvironment",
         "ReceiveCheckoutValidationError",
         "sanitizeEvent",
         "ServiceError",
+        "unquotedFiatCurrencyMessage",
         "WalletPreflightError"
       ],
       "types": [
@@ -1176,6 +1182,7 @@
   "@openreceive/vendure": {
     ".": {
       "values": [
+        "OPENRECEIVE_VENDURE_CURRENCY_CHECKER_CODE",
         "OPENRECEIVE_VENDURE_HANDLER_CODE",
         "OPENRECEIVE_VENDURE_ORDER_ROUTE",
         "OPENRECEIVE_VENDURE_ROUTE_PREFIX",
@@ -1188,9 +1195,11 @@
     },
     "./plugin": {
       "values": [
+        "OPENRECEIVE_VENDURE_CURRENCY_CHECKER_CODE",
         "OPENRECEIVE_VENDURE_HANDLER_CODE",
         "OPENRECEIVE_VENDURE_ORDER_ROUTE",
         "OPENRECEIVE_VENDURE_ROUTE_PREFIX",
+        "openReceiveCurrencyChecker",
         "openReceivePaymentHandler",
         "OpenReceivePaymentTables1760918400000",
         "OpenReceivePlugin",

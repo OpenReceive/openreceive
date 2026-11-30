@@ -81,18 +81,25 @@ if ((await app.get(TransactionalConnection).rawConnection.getRepository(Product)
 const ctx = await app.get(RequestContextService).create({ apiType: "admin" });
 const channels = app.get(ChannelService);
 const channel = await channels.getDefaultChannel(ctx);
-if (!channel.availableCurrencyCodes.includes(CurrencyCode.AUD)) {
+// KES: a currency the price feeds never quote, where OpenReceive is not offered.
+if (!channel.availableCurrencyCodes.includes(CurrencyCode.KES)) {
   await channels.update(ctx, {
     id: channel.id,
-    availableCurrencyCodes: [CurrencyCode.USD, CurrencyCode.AUD],
+    availableCurrencyCodes: [CurrencyCode.USD, CurrencyCode.AUD, CurrencyCode.KES],
   });
   const bezel = await app
     .get(TransactionalConnection)
     .rawConnection.getRepository(ProductVariant)
     .findOneByOrFail({ sku: "bezel" });
-  await app
-    .get(ProductVariantService)
-    .update(ctx, [{ id: bezel.id, prices: [{ currencyCode: CurrencyCode.AUD, price: 2000 }] }]);
+  await app.get(ProductVariantService).update(ctx, [
+    {
+      id: bezel.id,
+      prices: [
+        { currencyCode: CurrencyCode.AUD, price: 2000 },
+        { currencyCode: CurrencyCode.KES, price: 250000 },
+      ],
+    },
+  ]);
 }
 if (nwcUri !== undefined) process.env.NWC_URI = nwcUri;
 console.log("vendure test server ready");
