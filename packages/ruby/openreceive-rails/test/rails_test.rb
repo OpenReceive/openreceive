@@ -1431,6 +1431,47 @@ class ReconcileTest < Minitest::Test
   end
 end
 
+class ReconcileScanSliceTest < Minitest::Test
+  # Two full pages: the first holds the paid attempt, the walk is cut at one
+  # page per slice, and the other attempt is never listed.
+  class TwoPageWallet
+    def initialize(paid_hash)
+      @rows = Array.new(40) do |index|
+        { "type" => "incoming", "payment_hash" => format("%064x", index + 1), "amount_msats" => 1000,
+          "transaction_state" => "settled", "created_at" => 1000, "settled_at" => 1100 }
+      end
+      @rows[3] = @rows[3].merge("payment_hash" => paid_hash, "settled_at" => 1200)
+    end
+
+    def list_transactions(request)
+      { "transactions" => @rows.drop(Integer(request.fetch("offset", 0))).first(20) }
+    end
+  end
+
+  def test_an_undelivered_settlement_is_delivered_again_by_the_next_slice
+    paid = "a" * 64
+    service = OpenReceive::Server::Service.new(nwc_client: TwoPageWallet.new(paid), clock: -> { 1000 })
+    attempts = [paid, "b" * 64].map do |hash|
+      { "payment_hash" => hash, "created_at" => 1000, "expires_at" => 1600, "created_at_source" => "wallet" }
+    end
+    window = OpenReceive::ReconcileScan.new_window(attempts, 1000, 60)
+    deliveries = []
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 60
+
+    # The host's delivery fails on the first slice (an on_paid that raised).
+    _checks, complete, = OpenReceive::ReconcileScan.slice(service, window, max_pages: 1, deadline: deadline,
+      on_finality: ->(check) { deliveries << check.fetch("payment_hash") })
+    refute complete
+    refute window.fetch("observations").key?(paid), "finality is never kept as an observation"
+
+    # The resumed slice reads the paid row again and delivers it again.
+    checks, = OpenReceive::ReconcileScan.slice(service, JSON.parse(JSON.generate(window)), max_pages: 2,
+      deadline: deadline, on_finality: ->(check) { deliveries << check.fetch("payment_hash") })
+    assert_equal [paid, paid], deliveries
+    assert_equal "settled", checks.find { |check| check["payment_hash"] == paid }&.fetch("status")
+  end
+end
+
 class NotificationsTest < Minitest::Test
   include OpenReceivePaymentTestHelpers
 
