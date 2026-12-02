@@ -194,12 +194,25 @@ export interface CheckoutSession {
   clearSwapStartError(): void;
 }
 
-const SWAP_START_FAILED = "Could not prepare the payment address. Please try again.";
+// The detail line under `checkoutLabels.swapStartFailedTitle`, which already
+// says "Could not prepare the payment address": repeating it here put the same
+// words on the screen twice.
+const SWAP_START_FAILED = checkoutLabels.startCheckoutFailedDetail;
 const MISSING_SWAP_OPTIONS =
   "startSwap needs the session's `swap` options (selection, prefix, fetch) — this session was " +
   "created without them, so it cannot start a swap. See docs/guides/headless-checkout.md.";
 const MISSING_SWAP_WIRING = "startSwap cannot start a swap: the session was given no";
 const MINT_FAILED = "Could not create the Lightning invoice. Please try again.";
+
+/**
+ * An attempt whose deposit address can no longer be paid: the provider says it
+ * expired or failed. A start for its asset must mint a new address rather than
+ * hand the dead one back.
+ */
+function swapAttemptIsDead(invoice: CheckoutInvoiceSnapshot): boolean {
+  const state = invoice.swap?.provider_state;
+  return state === "expired" || state === "failed";
+}
 
 /**
  * A swap-quote body keyed by its pay-in asset. The route echoes the asset as
@@ -487,10 +500,16 @@ export function createCheckoutSession(options: CheckoutSessionOptions): Checkout
     // start" in tests/element-lifecycle.test.mjs, and "the session refuses a
     // second start for an asset it already holds instructions for" in
     // tests/react-checkout-behavior.test.mjs.
+    //
+    // Never an EXPIRED attempt: its address is dead, and re-serving it put the
+    // payer back on "Expired" with no way forward. The server answers a start
+    // after expiry with a new deposit address (docs/internal/checkout-design.md,
+    // "Refund staging survives polling").
     const alreadyStarted = selection.started();
     if (
       alreadyStarted?.swap?.pay_in_asset === payInAsset &&
-      alreadyStarted.invoice_id !== selection.dismissedInvoiceId()
+      alreadyStarted.invoice_id !== selection.dismissedInvoiceId() &&
+      !swapAttemptIsDead(alreadyStarted)
     ) {
       selection.setSelectedAsset(payInAsset);
       options.onChange();
@@ -548,7 +567,8 @@ export function createCheckoutSession(options: CheckoutSessionOptions): Checkout
       const landed = selection.started();
       if (
         landed?.swap?.pay_in_asset === payInAsset &&
-        landed.invoice_id !== selection.dismissedInvoiceId()
+        landed.invoice_id !== selection.dismissedInvoiceId() &&
+        !swapAttemptIsDead(landed)
       ) {
         selection.setSelectedAsset(payInAsset);
         options.onChange();

@@ -28,6 +28,13 @@ import {
 } from "./ui.ts";
 import { resolveNow, type UnixSeconds } from "./unix-seconds.ts";
 
+/**
+ * The `attention_reason` the checkout's own transport sets when it could not
+ * read the swap's status several polls running. Not a provider state: the
+ * next good answer clears it.
+ */
+export const SWAP_STATUS_UNAVAILABLE = "swap_status_unavailable";
+
 /** The swap attempt fields the fee breakdown needs beyond the fee itself. */
 export type SwapFeeBreakdownContext = Pick<
   NonNullable<CheckoutInvoiceSnapshot["swap"]>,
@@ -218,6 +225,17 @@ export function createSwapDisplayModel(
   // confirmation, even if `provider_state` still lags on "confirming"/"exchanging".
   const settled = invoice.transaction_state === "settled";
   const instructionsExpired = expiresInSeconds === 0 && swap.provider_state === "awaiting_deposit";
+  const panelState: SwapDisplayModel["state"] = settled
+    ? "settled"
+    : instructionsExpired
+      ? "progress"
+      : getSwapPanelState(swap.provider_state);
+  // The checkout could not read the swap's status several times running (the
+  // transport's `swap_status_unavailable`). Only the screens that are WAITING
+  // on that status say so; a refund form or an outcome is still true.
+  const statusUnavailable =
+    swap.attention_reason === SWAP_STATUS_UNAVAILABLE &&
+    (panelState === "creating" || panelState === "deposit" || panelState === "progress");
   const feeBreakdown = createSwapFeeBreakdown(
     swap.fee,
     swap,
@@ -267,26 +285,27 @@ export function createSwapDisplayModel(
           ]),
       { label: checkoutLabels.swapCopyAmount, value: depositAmount, selectable: true },
     ],
-    providerStateLabel: instructionsExpired
-      ? "Payment window closed"
-      : settled
-        ? "Payment complete"
-        : getSwapProviderStateLabel(swap.provider_state),
-    providerStateDetail: instructionsExpired
-      ? "Do not send another payment. We are checking for an existing deposit and any recovery options."
-      : settled
-        ? "Your payment is confirmed and your order is complete."
-        : getSwapProviderStateDetail(swap.provider_state, swap.pay_in_asset, {
-            refundReason: swap.refund_reason,
-            depositAmount: swap.deposit_amount,
-            depositReceivedAmount: swap.deposit_received_amount,
-            refundAmount: swap.refund_amount,
-          }),
-    state: settled
-      ? "settled"
+    providerStateLabel: statusUnavailable
+      ? checkoutLabels.swapStatusUnavailableTitle
       : instructionsExpired
-        ? "progress"
-        : getSwapPanelState(swap.provider_state),
+        ? "Payment window closed"
+        : settled
+          ? "Payment complete"
+          : getSwapProviderStateLabel(swap.provider_state),
+    providerStateDetail: statusUnavailable
+      ? checkoutLabels.swapStatusUnavailableDetail
+      : instructionsExpired
+        ? "Do not send another payment. We are checking for an existing deposit and any recovery options."
+        : settled
+          ? "Your payment is confirmed and your order is complete."
+          : getSwapProviderStateDetail(swap.provider_state, swap.pay_in_asset, {
+              refundReason: swap.refund_reason,
+              depositAmount: swap.deposit_amount,
+              depositReceivedAmount: swap.deposit_received_amount,
+              refundAmount: swap.refund_amount,
+            }),
+    state: panelState,
+    statusUnavailable,
     expiresInSeconds,
     countdownLabel: formatCountdown(expiresInSeconds),
     qrPayload: createSwapQrPayload(swap),

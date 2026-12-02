@@ -11,6 +11,21 @@ import {
   parseDecimal,
 } from "@openreceive/core";
 
+/**
+ * The remaining seconds a screen reader is told about. The visible countdown
+ * ticks every second, and a live region that read every tick would talk over
+ * everything else on the page; this answers true only at the marks worth
+ * hearing: every five minutes, each of the last five minutes, and 30 and 10
+ * seconds before the end.
+ */
+export function countdownAnnouncementDue(seconds: number): boolean {
+  const remaining = Math.trunc(seconds);
+  if (remaining <= 0) return false;
+  if (remaining === 30 || remaining === 10) return true;
+  if (remaining % 60 !== 0) return false;
+  return remaining <= 300 || remaining % 300 === 0;
+}
+
 export function formatCountdown(seconds: number): string {
   const safeSeconds = Math.max(0, Math.trunc(seconds));
   const minutes = Math.floor(safeSeconds / 60);

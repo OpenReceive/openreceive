@@ -14,6 +14,7 @@ import {
   requiredString,
 } from "./checkout-read.ts";
 import { checkoutMonitoring } from "./checkout-state.ts";
+import { SWAP_STATUS_UNAVAILABLE } from "./checkout-swap-view.ts";
 import { requestHeaders } from "./request-headers.ts";
 import { checkoutRoutes, type Routes } from "./routes.ts";
 import type {
@@ -418,7 +419,7 @@ export function createStatusFetcher(
         ) {
           active = {
             ...active,
-            swap: { ...active.swap, attention: true, attention_reason: "swap_status_unavailable" },
+            swap: { ...active.swap, attention: true, attention_reason: SWAP_STATUS_UNAVAILABLE },
           };
         }
         if (paymentError === undefined && !checkoutMonitoring(active).payment) paymentError = error;
@@ -456,6 +457,12 @@ function mergeSwapStatusIntoInvoice<
   const swap = invoice.swap;
   if (swap === undefined) return invoice;
   const merged: Record<string, unknown> = { ...swap };
+  // A status that answered clears the flag this checkout set when it could not
+  // read one; the server's own attention fields below still win.
+  if (swap.attention_reason === SWAP_STATUS_UNAVAILABLE) {
+    delete merged.attention;
+    delete merged.attention_reason;
+  }
   const providerState = nonEmptyString(status.provider_state);
   if (providerState !== undefined) merged.provider_state = providerState;
   const providerExpiresAt = optionalSafeInteger(status.provider_expires_at, "provider_expires_at");

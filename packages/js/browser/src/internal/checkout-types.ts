@@ -260,6 +260,12 @@ export interface SwapDisplayModel {
     | "refunded"
     | "attention"
     | "failed";
+  /**
+   * The checkout could not read this swap's status for several polls running
+   * and is still trying. `providerStateLabel`/`providerStateDetail` already say
+   * so; this is the flag for a custom UI that draws its own.
+   */
+  readonly statusUnavailable: boolean;
   readonly expiresInSeconds: number;
   readonly countdownLabel: string;
   readonly qrPayload: string;

@@ -225,14 +225,18 @@ export const orClasses = {
    * an alert: "Refund needed" is not a section title, it is the payer being
    * told their money did not go where they sent it for.
    */
-  swapRefundHeading: "alert alert-error alert-soft items-start gap-3 text-left",
+  swapRefundHeading: "alert alert-error alert-soft items-start gap-3 text-left text-base-content",
   /**
    * The return callout, which sits ABOVE the refund form rather than under the
    * support details. It is the sentence that decides whether the payer can come
    * back at all, and a payer who has to leave for an address in another wallet
    * reads it before they go, not after they scroll past the form.
+   *
+   * Both refund callouts keep their colour in the fill, border and icon and
+   * write their words in the body colour: warning-yellow and error-pink text on
+   * their own pale tint measured 1.69 and 2.64:1 in the light theme.
    */
-  swapRefundReturn: "alert alert-warning alert-soft items-start gap-3 text-left",
+  swapRefundReturn: "alert alert-warning alert-soft items-start gap-3 text-left text-base-content",
   swapRefundReturnTitle: "font-bold m-0",
   swapRefundReturnBody: "m-0 font-semibold",
   swapHeadingTitle: "text-lg font-semibold",
@@ -291,10 +295,29 @@ export const orClasses = {
    */
   keepOrder: "grid gap-1.5 rounded-box border border-base-content/15 bg-base-100 px-3 py-2.5",
   keepOrderBody: "m-0 text-base-content/60 text-sm",
-  swapRefundInput: "input input-bordered w-full pointer-coarse:min-h-11",
-  swapRefundInputInvalid: "input input-bordered input-error w-full pointer-coarse:min-h-11",
-  swapRefundError: "m-0 text-error text-sm",
-  swapRefundHint: "m-0 text-warning text-sm",
+  /**
+   * The field's edge is 3:1 against the card in both themes (WCAG 1.4.11);
+   * daisyUI's resting 20% border was 1.53:1 on white. The invalid field and its
+   * error line use the error colour pulled halfway to the body text, which
+   * stays red and reads at 4.5:1 on light and dark alike.
+   */
+  swapRefundInput: "input input-bordered w-full border-base-content/55 pointer-coarse:min-h-11",
+  swapRefundInputInvalid:
+    "input input-bordered input-error w-full border-[color-mix(in_oklab,var(--color-error)_55%,var(--color-base-content))] pointer-coarse:min-h-11",
+  swapRefundError:
+    "m-0 text-sm font-semibold text-[color:color-mix(in_oklab,var(--color-error)_55%,var(--color-base-content))]",
+  /** Body colour, not warning-yellow: yellow text on white is 1.76:1. */
+  swapRefundHint: "m-0 text-base-content text-sm",
+  /** The refund address field and its (screen-reader) label, as one block. */
+  swapRefundField: "grid gap-1",
+  /**
+   * Text a screen reader reads and a sighted payer does not need: the refund
+   * field's label (the placeholder and the lines above it already say it) and
+   * the checkout's announcer for countdown marks and swap status changes.
+   */
+  srOnly: "sr-only",
+  /** The one action on an expired swap: a new deposit address for the same coin. */
+  swapNewAddress: "btn btn-primary h-auto min-h-11 w-full whitespace-normal",
   tutorialModal: "modal modal-open",
   tutorialBox: "modal-box grid gap-2 p-4 max-w-[min(440px,100%)] max-h-[calc(100dvh-1rem)]",
   tutorialHeader: "flex gap-2 items-center justify-between",
