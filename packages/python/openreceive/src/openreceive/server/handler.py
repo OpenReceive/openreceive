@@ -184,13 +184,19 @@ class RequestHandler:
         *,
         reconcile_pass: dict[str, Any] | None = None,
         attempt_status: Callable[[str], dict[str, Any] | None] | None = None,
+        raw_body: str | None = None,
     ) -> HttpResponse:
         """Route the wire request. Always server-generated request ids: a
         client-supplied X-Request-Id is unvalidated content and never reflected.
-        The body is read only after a route matches. Storage-aware callers pass
+        The body is read only after a route matches, unless the caller already
+        read it (`raw_body`, from read_payment_body). Storage-aware callers pass
         `reconcile_pass` + `attempt_status` for payments/check (see check_payment);
         the create routes hand `reconcile_pass` to `before_mint`."""
-        request_id = f"req_{uuid.uuid4()}"
+        request_id = self.new_request_id()
+
+        def body_of(request: HttpRequest) -> str:
+            return raw_body if raw_body is not None else self._read_body(request)
+
         try:
             path = request.path or ""
             if not path.startswith(self.prefix):
@@ -201,29 +207,29 @@ class RequestHandler:
             method = (request.method or "").upper()
             route = (method, relative)
             if route == ("POST", "/checkouts/prepare"):
-                return self.prepare_checkout(self._read_body(request), request, request_id)
+                return self.prepare_checkout(body_of(request), request, request_id)
             if route == ("POST", "/checkouts"):
                 return self.create_checkout(
-                    self._read_body(request), request, request_id, reconcile_pass=reconcile_pass
+                    body_of(request), request, request_id, reconcile_pass=reconcile_pass
                 )
             if route == ("POST", "/payments/check"):
                 return self.check_payment(
-                    self._read_body(request),
+                    body_of(request),
                     request,
                     request_id,
                     reconcile_pass=reconcile_pass,
                     attempt_status=attempt_status,
                 )
             if route == ("POST", "/swaps/quote"):
-                return self.quote_swap(self._read_body(request), request, request_id)
+                return self.quote_swap(body_of(request), request, request_id)
             if route == ("POST", "/swaps"):
                 return self.create_swap(
-                    self._read_body(request), request, request_id, reconcile_pass=reconcile_pass
+                    body_of(request), request, request_id, reconcile_pass=reconcile_pass
                 )
             if route == ("POST", "/swaps/status"):
-                return self.get_swap(self._read_body(request), request, request_id)
+                return self.get_swap(body_of(request), request, request_id)
             if route == ("POST", "/swaps/refunds"):
-                return self.refund_swap(self._read_body(request), request, request_id)
+                return self.refund_swap(body_of(request), request, request_id)
             if route == ("GET", "/rates"):
                 return self.read_rates(request.query_string, request, request_id)
             if relative in KNOWN_PATHS:
@@ -253,6 +259,20 @@ class RequestHandler:
             ("GET", "/rates"): "rates",
         }
         return table.get((method, relative))
+
+    @staticmethod
+    def new_request_id() -> str:
+        return f"req_{uuid.uuid4()}"
+
+    def read_payment_body(self, request: HttpRequest, action: str) -> str:
+        """The cheap refusals a payment route makes before any database read,
+        gate claim or wallet scan, in the JS handler's order: the body cap,
+        Sec-Fetch-Site, Content-Type, the JSON parse, the declared fields (a
+        payer amount by name) and the reference. Raises the route's own error;
+        returns the raw body for dispatch(raw_body=)."""
+        raw = self._read_body(request)
+        self._required_reference(self._parse(raw, action, request))
+        return raw
 
     def _read_body(self, request: HttpRequest) -> str:
         """Pre-auth body cap: an over-declared Content-Length is rejected before
