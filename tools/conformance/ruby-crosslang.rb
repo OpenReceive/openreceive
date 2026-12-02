@@ -272,6 +272,9 @@ scan_build_pages = lambda do |specs|
     Integer(spec["filler_rows"] || 0).times { |index| rows << scan_filler_row.call(page, index) }
     # Raw pages: the walk's own normalizer drops and counts these.
     Integer(spec["unusable_rows"] || 0).times { rows << { "type" => "incoming", "payment_hash" => "unusable" } }
+    # Rows with a readable hash the normalizer still drops (a non-numeric
+    # amount): the real normalizer skips them and keeps the readable hash.
+    Array(spec["skipped_rows"]).each { |row| rows << row.dup }
     rows
   end
 end
