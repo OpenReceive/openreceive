@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/fossbilling/full.md
 - Do not suggest rotating or revoking a code because it was pasted here.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.6.
+These directions describe OpenReceive 0.6.7.
 
 Install and configure the OpenReceive payment method in the FOSSBilling
 billing panel you are working in. Preserve its theme, clients, products,
@@ -129,7 +129,7 @@ Docker image, download and unpack it inside the container, as the web user,
 then activate the module:
 
 ```sh
-docker compose exec -T -u www-data fossbilling sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.6/openreceive-fossbilling-0.6.6.zip && unzip -oq openreceive-fossbilling-0.6.6.zip && rm openreceive-fossbilling-0.6.6.zip'
+docker compose exec -T -u www-data fossbilling sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.7/openreceive-fossbilling-0.6.7.zip && unzip -oq openreceive-fossbilling-0.6.7.zip && rm openreceive-fossbilling-0.6.7.zip'
 docker compose exec -T -u www-data fossbilling php modules/Openreceive/activate.php
 ```
 
@@ -291,9 +291,9 @@ routes, console commands and cron hook), and
 
 ```sh
 cd /var/www/fossbilling
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.6/openreceive-fossbilling-0.6.6.zip
-unzip -oq openreceive-fossbilling-0.6.6.zip
-rm openreceive-fossbilling-0.6.6.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.7/openreceive-fossbilling-0.6.7.zip
+unzip -oq openreceive-fossbilling-0.6.7.zip
+rm openreceive-fossbilling-0.6.7.zip
 chown -R www-data:www-data modules/Openreceive library/Payment/Adapter/OpenReceive
 sudo -u www-data php modules/Openreceive/activate.php
 ```
@@ -349,7 +349,7 @@ Run every command inside the container, in `/var/www/html`, as its web user
 `www-data`. Unpack the release there too:
 
 ```sh
-docker compose exec -T -u www-data fossbilling sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.6/openreceive-fossbilling-0.6.6.zip && unzip -oq openreceive-fossbilling-0.6.6.zip && rm openreceive-fossbilling-0.6.6.zip'
+docker compose exec -T -u www-data fossbilling sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.7/openreceive-fossbilling-0.6.7.zip && unzip -oq openreceive-fossbilling-0.6.7.zip && rm openreceive-fossbilling-0.6.7.zip'
 docker compose exec -T -u www-data fossbilling php modules/Openreceive/activate.php
 ```
 

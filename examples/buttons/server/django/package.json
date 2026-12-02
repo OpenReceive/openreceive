@@ -1,6 +1,6 @@
 {
   "name": "@openreceive/example-buttons-django",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,9 +12,9 @@
   "dependencies": {
     "@mantine/core": "^9.8.0",
     "@mantine/hooks": "^9.8.0",
-    "@openreceive/browser": "0.6.6",
-    "@openreceive/provider-data": "0.6.6",
-    "@openreceive/react": "0.6.6",
+    "@openreceive/browser": "0.6.7",
+    "@openreceive/provider-data": "0.6.7",
+    "@openreceive/react": "0.6.7",
     "@tabler/icons-react": "^3.50.0",
     "@vitejs/plugin-react": "^6.2.1",
     "mobx": "^6.15.0",

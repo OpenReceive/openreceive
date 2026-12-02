@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Rails (0.6.6)
+# OpenReceive agent directions: Rails (0.6.7)
 
 These directions are 47 KB. Download them with your shell and follow them from Step 0:
 

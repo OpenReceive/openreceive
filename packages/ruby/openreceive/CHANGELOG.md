@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.7 - 2026-12-02
+
+- `OpenReceive::Rates.quoted_fiat_currency?` and
+  `unquoted_fiat_currency_message`: whether the built-in live price feeds
+  quote Bitcoin in a currency, and the payer-facing refusal when they do not.
+- The static test price list includes AUD.
+
 ## 0.6.6 - 2026-11-29
 
 Release with the complete 0.6.6 package family. No Ruby runtime changes

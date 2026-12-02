@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Sylius (0.6.6)
+# OpenReceive agent directions: Sylius (0.6.7)
 
 These directions are 20 KB. Download them with your shell and follow them from Step 0:
 

@@ -8,6 +8,6 @@
   "author": "OpenReceive",
   "author_url": "https://openreceive.org",
   "license": "MIT",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "minimum_fossbilling_version": "0.8.0"
 }

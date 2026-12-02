@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.7 - 2026-12-02
+
+- An amount in a currency the built-in price feeds never quote answers 400
+  `INVALID_REQUEST` with a link to the Currencies guide, instead of being
+  retried as a price-feed outage. A custom price provider that quotes the
+  currency is unaffected.
+
 ## 0.6.6 - 2026-11-29
 
 Release with the complete 0.6.6 package family. No Ruby runtime changes

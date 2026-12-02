@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.7 - 2026-12-02
 
 - Fixed: an order in a channel's second currency (for example AUD in a USD
   channel) stays in that currency. Vendure prices an order again in the
