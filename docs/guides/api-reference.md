@@ -1486,8 +1486,9 @@ states it reliably. Each factory handles its ORM's raw-query quirks:
 - `prismaDb` sends each statement to either `$queryRawUnsafe` or
   `$executeRawUnsafe`. A statement with `RETURNING` counts as one that returns rows.
 - `typeOrmDb` queries through the transaction's own `EntityManager`.
-- `sequelizeDb` binds parameters through `bind` and passes the managed
-  transaction into every statement inside it.
+- `sequelizeDb` passes parameters through `bind` on PostgreSQL and through
+  `replacements` on MySQL and SQLite, and passes the managed transaction into
+  every statement inside it.
 
 See [Node ORM recipes](node-orms.md) for the wiring guide.
 

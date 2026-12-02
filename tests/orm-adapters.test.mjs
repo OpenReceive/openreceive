@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { paymentsSchemaSql } from "../packages/js/http/src/index.ts";
+import { createSqlPayments, paymentsSchemaSql } from "../packages/js/http/src/index.ts";
 import { knexDb, prismaDb, sequelizeDb, typeOrmDb } from "../packages/js/http/src/orm-adapters.ts";
 
 // ---------------------------------------------------------------------------
@@ -305,4 +305,68 @@ test("sequelizeDb threads the managed transaction into every statement inside it
   for (const call of sequelize.calls) {
     assert.equal(call.options.transaction, "TX", "a statement escaped the transaction");
   }
+});
+
+// Real Sequelize 6 semantics on SQLite (checked against sequelize 6 + sqlite3):
+// `bind` reads only `$1`-style placeholders, so a `?` statement given `bind`
+// fails with SQLITE_RANGE; `replacements` fills each `?` in order. The shim
+// models exactly that over node:sqlite, and the payments repository then runs
+// its own SQL through it end to end.
+function sqliteSequelizeShim(db) {
+  return {
+    async query(sql, options = {}) {
+      if (options.bind !== undefined && /\?/.test(sql)) {
+        throw new Error("SQLITE_RANGE: column index out of range");
+      }
+      const params = options.replacements ?? [];
+      const statement = db.prepare(sql);
+      if (/^\s*(?:select|values|with)\b/i.test(sql) || /\breturning\b/i.test(sql)) {
+        return [statement.all(...params).map((row) => ({ ...row })), {}];
+      }
+      statement.run(...params);
+      return [[], {}];
+    },
+    async transaction(run) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const result = await run("TX");
+        db.exec("COMMIT");
+        return result;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+}
+
+test("sequelizeDb over sqlite passes `?` placeholders as replacements and runs the payments repository", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(paymentsSchemaSql("sqlite"));
+  const adapter = sequelizeDb(sqliteSequelizeShim(db), "sqlite");
+  // The bare statement that used to fail on every parameterized query.
+  await adapter.query(`INSERT INTO openreceive_meta (key, value, rev) VALUES (?, ?, 0)`, ["k", "v"]);
+  assert.deepEqual(await adapter.query(`SELECT value FROM openreceive_meta WHERE key = ?`, ["k"]), [
+    { value: "v" },
+  ]);
+
+  const payments = createSqlPayments(adapter, { clock: () => 1_000 });
+  const paymentHash = "a".repeat(64);
+  await payments.commitAttempt({
+    reference: "order-1",
+    paymentHash,
+    checkout: {
+      reference: "order-1",
+      paymentHash,
+      bolt11: "lnbc-a",
+      amountMsats: 1_000,
+      createdAt: 900,
+      expiresAt: 1_600,
+      fiatQuote: null,
+    },
+  });
+  const attempts = await payments.listForReference("order-1");
+  assert.equal(attempts.length, 1);
+  assert.equal(attempts[0].paymentHash, paymentHash);
+  assert.equal(attempts[0].status, "pending");
 });
