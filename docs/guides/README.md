@@ -26,6 +26,8 @@ optional. The provider decides which assets and networks are available.
 8. [Django quickstart](quickstart-django.md)
 9. [PHP quickstart (plain PHP)](quickstart-php.md)
 10. [Laravel quickstart](quickstart-laravel.md)
+11. [Symfony quickstart](quickstart-symfony.md)
+12. [ASP.NET Core quickstart](quickstart-aspnetcore.md)
 
 Recipes: [React + Material UI](../recipes/react-material-ui.md),
 [TanStack Start](../recipes/tanstack-start.md) (a server route, on Node or Cloudflare Workers),
@@ -39,6 +41,7 @@ On Node, the same handler mounts in [SvelteKit](../recipes/sveltekit.md),
 - [Bitcoin checkout on Lovable](lovable.md)
 - [Bitcoin checkout on Bolt](bolt.md)
 - [Bitcoin checkout with Supabase](supabase.md): payment storage in Supabase Postgres, through its pooler, with Supabase Auth
+  - [Supabase migration](supabase-migration.md): the SQL that creates the payment tables
 
 ## Stores and billing panels
 
@@ -51,6 +54,11 @@ On Node, the same handler mounts in [SvelteKit](../recipes/sveltekit.md),
 - [Odoo quickstart](quickstart-odoo.md)
 - [Medusa quickstart](quickstart-medusa.md)
 - [Vendure quickstart](quickstart-vendure.md)
+- [Magento quickstart](quickstart-magento.md)
+- [Shopware quickstart](quickstart-shopware.md)
+- [Sylius quickstart](quickstart-sylius.md)
+- [HikaShop quickstart](quickstart-hikashop.md)
+- [nopCommerce quickstart](quickstart-nopcommerce.md)
 - [BTCPay Server quickstart](quickstart-btcpay.md), plus its [reference](btcpay-reference.md)
 - Through BTCPay Server: [Odoo](odoo.md), [Magento](magento.md) and [PrestaShop](prestashop.md)
 
@@ -62,6 +70,7 @@ On Node, the same handler mounts in [SvelteKit](../recipes/sveltekit.md),
 - [Headless checkout](headless-checkout.md)
 - [Writing your own checkout route](custom-checkout-route.md)
 - [Rate limiting](rate-limiting.md)
+- [Currencies](currencies.md)
 
 ## Swaps
 
@@ -107,6 +116,9 @@ matching quickstart, and works pasted into an editor with no network access:
 [Rails](https://openreceive.org/agent-directions/rails/full.md),
 [PHP](https://openreceive.org/agent-directions/php/full.md),
 [Laravel](https://openreceive.org/agent-directions/laravel/full.md),
+[Symfony](https://openreceive.org/agent-directions/symfony/full.md),
+[ASP.NET Core](https://openreceive.org/agent-directions/aspnetcore/full.md),
+[Vercel Functions](https://openreceive.org/agent-directions/vercel-functions/full.md),
 [Lovable](https://openreceive.org/agent-directions/lovable/full.md),
 [Bolt](https://openreceive.org/agent-directions/bolt/full.md),
 [WooCommerce](https://openreceive.org/agent-directions/woocommerce/full.md),
@@ -117,6 +129,11 @@ matching quickstart, and works pasted into an editor with no network access:
 [Odoo](https://openreceive.org/agent-directions/odoo/full.md),
 [Medusa](https://openreceive.org/agent-directions/medusa/full.md),
 [Vendure](https://openreceive.org/agent-directions/vendure/full.md),
+[Magento](https://openreceive.org/agent-directions/magento/full.md),
+[Shopware](https://openreceive.org/agent-directions/shopware/full.md),
+[Sylius](https://openreceive.org/agent-directions/sylius/full.md),
+[HikaShop](https://openreceive.org/agent-directions/hikashop/full.md),
+[nopCommerce](https://openreceive.org/agent-directions/nopcommerce/full.md),
 [BTCPay Server](https://openreceive.org/agent-directions/btcpay/full.md) or
 [a mobile app's server](https://openreceive.org/agent-directions/mobile/full.md).
 To hand an agent a link instead, drop `/full` from the URL: that short page

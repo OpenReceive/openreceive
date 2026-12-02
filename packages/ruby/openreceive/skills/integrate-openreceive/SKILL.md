@@ -119,7 +119,8 @@ Install, per adapter — Express: `npm install @openreceive/express @openreceive
 Fastify: `npm install @openreceive/fastify @openreceive/react`; Next.js:
 `npm install @openreceive/next @openreceive/react`; NestJS:
 `npm install @openreceive/express @openreceive/http @openreceive/react`;
-SvelteKit, Nuxt, Astro, React Router and TanStack Start: `npm install @openreceive/http pg`
+Nuxt: `npm install @openreceive/nuxt pg`;
+SvelteKit, Astro, React Router and TanStack Start: `npm install @openreceive/http pg`
 plus the UI package. Swap the UI package (`vue`,
 `svelte`, `angular`, `elements`) for the frontend the app already has. Install
 (Rails): `bundle add openreceive-rails`.
@@ -135,7 +136,7 @@ plain PHP: `composer require openreceive/openreceive nyholm/psr7 nyholm/psr7-ser
 | --- | --- | --- |
 | Wallet client | `createOpenReceive()` | the merchant's wallet — mints invoices, reads settlement, holds the NWC code |
 | Host | `createHost()` | your database — your hooks plus the `openreceive_payments` table |
-| HTTP routes | `openReceiveExpress()` / `openReceiveFastify()` / `openReceiveNext()` / the Rails engine | the browser — mounted at `/openreceive` by default |
+| HTTP routes | `openReceiveExpress()` / `openReceiveFastify()` / `openReceiveNextHandlers()` / the Rails engine | the browser — mounted at `/openreceive` by default |
 
 The quickstart's one-factory form (`openReceiveExpress({ wallet, storage,
 amountFor, authorize })`) builds all three; compose them separately only for a

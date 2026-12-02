@@ -105,9 +105,10 @@ does not authorize submitting a Plugin Builder build or publishing the plugin;
 do either only when the user explicitly requests a BTCPay release.
 
 ALWAYS GIVE THE MAINTAINER THE APPROVAL LINKS. Pushing a release tag starts
-`Publish npm`, `Publish Gems`, `Publish PyPI` and `Publish Composer`, and each
-waits for a maintainer's click in the browser. npm, Gems, PyPI, Packagist and
-the GitHub release all stall until then. As soon as the runs exist, list all four
+`Publish npm`, `Publish Gems`, `Publish PyPI`, `Publish Composer` and
+`Publish NuGet`, and each waits for a maintainer's click in the browser. npm,
+Gems, PyPI, Packagist, NuGet and the GitHub release all stall until then. As
+soon as the runs exist, list all five
 labelled run URLs (`https://github.com/OpenReceive/openreceive/actions/runs/<id>`)
 from:
 
@@ -121,7 +122,7 @@ the end of every later release message until each run is approved, and name
 any stale run from an older tag that must not be approved. This step has been
 missed before; it is part of the release, not a courtesy.
 
-Publishing the GitHub release starts a fourth gated run, `Publish WordPress.org`,
+Publishing the GitHub release starts a sixth gated run, `Publish WordPress.org`,
 which commits the release's WordPress ZIP to the plugin directory. Give its URL
 the same way, in the last message of the turn that published the release:
 

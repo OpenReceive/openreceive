@@ -155,7 +155,7 @@ with TestClient(app) as client:
     created = client.post("/openreceive/checkouts", json={"reference": order.id})
     payment_hash = created.json()["checkout"]["payment_hash"]
     wallet.settle_invoice(payment_hash)               # or expire_invoice / fail_invoice
-    # The next poll past the 2-second gate floor runs the reconcile pass and
+    # The next poll past the 3-second gate floor runs the reconcile pass and
     # your on_paid — through the production settlement rules.
     client.post("/openreceive/payments/check", json={"reference": order.id, "payment_hash": payment_hash})
 ```
@@ -203,7 +203,7 @@ $handler = $engine->psr15Handler();
 $created = $handler->handle($request('POST', '/openreceive/checkouts', ['reference' => $order->id]));
 $hash = json_decode((string) $created->getBody(), true)['checkout']['payment_hash'];
 $wallet->settleInvoice($hash);                      // or expireInvoice / failInvoice
-// The next poll past the 2-second gate floor runs the reconcile pass and your
+// The next poll past the 3-second gate floor runs the reconcile pass and your
 // onPaid — through the production settlement rules.
 $handler->handle($request('POST', '/openreceive/payments/check', ['reference' => $order->id, 'payment_hash' => $hash]));
 ```
@@ -223,6 +223,44 @@ HTTP requests has to save their state between requests.
 `examples/buttons/server/php-plain/src/Testkit.php` does this with a
 serialised snapshot under a lock. A PHPUnit test runs the whole scenario in
 one process, so it needs nothing like this.
+
+## Inject a fake wallet client (.NET)
+
+The .NET engine ships its fakes in `OpenReceive.Testing`, on the same testkit
+contract and fixtures as the other engines: `FakeWallet` and
+`FakeSwapProvider`, plus `OpenReceive.Rates.StaticPriceProvider` (BTC/USD
+`50000.00`, BTC/AUD `80000.00`). Hand them to `AddOpenReceive` in your test
+host instead of the environment's NWC code:
+
+```csharp
+using OpenReceive.Rates;
+using OpenReceive.Testing;
+
+var wallet = new FakeWallet();
+var builder = WebApplication.CreateSlimBuilder();
+builder.WebHost.UseTestServer();
+builder.Services.AddOpenReceive<ShopOpenReceiveHost>(options =>   // your host class, unchanged
+{
+    options.UseConnection(_ => testDatabase.OpenConnection());   // a throwaway database with the two tables
+    options.WalletClient = _ => wallet;
+    options.PriceProvider = new StaticPriceProvider();
+    options.SwapProviders = new[] { new FakeSwapProvider() };
+});
+await using var app = builder.Build();
+app.MapOpenReceive();
+await app.StartAsync();
+// POST /openreceive/checkouts, then:
+wallet.SettleInvoice(paymentHash);                  // or ExpireInvoice / FailInvoice
+// The next poll past the 3-second gate floor runs the reconcile pass and your
+// OnPaid — through the production settlement rules.
+```
+
+- `wallet.SettleInvoice(hash, notify: true)` also sends the NWC-02
+  `payment_received` notification.
+- `ScriptTransactionSequence()` makes the wallet's history reads misbehave on
+  purpose.
+- Pass a clock (`new FakeWallet(clock: ...)`, `options.Clock`) when a test
+  needs to pass the expiry-plus-grace point.
 
 ## Click through a full checkout with no wallet
 
@@ -262,3 +300,5 @@ For your own tests, rely on these stable hooks:
 - Node: the `client` option and `StaticPriceProvider`.
 - Rails: `config.nwc_client` / `config.swap_providers` /
   `OpenReceive::Rates::StaticPriceProvider`.
+- .NET: `options.WalletClient` / `options.SwapProviders` /
+  `OpenReceive.Rates.StaticPriceProvider`.

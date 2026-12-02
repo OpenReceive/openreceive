@@ -154,7 +154,13 @@ All three adapters also accept `trustProxyIpHeader` instead:
 
 - `true` reads the first hop of `x-forwarded-for`. This is safe only when
   **your own** reverse proxy sets the header. A client that connects straight
-  to your origin server can forge it.
+  to your origin server can forge it. Most proxies **append** to the header
+  the payer sent instead of replacing it (nginx's `$proxy_add_x_forwarded_for`,
+  AWS load balancers, Heroku), so its first hop is still whatever the payer
+  wrote. Use `true` only behind a proxy that overwrites the header with the
+  connecting address (nginx: `proxy_set_header X-Forwarded-For $remote_addr`);
+  otherwise name a header your proxy sets on its own (`"cf-connecting-ip"`,
+  `"x-real-ip"`), or use the framework's trusted-proxy setting.
 - A string names another trusted header (e.g. `"cf-connecting-ip"`).
 
 **Next.js has no socket IP.** App Router handlers receive a web `Request`, so

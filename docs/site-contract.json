@@ -13,7 +13,7 @@
       "slug": "guides",
       "title": "OpenReceive Guides",
       "category": "guide",
-      "bytes": 6625
+      "bytes": 7676
     },
     {
       "path": "/guides/quickstart-node",
@@ -326,7 +326,7 @@
       "slug": "rate-limiting",
       "title": "Rate Limiting",
       "category": "security",
-      "bytes": 23503
+      "bytes": 23992
     },
     {
       "path": "/guides/frontend-checkout",
@@ -436,7 +436,7 @@
       "slug": "host-testing",
       "title": "Testing Your OpenReceive Integration",
       "category": "guide",
-      "bytes": 11470
+      "bytes": 13150
     },
     {
       "path": "/guides/api-reference",

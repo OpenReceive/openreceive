@@ -295,11 +295,11 @@ Run from the repo root on a clean, current `master`.
    git push origin master && git push origin v<x.y.z>
    ```
 
-   The push starts six workflows: `CI` on master, and `Release Dry Run`,
-   `Publish npm`, `Publish Gems`, `Publish PyPI` and `Publish Composer` on the
-   tag. If the tag does not match `package.json`, `Release Dry Run` fails first.
+   The push starts seven workflows: `CI` on master, and `Release Dry Run`,
+   `Publish npm`, `Publish Gems`, `Publish PyPI`, `Publish Composer` and
+   `Publish NuGet` on the tag. If the tag does not match `package.json`, `Release Dry Run` fails first.
 
-   Inspect all four protected publishing runs immediately. Submit their normal
+   Inspect all five protected publishing runs immediately. Submit their normal
    environment approvals only when publication is authorized and GitHub reports
    `current_user_can_approve: true` for the authenticated release identity.
    Otherwise give the maintainer the run URLs and request an authorized review;
@@ -310,9 +310,10 @@ Run from the repo root on a clean, current `master`.
    gh run list --repo OpenReceive/openreceive --branch v<x.y.z> --json workflowName,status,url
    ```
 
-   **Always hand the maintainer all four approval links.** This has been
+   **Always hand the maintainer all five approval links.** This has been
    missed before. An agent cutting the release lists the labelled URLs
-   (npm / `npm`, Gems / `rubygems`, PyPI / `pypi`, Composer / `packagist`) in the final
+   (npm / `npm`, Gems / `rubygems`, PyPI / `pypi`, Composer / `packagist`,
+   NuGet / `nuget`) in the final
    message of the turn that pushed the tag. A line between tool calls does not
    count. It repeats them at the end of every later release message until each
    run is approved, and names any stale run from an older tag that must not be
@@ -375,6 +376,15 @@ Run from the repo root on a clean, current `master`.
    it from a machine that can push to the split repositories through its
    `composer-openreceive` / `composer-laravel` git remotes (or `--remote-<pkg>`
    URLs). It needs a clean tree and waits for Packagist the same way.
+
+7d. Approve the NuGet publish the same way. `Publish NuGet` waits at the
+   `nuget` environment. On its run page, click "Review deployments", tick
+   `nuget`, then click "Approve and deploy". The job checks that the tag
+   matches both csproj versions, packs `OpenReceive` and
+   `OpenReceive.AspNetCore`, exchanges its OIDC token for a short-lived
+   nuget.org key and pushes both packages. Verify on
+   https://www.nuget.org/packages/OpenReceive (indexing can take a few
+   minutes).
 
 8. Approve the npm publish the same way. `Publish npm` waits at the `npm`
    environment. Approve it once `CI` and `Release Dry Run` are green on the
