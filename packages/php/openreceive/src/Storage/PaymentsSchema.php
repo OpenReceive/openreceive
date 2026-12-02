@@ -64,6 +64,9 @@ final class PaymentsSchema
             ],
             'mysql' => [
                 // MySQL has no CREATE INDEX IF NOT EXISTS, so the indexes ride inside the table statement.
+                // The JSON columns are MEDIUMTEXT, as in the JS engine's DDL: MySQL TEXT
+                // stops at 64 KB, and a large checkout snapshot or reconcile window must
+                // never be cut there.
                 "CREATE TABLE IF NOT EXISTS {$table} (\n"
                 . "  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,\n"
                 . "  reference VARCHAR(255) NOT NULL,\n"
@@ -72,8 +75,8 @@ final class PaymentsSchema
                 . "  status_reason VARCHAR(255),\n"
                 . "  paid_at DATETIME(6),\n"
                 . "  expires_at DATETIME(6) NOT NULL,\n"
-                . "  checkout_data TEXT NOT NULL,\n"
-                . "  swap_data TEXT,\n"
+                . "  checkout_data MEDIUMTEXT NOT NULL,\n"
+                . "  swap_data MEDIUMTEXT,\n"
                 . "  client_ip VARCHAR(255),\n"
                 . "  inserted_at DATETIME(6) NOT NULL,\n"
                 . "  created_at DATETIME(6) NOT NULL,\n"
@@ -87,7 +90,7 @@ final class PaymentsSchema
                 . ')',
                 "CREATE TABLE IF NOT EXISTS {$metaTable} (\n"
                 . "  `key` VARCHAR(191) NOT NULL PRIMARY KEY,\n"
-                . "  value TEXT NOT NULL,\n"
+                . "  value MEDIUMTEXT NOT NULL,\n"
                 . "  rev BIGINT NOT NULL DEFAULT 0\n"
                 . ')',
                 "INSERT IGNORE INTO {$metaTable} (`key`, value, rev) VALUES ('schema_version', '" . self::SCHEMA_VERSION . "', 0)",

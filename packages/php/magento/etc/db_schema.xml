@@ -21,8 +21,8 @@
         <column xsi:type="varchar" name="status_reason" nullable="true" length="255" comment="Status reason"/>
         <column xsi:type="datetime" name="paid_at" nullable="true" comment="Paid at"/>
         <column xsi:type="datetime" name="expires_at" nullable="false" comment="Invoice expires at"/>
-        <column xsi:type="text" name="checkout_data" nullable="false" comment="Checkout data"/>
-        <column xsi:type="text" name="swap_data" nullable="true" comment="Server-only swap data"/>
+        <column xsi:type="mediumtext" name="checkout_data" nullable="false" comment="Checkout data"/>
+        <column xsi:type="mediumtext" name="swap_data" nullable="true" comment="Server-only swap data"/>
         <column xsi:type="varchar" name="client_ip" nullable="true" length="255" comment="Client IP bucket"/>
         <column xsi:type="datetime" name="inserted_at" nullable="false" comment="Inserted at"/>
         <column xsi:type="datetime" name="created_at" nullable="false" comment="Created at"/>
@@ -48,7 +48,7 @@
     </table>
     <table name="openreceive_meta" resource="default" engine="innodb" comment="OpenReceive reconcile gate and schema version">
         <column xsi:type="varchar" name="key" nullable="false" length="191" comment="Key"/>
-        <column xsi:type="text" name="value" nullable="false" comment="Value"/>
+        <column xsi:type="mediumtext" name="value" nullable="false" comment="Value"/>
         <column xsi:type="bigint" name="rev" unsigned="false" nullable="false" default="0" comment="Revision"/>
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="key"/>

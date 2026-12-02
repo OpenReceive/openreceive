@@ -92,4 +92,20 @@ final class PaymentsSchemaTest extends DatabaseCase
         $this->expectException(\InvalidArgumentException::class);
         PaymentsSchema::statements('sqlite', 'payments; DROP TABLE x');
     }
+
+    /**
+     * MySQL TEXT stops at 64 KB. The JSON columns are MEDIUMTEXT in the JS
+     * engine's DDL, and the PHP engine must create the same columns.
+     */
+    public function testTheMysqlJsonColumnsAreMediumtextLikeTheJsEngine(): void
+    {
+        $js = (string) file_get_contents(dirname(__DIR__, 5) . '/packages/js/core/src/payments-ddl.ts');
+        $mysql = implode("\n", PaymentsSchema::statements('mysql'));
+        foreach (['checkout_data' => 'MEDIUMTEXT NOT NULL', 'swap_data' => 'MEDIUMTEXT'] as $column => $definition) {
+            self::assertStringContainsString("name: \"{$column}\", definition: \"{$definition}\"", $js);
+            self::assertMatchesRegularExpression("/^  {$column} {$definition},$/m", $mysql);
+        }
+        self::assertStringContainsString('value MEDIUMTEXT NOT NULL,', $js);
+        self::assertMatchesRegularExpression('/^  value MEDIUMTEXT NOT NULL,$/m', $mysql);
+    }
 }
