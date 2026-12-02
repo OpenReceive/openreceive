@@ -46,7 +46,7 @@ class RepositoryDialectsTest < Minitest::Test
           add_index :openreceive_payments, :payment_hash, unique: true
           create_table :openreceive_meta, id: false, primary_key: :key do |t|
             t.string :key, primary_key: true
-            t.text :value, null: false
+            t.text :value, null: false, limit: 16_777_215
             t.bigint :rev, default: 0, null: false
           end
           create_table :entitlements, id: false do |t|
@@ -121,6 +121,61 @@ class RepositoryDialectsTest < Minitest::Test
         newer = OpenReceiveMeta.claim_reconcile_gate(now: now + 11, interval_seconds: 2)
         refute_nil newer
         refute OpenReceiveMeta.checkpoint_reconcile_gate(won.first, won.first.fetch("scheduler"), now: now + 11)
+      ensure
+        ActiveRecord::Base.establish_connection(options.merge(database: parsed.path.delete_prefix("/"), schema_search_path: "public"))
+        ActiveRecord::Base.connection.execute(dialect == "PGSQL" ? "DROP SCHEMA #{name} CASCADE" : "DROP DATABASE #{name}")
+        ActiveRecord::Base.connection_pool.disconnect!
+      end
+    end
+
+    # The install generator's own migration, rendered for this adapter and
+    # run: a reconcile checkpoint at its 128 KiB cap must fit in
+    # openreceive_meta.value. A plain text column on MySQL holds 64 KiB, and a
+    # strict-mode server refuses the write with "Data too long".
+    define_method("test_#{dialect.downcase}_generated_migration_holds_a_full_checkpoint") do
+      url = ENV["OPENRECEIVE_TEST_#{dialect}_URL"]
+      skip "OPENRECEIVE_TEST_#{dialect}_URL not configured" if url.to_s.empty?
+      require "erb"
+      require "rails/generators"
+      require_relative "../lib/generators/openreceive/install/install_generator"
+      parsed = URI.parse(url.sub("mysql+pymysql:", "mysql:"))
+      name = "openreceive_ruby_#{Process.pid}_#{dialect.downcase}_migration"
+      options = { adapter: dialect == "PGSQL" ? "postgresql" : "mysql2", host: parsed.host, port: parsed.port,
+        username: parsed.user, password: parsed.password, database: parsed.path.delete_prefix("/"), pool: 2 }
+      ActiveRecord::Base.establish_connection(options)
+      if dialect == "PGSQL"
+        ActiveRecord::Base.connection.execute("CREATE SCHEMA #{name}")
+        options[:schema_search_path] = name
+      else
+        ActiveRecord::Base.connection.execute("CREATE DATABASE #{name}")
+        options[:database] = name
+      end
+      begin
+        ActiveRecord::Base.establish_connection(options)
+        ActiveRecord::Migration.verbose = false
+        generator = OpenReceive::Generators::InstallGenerator.new([], {})
+        template = File.read(File.join(OpenReceive::Generators::InstallGenerator.source_root, "migration.rb"))
+        migration = Module.new.module_eval(
+          "#{ERB.new(template, trim_mode: '-').result(generator.instance_eval { binding })}\nCreateOpenReceiveTables"
+        )
+        migration.new.migrate(:up)
+        connection = ActiveRecord::Base.connection
+        value = "x" * (128 * 1024)
+        connection.execute(
+          "INSERT INTO openreceive_meta (#{connection.quote_column_name('key')}, value, rev) " \
+          "VALUES ('checkpoint', #{connection.quote(value)}, 0)"
+        )
+        stored = connection.select_value(
+          "SELECT value FROM openreceive_meta WHERE #{connection.quote_column_name('key')} = 'checkpoint'"
+        )
+        assert_equal value.bytesize, stored.bytesize
+        if dialect == "MYSQL"
+          type = connection.select_value(
+            "SELECT DATA_TYPE FROM information_schema.COLUMNS " \
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'openreceive_meta' AND COLUMN_NAME = 'value'"
+          )
+          assert_equal "mediumtext", type
+        end
       ensure
         ActiveRecord::Base.establish_connection(options.merge(database: parsed.path.delete_prefix("/"), schema_search_path: "public"))
         ActiveRecord::Base.connection.execute(dialect == "PGSQL" ? "DROP SCHEMA #{name} CASCADE" : "DROP DATABASE #{name}")
