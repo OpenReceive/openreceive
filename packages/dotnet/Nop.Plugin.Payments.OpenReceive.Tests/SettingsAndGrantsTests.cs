@@ -132,6 +132,9 @@ public sealed class SettingsAndGrantsTests
         Assert.Equal(dialect, StoreDatabase.For(new DataConfig { DataProvider = provider, ConnectionString = "" }).Dialect);
         // The migration runs the engine's own DDL for that dialect, verbatim.
         Assert.Equal(PaymentsSchema.Statements(dialect), SchemaMigration.Statements(provider));
+        // A store upgraded from a TEXT-column release widens them on MySQL only.
+        Assert.Equal(PaymentsSchema.UpgradeStatements(dialect), MediumTextMigration.Statements(provider));
+        Assert.Equal(provider == DataProviderType.MySql ? 2 : 0, MediumTextMigration.Statements(provider).Count);
         Assert.Throws<NotSupportedException>(() => StoreDatabase.DialectFor(DataProviderType.Unknown));
     }
 }

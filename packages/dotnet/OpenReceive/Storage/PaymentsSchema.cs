@@ -17,6 +17,11 @@ namespace OpenReceive.Storage;
 /// references compare exactly, as they do on PostgreSQL and SQLite; JSON is NVARCHAR(MAX);
 /// datetimes are DATETIME2(6) holding UTC.
 /// </para>
+/// <para>
+/// MySQL: the JSON columns and the meta value are MEDIUMTEXT, as in the JS engine (TEXT stops at
+/// 64 KiB, below a reconcile checkpoint's 128 KiB); <see cref="UpgradeStatements"/> widens
+/// tables an older release created as TEXT.
+/// </para>
 /// There is deliberately NO unique index over live attempts: liveness is time-dependent, so
 /// the repository enforces it inside the per-reference lock.
 /// </summary>
@@ -82,8 +87,8 @@ public static partial class PaymentsSchema
                 + "  status_reason VARCHAR(255),\n"
                 + "  paid_at DATETIME(6),\n"
                 + "  expires_at DATETIME(6) NOT NULL,\n"
-                + "  checkout_data TEXT NOT NULL,\n"
-                + "  swap_data TEXT,\n"
+                + "  checkout_data MEDIUMTEXT NOT NULL,\n"
+                + "  swap_data MEDIUMTEXT,\n"
                 + "  client_ip VARCHAR(255),\n"
                 + "  inserted_at DATETIME(6) NOT NULL,\n"
                 + "  created_at DATETIME(6) NOT NULL,\n"
@@ -97,7 +102,7 @@ public static partial class PaymentsSchema
                 + ")",
                 $"CREATE TABLE IF NOT EXISTS {metaTable} (\n"
                 + "  `key` VARCHAR(191) NOT NULL PRIMARY KEY,\n"
-                + "  value TEXT NOT NULL,\n"
+                + "  value MEDIUMTEXT NOT NULL,\n"
                 + "  rev BIGINT NOT NULL DEFAULT 0\n"
                 + ")",
                 $"INSERT IGNORE INTO {metaTable} (`key`, value, rev) VALUES ('schema_version', '{version}', 0)",
@@ -177,6 +182,26 @@ public static partial class PaymentsSchema
             $"IF NOT EXISTS (SELECT 1 FROM {metaTable} WHERE [key] = N'schema_version')\n"
             + $"INSERT INTO {metaTable} ([key], value, rev) VALUES (N'schema_version', N'{version}', 0)",
         };
+    }
+
+    /// <summary>
+    /// Brings tables an older release created up to <see cref="Statements"/>, for a migration
+    /// added after the one that created them. Only MySQL changed: its JSON columns and the meta
+    /// value were TEXT (64 KiB), which a reconcile checkpoint (up to 128 KiB) or a large
+    /// snapshot outgrows, so they become MEDIUMTEXT. Re-running them is harmless; other
+    /// dialects need nothing.
+    /// </summary>
+    public static IReadOnlyList<string> UpgradeStatements(SqlDialect dialect, string table = DefaultTable, string metaTable = DefaultMetaTable)
+    {
+        AssertIdentifier(table);
+        AssertIdentifier(metaTable);
+        return dialect == SqlDialect.MySql
+            ? new[]
+            {
+                $"ALTER TABLE {table} MODIFY checkout_data MEDIUMTEXT NOT NULL, MODIFY swap_data MEDIUMTEXT NULL",
+                $"ALTER TABLE {metaTable} MODIFY value MEDIUMTEXT NOT NULL",
+            }
+            : Array.Empty<string>();
     }
 
     /// <summary><c>DROP TABLE</c> statements for a migration's <c>Down</c>.</summary>
