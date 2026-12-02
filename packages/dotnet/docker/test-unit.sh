@@ -32,7 +32,8 @@ for dialect in $databases; do
       log "starting a throwaway postgres:17-alpine"
       docker run -d --rm --name "$run-pgsql" --network "$run" \
         -e POSTGRES_PASSWORD="$db_password" -e POSTGRES_DB=openreceive postgres:17-alpine >/dev/null
-      db_env+=(-e "OPENRECEIVE_TEST_PGSQL=Host=$run-pgsql;Username=postgres;Password=$db_password;Database=openreceive")
+      pgsql_conn="Host=$run-pgsql;Username=postgres;Password=$db_password;Database=openreceive"
+      db_env+=(-e "OPENRECEIVE_TEST_PGSQL=$pgsql_conn" -e "OPENRECEIVE_DOTNET_POSTGRES=$pgsql_conn")
       ;;
     mysql)
       log "starting a throwaway mysql:8.4"
@@ -66,8 +67,8 @@ docker run --rm --network "$run" \
   -v "$dotnet_source":/work/packages/dotnet \
   -v "$btcpay_source":/work/packages/dotnet/submodules/btcpayserver \
   -v "$NUGET_VOLUME":/root/.nuget \
-  -e OPENRECEIVE_DOTNET_POSTGRES \
   ${db_env[@]+"${db_env[@]}"} \
+  ${OPENRECEIVE_DOTNET_POSTGRES:+-e "OPENRECEIVE_DOTNET_POSTGRES=$OPENRECEIVE_DOTNET_POSTGRES"} \
   -e BTCPAY_SERVER_ROOT=/work/packages/dotnet/submodules/btcpayserver \
   -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
   -w /work/packages/dotnet \

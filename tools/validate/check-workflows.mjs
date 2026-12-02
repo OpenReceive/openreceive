@@ -22,6 +22,7 @@ const requiredWorkflows = {
   "ci.yml": [
     "bash packages/dotnet/docker/test-unit.sh",
     "npm run test:e2e:btcpay:smoke",
+    "npm run test:dotnet:nopcommerce",
     // The per-push gate is package.json's test:ci:core, asserted by name so
     // its step list lives in exactly one place.
     "npm run test:ci:core",

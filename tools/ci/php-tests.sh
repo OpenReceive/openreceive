@@ -55,6 +55,9 @@ for manifest in "${packages[@]}"; do
     exit 1
   fi
   (cd "$dir" && vendor/bin/phpunit)
+  if [ -f "$dir/phpstan.neon" ]; then
+    (cd "$dir" && vendor/bin/phpstan analyse --no-progress)
+  fi
 done
 
 # The cross-language conformance harness always runs last.

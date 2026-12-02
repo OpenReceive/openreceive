@@ -620,6 +620,35 @@ jobs:
       - name: Browser setup, save, reload and checkout on BTCPay
         run: NUGET_VOLUME="$HOME/.nuget" npm run test:e2e:btcpay:smoke
 
+  # The nopCommerce plugin's unit suite (Nop.Plugin.Payments.OpenReceive.Tests)
+  # across both supported nopCommerce lines (5.00 on .NET 10, 4.90 on .NET 9).
+  dotnet-nopcommerce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        nopcommerce-version:
+          - "5.00"
+          - "4.90"
+    env:
+      NWC_URI: ""
+      NOPCOMMERCE_VERSION: ${{ matrix.nopcommerce-version }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-nop-${{ matrix.nopcommerce-version }}-${{ hashFiles('packages/dotnet/global.json', 'packages/dotnet/Nop.Plugin.Payments.OpenReceive*/*.csproj', 'packages/dotnet/OpenReceive*/*.csproj') }}
+          restore-keys: |
+            nuget-nop-${{ matrix.nopcommerce-version }}-
+      - name: Build and test nopCommerce plugin in Docker
+        run: |
+          mkdir -p "$HOME/.nuget"
+          NUGET_VOLUME="$HOME/.nuget" npm run test:dotnet:nopcommerce
+
   # The fourth settlement engine: the PHP package (packages/php/openreceive) on
   # the oldest supported interpreter and a current one, through
   # tools/ci/php-tests.sh (composer validate + install, every PHPUnit suite, the
@@ -709,10 +738,7 @@ jobs:
           key: composer-${{ matrix.php-version }}-${{ hashFiles('packages/php/*/composer.lock') }}
           restore-keys: |
             composer-${{ matrix.php-version }}-
-      # Every packages/php/*/composer.json: validate, install, PHPUnit, then the
-      # conformance harness — one entrypoint, shared with `npm run test:php`.
+      # Every packages/php/*/composer.json: validate, install, PHPUnit, PHPStan
+      # (for every package with phpstan.neon), then the conformance harness —
+      # one entrypoint, shared with `npm run test:php`.
       - run: ./tools/ci/php-tests.sh
-      # Static analysis is part of the engine's definition of green (level 8,
-      # with the float ban in the money path).
-      - run: vendor/bin/phpstan analyse --no-progress
-        working-directory: packages/php/openreceive
