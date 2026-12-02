@@ -2,7 +2,8 @@
 
 This page documents each function of the wallet client, the host, the
 framework adapters, persistence, the CLI, the Rails engine, the Python
-engine (FastAPI and the `openreceive` console script) and the PHP engine.
+engine (FastAPI and the `openreceive` console script), the PHP engine and the
+.NET engine (ASP.NET Core).
 
 - `amount` is exactly `{ sats }` or `{ currency, value }`.
 - Public results use `amount_msats` and exact integer or decimal math, never binary floats.
@@ -2511,3 +2512,102 @@ unless you pass `$walletCheck`. The output is safe to paste into an issue.
 built on the [testkit contract](../internal/testkit-contract.md), plus
 `Rates\StaticPriceProvider`. See [Testing your integration](host-testing.md#inject-a-fake-wallet-client-php).
 
+## .NET
+
+The NuGet packages `OpenReceive` (the engine, namespace `OpenReceive`) and
+`OpenReceive.AspNetCore` (`AddOpenReceive<THost>`, `MapOpenReceive`) target
+ASP.NET Core. Money is `long` msats or decimal strings, never a `double`. The
+[ASP.NET Core quickstart](quickstart-aspnetcore.md) is the whole integration.
+
+### OpenReceive.IOpenReceiveHost
+
+```csharp
+public interface IOpenReceiveHost
+{
+    Task<bool> AuthorizeAsync(AuthorizeContext context, CancellationToken cancellationToken);
+    Task<OpenReceivePrice?> AmountForAsync(string reference, CancellationToken cancellationToken);   // null = 404
+    Task OnPaidAsync(PaymentSettlement settlement, CancellationToken cancellationToken);
+}
+```
+
+The same three-method contract as every other engine.
+
+- `AuthorizeAsync` runs on every mounted route. `AuthorizeContext` is
+  `(Action, Request, Reference, PaymentHash)`: `Action` is one of
+  `checkout.prepare`, `checkout.create`, `payment.check`, `swap.quote`,
+  `swap.create`, `swap.read` or `swap.refund`; `Request` is the `HttpContext`;
+  `Reference` and `PaymentHash` are the payer's claim, not proof.
+- `AmountForAsync` returns `OpenReceivePrice.Of("USD", "12.00")` or
+  `OpenReceivePrice.OfSats(1200)`, each with an optional description. It runs
+  only where a price is minted or quoted.
+- `OnPaidAsync` runs inside the settlement transaction, once per reference.
+  `PaymentSettlement` is `(Reference, PaymentHash, PaidAt, Details, Session)`;
+  `Session` is that transaction. A throw rolls the settlement back for the
+  next pass.
+
+Implement `IAfterPaid` (`AfterPaidAsync`) for work after COMMIT: mail,
+webhooks. It is best-effort and never retried. `IPlaceholderAuthorize` and
+`IPlaceholderOnPaid` mark the scaffold's placeholders; the engine warns at boot
+and the doctor names them while a host carries either.
+
+### AddOpenReceive
+
+```csharp
+builder.Services.AddOpenReceive<OpenReceiveHost>(options =>
+{
+    options.UseConnection(_ => new NpgsqlConnection(connectionString));   // the only required call
+});
+```
+
+`NWC_URI`, `LSC_URI_PRIMARY` and `LSC_URI_BACKUP` come from `IConfiguration`
+(environment variables by default). Options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `UseConnection(factory, dialect?)` / `UseDataSource(...)` / `UseDatabase(db)` | — | The host database (PostgreSQL, MySQL/MariaDB, SQLite, SQL Server); the dialect is detected from the connection type. |
+| `UseRepository(factory)` | — | The escape hatch: your own `IPaymentRepository`. |
+| `Prefix` | `/openreceive` | Where `MapOpenReceive()` mounts without a prefix. |
+| `PriceCurrencies` | `["USD"]` | ISO 4217 currencies `AmountForAsync` may price in. |
+| `PriceProvider` / `DisablePrices` | live cached feed / `false` | Replace the feed, or run sats-only. |
+| `SwapProviders` | from the LSC codes | An empty list turns swaps off. |
+| `WalletClient` | relay client from `NWC_URI` | Tests pass `OpenReceive.Testing.FakeWallet`. |
+| `AllowSpendCapableWallet` | `false` | Boot anyway with a spend-capable wallet. Not recommended. |
+| `CacheWalletInfo` / `WalletInfoCacheTtl` | `true` | Keep the wallet's info in `IDistributedCache` / `IMemoryCache`. |
+| `OpportunisticReconcile` | on | Request-path settlement through the durable gate. |
+| `RateLimiting` / `RateLimit` | off | The built-in per-IP limiter, or your own hook (not both). |
+| `ClientIp` | `Connection.RemoteIpAddress` | Put `UseForwardedHeaders()` in front behind a proxy. |
+| `RunNotificationsWorker` | `false` | Run the NWC-02 listener plus periodic pass as a hosted service. |
+| `EagerStart` | `true` | Run the receive-only wallet preflight at startup and fail closed. |
+| `Clock` / `ScanTimeoutSeconds` | — | Test overrides. |
+
+### MapOpenReceive
+
+```csharp
+app.MapOpenReceive("/openreceive");   // returns IEndpointConventionBuilder
+```
+
+Mounts exactly the routes in
+[`openreceive-http.v1.yaml`](../../spec/openapi/openreceive-http.v1.yaml), with
+bodies capped at 64 KiB. Every route first runs the gated reconcile pass, and
+`payments/check` is served from that pass or from the stored row. Add CORS,
+OpenAPI or authorization conventions to the returned builder.
+
+### TryRunOpenReceiveCommandAsync
+
+```csharp
+if (await app.TryRunOpenReceiveCommandAsync(args)) return;   // after MapOpenReceive
+```
+
+`dotnet run -- openreceive <command>` runs one command without starting the
+web server: `doctor` (`--no-wallet` skips the wallet preflight), `reconcile`
+(one bounded pass), `notifications` (the blocking worker), `install`,
+`skills` or `help`. The exit code is 0 when everything passed, 1 for a
+failed check or an error, and 2 for a usage mistake. The doctor never prints
+a credential.
+
+### OpenReceive.Testing
+
+`FakeWallet` (an `IReceiveNwcClient`) and `FakeSwapProvider` (an
+`ISwapProvider`), built on the [testkit contract](../internal/testkit-contract.md),
+plus `OpenReceive.Rates.StaticPriceProvider`. See
+[Testing your integration](host-testing.md#inject-a-fake-wallet-client-net).
