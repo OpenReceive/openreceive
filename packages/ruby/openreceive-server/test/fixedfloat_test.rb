@@ -60,3 +60,37 @@ class FixedFloatParsingTest < Minitest::Test
     assert_raises(ArgumentError) { PROVIDER.amount_msats_to_btc_string("1000") }
   end
 end
+
+# The default swap transport bounds the whole exchange: Net::HTTP's own
+# timeouts are per operation, so a provider that trickles its reply would
+# otherwise hold a swap request open indefinitely. Mirrors the JS fetch timer.
+class SwapTransportTimeoutTest < Minitest::Test
+  def test_a_trickling_reply_times_out_in_total
+    require "socket"
+    server = TCPServer.new("127.0.0.1", 0)
+    thread = Thread.new do
+      client = server.accept
+      client.readpartial(4096)
+      client.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n")
+      200.times do
+        client.write(" ")
+        sleep 0.05
+      end
+    rescue StandardError
+      nil
+    ensure
+      client&.close
+    end
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    error = assert_raises(Timeout::Error) do
+      OpenReceive::Server::Swap.default_http_request(
+        method: "POST", url: "http://127.0.0.1:#{server.addr[1]}/api/v2/price", headers: {}, body: "{}", timeout_ms: 400
+      )
+    end
+    assert OpenReceive::Server::Swap.timeout_error?(error)
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2
+  ensure
+    thread&.kill
+    server&.close
+  end
+end
