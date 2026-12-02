@@ -28,7 +28,9 @@ import type {
 // Mount it at the root or under a sub-path (app.use("/api", ...)): the middleware matches
 // its prefix (default /openreceive) against the path inside the mount — req.baseUrl is
 // stripped — and calls next() for everything else, so it composes with the rest of your
-// app. The untouched Express req is passed through as `native`, so middleware-attached
+// app. A mount path that already ends with the prefix (app.use("/openreceive", ...)) is
+// read as the prefix itself, so the routes answer at /openreceive/*, not
+// /openreceive/openreceive/*. The untouched Express req is passed through as `native`, so middleware-attached
 // state like req.session is available to your policy:
 //
 //   app.use(express.json());
@@ -113,13 +115,13 @@ export function openReceiveExpress(
 
 function buildMiddleware(handler: HttpHandler): ExpressMiddleware {
   const middleware = (async (req: ExpressRequest, res: ExpressResponse, next: NextFunction) => {
-    const pathname = mountRelativeUrl(req).split("?")[0] as string;
-    if (!isUnderPrefix(pathname, handler.prefix)) {
+    const url = handlerUrl(req, handler.prefix);
+    if (url === undefined) {
       next();
       return;
     }
     try {
-      const response = await handler(toWebRequest(req), { native: req });
+      const response = await handler(toWebRequest(req, url), { native: req });
       await writeWebResponse(res, response);
     } catch (error) {
       // Bridge-level refusals (a JSON body no parser read) are OpenReceive's
@@ -160,13 +162,33 @@ function mountRelativeUrl(req: ExpressRequest): string {
   return rest.startsWith("/") ? rest : url;
 }
 
-function toWebRequest(req: ExpressRequest): Request {
+/**
+ * The URL the handler routes, or undefined when the request is not ours.
+ * Normally that is the path inside the mount when it sits under the prefix.
+ * A mount path that already ends with the prefix —
+ * `app.use("/openreceive", openReceiveExpress(...))`, the prefix written
+ * twice — means the mount IS the prefix, so the path inside it is served
+ * under the prefix rather than 404ing every route. (A path that also repeats
+ * the prefix, `/openreceive/openreceive/...`, keeps its literal meaning.)
+ */
+function handlerUrl(req: ExpressRequest, prefix: string): string | undefined {
+  const url = mountRelativeUrl(req);
+  if (isUnderPrefix(url.split("?")[0] as string, prefix)) return url;
+  const base = (req.baseUrl ?? "").replace(/\/+$/, "");
+  // prefix starts with "/", so endsWith matches on a segment boundary only
+  // ("/v1/openreceive" ends with "/openreceive"; "/myopenreceive" does not).
+  if (prefix === "" || base === "" || !base.endsWith(prefix)) return undefined;
+  if (!url.startsWith("/")) return undefined;
+  return url === "/" || url.startsWith("/?") ? `${prefix}${url.slice(1)}` : `${prefix}${url}`;
+}
+
+function toWebRequest(req: ExpressRequest, url: string): Request {
   // req.protocol honors Express's trust-proxy setting, so HTTPS deployments
   // behind a proxy produce correct absolute URLs.
   return webRequest({
     method: req.method,
     headers: req.headers,
-    url: mountRelativeUrl(req),
+    url,
     protocol: req.protocol,
     parsedBody: (req as { body?: unknown }).body,
     unparsedBody: () => unreadBody(req),

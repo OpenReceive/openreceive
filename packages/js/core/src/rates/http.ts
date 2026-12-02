@@ -60,9 +60,41 @@ export class HttpSimplePriceProvider implements SourcedPriceProvider, AvailableR
     return parseAvailableSimplePriceResponse(await this.#fetchJson());
   }
 
+  // The timeout covers the whole exchange, body included: a server that sends
+  // its headers and then stalls must not hold the quote open forever.
   async #fetchJson(): Promise<unknown> {
-    const response = await this.#fetchWithTimeout();
+    const headers = { accept: "application/json" };
+    if (this.timeoutMs === undefined) {
+      return this.#readJson(await this.#fetch(this.url, { headers }));
+    }
 
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        // Reject first: the abort also fails the pending read, and the race
+        // must report the timeout, not the aborted read.
+        reject(
+          new PriceFeedError(
+            `price source ${this.source} did not respond within ${this.timeoutMs}ms`,
+          ),
+        );
+        controller.abort();
+      }, this.timeoutMs);
+    });
+
+    try {
+      return await Promise.race([
+        (async () =>
+          this.#readJson(await this.#fetch(this.url, { headers, signal: controller.signal })))(),
+        timeout,
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
+  async #readJson(response: SimplePriceHttpResponse): Promise<unknown> {
     if (!response.ok) {
       throw new PriceFeedError(`price source ${this.source} returned HTTP ${response.status}`);
     }
@@ -75,35 +107,6 @@ export class HttpSimplePriceProvider implements SourcedPriceProvider, AvailableR
           error instanceof Error ? error.message : String(error)
         }`,
       );
-    }
-  }
-
-  async #fetchWithTimeout(): Promise<SimplePriceHttpResponse> {
-    const headers = { accept: "application/json" };
-    if (this.timeoutMs === undefined) {
-      return this.#fetch(this.url, { headers });
-    }
-
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        controller.abort();
-        reject(
-          new PriceFeedError(
-            `price source ${this.source} did not respond within ${this.timeoutMs}ms`,
-          ),
-        );
-      }, this.timeoutMs);
-    });
-
-    try {
-      return await Promise.race([
-        this.#fetch(this.url, { headers, signal: controller.signal }),
-        timeout,
-      ]);
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
     }
   }
 }

@@ -199,6 +199,17 @@ export interface ListTransactionsResult {
    * caller can see the tolerance being exercised rather than infer it.
    */
   skippedRows?: number;
+  /**
+   * The readable payment hashes (lowercase hex) of the skipped rows: a row
+   * dropped for another unreadable field can still say whose it is. A scan
+   * ignores a skipped row whose hash belongs to none of the attempts it
+   * checks; any other skipped row (one listed here with an attempt's hash, or
+   * one not listed because its hash is unreadable) means the scan cannot
+   * prove any attempt absent, so it closes none by absence. A client that
+   * reports `skippedRows` without this list reports every skipped row as
+   * unreadable.
+   */
+  skippedPaymentHashes?: readonly string[];
 }
 
 export interface ReceiveNwcClient {

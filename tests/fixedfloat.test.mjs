@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import test from "node:test";
 import { createOpenReceive } from "../packages/js/node/src/index.ts";
 import { fixedFloatProvider } from "../packages/js/node/src/swap/fixedfloat.ts";
+import { FixedFloatApiError } from "../packages/js/node/src/swap/fixedfloat-transport.ts";
 import {
   FIXEDFLOAT_SWAP_PROVIDER_LIMITS,
   PROVIDER_ONLY_SWAP_PROVIDER_LIMITS,
@@ -811,4 +812,31 @@ test("another provider's create stand-off refuses a new swap before an invoice i
   // Status and refund calls for swaps that already exist keep going.
   await budget.reserve("order");
   await budget.reserve("emergency");
+});
+
+test("a provider failure on quoteSwap is the retryable 503 every other provider call gives", async () => {
+  for (const kind of ["timeout", "network", "rate_limited"]) {
+    const service = await createOpenReceive({
+      client: createTestkitReceiveClient({ now: () => NOW }),
+      clock: () => NOW,
+      swap: {
+        provider: {
+          name: "fixedfloat",
+          supportedPayInAssets: async () => new Set(["USDT_TRON"]),
+          invoiceExpirySeconds: () => 1800,
+          quote: async () => {
+            throw new FixedFloatApiError({ path: "price", kind, message: `price ${kind}` });
+          },
+        },
+      },
+    });
+    await assert.rejects(
+      service.quoteSwap({ amount: { currency: "SAT", value: "20000" }, payInAsset: "USDT_TRON" }),
+      (error) => {
+        assert.equal(error.status, 503, kind);
+        assert.equal(error.body.retryable, true, kind);
+        return true;
+      },
+    );
+  }
 });

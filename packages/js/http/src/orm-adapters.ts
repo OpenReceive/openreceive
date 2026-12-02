@@ -203,8 +203,10 @@ export interface SequelizeLike extends SequelizeExecutorLike {
  * a separate executor object — so the transaction callback threads the
  * managed transaction back into every statement. Without that, settlement
  * statements would run outside the transaction on the instance's own pool.
- * On MySQL the SQL's `?` placeholders are Sequelize `replacements`, since its
- * `bind` reads only `$1`-style ones.
+ * On MySQL and SQLite the SQL's `?` placeholders are Sequelize
+ * `replacements`, since its `bind` reads only `$1`-style ones (SQLite answers
+ * a `?` statement given `bind` with SQLITE_RANGE). Only postgres SQL, which
+ * the repository renders with `$1` placeholders, rides under `bind`.
  *
  * `sequelize.query` resolves `[rows, metadata]` for a SELECT and metadata
  * alone for a write, so a non-array result reads as no rows.
@@ -214,7 +216,7 @@ export function sequelizeDb(sequelize: SequelizeLike, dialect: SqlDialect): SqlA
     (transaction?: unknown): SqlQuery =>
     async (sql, params = []) => {
       const result = await sequelize.query(sql, {
-        ...(dialect === "mysql" ? { replacements: [...params] } : { bind: [...params] }),
+        ...(dialect === "postgres" ? { bind: [...params] } : { replacements: [...params] }),
         ...(transaction === undefined ? {} : { transaction }),
       });
       const rows = Array.isArray(result) ? result[0] : undefined;

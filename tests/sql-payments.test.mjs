@@ -763,6 +763,40 @@ test("a database whose tables were never migrated is refused with the migration 
   await assert.rejects(payments.commitAttempt(checkoutInput("order-unmigrated", "a")), unmigrated);
 });
 
+test("a repository started before its migration serves once the migration runs, without a restart", async () => {
+  const db = new DatabaseSync(":memory:"); // the app boots before the migration
+  const payments = createSqlPayments(db, { clock: () => 1_000 });
+  await assert.rejects(payments.listReconcilableAttempts(), /have not been migrated/);
+  db.exec(paymentsSchemaSql("sqlite"));
+  assert.deepEqual(await payments.listReconcilableAttempts(), []);
+  await payments.commitAttempt(checkoutInput("order-late-migration", "a"));
+  assert.equal((await payments.listForReference("order-late-migration")).length, 1);
+});
+
+test("a schema-version read that fails transiently is retried, not remembered as checked", async () => {
+  const db = memoryPaymentsDb();
+  db.prepare("UPDATE openreceive_meta SET value = ? WHERE key = 'schema_version'").run(
+    String(OPENRECEIVE_PAYMENTS_SCHEMA_VERSION + 1),
+  );
+  const real = resolveSqlAdapter(db);
+  let failNext = true;
+  const adapter = {
+    ...real,
+    query: async (sql, params) => {
+      if (failNext) {
+        failNext = false;
+        throw new Error("connection refused");
+      }
+      return real.query(sql, params);
+    },
+  };
+  const payments = createSqlPayments(adapter, { clock: () => 1_000 });
+  // The first probe could not read the marker, so it says nothing; the next
+  // call reads it and refuses the newer schema.
+  await payments.listReconcilableAttempts().catch(() => {});
+  await assert.rejects(payments.listReconcilableAttempts(), /newer than this library/);
+});
+
 test("a missing meta table is diagnosed on postgres by its 42P01 error code", async () => {
   const missing = Object.assign(new Error('relation "openreceive_meta" does not exist'), {
     code: "42P01",

@@ -353,6 +353,14 @@ test("wiring guide shows the library host wiring and the optional worker", () =>
         /const onPaid = async \(\{ reference, paidAt, query \}\) => \{\n {2}await query\(/,
       );
       assert.doesNotMatch(guide, /Plain ORM calls|with\s+your own ORM/);
+      // The documented outbox rule: onPaid records the delivery work inside
+      // the settlement transaction and never reaches outside it, because a
+      // rollback retries onPaid and an inline shipment would run twice.
+      assert.doesNotMatch(guide, /shipOrder|await ship|sendEmail/);
+      const placeholders = dialect === "postgres" ? /\(\$1, \$2\)/ : /\(\?, \?\)/;
+      assert.match(guide, /await query\("INSERT INTO outbox \(kind, reference\) VALUES /);
+      assert.match(guide.match(/INSERT INTO outbox[^\n]*/)[0], placeholders);
+      assert.match(guide, /after commit/);
     }
   }
 });

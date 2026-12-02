@@ -63,6 +63,7 @@ export async function fetchFixedFloatRatesIndex(input: {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
+  let xml = "";
   try {
     response = await input.fetch(url, {
       method: "GET",
@@ -70,6 +71,9 @@ export async function fetchFixedFloatRatesIndex(input: {
       signal: controller.signal,
       headers: { Accept: "application/xml, text/xml, */*" },
     });
+    // Inside the timer: a server that sends headers and then stalls the body
+    // is a timeout too, not a request that hangs forever.
+    if (response.ok) xml = await response.text();
   } catch (error) {
     const aborted =
       error instanceof Error &&
@@ -86,7 +90,6 @@ export async function fetchFixedFloatRatesIndex(input: {
   if (!response.ok) {
     throw new Error(`FixedFloat rates ${rateType}.xml failed with HTTP ${response.status}.`);
   }
-  const xml = await response.text();
   return {
     fetched_at: input.now(),
     // Provider dumps include thousands of non-LN market pairs; OpenReceive only

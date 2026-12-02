@@ -238,6 +238,44 @@ function postJson(url, body, headers = {}) {
   });
 }
 
+test("express mounted at its own prefix serves the routes there instead of 404ing them", async () => {
+  const service = await newService();
+  const { host } = testHost();
+  const app = express();
+  app.use(express.json());
+  // The prefix written twice: the mount path and the default prefix.
+  app.use("/openreceive", openReceiveExpress({ service, authorize: () => true, host }));
+  const router = express.Router();
+  router.use("/pay", openReceiveExpress({ service, authorize: () => true, host, prefix: "/pay" }));
+  app.use("/v1", router);
+  app.get("/openreceive-status", (_req, res) => res.json({ app: true }));
+  const { url, close } = await serveExpress(app);
+  try {
+    const created = await postJson(
+      `${url}/openreceive/checkouts`,
+      JSON.stringify({ reference: "order-own-mount" }),
+    );
+    assert.equal(created.status, 201);
+    assert.equal((await created.json()).checkout.reference, "order-own-mount");
+    const nested = await postJson(
+      `${url}/v1/pay/checkouts`,
+      JSON.stringify({ reference: "order-nested-mount" }),
+    );
+    assert.equal(nested.status, 201);
+    // The literal double prefix keeps working for apps that already use it.
+    const doubled = await postJson(
+      `${url}/openreceive/openreceive/checkouts`,
+      JSON.stringify({ reference: "order-double" }),
+    );
+    assert.equal(doubled.status, 201);
+    // A sibling path that only shares the prefix's letters stays the app's.
+    const sibling = await fetch(`${url}/openreceive-status`);
+    assert.deepEqual(await sibling.json(), { app: true });
+  } finally {
+    await close();
+  }
+});
+
 // NestJS adds its JSON parser only at listen, after anything main.ts mounts,
 // and an Express app may mount express.json() after OpenReceive or not at
 // all. The adapter reads such a body itself, under the handler's cap.
@@ -465,6 +503,61 @@ test("fastify plugin serves its prefix, honors protocol, and never captures the 
   assert.equal(JSON.parse(served.state.body).checkout.reference, "order-ff");
 });
 
+test("a malformed Host header is the client's 400, never a 500, in Express and Fastify", async () => {
+  const service = await newService();
+  const { host } = testHost();
+  const malformed = ["bad host", "shop.example/openreceive", "user@shop.example", "[::1"];
+
+  const middleware = openReceiveExpress({ service, authorize: () => true, host });
+  const fastify = fakeFastify();
+  openReceiveFastify(fastify, { service, authorize: () => true, host });
+  const route = fastify.routes[0].handler;
+  for (const hostHeader of malformed) {
+    const res = fakeExpressResponse();
+    await middleware(
+      {
+        ...fakeExpressRequest({ url: "/openreceive/checkouts", body: { reference: "order-h" } }),
+        headers: { host: hostHeader, "content-type": "application/json" },
+      },
+      res,
+      (error) => {
+        throw error ?? new Error("must not fall through");
+      },
+    );
+    assert.equal(res.state.statusCode, 400, `express: ${hostHeader}`);
+    assert.equal(JSON.parse(res.state.body).code, "INVALID_REQUEST", `express: ${hostHeader}`);
+
+    const reply = fakeFastifyReply();
+    await route(
+      {
+        method: "POST",
+        headers: { host: hostHeader, "content-type": "application/json" },
+        raw: { url: "/openreceive/checkouts" },
+        body: { reference: "order-h" },
+      },
+      reply,
+    );
+    assert.equal(reply.state.statusCode, 400, `fastify: ${hostHeader}`);
+    assert.equal(JSON.parse(reply.state.body).code, "INVALID_REQUEST", `fastify: ${hostHeader}`);
+  }
+
+  // An ordinary host with a port, and an IPv6 literal, still serve.
+  for (const hostHeader of ["shop.example:8443", "[::1]:3000"]) {
+    const res = fakeExpressResponse();
+    await middleware(
+      {
+        ...fakeExpressRequest({ url: "/openreceive/checkouts", body: { reference: "order-ok" } }),
+        headers: { host: hostHeader, "content-type": "application/json" },
+      },
+      res,
+      () => {
+        throw new Error("must not fall through");
+      },
+    );
+    assert.equal(res.state.statusCode, 201, hostHeader);
+  }
+});
+
 test("fastify plugin serves its default prefix inside a prefixed register scope", async () => {
   const service = await newService();
   const { host } = testHost();
@@ -614,6 +707,31 @@ test("sendHostRouteError has fastify and next counterparts", async () => {
   assert.equal(response.status, 422);
   assert.equal((await response.json()).message, "bad cart");
   assert.equal(nextAdapter.sendHostRouteError(new Error("boom")), null);
+});
+
+test("next adapter exports OPTIONS, so a cors preflight reaches the handler", async () => {
+  const service = await newService();
+  const { host } = testHost();
+  const handlers = openReceiveNextHandlers({
+    service,
+    authorize: () => true,
+    host,
+    cors: { origins: ["https://shop.example"] },
+  });
+  assert.equal(typeof handlers.OPTIONS, "function");
+  const response = await handlers.OPTIONS(
+    new Request("https://api.example/openreceive/checkouts", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://shop.example",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+      },
+    }),
+  );
+  assert.ok(response.status === 204 || response.status === 200, String(response.status));
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://shop.example");
+  assert.match(response.headers.get("access-control-allow-methods") ?? "", /POST/);
 });
 
 test("next adapter refuses rateLimiting without an IP source", async () => {

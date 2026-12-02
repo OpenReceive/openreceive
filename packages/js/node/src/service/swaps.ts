@@ -93,7 +93,9 @@ export async function quoteSwap(
     priceCurrencies: context.priceCurrencies,
   });
   const provider = await selectProvider(context, payInAsset);
-  const quote = await provider.quote({ payInAsset, invoiceAmountMsats: resolved.amountMsats });
+  const quote = await throughProvider(context, () =>
+    provider.quote({ payInAsset, invoiceAmountMsats: resolved.amountMsats }),
+  );
   return {
     provider: quote.provider,
     payAsset: quote.pay_asset,

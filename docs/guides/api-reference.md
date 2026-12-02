@@ -1294,8 +1294,9 @@ Next.js App Router handlers. Mount them as a catch-all route
 is passed as `native`. Options are the shared all-in-one or composed set above,
 plus `trustProxyIpHeader`. Here `trustProxyIpHeader` is required when you use
 `rateLimiting`, because a web `Request` has no socket IP
-([Rate limiting](rate-limiting.md)). Full walkthrough:
-[Next.js quickstart](quickstart-next.md).
+([Rate limiting](rate-limiting.md)). With `cors` set, also export `OPTIONS`
+(`export const { GET, POST, OPTIONS } = ...`) so the browser's preflight
+reaches the handler. Full walkthrough: [Next.js quickstart](quickstart-next.md).
 
 **Where it fits:** Create one catch-all route file, export what this returns,
 and the whole route set is live. Keep it on the Node runtime, not the Edge
@@ -1487,8 +1488,9 @@ states it reliably. Each factory handles its ORM's raw-query quirks:
 - `prismaDb` sends each statement to either `$queryRawUnsafe` or
   `$executeRawUnsafe`. A statement with `RETURNING` counts as one that returns rows.
 - `typeOrmDb` queries through the transaction's own `EntityManager`.
-- `sequelizeDb` binds parameters through `bind` and passes the managed
-  transaction into every statement inside it.
+- `sequelizeDb` passes parameters through `bind` on PostgreSQL and through
+  `replacements` on MySQL and SQLite, and passes the managed transaction into
+  every statement inside it.
 
 See [Node ORM recipes](node-orms.md) for the wiring guide.
 

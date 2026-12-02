@@ -463,6 +463,28 @@ test("a float timestamp is floored and an unrelated row keeps the scan usable", 
   assert.equal(result.skippedRows, undefined);
 });
 
+test("a skipped row's readable payment hash is reported, so a scan knows whose row it was", async () => {
+  const rows = [
+    { type: "incoming", payment_hash: "c".repeat(64), amount: 1000, state: "settled" },
+    // Readable hash, unreadable amount: skipped, but the scan can still tell
+    // whether it could be one of the attempts it checks.
+    { type: "incoming", payment_hash: "E".repeat(64), amount: "lots" },
+    // No readable hash at all: skipped and NOT listed, so it counts as unreadable.
+    { type: "incoming", payment_hash: "not-hex", amount: 1000 },
+  ];
+  const client = createNwcReceiveClient({
+    connectionString: VALID_NWC,
+    client: {
+      getWalletServiceInfo: async () => ({ methods: ["make_invoice", "list_transactions"] }),
+      list_transactions: async () => ({ transactions: rows }),
+    },
+  });
+  const result = await client.listTransactions({});
+  assert.equal(result.transactions.length, 1);
+  assert.equal(result.skippedRows, 2);
+  assert.deepEqual(result.skippedPaymentHashes, ["e".repeat(64)]);
+});
+
 test("a page where every row is unusable fails the scan, like an unrecognized shape", async () => {
   // An empty-looking scan at expiry+grace closes pending attempts as expired,
   // so "non-empty page, nothing usable" must never read as "empty wallet".

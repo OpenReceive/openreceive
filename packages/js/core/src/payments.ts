@@ -1,4 +1,9 @@
-import type { ListTransactionsRequest, NwcTransaction, ReceiveNwcClient } from "./nwc/client.ts";
+import type {
+  ListTransactionsRequest,
+  ListTransactionsResult,
+  NwcTransaction,
+  ReceiveNwcClient,
+} from "./nwc/client.ts";
 import {
   type TransactionSettlementStatus,
   classifyTransactionSettlement,
@@ -44,8 +49,9 @@ interface TransactionScan {
   readonly byPaymentHash: Map<string, NwcTransaction>;
   /**
    * The walk ended before the wallet ran out of rows — the page cap was
-   * reached, or the wallet ignored `offset` and repeated a page. A hash such a
-   * walk did not see is unproven, never proven absent.
+   * reached, or the wallet ignored `offset` and repeated a page — or a row the
+   * walk skipped may be one of the expected hashes (skippedRowsMayHide). A
+   * hash such a walk did not see is unproven, never proven absent.
    */
   readonly truncated: boolean;
 }
@@ -147,6 +153,24 @@ export async function reconcilePaymentAttempts(
   return checks;
 }
 
+/**
+ * Whether a page's skipped rows could hide one of `expected`. A skipped row
+ * whose readable hash belongs to none of the attempts being checked is someone
+ * else's row and is ignored; one carrying an expected hash, or one whose hash
+ * is unreadable, might be a paid attempt, so the walk can no longer prove any
+ * attempt absent. It may still settle what it did read.
+ */
+export function skippedRowsMayHide(
+  page: Pick<ListTransactionsResult, "skippedRows" | "skippedPaymentHashes">,
+  expected: ReadonlySet<string>,
+): boolean {
+  const skipped = page.skippedRows ?? 0;
+  if (skipped === 0) return false;
+  const readable = page.skippedPaymentHashes ?? [];
+  if (readable.length < skipped) return true;
+  return readable.some((hash) => expected.has(hash.toLowerCase()));
+}
+
 async function listIncomingTransactions(options: ScanPaymentsOptions): Promise<TransactionScan> {
   const maxPages = normalizeMaxPages(options.maxPages);
   const byPaymentHash = new Map<string, NwcTransaction>();
@@ -156,6 +180,7 @@ async function listIncomingTransactions(options: ScanPaymentsOptions): Promise<T
   // Proven false the moment the wallet runs out of rows or every expected hash
   // is accounted for; otherwise the walk hit its cap with rows still to come.
   let truncated = true;
+  let hidden = false;
 
   for (let pageNumber = 0; pageNumber < maxPages; pageNumber += 1) {
     const request: ListTransactionsRequest = {
@@ -167,6 +192,7 @@ async function listIncomingTransactions(options: ScanPaymentsOptions): Promise<T
       ...(options.until === undefined ? {} : { until: normalizeUnix(options.until, "until") }),
     };
     const page = await options.client.listTransactions(request);
+    if (skippedRowsMayHide(page, options.expected)) hidden = true;
     for (const transaction of page.transactions) {
       if (transaction.type !== undefined && transaction.type !== "incoming") continue;
       const paymentHash = normalizedTransactionHash(transaction);
@@ -194,7 +220,7 @@ async function listIncomingTransactions(options: ScanPaymentsOptions): Promise<T
     previousPage = pageKey;
     offset += page.transactions.length + (page.skippedRows ?? 0);
   }
-  return { byPaymentHash, truncated };
+  return { byPaymentHash, truncated: truncated || hidden };
 }
 
 export function paymentCheckFromTransaction(

@@ -7,7 +7,7 @@ import type {
   SwapCheckout,
   SwapData,
 } from "@openreceive/node";
-import { type Host, warnFailure } from "./host-payments.ts";
+import { type Host, logRequestFailure, warnFailure } from "./host-payments.ts";
 import {
   maybeReconcilePayments,
   OPENRECEIVE_RECONCILE_SCAN_MAX_PAGES,
@@ -19,6 +19,7 @@ import type { Authorize, AuthorizeAction, AuthorizeResource, RateLimit } from ".
 import {
   createRequestId,
   errorResponse,
+  isInternalError,
   isServiceErrorShape,
   jsonResponse,
   HttpError,
@@ -349,6 +350,13 @@ export function createHttpHandler(options: CreateHttpHandlerOptions): HttpHandle
           ? preflight(runtime, request, origin, requestId)
           : await dispatch(runtime, request, requestId, extras?.native, origin !== undefined);
     } catch (error) {
+      if (isInternalError(error)) {
+        logRequestFailure(error, {
+          method: request.method,
+          path: requestPath(request),
+          requestId,
+        });
+      }
       response = errorResponse(error, requestId);
     }
     return origin === undefined ? response : withCorsHeaders(response, origin);
@@ -359,6 +367,15 @@ export function createHttpHandler(options: CreateHttpHandlerOptions): HttpHandle
     handle: { value: handle, enumerable: true },
   });
   return handler;
+}
+
+/** The request's path for a log line: never its query, which can carry a token. */
+function requestPath(request: Request): string {
+  try {
+    return new URL(request.url).pathname;
+  } catch {
+    return "(unparseable url)";
+  }
 }
 
 /** A CORS preflight, answered only for a listed origin and a route under the prefix. */

@@ -191,6 +191,18 @@ export function jsonResponse(
 }
 
 /**
+ * Whether `errorResponse` answers this value with a 500 INTERNAL: an
+ * unexpected throw, or a host-integration error the handler raised itself.
+ * Those are the failures the operator must see in the server log, because the
+ * payer-facing body explains nothing.
+ */
+export function isInternalError(error: unknown): boolean {
+  if (error instanceof HttpError) return error.status >= 500 && error.code === "INTERNAL";
+  if (isServiceErrorShape(error)) return error.status >= 500 && error.body.code === "INTERNAL";
+  return !isWalletErrorShape(error);
+}
+
+/**
  * Map any thrown value to a JSON error response with a code from the shared enum. Service errors keep
  * their status/body (with `request_id` ensured); handler errors map to their status; anything else is
  * a generic 500 INTERNAL so internal messages never leak.
