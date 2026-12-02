@@ -2,6 +2,7 @@ import * as React from "react";
 import {
   OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES,
   copyInvoice as copyInvoiceHelper,
+  countdownAnnouncementDue,
   createCheckoutStatusModel,
   createQrSvgController,
   formatAmountCaption,
@@ -47,6 +48,77 @@ export function ClipboardIcon(): React.ReactElement {
       strokeWidth: 1.5,
       strokeLinecap: "round",
     }),
+  );
+}
+
+/** Shown in place of the copy icon for a moment after a copy worked. */
+export function CopiedIcon(): React.ReactElement {
+  return React.createElement(
+    "svg",
+    {
+      className: orClasses.copyIcon,
+      width: 16,
+      height: 16,
+      viewBox: "0 0 16 16",
+      fill: "none",
+      "aria-hidden": "true",
+      focusable: "false",
+      "data-or-copied-icon": "",
+    },
+    React.createElement("path", {
+      d: "M3 8.5 6.5 12 13 4.5",
+      stroke: "currentColor",
+      strokeWidth: 1.8,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+    }),
+  );
+}
+
+/**
+ * The checkout's one polite live region. It stays mounted while the screens
+ * around it change, so what it says is read out: a swap status that moved on
+ * (`statusKey` changes within the same `attemptKey`), and the countdown at a few
+ * marks (`countdownAnnouncementDue`), never every second.
+ */
+export function LiveAnnouncer(props: {
+  readonly attemptKey?: string;
+  readonly status?: string;
+  readonly seconds?: number;
+  readonly countdownText?: string;
+}): React.ReactElement {
+  const [message, setMessage] = React.useState("");
+  const previous = React.useRef<{ attemptKey?: string; status?: string }>({});
+  const { attemptKey, status, seconds, countdownText } = props;
+  React.useEffect(() => {
+    const last = previous.current;
+    previous.current = {
+      ...(attemptKey === undefined ? {} : { attemptKey }),
+      ...(status === undefined ? {} : { status }),
+    };
+    if (
+      status === undefined ||
+      last.status === undefined ||
+      last.attemptKey !== attemptKey ||
+      last.status === status
+    ) {
+      return;
+    }
+    setMessage(status);
+  }, [attemptKey, status]);
+  React.useEffect(() => {
+    if (seconds === undefined || countdownText === undefined) return;
+    if (countdownAnnouncementDue(seconds)) setMessage(countdownText);
+  }, [seconds, countdownText]);
+  return React.createElement(
+    "span",
+    {
+      className: orClasses.srOnly,
+      role: "status",
+      "aria-live": "polite",
+      "aria-atomic": "true",
+    },
+    message,
   );
 }
 
@@ -127,7 +199,7 @@ export function CopyInvoiceButton(props: CopyInvoiceButtonProps): React.ReactEle
       React.createElement(
         React.Fragment,
         null,
-        React.createElement(ClipboardIcon),
+        React.createElement(copied ? CopiedIcon : ClipboardIcon),
         copied ? copiedLabel : checkoutLabels.copyInvoice,
       ),
   );
@@ -179,6 +251,8 @@ export function WaitingState(props: {
   readonly countdownLabel?: string;
   readonly settled?: boolean;
   readonly className?: string;
+  /** Marks the title as this step's focus target (`data-openreceive-step`). */
+  readonly step?: string;
 }): React.ReactElement {
   const status =
     props.status ??
@@ -187,16 +261,24 @@ export function WaitingState(props: {
       waiting: props.waiting ?? false,
     });
   const title = props.statusTitle ?? status.title;
+  const titleProps = {
+    className: orClasses.paymentStatusTitle,
+    ...(props.step === undefined
+      ? {}
+      : { [OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step]: props.step, tabIndex: -1 }),
+  };
   const titleRow =
     props.countdownLabel === undefined
-      ? React.createElement("strong", { className: orClasses.paymentStatusTitle }, title)
+      ? React.createElement("strong", titleProps, title)
       : React.createElement(
           "div",
           { className: orClasses.swapWaitingTitle },
-          React.createElement("strong", { className: orClasses.paymentStatusTitle }, title),
+          React.createElement("strong", titleProps, title),
+          // Hidden from the live region around it, which would read the time
+          // every second; LiveAnnouncer reads it at a few marks instead.
           React.createElement(
             "strong",
-            { className: orClasses.swapCountdown },
+            { className: orClasses.swapCountdown, "aria-hidden": "true" },
             props.countdownLabel,
           ),
         );

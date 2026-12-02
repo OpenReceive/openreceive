@@ -3,6 +3,7 @@ import {
   OPENRECEIVE_COPY_FEEDBACK_MS,
   createTickingValueController,
   createTransientFeedbackController,
+  focusCheckoutStep,
   type TransientFeedbackController,
 } from "@openreceive/browser/headless";
 
@@ -48,4 +49,54 @@ export function useTickingUnixSeconds(active: boolean): number | undefined {
     return () => controller.stop();
   }, [active]);
   return now;
+}
+
+/**
+ * Hand keyboard focus to the new step's heading or primary action when the
+ * checkout moves to another step, the way the custom element does (see
+ * `focusCheckoutStep`). Focus moves only when the payer was working in the
+ * checkout: it was inside, or the button that held it was just replaced and
+ * the browser dropped it to the page. A render while the payer is elsewhere on
+ * the page never takes it.
+ */
+export function useStepFocus(rootRef: React.RefObject<HTMLElement | null>): void {
+  const stepRef = React.useRef<string | undefined>(undefined);
+  const hadFocusRef = React.useRef(false);
+  React.useEffect(() => {
+    const root = rootRef.current;
+    if (root === null) return;
+    const onFocusIn = () => {
+      hadFocusRef.current = true;
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      const left = event.target;
+      // Decided once the move has finished: a control that was removed while
+      // it held focus is a drop, not the payer leaving.
+      globalThis.setTimeout(() => {
+        if (left instanceof Node && !left.isConnected) return;
+        hadFocusRef.current = root.contains(root.ownerDocument.activeElement);
+      }, 0);
+    };
+    root.addEventListener("focusin", onFocusIn);
+    root.addEventListener("focusout", onFocusOut);
+    return () => {
+      root.removeEventListener("focusin", onFocusIn);
+      root.removeEventListener("focusout", onFocusOut);
+    };
+  }, [rootRef]);
+  React.useEffect(() => {
+    const root = rootRef.current;
+    if (root === null) return;
+    const active = root.ownerDocument.activeElement;
+    const inside = active !== null && root.contains(active);
+    const dropped =
+      !inside && hadFocusRef.current && (active === null || active === root.ownerDocument.body);
+    // An open dialog keeps its own focus.
+    if (root.querySelector('[role="dialog"]') !== null) return;
+    stepRef.current = focusCheckoutStep(
+      root,
+      dropped ? undefined : stepRef.current,
+      inside || dropped,
+    );
+  });
 }

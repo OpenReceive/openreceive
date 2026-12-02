@@ -79,27 +79,6 @@ export function ProviderTutorialModal(options: {
     invoiceFieldRef.current?.focus();
     invoiceFieldRef.current?.select();
   }, [copyRefused]);
-  const trapTab = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== "Tab") return;
-    const dialog = dialogRef.current;
-    if (dialog === null) return;
-    const focusables = Array.from(
-      dialog.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter((element) => !element.hasAttribute("disabled"));
-    if (focusables.length === 0) return;
-    const first = focusables[0] as HTMLElement;
-    const last = focusables[focusables.length - 1] as HTMLElement;
-    const active = dialog.ownerDocument.activeElement;
-    if (event.shiftKey && (active === first || active === dialog)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && active === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
   if (provider.tutorials.length === 0) return null;
   const copyPending = copySteps === 1 && !options.copied && !copyRefused;
   const decodeHref = createLightningInvoiceDecodeUrl(options.invoice, options.decodeLinkUrl);
@@ -115,8 +94,8 @@ export function ProviderTutorialModal(options: {
         if (event.target === event.currentTarget) options.onClose();
       },
       onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+        // Tab is trapped by openCheckoutModal, the same trap the element uses.
         if (event.key === "Escape") options.onClose();
-        trapTab(event);
       },
       role: "dialog",
       tabIndex: -1,
