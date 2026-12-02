@@ -25,6 +25,11 @@ class RatesFeedError(RuntimeError):
     pass
 
 
+class RatesFeedUnreachableError(RatesFeedError):
+    """The provider's public rates did not answer: no response, a timeout or a
+    non-2xx status. A swap route maps it to the retryable 503."""
+
+
 def pair_key(from_code: object, to_code: object) -> str:
     return f"{str(from_code or '').strip().upper()}:{str(to_code or '').strip().upper()}"
 
@@ -56,13 +61,15 @@ def fetch_index(
         )
     except Exception as error:
         if is_timeout_error(error):
-            raise RatesFeedError(f"FixedFloat rates {rate_type}.xml request timed out.")
-        raise RatesFeedError(
+            raise RatesFeedUnreachableError(f"FixedFloat rates {rate_type}.xml request timed out.")
+        raise RatesFeedUnreachableError(
             f"FixedFloat rates {rate_type}.xml request failed before a response was received."
         )
     status = int(response["status"])
     if not 200 <= status <= 299:
-        raise RatesFeedError(f"FixedFloat rates {rate_type}.xml failed with HTTP {status}.")
+        raise RatesFeedUnreachableError(
+            f"FixedFloat rates {rate_type}.xml failed with HTTP {status}."
+        )
     return {
         "fetched_at": now(),
         "pairs": retain_lightning_payout_pairs(parse_xml(str(response["body"]))),
