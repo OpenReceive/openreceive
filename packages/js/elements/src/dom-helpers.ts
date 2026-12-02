@@ -10,6 +10,9 @@ import {
   orClasses,
 } from "@openreceive/browser/headless";
 
+/** Shown in place of the copy icon for a moment after a copy worked. */
+export const COPIED_ICON = `<svg class="${orClasses.copyIcon}" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false" data-or-copied-icon><path d="M3 8.5 6.5 12 13 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 export const COPY_INVOICE_ICON = `<svg class="${orClasses.copyIcon}" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="5" width="8" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 11V3.5A1.5 1.5 0 0 1 5 2h5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
 const elementCopyFeedbackControllers = new WeakMap<
@@ -69,10 +72,17 @@ export function showElementCopyFeedback(button: Element | null): void {
       labelEl?.textContent?.trim() ||
       button.textContent?.trim() ||
       checkoutLabels.copyInvoice;
+    const copyIcon = button.querySelector("svg")?.outerHTML;
     controller = createTransientFeedbackController({
       resetValue,
       onValue: (label) => {
         if (!button.isConnected) return;
+        // A check mark while "Copied!" holds, then the copy icon again: the
+        // icon-only buttons have no words to change.
+        const icon = button.querySelector("svg");
+        if (icon !== null && copyIcon !== undefined) {
+          icon.outerHTML = label === checkoutLabels.copied ? COPIED_ICON : copyIcon;
+        }
         if (button instanceof HTMLElement && button.hasAttribute("aria-label")) {
           button.setAttribute("aria-label", label);
           button.setAttribute("title", label);

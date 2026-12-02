@@ -1,5 +1,6 @@
 import {
   checkoutLabels,
+  copyTextToClipboard,
   createStoredThemeModel,
   createThemeModel,
   escapeHtml,
@@ -97,8 +98,7 @@ export function wireTransactionDetailsCopy(
     button.addEventListener("click", () => {
       const value = button.getAttribute(OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapCopy);
       if (value === null || value === "") return;
-      void globalThis.navigator?.clipboard
-        ?.writeText(value)
+      void copyTextToClipboard(value)
         .then(() => showElementCopyFeedback(button))
         .catch((error) => onCopyError?.(error));
     });

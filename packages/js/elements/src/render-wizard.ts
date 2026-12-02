@@ -28,6 +28,7 @@ import {
   networkCheckClasses,
   networkMobileRevealClasses,
   networkSummaryIconClasses,
+  OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES,
   OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES,
   orClasses,
   type PaymentMethod,
@@ -110,10 +111,17 @@ export function renderPaymentWizardHtml(view: ElementsWizardView = {}): string {
       selectedSwapOption === undefined
         ? "this coin"
         : `${selectedSwapOption.label} · ${selectedSwapOption.network_label}`;
-    const activeSwap =
+    const shownSwap =
       view.swapInvoice !== undefined && view.swapInvoice.swap?.pay_in_asset === selectedSwapAsset
         ? view.swapInvoice
         : undefined;
+    // While a new address is being made for an expired one (or that start
+    // failed), the dead panel gives way to "Preparing" or the error.
+    const activeSwap =
+      shownSwap?.swap?.provider_state === "expired" &&
+      (view.startingSwapAsset === selectedSwapAsset || view.swapStartError !== undefined)
+        ? undefined
+        : shownSwap;
     // React's twin, with the same reasoning: while the attempt owes a refund
     // the "switch payment method" breadcrumb is a click that puts a method grid
     // over the only screen that can claim the money back, so it stands down
@@ -162,6 +170,7 @@ export function renderPaymentWizardHtml(view: ElementsWizardView = {}): string {
                           class="${orClasses.btn}"
                           type="button"
                           ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapStart}="${escapeHtml(selectedSwapAsset)}"
+                          ${OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step}="swap-error:${escapeHtml(selectedSwapAsset)}"
                         >${escapeHtml(checkoutLabels.tryAgain)}</button>
                       </div>
                     </div>
@@ -175,7 +184,7 @@ export function renderPaymentWizardHtml(view: ElementsWizardView = {}): string {
                     <div part="status" class="${orClasses.paymentStatus}">
                       <span part="spinner" class="${orClasses.spinner}" aria-hidden="true"></span>
                       <div class="${orClasses.paymentStatusBody}">
-                        <strong class="${orClasses.paymentStatusTitle}">${escapeHtml(checkoutLabels.preparingPaymentAddress)}</strong>
+                        <strong class="${orClasses.paymentStatusTitle}" ${OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step}="swap-preparing:${escapeHtml(selectedSwapAsset)}" tabindex="-1">${escapeHtml(checkoutLabels.preparingPaymentAddress)}</strong>
                         <p class="${orClasses.paymentStatusDetail}">${escapeHtml(
                           checkoutLabels.preparingPaymentAddressDetail.replace(
                             "{asset}",

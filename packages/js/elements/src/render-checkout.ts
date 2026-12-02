@@ -80,7 +80,9 @@ export function renderCheckoutHtml(view: CheckoutView): string {
     (expired && !swapFocused) || settled || view.payment_wizard === false
       ? ""
       : renderPaymentWizardHtml(view.wizard);
-  const copyButton = `<button part="${OPENRECEIVE_CHECKOUT_ELEMENT_PARTS.copy}" class="${orClasses.btn}" type="button">${COPY_INVOICE_ICON}<span ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapCopyLabel}>${escapeHtml(checkoutLabels.copyInvoice)}</span></button>`;
+  const step = (name: string) =>
+    `${OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step}="${escapeHtml(name)}"`;
+  const copyButton = `<button part="${OPENRECEIVE_CHECKOUT_ELEMENT_PARTS.copy}" class="${orClasses.btn}" type="button" ${step(`lightning:${view.invoice_id ?? ""}`)}>${COPY_INVOICE_ICON}<span ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapCopyLabel}>${escapeHtml(checkoutLabels.copyInvoice)}</span></button>`;
   const decodeInvoice =
     view.invoice.trim() !== ""
       ? view.invoice
@@ -96,7 +98,7 @@ export function renderCheckoutHtml(view: CheckoutView): string {
     decodeHref === undefined
       ? ""
       : `<a part="decode-invoice" class="${orClasses.btn}" href="${escapeHtml(decodeHref)}" rel="noreferrer" target="_blank">${escapeHtml(checkoutLabels.decodeInvoice)}</a>`;
-  const startOverButton = `<button part="${OPENRECEIVE_CHECKOUT_ELEMENT_PARTS.startOver}" class="${orClasses.btn}" type="button">${escapeHtml(checkoutLabels.startOver)}</button>`;
+  const startOverButton = `<button part="${OPENRECEIVE_CHECKOUT_ELEMENT_PARTS.startOver}" class="${orClasses.btn}" type="button" ${step("expired")}>${escapeHtml(checkoutLabels.startOver)}</button>`;
   // Settled: the QR / copy / decode affordances are for paying, so they drop out and a
   // transaction-details panel takes their place next to the green "Payment received" status.
   const lightningPane =
@@ -146,7 +148,7 @@ export function renderCheckoutHtml(view: CheckoutView): string {
         view.mintingLightning
           ? `<div part="status" role="status" aria-live="polite" class="${orClasses.creating}">
               <span part="spinner" class="${orClasses.spinner}" aria-hidden="true"></span>
-              <p>${escapeHtml(checkoutLabels.preparingPayment)}</p>
+              <p ${step("minting")} tabindex="-1">${escapeHtml(checkoutLabels.preparingPayment)}</p>
             </div>`
           : ""
       }
@@ -250,14 +252,17 @@ function renderElementPaymentStatusHtml(state: CheckoutState): string {
   const countdown =
     status.countdownLabel === undefined
       ? ""
-      : `<small part="countdown" class="${orClasses.countdown}">${escapeHtml(status.countdownPrefix)} <strong class="${orClasses.countdownStrong}">${escapeHtml(status.countdownLabel)}</strong></small>`;
+      : // Hidden from the live region around it, which would otherwise read
+        // the time out every second; the element's announcer reads it at a
+        // few marks instead.
+        `<small part="countdown" class="${orClasses.countdown}" aria-hidden="true">${escapeHtml(status.countdownPrefix)} <strong class="${orClasses.countdownStrong}">${escapeHtml(status.countdownLabel)}</strong></small>`;
 
   return `
     <div part="status" role="status" aria-live="polite" class="${orClasses.paymentStatus}">
       ${status.waiting ? `<span part="spinner" class="${orClasses.spinner}" aria-hidden="true"></span>` : ""}
       ${status.phase === "settled" ? SETTLED_CHECK_ICON : ""}
       <div class="${orClasses.paymentStatusBody}">
-        <strong class="${orClasses.paymentStatusTitle}">${escapeHtml(status.title)}</strong>
+        <strong class="${orClasses.paymentStatusTitle}"${status.phase === "settled" ? ` ${OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step}="paid" tabindex="-1"` : ""}>${escapeHtml(status.title)}</strong>
         <p class="${orClasses.paymentStatusDetail}">${escapeHtml(status.detail)}</p>
         ${countdown}
       </div>

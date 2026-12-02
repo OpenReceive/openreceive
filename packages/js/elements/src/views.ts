@@ -116,6 +116,10 @@ export interface ElementsWizardView {
   readonly swapLimitContext?: SwapLimitContext;
   /** Wizard-level failure (e.g. Lightning mint) rendered inline. */
   readonly wizardError?: string;
+  /** A refund review or confirmation is in flight: its button is locked. */
+  readonly refundSubmitting?: boolean;
+  /** Why the last refund request failed, shown under the address field. */
+  readonly refundError?: string;
 }
 
 export type ElementsSwapOption = CheckoutPaymentMethod;

@@ -5,6 +5,7 @@
 import {
   type CheckoutInvoiceSnapshot,
   checkoutLabels,
+  OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES,
   createSwapDisplayModel,
   currentCheckoutUrl,
   escapeHtml,
@@ -99,13 +100,16 @@ export function renderElementSwapPanelHtml(
     ...(view.fiat === undefined ? {} : { fiat: view.fiat }),
   });
   if (display === undefined) return "";
+  // The element that takes focus when this screen opens; see focusCheckoutStep.
+  const step = (name: string) =>
+    `${OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step}="${escapeHtml(`swap-${name}:${display.attemptId}`)}" tabindex="-1"`;
   const backButton = `
     <button part="swap-back" class="${orClasses.swapBack}" ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapBack} type="button">${escapeHtml(checkoutLabels.payWithLightningInstead)}</button>
   `;
   const supportDetails = renderElementSwapSupportDetailsHtml(display);
   const heading = `
     <div part="swap-heading" class="${orClasses.swapHeading}">
-      <strong class="${orClasses.swapHeadingTitle}">${escapeHtml(display.providerStateLabel)}</strong>
+      <strong class="${orClasses.swapHeadingTitle}" ${step(display.state)}>${escapeHtml(display.providerStateLabel)}</strong>
       <span class="${orClasses.swapHeadingDetail}">${escapeHtml(display.providerStateDetail)}</span>
     </div>
   `;
@@ -115,7 +119,7 @@ export function renderElementSwapPanelHtml(
     <div part="swap-heading" class="${orClasses.swapRefundHeading}" role="alert">
       ${renderElementAlertIconHtml("warning")}
       <div class="${orClasses.swapNetworkWarningContent}">
-        <strong class="${orClasses.swapHeadingTitle}">${escapeHtml(display.providerStateLabel)}</strong>
+        <strong class="${orClasses.swapHeadingTitle}" ${display.state === "refund_required" && display.refundAddress !== undefined ? "" : step(display.state)}>${escapeHtml(display.providerStateLabel)}</strong>
         <span class="${orClasses.swapHeadingDetail}">${escapeHtml(display.providerStateDetail)}</span>
       </div>
     </div>
@@ -127,7 +131,7 @@ export function renderElementSwapPanelHtml(
         <div part="status" class="${orClasses.paymentStatus}">
           <span part="spinner" class="${orClasses.spinner}" aria-hidden="true"></span>
           <div class="${orClasses.paymentStatusBody}">
-            <strong class="${orClasses.paymentStatusTitle}">${escapeHtml(display.providerStateLabel)}</strong>
+            <strong class="${orClasses.paymentStatusTitle}" ${step("creating")}>${escapeHtml(display.providerStateLabel)}</strong>
             <p class="${orClasses.paymentStatusDetail}">${escapeHtml(display.providerStateDetail)}</p>
           </div>
         </div>
@@ -138,13 +142,16 @@ export function renderElementSwapPanelHtml(
 
   if (display.state === "deposit") {
     const feeBreakdown = renderElementSwapFeeBreakdownHtml(display.feeBreakdown);
+    // No live region here: this markup is rebuilt on every change, and the
+    // element's one persistent announcer reads state changes and a few
+    // countdown marks instead of every second.
     const waitingStatus = `
       <div part="status" class="${orClasses.paymentStatus}">
         <span part="spinner" class="${orClasses.spinner}" aria-hidden="true"></span>
         <div class="${orClasses.paymentStatusBody}">
           <div class="${orClasses.swapWaitingTitle}">
             <strong class="${orClasses.paymentStatusTitle}">${escapeHtml(display.providerStateLabel)}</strong>
-            <strong part="swap-countdown" class="${orClasses.swapCountdown}">${escapeHtml(display.countdownLabel)}</strong>
+            <strong part="swap-countdown" class="${orClasses.swapCountdown}" role="timer">${escapeHtml(display.countdownLabel)}</strong>
           </div>
           <p class="${orClasses.paymentStatusDetail}">${escapeHtml(display.providerStateDetail)}</p>
         </div>
@@ -152,7 +159,7 @@ export function renderElementSwapPanelHtml(
     `;
     return `
       <section part="swap-panel" class="${orClasses.swapPanel}">
-        <p part="swap-instruction" class="${orClasses.swapInstruction}">Pay <strong>${escapeHtml(display.depositAmount)} ${escapeHtml(display.assetLabel)}</strong> to this address</p>
+        <p part="swap-instruction" class="${orClasses.swapInstruction}" ${step("deposit")}>Pay <strong>${escapeHtml(display.depositAmount)} ${escapeHtml(display.assetLabel)}</strong> to this address</p>
         ${renderElementSwapNetworkWarningHtml(display)}
         <div part="swap-deposit-layout" class="${orClasses.swapDepositLayout}">
           <div part="swap-qr" class="${orClasses.swapQrFrame}" ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapQr}="${escapeHtml(display.qrPayload)}"></div>
@@ -196,7 +203,7 @@ export function renderElementSwapPanelHtml(
         <div part="status" class="${orClasses.paymentStatus}">
           <span part="spinner" class="${orClasses.spinner}" aria-hidden="true"></span>
           <div class="${orClasses.paymentStatusBody}">
-            <strong class="${orClasses.paymentStatusTitle}">${escapeHtml(display.providerStateLabel)}</strong>
+            <strong class="${orClasses.paymentStatusTitle}" ${step("progress")}>${escapeHtml(display.providerStateLabel)}</strong>
             <p class="${orClasses.paymentStatusDetail}">${escapeHtml(display.providerStateDetail)}</p>
           </div>
         </div>
@@ -205,11 +212,22 @@ export function renderElementSwapPanelHtml(
     `;
   }
 
+  // An expired address is dead: the screen says so in its heading and offers
+  // one thing, a new address for the same coin. Never the old one again.
   if (display.state === "expired") {
     return `
       <section part="swap-panel" class="${orClasses.swapPanel}">
-        ${heading}
-        <p part="swap-warning" class="${orClasses.swapWarning}">This payment address expired without a detected payment. Create a new payment address to try again.</p>
+        <div part="swap-heading" class="${orClasses.swapHeading}">
+          <strong class="${orClasses.swapHeadingTitle}">${escapeHtml(display.providerStateLabel)}</strong>
+          <span class="${orClasses.swapHeadingDetail}">${escapeHtml(display.providerStateDetail)}</span>
+        </div>
+        <button
+          part="swap-new-address"
+          class="${orClasses.swapNewAddress}"
+          type="button"
+          ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapStart}="${escapeHtml(display.payInAsset)}"
+          ${step("expired")}
+        >${escapeHtml(checkoutLabels.newPaymentAddress)}</button>
         ${supportDetails}
         ${backButton}
       </section>
@@ -217,7 +235,6 @@ export function renderElementSwapPanelHtml(
   }
 
   if (display.state === "refund_required") {
-    const stagedRefundAddress = display.refundAddress;
     const refundFacts = renderElementSwapAmountFactsHtml(display);
     // The form says what it is and why it is here before it asks for anything —
     // React's twin does the same; see react/src/swap.ts.
@@ -242,64 +259,7 @@ export function renderElementSwapPanelHtml(
         ${refundHeading}
         ${renderElementSwapRefundReturnWarningHtml(display)}
         ${refundFacts}
-        ${
-          stagedRefundAddress === undefined
-            ? `
-          <form
-            part="swap-refund"
-            class="${orClasses.swapRefund}"
-            novalidate
-            ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundForm}="${escapeHtml(display.attemptId)}"
-            ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundPayInAsset}="${escapeHtml(display.payInAsset)}"
-            ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundNetworkLabel}="${escapeHtml(display.networkLabel)}"
-            ${display.refundAllowed ? `${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundAllowed}="true"` : ""}
-          >
-            ${refundFormIntro}
-            <p part="swap-refund-hint" class="${orClasses.swapRefundHint}">Make sure you control this ${escapeHtml(display.networkLabel)} address. Refunds sent to the wrong address usually cannot be recovered.</p>
-            <input
-              class="${orClasses.swapRefundInput}"
-              ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundAddress}
-              name="refund_address"
-              placeholder="${escapeHtml(checkoutLabels.refundAddressPlaceholder.replace("{network}", display.networkLabel))}"
-              type="text"
-              autocapitalize="none"
-              autocomplete="off"
-              autocorrect="off"
-              spellcheck="false"
-              required
-            >
-            <p
-              part="swap-refund-error"
-              class="${orClasses.swapRefundError}"
-              ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundError}
-              hidden
-              role="alert"
-            ></p>
-            <button class="${orClasses.btn}" type="submit">${escapeHtml(checkoutLabels.reviewRefundAddress)}</button>
-          </form>
-        `
-            : `
-          <form
-            part="swap-refund"
-            class="${orClasses.swapRefund}"
-            ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundForm}="${escapeHtml(display.attemptId)}"
-            ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundPayInAsset}="${escapeHtml(display.payInAsset)}"
-            ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundNetworkLabel}="${escapeHtml(display.networkLabel)}"
-            ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundConfirm}="true"
-            ${display.refundAllowed ? `${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundAllowed}="true"` : ""}
-          >
-            ${refundFormIntro}
-            <p class="${orClasses.swapRefundInstruction}">${escapeHtml(checkoutLabels.confirmRefundTo.replace("{address}", stagedRefundAddress))}</p>
-            <input
-              ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundAddress}
-              name="refund_address"
-              type="hidden"
-              value="${escapeHtml(stagedRefundAddress)}"
-            >
-            <button class="${orClasses.btn}" type="submit">${escapeHtml(checkoutLabels.confirmRefund)}</button>
-          </form>
-        `
-        }
+        ${renderElementSwapRefundFormHtml(display, refundFormIntro, view, step)}
         ${supportDetails}
       </section>
     `;
@@ -346,6 +306,87 @@ export function renderElementSwapPanelHtml(
  * sits underneath: a payer leaving for an address in another wallet should not
  * have to know how to copy an address bar on a phone.
  */
+/**
+ * The refund form, both steps in one: the payer types an address, reviews it,
+ * then confirms. On the confirm step the field stays editable and holds the
+ * reviewed address, so a typo can still be fixed; an edited address goes back
+ * through review rather than straight to the provider. While a request is in
+ * flight the button is locked, and a failed one leaves its reason under the
+ * field. React's twin is SwapRefundForm in react/src/swap.ts.
+ */
+function renderElementSwapRefundFormHtml(
+  display: SwapDisplayModel,
+  intro: string,
+  view: ElementsWizardView,
+  step: (name: string) => string,
+): string {
+  const staged = display.refundAddress;
+  const submitting = view.refundSubmitting === true;
+  const error = view.refundError;
+  const label = checkoutLabels.refundAddressPlaceholder.replace("{network}", display.networkLabel);
+  return `
+    <form
+      part="swap-refund"
+      class="${orClasses.swapRefund}"
+      novalidate
+      ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundForm}="${escapeHtml(display.attemptId)}"
+      ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundPayInAsset}="${escapeHtml(display.payInAsset)}"
+      ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundNetworkLabel}="${escapeHtml(display.networkLabel)}"
+      ${staged === undefined ? "" : `${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundConfirm}="true"`}
+      ${display.refundAllowed ? `${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundAllowed}="true"` : ""}
+      ${submitting ? 'aria-busy="true"' : ""}
+    >
+      ${intro}
+      ${
+        staged === undefined
+          ? `<p part="swap-refund-hint" class="${orClasses.swapRefundHint}">Make sure you control this ${escapeHtml(display.networkLabel)} address. Refunds sent to the wrong address usually cannot be recovered.</p>`
+          : `<p class="${orClasses.swapRefundInstruction}">${escapeHtml(checkoutLabels.confirmRefundTo.replace("{address}", staged))}</p>`
+      }
+      <label class="${orClasses.swapRefundField}">
+        <span class="${orClasses.srOnly}">${escapeHtml(label)}</span>
+        <input
+          class="${error === undefined ? orClasses.swapRefundInput : orClasses.swapRefundInputInvalid}"
+          ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundAddress}
+          name="refund_address"
+          placeholder="${escapeHtml(label)}"
+          type="text"
+          ${staged === undefined ? "" : `value="${escapeHtml(staged)}"`}
+          autocapitalize="none"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+          required
+          ${error === undefined ? "" : 'aria-invalid="true"'}
+        >
+      </label>
+      <p
+        part="swap-refund-error"
+        class="${orClasses.swapRefundError}"
+        ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundError}
+        ${error === undefined ? "hidden" : ""}
+        role="alert"
+      >${error === undefined ? "" : escapeHtml(error)}</p>
+      <button
+        class="${orClasses.btn}"
+        type="submit"
+        ${
+          // aria-disabled, not disabled: a disabled button drops the focus it
+          // holds, and the payer's place with it. The submit handler refuses a
+          // second request either way.
+          submitting ? 'aria-disabled="true"' : ""
+        }
+        ${staged === undefined ? "" : step("refund-confirm")}
+      >${escapeHtml(
+        submitting
+          ? checkoutLabels.submitting
+          : staged === undefined
+            ? checkoutLabels.reviewRefundAddress
+            : checkoutLabels.confirmRefund,
+      )}</button>
+    </form>
+  `;
+}
+
 function renderElementSwapRefundReturnWarningHtml(display: SwapDisplayModel): string {
   const url = display.resumable ? currentCheckoutUrl() : undefined;
   return `
