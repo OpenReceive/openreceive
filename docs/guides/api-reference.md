@@ -1956,9 +1956,16 @@ issue. It also reports:
 - whether `OpenReceive.configure` ran,
 - which of the three hooks are missing or still the generated placeholders
   (`LOGGING_ON_PAID`, `ALLOW_ALL_AUTHORIZE`),
-- where the engine is mounted, and
+- where the engine is mounted,
+- whether `openreceive_payments` and `openreceive_meta` exist at a schema
+  version this gem can read, and
 - a best-effort wallet preflight. This is the same eager check a production
   boot runs, but it reports the result with secrets removed instead of raising.
+
+It exits 1 when a check fails: `configure` never ran, a required hook is
+missing, a table is missing or newer than the gem, or the wallet preflight
+failed. Placeholder hooks and an unmounted engine are reported but do not
+fail it.
 
 Outside Rails, the Node CLI's `npx openreceive doctor` does the same job.
 
