@@ -18,6 +18,9 @@ INVOICE_QUOTE_TTL_SECONDS = 600
 PRICE_FEED_CLOCK_SKEW_SECONDS = 5
 # The primary feed must answer within this window before the fallback is tried.
 PRICE_FEED_PRIMARY_TIMEOUT_MS = 5000
+# The fallback needs its own ceiling: without one a black-holed connection
+# stalls every fiat quote. Matches the JS OPENRECEIVE_PRICE_FEED_FALLBACK_TIMEOUT_MS.
+PRICE_FEED_FALLBACK_TIMEOUT_MS = 10_000
 
 PRICE_SOURCE_IDS = ("static_mock", "primary", "fallback")
 STATIC_PRICE_SOURCE_ID = "static_mock"
@@ -155,7 +158,10 @@ def create_live_price_feed_providers(
     primary_url: str | None = None,
     fallback_url: str | None = None,
     primary_timeout_ms: int | None = None,
+    fallback_timeout_ms: int | None = None,
 ) -> dict[str, HttpSimplePriceProvider]:
+    """The primary and fallback live feeds. Both carry a timeout: an unbounded
+    fallback would hold every fiat quote open."""
     return {
         "primary": HttpSimplePriceProvider(
             url=primary_url or PRIMARY_PRICE_FEED_URL,
@@ -164,7 +170,10 @@ def create_live_price_feed_providers(
             timeout_ms=primary_timeout_ms or PRICE_FEED_PRIMARY_TIMEOUT_MS,
         ),
         "fallback": HttpSimplePriceProvider(
-            url=fallback_url or FALLBACK_PRICE_FEED_URL, source="fallback", http=http
+            url=fallback_url or FALLBACK_PRICE_FEED_URL,
+            source="fallback",
+            http=http,
+            timeout_ms=fallback_timeout_ms or PRICE_FEED_FALLBACK_TIMEOUT_MS,
         ),
     }
 
@@ -178,12 +187,14 @@ def create_cached_live_price_feed(
     primary_url: str | None = None,
     fallback_url: str | None = None,
     primary_timeout_ms: int | None = None,
+    fallback_timeout_ms: int | None = None,
 ) -> CachedPriceFeed:
     providers = create_live_price_feed_providers(
         http=http,
         primary_url=primary_url,
         fallback_url=fallback_url,
         primary_timeout_ms=primary_timeout_ms,
+        fallback_timeout_ms=fallback_timeout_ms,
     )
     return CachedPriceFeed(
         currencies=currencies,
