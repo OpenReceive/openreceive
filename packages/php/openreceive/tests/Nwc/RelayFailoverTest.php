@@ -46,18 +46,33 @@ final class RelayFailoverTest extends TestCase
             'client_secret' => str_repeat('2', 64), 'relays' => ['wss://first.invalid', 'wss://second.invalid']];
     }
 
-    private function response(array $request, string $method, array $result): string
+    private function response(array $request, string $method, array $result, string $encryption = 'nip04'): string
     {
-        return json_encode(['EVENT', 'rpc', $this->reply($request['id'], $method, $result)], JSON_THROW_ON_ERROR);
+        return json_encode(['EVENT', 'rpc', $this->reply($request['id'], $method, $result, $encryption)], JSON_THROW_ON_ERROR);
     }
 
     /** A wallet reply to one request id, signed by the wallet like a real one. */
-    private function reply(string $requestId, string $method, array $result): array
+    private function reply(string $requestId, string $method, array $result, string $encryption = 'nip04', ?array $eTag = null): array
     {
         $connection = $this->connection();
+        $clientPubkey = (new Key())->getPublicKey($connection['client_secret']);
         $plain = json_encode(['result_type' => $method, 'result' => $result], JSON_THROW_ON_ERROR);
-        return self::signed(23195, [['e', $requestId], ['p', (new Key())->getPublicKey($connection['client_secret'])]],
-            Nip04::encrypt($plain, str_repeat('1', 64), (new Key())->getPublicKey($connection['client_secret'])));
+        $content = $encryption === 'nip44_v2'
+            ? Nip44::encrypt($plain, Nip44::getConversationKey(str_repeat('1', 64), $clientPubkey))
+            : Nip04::encrypt($plain, str_repeat('1', 64), $clientPubkey);
+        return self::signed(23195, [$eTag ?? ['e', $requestId], ['p', $clientPubkey]], $content);
+    }
+
+    /** A relay answering the 13194 subscription with `$infoEvents` then EOSE, and a get_info request with `$methods`. */
+    private function infoRelay(array $infoEvents, array $methods, string $encryption): ScriptedRelaySocket
+    {
+        return new ScriptedRelaySocket(function (array $message) use ($infoEvents, $methods, $encryption): string {
+            if ($message[0] === 'REQ' && in_array(13194, $message[2]['kinds'] ?? [], true)) {
+                return self::frames($message[1], ...$infoEvents) . json_encode(['EOSE', $message[1]], JSON_THROW_ON_ERROR);
+            }
+            return $message[0] === 'EVENT'
+                ? $this->response($message[1], 'get_info', ['methods' => $methods], $encryption) : '';
+        });
     }
 
     /** @return array<string, mixed> an event signed by the test wallet (secret 11…1) */
@@ -120,11 +135,52 @@ final class RelayFailoverTest extends TestCase
         $forged = ['kind' => 13194, 'pubkey' => $connection['wallet_pubkey'], 'created_at' => time(), 'tags' => [['encryption', 'nip04']],
             'content' => 'make_invoice list_transactions', 'id' => str_repeat('0', 64), 'sig' => str_repeat('0', 128)];
         $real = self::signed(13194, [['encryption', 'nip44_v2 nip04'], ['notifications', 'payment_received']], 'make_invoice list_transactions get_info');
-        $socket = new ScriptedRelaySocket(static fn (array $message): string => $message[0] === 'REQ'
-            ? self::frames($message[1], $forged, $real) . json_encode(['EOSE', $message[1]], JSON_THROW_ON_ERROR) : '');
-        $info = (new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket)))->info();
+        // The get_info reply is NIP-44: only the signed event can have chosen that.
+        $socket = $this->infoRelay([$forged, $real], ['make_invoice', 'list_transactions', 'get_info'], 'nip44_v2');
+        $rpc = new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket), timeoutSeconds: 2.0);
+        $info = $rpc->info();
+        self::assertSame('nip44_v2', $rpc->encryption());
         self::assertSame(['nip44_v2', 'nip04'], $info['encryption']);
+        self::assertSame(['payment_received'], $info['notifications']);
         self::assertContains('get_info', $info['methods']);
+    }
+
+    public function testReceiveOnlyIsProvedFromThisConnectionsGetInfoNotTheServiceWideEvent(): void
+    {
+        $connection = $this->connection();
+        // A multi-tenant hub: the service-wide event lists spend methods, this connection's get_info does not.
+        $hub = self::signed(13194, [['encryption', 'nip44_v2']], 'pay_invoice make_invoice list_transactions get_info get_balance');
+        $socket = $this->infoRelay([$hub], ['make_invoice', 'list_transactions', 'get_info'], 'nip44_v2');
+        $info = (new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket)))->info();
+        $summary = \OpenReceive\Nwc\Info::summarize($info);
+        self::assertSame(['make_invoice', 'list_transactions', 'get_info'], $summary['methods']);
+        self::assertFalse($summary['spend_capability_advertised']);
+        self::assertSame('nip44_v2', $summary['encryption']);
+        $getInfo = array_values(array_filter($socket->sent, static fn (array $message): bool => $message[0] === 'EVENT'));
+        self::assertCount(1, $getInfo, 'get_info is always asked, even when the info event is there');
+
+        // get_info itself advertising spend still fails closed in the preflight.
+        $spend = $this->infoRelay([$hub], ['make_invoice', 'list_transactions', 'pay_invoice'], 'nip44_v2');
+        $info = (new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $spend)))->info();
+        self::assertSame(['pay_invoice'], array_values(array_intersect(\OpenReceive\Nwc\Info::summarize($info)['methods'], \OpenReceive\Nwc\Info::SPEND_METHODS)));
+
+        // No info event at all: NIP-04, the NIP-47 baseline, and get_info's own list.
+        $plain = $this->infoRelay([], ['make_invoice', 'list_transactions'], 'nip04');
+        $rpc = new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $plain));
+        $info = $rpc->info();
+        self::assertSame('nip04', $rpc->encryption());
+        self::assertSame(['make_invoice', 'list_transactions'], $info['methods']);
+    }
+
+    public function testAReplyWhoseETagCarriesARelayHintIsRead(): void
+    {
+        $connection = $this->connection();
+        $socket = new ScriptedRelaySocket(fn (array $message): string => $message[0] === 'EVENT'
+            ? self::frames('rpc', $this->reply($message[1]['id'], 'list_transactions', ['transactions' => []], 'nip04', ['e', $message[1]['id'], 'wss://first.invalid']))
+            : '');
+        $rpc = new RelayRpcClient($connection, new RelayConnector(['wss://only.invalid'], static fn () => $socket), timeoutSeconds: 1.0);
+        $result = $rpc->execute(new Nip47Command('list_transactions', []));
+        self::assertSame([], $result->transactions, 'a NIP-01 three-element e tag still names the request');
     }
 
     public function testNotificationsAreSignedAndOfTheNegotiatedKind(): void

@@ -33,9 +33,10 @@ interface ReceiveNwcClient
     public function listTransactions(array $request): array;
 
     /**
-     * The wallet's capability info (the kind 13194 info payload or a get_info
-     * result: methods, encryption, notifications). Read once at boot by the
-     * receive-only preflight.
+     * The connection's capability info: methods from its own get_info result
+     * (a service-wide kind 13194 event may list methods this connection
+     * cannot call), encryption and notifications from the info event when
+     * there is one. Read once at boot by the receive-only preflight.
      *
      * @return array<string, mixed>
      */
