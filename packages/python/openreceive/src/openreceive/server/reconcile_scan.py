@@ -9,7 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from openreceive import settlement
-from openreceive.nwc.requests import normalize_list_transactions_response
+from openreceive.nwc.requests import normalize_list_transactions_response, skipped_row_may_match
 from openreceive.server.errors import WalletFailureError
 
 
@@ -35,9 +35,13 @@ def scan_slice(
     *,
     max_pages: int,
     deadline: float,
-    on_finality: Callable[[dict[str, Any]], None] | None = None,
+    on_finality: Callable[[dict[str, Any]], bool] | None = None,
 ) -> tuple[list[dict[str, Any]], bool, bool]:
-    """Returns checks, complete, stalled. A resumed offset proves positive evidence only."""
+    """Returns checks, complete, stalled. A resumed offset proves positive evidence only.
+
+    `on_finality` delivers a settlement the moment the slice reads it and
+    returns whether it was delivered. Only a delivered settlement is recorded
+    in the window: an undelivered one is read and retried by a later pass."""
     results: dict[str, dict[str, Any]] = {}
     expected = {a["payment_hash"] for a in window["attempts"]}
     used = 0
@@ -110,6 +114,10 @@ def scan_slice(
         overlap_only = False
         rows = page["transactions"]
         physical = len(rows) + page.get("skipped_rows", 0)
+        # A row the normalizer skipped may be a payment under check unless its
+        # readable hash says otherwise: this window then proves nothing absent.
+        if skipped_row_may_match(page, expected):
+            window["absence_safe"] = False
         fingerprint = hashlib.sha256(
             json.dumps([r.get("payment_hash") for r in rows], separators=(",", ":")).encode()
         ).hexdigest()
@@ -125,8 +133,13 @@ def scan_slice(
                 results[payment_hash] = service._payment_result(payment_hash, row)
                 # Only a payment commits as found: a wallet-reported failure or
                 # expiry closes nothing until this scan completes.
-                if status == "settled" and on_finality is not None and time.monotonic() < deadline:
-                    on_finality(results[payment_hash])
+                if status == "settled" and on_finality is not None:
+                    delivered = time.monotonic() < deadline and on_finality(results[payment_hash])
+                    if not delivered:
+                        # Undelivered (deadline, lease or a failed write): no
+                        # observation, so a later pass reads and retries it.
+                        window["observations"].pop(payment_hash, None)
+                        continue
             window["observations"][payment_hash] = {
                 "status": status,
                 "transaction_state": row.get("transaction_state"),
