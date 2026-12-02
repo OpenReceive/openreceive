@@ -89,6 +89,8 @@ function overflowing(selector) {
       if (node.shadowRoot) visit(node.shadowRoot);
       const style = getComputedStyle(node);
       if (style.display === "none" || style.visibility === "hidden") continue;
+      // A screen-reader-only label is a 1 px box on purpose: not a cut-off.
+      if (node.classList.contains("sr-only")) continue;
       const box = node.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
       if (box.right > edge) {
