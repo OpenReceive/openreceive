@@ -79,6 +79,10 @@ module OpenReceive
 
         rows = page.fetch("transactions")
         physical = rows.length + page.fetch("skipped_rows", 0)
+        # A dropped row that could be one of these attempts (unreadable, or
+        # readable and expected) may be the paid one: this window still settles
+        # what it reads, but no longer proves any attempt absent.
+        window["absence_safe"] = false if OpenReceive::Nwc.skipped_rows_hide_expected?(page, expected)
         fingerprint = Digest::SHA256.hexdigest(JSON.generate(rows.map { |row| row["payment_hash"] }))
         rows.each do |row|
           hash = row["payment_hash"]

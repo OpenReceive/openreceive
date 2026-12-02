@@ -305,7 +305,10 @@ module OpenReceive
           inclusive = scan_incoming_transactions(
             expected: missing, from: from, until_time: until_time, unpaid: true, **bounds
           )
-          truncated = settled.fetch(:truncated) || inclusive.fetch(:truncated)
+          # A dropped row that could be one of these attempts (unreadable, or
+          # readable and expected) leaves absence unproven like a cut walk.
+          truncated = settled.fetch(:truncated) || inclusive.fetch(:truncated) ||
+                      settled.fetch(:blind, false) || inclusive.fetch(:blind, false)
           inclusive.fetch(:rows).each { |hash, row| by_hash[hash] ||= row }
         end
         # A hash the walk could not decide is OMITTED rather than reported

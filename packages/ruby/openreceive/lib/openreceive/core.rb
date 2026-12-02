@@ -187,14 +187,24 @@ module OpenReceive
       # Mirrors the JS normalizeListTransactionsResult policy.
       # A page a client already normalized arrives with its count: the wallet
       # walk normalizes again, and must still see how many rows the wallet sent.
+      #
+      # A skipped row may still name its invoice: its readable payment_hash is
+      # kept in "skipped_payment_hashes", so a wallet walk can tell a dropped
+      # row that is none of its attempts (harmless) from one that is, or that
+      # cannot be read at all (absence is then unproven). The list survives a
+      # second normalization like the count; a count without hashes (a custom
+      # client's page) reads as unreadable rows.
       transactions = []
       skipped_rows = data["skipped_rows"].is_a?(Integer) ? data["skipped_rows"] : 0
+      skipped_hashes = Array(data["skipped_payment_hashes"]).grep(String)
       rows.each do |row|
         raise ArgumentError, "non-object transaction row" unless row.respond_to?(:each_pair)
 
         transactions << normalize_transaction(row)
       rescue StandardError
         skipped_rows += 1
+        readable = readable_payment_hash(row)
+        skipped_hashes << readable unless readable.nil?
       end
       # ALL rows unusable is the unrecognized-shape case wearing a different
       # hat: a non-empty page that yields nothing is indistinguishable from an
@@ -206,7 +216,31 @@ module OpenReceive
 
       result = { "transactions" => transactions }
       result["skipped_rows"] = skipped_rows if skipped_rows.positive?
+      result["skipped_payment_hashes"] = skipped_hashes unless skipped_hashes.empty?
       result
+    end
+
+    # True when a page's skipped rows could hide one of `expected`: a skipped
+    # row whose payment_hash is unreadable, or readable and expected. A walk
+    # that read such a page may still settle what it read, but must not close
+    # any attempt by absence. Mirrors the rule every engine applies.
+    def skipped_rows_hide_expected?(page, expected)
+      skipped = page.fetch("skipped_rows", 0)
+      return false unless skipped.positive?
+
+      hashes = Array(page["skipped_payment_hashes"])
+      hashes.length < skipped || hashes.any? { |hash| expected.include?(hash) }
+    end
+
+    # The payment_hash a row that failed normalization still carries, or nil.
+    def readable_payment_hash(row)
+      return nil unless row.respond_to?(:each_pair)
+
+      data = OpenReceive.stringify(row)
+      hash = (data["payment_hash"] || data["paymentHash"]).to_s.strip.downcase
+      /\A[0-9a-f]{64}\z/.match?(hash) ? hash : nil
+    rescue StandardError
+      nil
     end
 
     def normalize_transaction(transaction)
@@ -515,6 +549,11 @@ module OpenReceive
       # hash is accounted for; otherwise the walk hit its cap with rows still
       # to come.
       truncated = true
+      # Set once a page drops a row that could be one of the expected hashes
+      # (see Nwc.skipped_rows_hide_expected?): the walk still reports what it
+      # read, but a caller must not close any attempt by absence.
+      blind = false
+      expected_hashes = outstanding.dup
       pages.times do
         request = { "type" => "incoming", "limit" => TRANSACTION_PAGE_LIMIT, "offset" => offset }
         request["unpaid"] = true if include_unpaid
@@ -522,6 +561,7 @@ module OpenReceive
         request["until"] = scan_until unless scan_until.nil?
         response = Nwc.normalize_list_transactions_response(client.list_transactions(request))
         page = response.fetch("transactions")
+        blind ||= Nwc.skipped_rows_hide_expected?(response, expected_hashes)
         page.each do |row|
           next unless row["type"].nil? || row["type"] == "incoming"
           payment_hash = row_payment_hash(row)
@@ -543,7 +583,7 @@ module OpenReceive
         previous_page = page_key
         offset += page.length + response.fetch("skipped_rows", 0)
       end
-      { rows: rows, truncated: truncated }
+      { rows: rows, truncated: truncated, blind: blind }
     end
 
     def normalize_max_pages(value)

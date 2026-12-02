@@ -1393,6 +1393,42 @@ class ReconcileTest < Minitest::Test
     assert_equal "settled", OpenReceivePayment.find_by(payment_hash: hash).status
     assert_equal 1, @fulfilled.length
   end
+
+  # One wallet row the normalizer drops, next to a settled attempt the walk
+  # can read and an attempt past expiry plus grace that has no readable row.
+  def reconcile_with_a_dropped_row(dropped)
+    now = Time.now.to_i
+    grace = OpenReceive::Server::Reconciliation::EXPIRY_GRACE_SECONDS
+    settled_order, settled_hash = pending_attempt(expires_at: now + 600)
+    _gone_order, gone_hash = pending_attempt(expires_at: now - grace - 100)
+    @wallet.add_transaction(settled_hash, state: "settled", settled_at: now - 5)
+    @wallet.transactions << dropped.call(gone_hash)
+    OpenReceive.reconcile!(now: now)
+    assert_equal "settled", OpenReceivePayment.find_by(payment_hash: settled_hash).status
+    assert_equal [settled_order.id], @fulfilled.map(&:reference)
+    OpenReceivePayment.find_by(payment_hash: gone_hash)
+  end
+
+  def test_a_dropped_row_carrying_an_attempt_hash_closes_nothing_by_absence
+    # The attempt's own row was dropped (here: an amount the normalizer cannot
+    # read). It may be the paid row, so the pass must not close it expired.
+    gone = reconcile_with_a_dropped_row(lambda do |hash|
+      { "type" => "incoming", "payment_hash" => hash, "amount" => "garbage", "state" => "settled" }
+    end)
+    assert_equal "pending", gone.status
+  end
+
+  def test_a_dropped_row_without_a_readable_hash_closes_nothing_by_absence
+    gone = reconcile_with_a_dropped_row(->(_hash) { { "type" => "incoming", "payment_hash" => "not-hex" } })
+    assert_equal "pending", gone.status
+  end
+
+  def test_a_dropped_row_naming_another_invoice_still_lets_absence_close
+    gone = reconcile_with_a_dropped_row(lambda do |_hash|
+      { "type" => "incoming", "payment_hash" => "e" * 64, "amount" => "garbage" }
+    end)
+    assert_equal %w[expired not_found_after_expiry], [gone.status, gone.status_reason]
+  end
 end
 
 class NotificationsTest < Minitest::Test
