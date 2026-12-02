@@ -132,6 +132,10 @@ public static class ReconcileScan
             var rows = page.Transactions;
             var physical = rows.Count + page.SkippedRows;
             var fingerprint = Fingerprint(rows);
+            // A row the normalizer dropped may be one of ours, unless it still names another
+            // payment: this walk can then no longer prove any attempt absent. It may still
+            // settle what it read.
+            if (page.SkippedRowsMayHide(expected)) window["absence_safe"] = false;
             foreach (var row in rows)
             {
                 var hash = row.PaymentHash;

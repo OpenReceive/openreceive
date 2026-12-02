@@ -26,8 +26,10 @@ public sealed record PaymentCheck(string PaymentHash, string Status, long? PaidA
 /// The rows one walk saw, keyed by normalized hash. <see cref="Truncated"/> means the walk
 /// ended before the wallet ran out of rows — the page cap was hit, or the wallet ignored
 /// <c>offset</c> and repeated a page — so a hash it did not see is unproven, never proven absent.
+/// <see cref="AbsenceUnproven"/> means a page dropped a row that could be an expected hash (no
+/// readable payment_hash, or an expected one): the walk is whole, but absence is unproven too.
 /// </summary>
-public sealed record WalletWalk(IReadOnlyDictionary<string, NwcTransaction> ByPaymentHash, bool Truncated, int Pages = 0);
+public sealed record WalletWalk(IReadOnlyDictionary<string, NwcTransaction> ByPaymentHash, bool Truncated, int Pages = 0, bool AbsenceUnproven = false);
 
 /// <summary>
 /// The truncation-safe wallet-history walk — the C# twin of <c>reconcilePaymentAttempts</c> and
@@ -36,14 +38,16 @@ public sealed record WalletWalk(IReadOnlyDictionary<string, NwcTransaction> ByPa
 public static class WalletScan
 {
     private const int DefaultMaxPages = 10_000;
+    private static readonly IReadOnlySet<string> EmptySet = new HashSet<string>();
     private static readonly Regex LowerHex64 = new("^[0-9a-f]{64}$", RegexOptions.Compiled);
 
     /// <summary>
     /// Reconcile many attempts with at most two walks: the settled/default view first, then the
     /// inclusive unpaid view for whatever is still missing. Attempts that normalize to the same
     /// hash collapse into one result, so match results by hash, never by index. A hash a
-    /// truncated walk could not decide is OMITTED rather than reported not_found: absence is
-    /// unproven, and not_found would let a caller close a paid attempt.
+    /// truncated walk (or a walk past a dropped row that could be it) could not decide is OMITTED
+    /// rather than reported not_found: absence is unproven, and not_found would let a caller
+    /// close a paid attempt.
     /// </summary>
     public static async Task<IReadOnlyList<PaymentCheck>> ReconcileAsync(
         ListTransactionsPage list,
@@ -73,11 +77,13 @@ public static class WalletScan
         var byHash = new Dictionary<string, NwcTransaction>(settled.ByPaymentHash);
         var missing = expected.Keys.Where(hash => !byHash.ContainsKey(hash)).ToHashSet();
         var truncated = false;
+        var absenceUnproven = settled.AbsenceUnproven;
         if (missing.Count > 0)
         {
             onWalk?.Invoke((from, untilSeconds, true));
             var inclusive = await WalkAsync(list, from, untilSeconds, includeUnpaid: true, missing, maxPages, ct);
             truncated = settled.Truncated || inclusive.Truncated;
+            absenceUnproven |= inclusive.AbsenceUnproven;
             foreach (var (hash, transaction) in inclusive.ByPaymentHash)
             {
                 byHash.TryAdd(hash, transaction);
@@ -90,7 +96,7 @@ public static class WalletScan
         {
             if (!byHash.TryGetValue(hash, out var transaction))
             {
-                if (truncated) continue;
+                if (truncated || absenceUnproven) continue;
                 checks.Add(new PaymentCheck(hash, "not_found", null, null, observedAt));
                 continue;
             }
@@ -127,6 +133,7 @@ public static class WalletScan
         // Proven false the moment the wallet runs out of rows or every expected hash is accounted
         // for; otherwise the walk hit its cap with rows still to come.
         var truncated = true;
+        var absenceUnproven = false;
         var pages = 0;
 
         for (var pageNumber = 0; pageNumber < pageCap; pageNumber += 1)
@@ -142,6 +149,7 @@ public static class WalletScan
             };
             var page = await list(request, ct);
             pages += 1;
+            absenceUnproven |= page.SkippedRowsMayHide(expected ?? EmptySet);
             var seen = new List<NwcTransaction>(page.Transactions.Count);
             foreach (var transaction in page.Transactions)
             {
@@ -175,7 +183,7 @@ public static class WalletScan
             previousPage = pageKey;
             offset += page.Transactions.Count + page.SkippedRows;
         }
-        return new WalletWalk(byPaymentHash, truncated, pages);
+        return new WalletWalk(byPaymentHash, truncated, pages, absenceUnproven);
     }
 
     /// <summary>
