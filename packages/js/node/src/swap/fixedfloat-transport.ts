@@ -125,6 +125,7 @@ export class FixedFloatTransport {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.requestTimeoutMs);
     let response: Response;
+    let text: string;
     try {
       response = await this.fetcher(`${this.baseUrl}/api/v2/${path}`, {
         method: "POST",
@@ -136,6 +137,9 @@ export class FixedFloatTransport {
         body: bodyString,
         signal: controller.signal,
       });
+      // Inside the timer: a server that sends headers and then stalls the
+      // body is a timeout too, not a request that hangs forever.
+      text = await response.text();
     } catch (error) {
       const apiError = FixedFloatApiError.fromFetchError(path, error);
       this.logApiResponse({
@@ -148,7 +152,6 @@ export class FixedFloatTransport {
     } finally {
       clearTimeout(timeout);
     }
-    const text = await response.text();
     let parsed: FixedFloatEnvelope;
     try {
       parsed = text.length === 0 ? {} : (JSON.parse(text) as FixedFloatEnvelope);
