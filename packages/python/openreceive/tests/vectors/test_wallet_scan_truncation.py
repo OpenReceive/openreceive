@@ -37,6 +37,9 @@ def build_pages(specs: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
             {"type": "incoming", "payment_hash": "unusable"}
             for _ in range(int(spec.get("unusable_rows", 0)))
         )
+        # Readable hash, unusable amount: the normalizer drops them and keeps
+        # the hash, which decides whether the walk can still prove absence.
+        rows.extend(dict(row) for row in spec.get("skipped_rows", []))
         pages.append(rows)
     return pages
 
