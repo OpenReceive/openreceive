@@ -215,7 +215,7 @@
       "slug": "quickstart-laravel",
       "title": "Laravel Quickstart",
       "category": "quickstart",
-      "bytes": 23161
+      "bytes": 23401
     },
     {
       "path": "/guides/quickstart-symfony",
@@ -225,7 +225,7 @@
       "slug": "quickstart-symfony",
       "title": "Symfony Quickstart",
       "category": "quickstart",
-      "bytes": 22650
+      "bytes": 22890
     },
     {
       "path": "/guides/quickstart-aspnetcore",
@@ -676,7 +676,7 @@
       "slug": "agent-directions-laravel",
       "title": "Agent Directions: Laravel",
       "category": "agent-directions",
-      "bytes": 50528
+      "bytes": 50768
     },
     {
       "path": "/guides/agent-directions-symfony",
@@ -686,7 +686,7 @@
       "slug": "agent-directions-symfony",
       "title": "Agent Directions: Symfony",
       "category": "agent-directions",
-      "bytes": 49619
+      "bytes": 49859
     },
     {
       "path": "/guides/agent-directions-btcpay",
@@ -1353,7 +1353,7 @@
       "kind": "agent-directions-payload",
       "stack": "laravel",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 50528,
+      "bytes": 50768,
       "copy_button": true,
       "self_contained": true
     },
@@ -1374,7 +1374,7 @@
       "kind": "agent-directions-payload",
       "stack": "symfony",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 49619,
+      "bytes": 49859,
       "copy_button": true,
       "self_contained": true
     },
