@@ -4,7 +4,8 @@
 // Vue and Angular come from the packages' built files (what npm carries:
 // dist/Checkout.js, the ng-packagr bundle). Svelte's package ships its
 // component as source for the shop's own Svelte compiler, so it is compiled
-// here; React is bundled from src/ because `pretest:js` does not build it.
+// here; React's component is bundled from src/ (its built styles.css is what
+// the accessibility lab loads).
 // Each bundle sets `window.mountCheckout(props, options)`.
 
 import { readFileSync } from "node:fs";
