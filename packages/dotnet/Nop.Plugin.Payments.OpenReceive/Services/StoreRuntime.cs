@@ -46,12 +46,19 @@ public sealed class StoreRuntime : IAsyncDisposable, IDisposable
 
     internal IOpenReceiveDatabase? Database { get; set; }
 
+    /// <summary>Tests hand in the codes instead of nopCommerce's settings and encryption services.</summary>
+    internal Func<Task<CodeSet>>? CodesSource { get; set; }
+
+    /// <summary>How long a replaced engine stays open for requests in flight before its wallet closes.</summary>
+    internal TimeSpan ReplacedEngineGrace { get; set; } = TimeSpan.FromMinutes(2);
+
     /// <summary>The currencies the current engine prices in; empty before it is built.</summary>
     public IReadOnlyList<string> PriceCurrencies => _built?.PriceCurrencies ?? Array.Empty<string>();
 
     /// <summary>The saved codes, decrypted. Never log the values.</summary>
     public async Task<CodeSet> CodesAsync()
     {
+        if (CodesSource is { } source) return await source().ConfigureAwait(false);
         await using var scope = _root.CreateAsyncScope();
         var settings = await scope.ServiceProvider.GetRequiredService<ISettingService>().LoadSettingAsync<OpenReceivePaymentSettings>().ConfigureAwait(false);
         var encryption = scope.ServiceProvider.GetRequiredService<IEncryptionService>();
@@ -138,11 +145,11 @@ public sealed class StoreRuntime : IAsyncDisposable, IDisposable
     }
 
     /// <summary>A replaced engine may still serve a request in flight; close its wallet's relay session a little later.</summary>
-    private static async Task DisposeLaterAsync(Engine engine)
+    private async Task DisposeLaterAsync(Engine engine)
     {
         try
         {
-            await Task.Delay(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
+            await Task.Delay(ReplacedEngineGrace).ConfigureAwait(false);
             await engine.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception)
