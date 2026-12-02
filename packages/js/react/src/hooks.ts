@@ -1,11 +1,11 @@
-import * as React from "react";
 import {
-  OPENRECEIVE_COPY_FEEDBACK_MS,
   createTickingValueController,
   createTransientFeedbackController,
   focusCheckoutStep,
+  OPENRECEIVE_COPY_FEEDBACK_MS,
   type TransientFeedbackController,
 } from "@openreceive/browser/headless";
+import * as React from "react";
 
 export function useTransientValue<T>(
   resetValue: T,
@@ -68,11 +68,14 @@ export function useStepFocus(rootRef: React.RefObject<HTMLElement | null>): void
     const onFocusIn = () => {
       hadFocusRef.current = true;
     };
+    let pending: ReturnType<typeof globalThis.setTimeout> | undefined;
     const onFocusOut = (event: FocusEvent) => {
       const left = event.target;
       // Decided once the move has finished: a control that was removed while
       // it held focus is a drop, not the payer leaving.
-      globalThis.setTimeout(() => {
+      globalThis.clearTimeout(pending);
+      pending = globalThis.setTimeout(() => {
+        pending = undefined;
         if (left instanceof Node && !left.isConnected) return;
         hadFocusRef.current = root.contains(root.ownerDocument.activeElement);
       }, 0);
@@ -80,6 +83,7 @@ export function useStepFocus(rootRef: React.RefObject<HTMLElement | null>): void
     root.addEventListener("focusin", onFocusIn);
     root.addEventListener("focusout", onFocusOut);
     return () => {
+      globalThis.clearTimeout(pending);
       root.removeEventListener("focusin", onFocusIn);
       root.removeEventListener("focusout", onFocusOut);
     };

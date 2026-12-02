@@ -29,7 +29,12 @@ test("source-shape tripwire: copy feedback goes through the shared controller", 
   const source = readReactSource();
 
   assert.match(source, /createTransientFeedbackController/);
-  assert.doesNotMatch(source, /globalThis\.setTimeout/);
+  // The one timer allowed: useStepFocus waits for a focus move to finish before
+  // deciding the payer left, and clears it on unmount. Any other timer is the
+  // ad-hoc kind this tripwire exists for.
+  const stepFocus = source.match(/export function useStepFocus[\s\S]*?\n}\n/)?.[0] ?? "";
+  assert.match(stepFocus, /globalThis\.clearTimeout\(pending\);\s*root\.removeEventListener/);
+  assert.doesNotMatch(source.replace(stepFocus, ""), /setTimeout/);
 });
 
 test("React package exposes shared browser-owned checkout styles", () => {
