@@ -122,7 +122,7 @@ def test_no_swap_provider_doctor_reads_blank_codes_as_none_and_passes(label: str
     nwc = f"nostr+walletconnect://{'a' * 64}?relay=wss%3A%2F%2Frelay.test&secret={'b' * 64}"
     report = doctor_report({"NWC_URI": nwc, **NO_SWAP_ENVIRONMENTS[label]}, offline=True)
     assert report.ok, report.text()
-    assert "LSC_URI connections: 0" in report.text()
+    assert "LSC_URI codes: 0 (format checked" in report.text()
 
 
 def test_no_swap_provider_prepare_mint_settle_and_paid_hook(

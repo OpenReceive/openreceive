@@ -338,7 +338,8 @@ final class Plugin
         else { error_log('OpenReceive: ' . $message); }
     }
 
-    public static function diagnostics(): array { return self::diagnosticReport()['lines']; }
+    /** The Doctor panel on the gateway's settings page. */
+    public static function diagnostics(): array { return self::diagnosticReport(true)['lines']; }
 
     /** Doctor's swap check: the provider must answer with at least one asset checkout can offer. */
     public static function swapProviderStatus(SwapProvider $provider): string
@@ -354,10 +355,15 @@ final class Plugin
         return sprintf('answered, %d of %d assets available', count($offered), count($catalog));
     }
 
-    public static function diagnosticReport(): array
+    /**
+     * @param bool $admin The settings page, where an owner who has not saved a
+     *   code yet is shown what to do in the form, not a WP-CLI command.
+     */
+    public static function diagnosticReport(bool $admin = false): array
     {
         global $wpdb;
         $lines = [];
+        $unsaved = Secrets::environment()['NWC_URI'] === '' && !self::testkit();
         $ok = true;
         $check = static function (string $name, callable $probe) use (&$lines, &$ok): void {
             try { $lines[] = $name . ': ' . $probe(); }
@@ -377,11 +383,12 @@ final class Plugin
             }
             return '64-bit PHP with GMP and sodium';
         });
-        $check('Credentials', static function () use (&$lines): string {
+        $check('Credentials', static function () use (&$lines, $admin, $unsaved): string {
             foreach (Secrets::environment() as $name => $value) {
                 if ($name === 'NWC_URI' || str_starts_with($name, 'LSC_')) { $lines[] = $name . ': ' . ($value === '' ? 'unset' : 'set'); }
             }
-            if (Secrets::environment()['NWC_URI'] === '' && !self::testkit()) { throw new \RuntimeException('NWC_URI is not set. Run wp openreceive configure --nwc-uri=- with the code on stdin.'); }
+            if ($unsaved && $admin) { return 'not set yet. Paste your receive-only NWC code into this form and save; the checks below run once it is saved.'; }
+            if ($unsaved) { throw new \RuntimeException('NWC_URI is not set. Run wp openreceive configure --nwc-uri=- with the code on stdin.'); }
             return 'readable';
         });
         $check('Schema', static function () use ($wpdb, &$lines): string {
@@ -394,7 +401,9 @@ final class Plugin
             $lines[] = 'Last scan claim: ' . ($claimed ? gmdate('c', (int) $claimed) : 'none');
             return (string) $version;
         });
-        if (StoreHost::woocommerce() || StoreHost::edd()) {
+        if ($admin && $unsaved && (StoreHost::woocommerce() || StoreHost::edd())) {
+            $lines[] = 'Wallet preflight: not checked until a code is saved';
+        } elseif (StoreHost::woocommerce() || StoreHost::edd()) {
             $service = null;
             $check('Wallet preflight', static function () use (&$service): string { $service = self::service(); CoreDoctor::proveCodeAccepted($service->nwcClient()); return 'passed'; });
             if ($service !== null) {

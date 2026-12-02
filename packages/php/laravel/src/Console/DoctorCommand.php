@@ -64,7 +64,7 @@ final class DoctorCommand extends Command
         }
         foreach ($lines as $line) {
             $this->line(str_starts_with($line, 'Agent skills: optional')
-                ? 'Agent skills: optional — if your agent has no OpenReceive skill yet, run `php artisan openreceive:skills`'
+                ? 'Agent skills: optional, not part of setup — later, `php artisan openreceive:skills` gives your agent OpenReceive\'s skills'
                 : $line);
         }
         return self::SUCCESS;

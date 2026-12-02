@@ -380,6 +380,19 @@ final class Runtime
                     const url = event.target?.dataset?.returnUrl;
                     if (url) window.location.assign(url);
                 }, true);
+                // FOSSBilling's payment page heads the checkout with "Processing
+                // Payment... Thank you for your patience." while the client is still
+                // choosing how to pay. The checkout has its own heading, so that
+                // header goes, in any language; the tab title changes in English.
+                (() => {
+                    const header = document.currentScript?.closest('.card')?.querySelector(':scope > .card-header');
+                    if (header && header.children.length === 2 && header.querySelector(':scope > h1') && header.querySelector(':scope > p')) {
+                        header.hidden = true;
+                    }
+                    if (document.title.startsWith('Processing Payment...')) {
+                        document.title = document.title.replace('Processing Payment...', 'Pay this invoice');
+                    }
+                })();
             </script>
             <openreceive-checkout reference="{$e((string) $invoice->id)}" prefix="{$e(self::PREFIX)}" resumable="true" data-return-url="{$e($returnUrl)}"></openreceive-checkout>
             HTML;

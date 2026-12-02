@@ -99,6 +99,7 @@ export {
 } from "./internal/checkout.ts";
 export type { DetailLinkKind } from "./internal/checkout-links.ts";
 export { openCheckoutModal } from "./internal/checkout-modal.ts";
+export { revealOpenedPanel } from "./internal/reveal-panel.ts";
 export {
   mergeAttemptIntoCheckout,
   mergeAttemptIntoSnapshot,

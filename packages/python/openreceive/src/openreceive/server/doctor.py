@@ -58,7 +58,7 @@ def doctor_report(
     lsc_line: str
     lsc_failed = False
     try:
-        lsc_line = str(len(lsc_uri.read_environment(env)))
+        lsc_line = f"{len(lsc_uri.read_environment(env))} (format checked; the swap provider is not contacted)"
     except lsc_uri.LscUriError as error:
         lsc_line = redact_secrets(str(error))
         lsc_failed = True
@@ -68,7 +68,7 @@ def doctor_report(
         f"python: {platform.python_version()}",
         "storage: payment-attempt rows live in the host database (no separate store)",
         f"NWC_URI: {nwc_error or ('present-redacted' if nwc else 'missing')}",
-        f"LSC_URI connections: {lsc_line}",
+        f"LSC_URI codes: {lsc_line}",
     ]
     failed = nwc_error is not None or not nwc or lsc_failed
 
@@ -126,8 +126,8 @@ def agent_skills_line(cwd: Path, home: str | None) -> str:
         if isinstance(plugins, dict) and plugins.get("openreceive@openreceive") is True:
             return f"Agent skills: installed ({label} enables the openreceive plugin)"
     return (
-        "Agent skills: optional — if your agent has no OpenReceive skill yet, "
-        "run `openreceive skills install`"
+        "Agent skills: optional, not part of setup — later, "
+        "`openreceive skills install` gives your agent OpenReceive's skills"
     )
 
 
@@ -188,7 +188,10 @@ def probe_wallet(
         # changes nothing.
         client.list_transactions({"limit": 1})
         return DoctorReport(
-            True, [f"wallet: reachable, receive-only ({', '.join(summary['methods'])})"]
+            True,
+            [
+                f"wallet: reachable, receive-only: none of its methods can send ({', '.join(summary['methods'])})"
+            ],
         )
     except WalletError as error:
         refusal = wallet_refusal_line(error)

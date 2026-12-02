@@ -192,7 +192,10 @@ def test_doctor_never_prints_a_secret() -> None:
     code, out, err = cli(["doctor"], env={"NWC_URI": NWC_URI}, wallet_client_factory=factory)
     assert code == 0, out + err
     assert "NWC_URI: present-redacted" in out
-    assert "wallet: reachable, receive-only (make_invoice, list_transactions)" in out
+    assert (
+        "wallet: reachable, receive-only: none of its methods can send (make_invoice, list_transactions)"
+        in out
+    )
     assert SECRET not in out and SCHEME not in out and PUBKEY not in out
     assert wallets and wallets[0].uri == NWC_URI and wallets[0].closed
 
@@ -225,7 +228,7 @@ def test_doctor_suggests_the_skills_install_only_when_no_skill_is_installed(
             f'{{"enabledPlugins": {{"openreceive@openreceive": {str(enabled).lower()}}}}}'
         )
 
-    assert "optional" in skills_line() and "run `openreceive skills install`" in skills_line()
+    assert "optional" in skills_line() and "`openreceive skills install`" in skills_line()
     enable(home / ".claude" / "settings.json", True)
     assert skills_line({"HOME": str(home)}) == (
         "Agent skills: installed (~/.claude/settings.json enables the openreceive plugin)"

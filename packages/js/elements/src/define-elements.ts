@@ -42,6 +42,7 @@ import {
   parseThemePreference,
   paymentMethods,
   resolveWizardSelection,
+  revealOpenedPanel,
   selectCurrentSwapInvoice,
   syncStoredThemeControls,
   toggleStoredThemeControls,
@@ -157,6 +158,8 @@ export function defineElements(options: DefineElementsOptions = {}): void {
     private swapOptionsLoaded = false;
     private selectedSwapAssetByGroup: Record<string, string> = {};
     private selectedPickerKey: string | null = null;
+    /** Cancels a pending scroll to the panel a coin tile just opened. */
+    private cancelPanelReveal: (() => void) | undefined;
     private selectedSwapAsset: string | null = null;
     private startedSwapInvoice: CheckoutInvoiceSnapshot | undefined;
     private latestCheckoutSnapshot: CheckoutSnapshot | undefined;
@@ -425,6 +428,8 @@ export function defineElements(options: DefineElementsOptions = {}): void {
     }
 
     disconnectedCallback() {
+      this.cancelPanelReveal?.();
+      this.cancelPanelReveal = undefined;
       this.session.dispose();
       this.stopCheckoutController();
       this.stopThemeAncestorObserver();
@@ -1064,6 +1069,10 @@ export function defineElements(options: DefineElementsOptions = {}): void {
             void this.session.quoteSwap(selection.payInAsset);
           }
           this.render();
+          // The panel opens under the grid, which on a short window is below
+          // the fold: bring it up, unless the payer can already see it all.
+          this.cancelPanelReveal?.();
+          this.cancelPanelReveal = revealOpenedPanel(root, selection.panelId);
         });
       });
 

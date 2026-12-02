@@ -279,7 +279,7 @@ async function runDiagnostics(input: {
     `env files: ${files.length > 0 ? files.join(", ") : `none used (checked ${checked.join(", ")})`}`,
     "storage: payment-attempt rows live in the host database (no separate store)",
     `NWC_URI: ${nwcError === undefined ? (nwc ? "present-redacted" : "missing") : safeErrorMessage(nwcError)}`,
-    `LSC_URI connections: ${lscError === undefined ? lscConnections : safeErrorMessage(lscError)}`,
+    `LSC_URI codes: ${lscError === undefined ? `${lscConnections} (format checked; the swap provider is not contacted)` : safeErrorMessage(lscError)}`,
   ];
   let failed = nwcError !== undefined || !nwc || lscError !== undefined;
 
@@ -365,7 +365,7 @@ function agentSkillsLine(cwd: string, home: string | undefined): string {
       // Missing or not JSON: Claude Code would not load the plugin from it either.
     }
   }
-  return `Agent skills: optional — if your agent has no OpenReceive skill yet, run \`npx openreceive skills install\``;
+  return `Agent skills: optional, not part of setup — later, \`npx openreceive skills install\` gives your agent OpenReceive's skills`;
 }
 
 /**
@@ -467,7 +467,7 @@ async function probeWallet(input: {
     return {
       ok: true,
       lines: [
-        `wallet: reachable, receive-only (${summary.methods.join(", ")})`,
+        `wallet: reachable, receive-only: none of its methods can send (${summary.methods.join(", ")})`,
         ...summary.warnings.map((warning) => `wallet: ${warning}`),
       ],
     };

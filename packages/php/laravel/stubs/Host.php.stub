@@ -99,9 +99,8 @@ final class Host implements OpenReceiveHost
      *       if ($claimed === 0) {
      *           return; // someone else already fulfilled it
      *       }
-     *       // FulfillOrder — like Order — is your own application code: ship the
-     *       // goods, enqueue the confirmation email. OpenReceive provides neither.
-     *       FulfillOrder::dispatchAfterResponse(Order::find($settlement->reference), $settlement->paymentHash);
+     *       // The 'paid' state IS the flag. No job or email here: they go in
+     *       // afterPaid() below, which runs after the transaction commits.
      *   }
      *
      * If your transition has to go through the model (events, observers), take
@@ -114,8 +113,20 @@ final class Host implements OpenReceiveHost
      * Either way: DATABASE WRITES ONLY in here, and no DB::transaction() of
      * your own — the engine already holds the transaction on this connection,
      * and PDO refuses a nested BEGIN. An email or webhook sent from this method
-     * survives a rollback. Implement OpenReceive\Hosts\AfterPaid
-     * (`afterPaid(PaymentSettlement $settlement)`) for the after-COMMIT side
-     * effects — an event dispatch, a queued mail.
+     * survives a rollback, and a job dispatched from it can run before the
+     * commit or after a rollback. Put jobs, mail and events after COMMIT:
+     * add `implements OpenReceiveHost, \OpenReceive\Hosts\AfterPaid` to the
+     * class, and
+     *
+     *   public function afterPaid(PaymentSettlement $settlement): void
+     *   {
+     *       // FulfillOrder — like Order — is your own application code: ship
+     *       // the goods, send the email. OpenReceive provides neither.
+     *       FulfillOrder::dispatch(Order::find($settlement->reference), $settlement->paymentHash);
+     *   }
+     *
+     * afterPaid is best-effort: it runs once, for the same first settled
+     * attempt, and is not retried if it throws. A job of your own that drains
+     * the 'paid' rows is the durable alternative.
      */
 }

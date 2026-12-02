@@ -126,6 +126,19 @@ test("@openreceive/http declares no database, Redis, or migration-runner depende
   }
 });
 
+// A dependency bump once rewrote these peer ranges to the examples' own
+// versions (next ^16.4.6, express ^5.3.0), and `npm install` then refused
+// every shop on Next 15 or 16.4.0 and every Express 4 shop (ERESOLVE). A
+// peer range says which frameworks the adapter supports, not which version
+// this repository happens to build with.
+test("framework adapters accept every framework major they document", () => {
+  const peers = (name) =>
+    JSON.parse(readFileSync(`packages/js/${name}/package.json`, "utf8")).peerDependencies;
+  assert.deepEqual(peers("next"), { next: "^15.0.0 || ^16.0.0" });
+  assert.deepEqual(peers("express"), { express: "^4.18.0 || ^5.0.0" });
+  assert.deepEqual(peers("fastify"), { fastify: "^4.0.0 || ^5.0.0" });
+});
+
 // B10: handler.ts hand-mirrors each route's `additionalProperties: false` field
 // list from the OpenAPI request schemas. Nothing but review catches a drift
 // between the two, so pin them against each other here: a field added to the

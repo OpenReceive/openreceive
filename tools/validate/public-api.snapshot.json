@@ -218,6 +218,7 @@
         "resolveWizardSelection",
         "resumeCheckoutAttempt",
         "resumeSwapAttempt",
+        "revealOpenedPanel",
         "selectCheckoutDisplayInvoice",
         "selectCurrentSwapInvoice",
         "startSwapRequest",

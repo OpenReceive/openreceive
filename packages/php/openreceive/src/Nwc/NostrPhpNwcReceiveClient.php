@@ -37,11 +37,8 @@ final class NostrPhpNwcReceiveClient implements ReceiveNwcClient
         $this->redactedConnectionUri = $this->connection['redacted'];
         $this->client = $client;
         $this->rpc = new RelayRpcClient($this->connection);
-        try {
-            $logger?->debug('[openreceive] receive-only wallet transport configured', ['relay_count' => count($this->connection['relays'])]);
-        } catch (\Throwable) {
-            // Optional diagnostic sinks cannot prevent wallet configuration.
-        }
+        // No log line here: hosts build a client for every request and every
+        // scheduled pass, and a line a minute fills a host's log for nothing.
     }
 
     public function makeInvoice(array $request): array

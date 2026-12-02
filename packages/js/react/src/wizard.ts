@@ -27,6 +27,7 @@ import {
   networkCheckClasses,
   networkMobileRevealClasses,
   networkSummaryIconClasses,
+  OPENRECEIVE_STYLE_ROOT_ATTRIBUTE,
   orClasses,
   type PaymentMethod,
   type PaymentWizardController,
@@ -34,6 +35,7 @@ import {
   paymentMethods,
   requestSwapRefund,
   resolveWizardSelection,
+  revealOpenedPanel,
   selectCurrentSwapInvoice,
   swapAssetMatchesRoute,
   swapOptionLimitMessage,
@@ -98,6 +100,15 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
   // Compact selector: which asset tile is currently selected (method:… or swap:…).
   const [selectedPickerKey, setSelectedPickerKey] = React.useState<string | null>(null);
   const autoSwapAttemptedRef = React.useRef<Set<string>>(new Set());
+  // A pending scroll to the panel a coin tile just opened (see onSelectPicker).
+  const cancelPanelRevealRef = React.useRef<(() => void) | undefined>(undefined);
+  React.useEffect(
+    () => () => {
+      cancelPanelRevealRef.current?.();
+      cancelPanelRevealRef.current = undefined;
+    },
+    [],
+  );
   const fetcher = props.fetch ?? globalThis.fetch;
   const checkout = props.checkout;
   const reference = checkout?.reference;
@@ -526,7 +537,7 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
           // network question only when it is a real question" rule is not
           // re-derived here: a single-network group comes back as review_swap
           // and a multi-network one as choose_network. Neither starts a swap.
-          onSelectPicker: (key, previousKey) => {
+          onSelectPicker: (key, previousKey, tile) => {
             const resolved = resolveWizardSelection({
               pickerKey: key,
               previousKey,
@@ -549,6 +560,15 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
             // carried over) ask what it costs, which opens no provider order.
             // The swap itself starts on Continue.
             if (resolved.payInAsset !== undefined) void quoteSwap(resolved.payInAsset);
+            // The panel opens under the grid, which on a short window is below
+            // the fold: bring it up once it is drawn, unless the payer can
+            // already see it all. Searched inside this checkout's own root, so
+            // a second checkout on the page with the same panel id is not it.
+            cancelPanelRevealRef.current?.();
+            cancelPanelRevealRef.current = revealOpenedPanel(
+              tile.closest(`[${OPENRECEIVE_STYLE_ROOT_ATTRIBUTE}]`) ?? tile.ownerDocument,
+              resolved.panelId,
+            );
           },
           onSelectNetwork: (groupKey, payInAsset) => {
             setSelectedSwapAssetByGroup((current) => ({
@@ -749,7 +769,8 @@ function renderCompactPaymentMethodSelector(options: {
   readonly swapQuotes: Readonly<Record<string, SwapOptionDisplay>>;
   /** The asset whose quote is in flight, so the amount line spins instead of gaping. */
   readonly quotingAsset: string | null;
-  readonly onSelectPicker: (key: string, previousKey: string | null) => void;
+  /** `tile` is the button the payer pressed: the panel it opens is found from it. */
+  readonly onSelectPicker: (key: string, previousKey: string | null, tile: HTMLElement) => void;
   readonly onSelectNetwork: (groupKey: string, payInAsset: string) => void;
   readonly onContinueMethod: (methodId: string) => void;
   readonly onContinueSwap: (payInAsset: string) => void;
@@ -1077,7 +1098,12 @@ function renderCompactPaymentMethodSelector(options: {
                 onClick:
                   disabled || gridBusy
                     ? undefined
-                    : () => options.onSelectPicker(pickerKey, options.selectedPickerKey),
+                    : (event: React.MouseEvent<HTMLButtonElement>) =>
+                        options.onSelectPicker(
+                          pickerKey,
+                          options.selectedPickerKey,
+                          event.currentTarget,
+                        ),
               },
               React.createElement(
                 "span",

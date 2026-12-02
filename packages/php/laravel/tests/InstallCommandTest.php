@@ -51,6 +51,11 @@ final class InstallCommandTest extends TestCase
         self::assertStringContainsString("Order::where('id', \$settlement->reference)", $host);
         self::assertStringContainsString("->where('state', 'awaiting_payment')", $host);
         self::assertStringContainsString('Order::lockForUpdate()', $host);
+        // onPaid is database writes only: the job is dispatched from afterPaid,
+        // after COMMIT, never from inside the settlement transaction.
+        self::assertStringContainsString('public function afterPaid(PaymentSettlement $settlement)', $host);
+        self::assertStringNotContainsString('dispatchAfterResponse', $host);
+        self::assertSame(1, substr_count($host, 'FulfillOrder::dispatch('));
 
         // The scaffold is valid PHP that implements the contract.
         require $this->root . '/app/OpenReceive/Host.php';

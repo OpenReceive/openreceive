@@ -75,7 +75,7 @@ final class Doctor
                 return "Agent skills: installed ({$label} enables the openreceive plugin)";
             }
         }
-        return 'Agent skills: optional — if your agent has no OpenReceive skill yet, run `npx skills add OpenReceive/openreceive`';
+        return 'Agent skills: optional, not part of setup — later, `npx skills add OpenReceive/openreceive` gives your agent OpenReceive\'s skills';
     }
 
     /**

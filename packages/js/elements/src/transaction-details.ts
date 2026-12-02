@@ -1,11 +1,15 @@
 import {
+  checkoutLabels,
+  createStoredThemeModel,
+  createThemeModel,
   escapeHtml,
   OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES,
   OPENRECEIVE_PAYMENT_WIZARD_SELECTORS,
-  type TransactionDetailsSource,
-  checkoutLabels,
+  OPENRECEIVE_STYLE_ROOT_ATTRIBUTE,
   orClasses,
   resolveTransactionDetailRows,
+  type ThemePreference,
+  type TransactionDetailsSource,
 } from "@openreceive/browser/headless";
 
 import {
@@ -49,6 +53,15 @@ export function renderTransactionDetailsHtml(
   `;
 }
 
+/**
+ * The same panel as a live element, for a receipt page outside the checkout.
+ *
+ * It is its own style root, as the checkout's root is: it carries
+ * `data-openreceive-root` and a resolved `data-theme`, so `styles.css` (whose
+ * every rule is scoped under that attribute) styles it wherever it is
+ * mounted, with no wrapper. `theme` picks light or dark; left out, it follows
+ * the payer's stored checkout theme, else the system's, as the checkout does.
+ */
 export function createTransactionDetailsElement(
   source: TransactionDetailsSource,
   options: {
@@ -56,6 +69,7 @@ export function createTransactionDetailsElement(
     readonly className?: string;
     readonly onCopyError?: (error: unknown) => void;
     readonly document?: Document;
+    readonly theme?: ThemePreference;
   } = {},
 ): HTMLElement | null {
   const html = renderTransactionDetailsHtml(source, options);
@@ -65,6 +79,10 @@ export function createTransactionDetailsElement(
   host.innerHTML = html.trim();
   const details = host.firstElementChild;
   if (!(details instanceof HTMLElement)) return null;
+  const theme =
+    options.theme === undefined ? createStoredThemeModel() : createThemeModel(options.theme);
+  details.setAttribute(OPENRECEIVE_STYLE_ROOT_ATTRIBUTE, "");
+  details.setAttribute("data-theme", theme.resolvedTheme);
   wireTransactionDetailsCopy(details, options.onCopyError);
   return details;
 }

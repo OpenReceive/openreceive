@@ -70,7 +70,7 @@ final class DoctorCommand extends Command
                 return '  engine mounted:   no — add config/routes/openreceive.yaml with `openreceive: { resource: ., type: openreceive }`';
             }
             if (str_starts_with($line, 'Agent skills: optional')) {
-                return 'Agent skills: optional — if your agent has no OpenReceive skill yet, run `bin/console openreceive:skills`';
+                return 'Agent skills: optional, not part of setup — later, `bin/console openreceive:skills` gives your agent OpenReceive\'s skills';
             }
             return $line;
         }, $lines);

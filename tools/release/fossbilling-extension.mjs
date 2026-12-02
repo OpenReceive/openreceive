@@ -14,7 +14,7 @@
 // checkout's standalone script ships inside it.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { root } from "../shared/root.mjs";
 import { bundleDependencies, copyCheckoutAssets } from "./php-extension-bundle.mjs";
@@ -53,6 +53,13 @@ if (command === "plan") {
   mkdirSync(path.join(module, "assets"));
   copyCheckoutAssets(path.join(module, "assets"), version);
   bundleDependencies({ source, staging, directory: module, prefix: PREFIX, ownCode: OWN_CODE });
+  // FOSSBilling's extension directory shows the shipped composer.json's PHP
+  // constraint as the module's compatibility. The engine runs on 8.2, but
+  // FOSSBilling 0.8 itself refuses PHP before 8.3, which the guides state.
+  const shippedManifest = path.join(module, "composer.json");
+  const shipped = JSON.parse(readFileSync(shippedManifest, "utf8"));
+  shipped.require.php = "^8.3";
+  writeFileSync(shippedManifest, `${JSON.stringify(shipped, null, 2)}\n`);
 
   // The same files the module writes there when it is activated.
   mkdirSync(gateway, { recursive: true });

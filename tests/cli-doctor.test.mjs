@@ -71,7 +71,7 @@ test("doctor reads .env.local, then .env, without overriding the environment", a
     assert.equal(probed, VALID_NWC);
     assert.match(out, /env files: \.env\.local, \.env\n/);
     assert.match(out, /NWC_URI: present-redacted/);
-    assert.match(out, /LSC_URI connections: 1/);
+    assert.match(out, /LSC_URI codes: 1 \(format checked; the swap provider is not contacted\)/);
     assert.doesNotMatch(out, /secret=|walletconnect:\/\/|swapconnect:\/\//);
 
     const fromEnv = await doctor({
@@ -83,7 +83,7 @@ test("doctor reads .env.local, then .env, without overriding the environment", a
       },
     });
     assert.equal(probed, otherNwc);
-    assert.match(fromEnv.out, /LSC_URI connections: 0/);
+    assert.match(fromEnv.out, /LSC_URI codes: 0/);
     assert.match(
       fromEnv.out,
       /env files: none used \(checked \.env\.development\.local, \.env\.local, \.env\.development, \.env\)/,
@@ -132,7 +132,7 @@ test("doctor probes the wallet and reports receive-only", async () => {
     walletClientFactory: receiveOnlyWallet,
   });
   assert.equal(code, 0);
-  assert.match(out, /wallet: reachable, receive-only \(make_invoice, list_transactions\)/);
+  assert.match(out, /wallet: reachable, receive-only: none of its methods can send \(make_invoice, list_transactions\)/);
 });
 
 test("doctor fails when preflight refuses the wallet", async () => {
@@ -435,7 +435,7 @@ test("doctor suggests the skills install only when no skill is installed", async
   const enable = (file, enabled) =>
     writeFile(file, JSON.stringify({ enabledPlugins: { "openreceive@openreceive": enabled } }));
   try {
-    assert.match(await skillsLine(), /optional — .*run `npx openreceive skills install`/);
+    assert.match(await skillsLine(), /optional, not part of setup — later, `npx openreceive skills install`/);
     await mkdir(path.join(home, ".claude"));
     await enable(path.join(home, ".claude/settings.json"), true);
     assert.equal(

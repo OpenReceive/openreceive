@@ -4,6 +4,57 @@
 
 ### Fixed
 
+- **Checkout: the network chooser comes into view when a coin tile opens it.**
+  On a 1280x800 window, tapping USDT on a $5 order opened "Choose USDT
+  network" under the coin tiles, below the fold, and nothing scrolled: a payer
+  who did not scroll saw nothing happen. The element and React's checkout now
+  scroll the panel a coin tile opens (the network chooser, or a one-network
+  coin's amount and Continue) into view when it is not all on screen, and
+  only then: smoothly unless the payer prefers reduced motion, inside a shop's
+  scrolling dialog rather than the page behind it, never against a payer
+  already scrolling, and with the keyboard left on the tile. Vue, Svelte and
+  Angular wrap the element and get the same. Checked in Chromium, Firefox and
+  WebKit and in Chrome on Android.
+- **`createTransactionDetailsElement` returns a styled receipt.** Every rule
+  in `styles.css` is scoped under `data-openreceive-root`, and the element
+  came back without it, so a receipt mounted on an order page was unstyled
+  until wrapped. It is its own style root now, with a resolved `data-theme`
+  (a new `theme` option, else the stored checkout theme, else the system's).
+- **Paymenter: Admin → Extensions → Upload Extension installs OpenReceive.**
+  Paymenter loads an uploaded extension from a temporary folder, deletes that
+  folder, and installs it in the same request, so 0.6.6 and earlier opened
+  their bundled `vendor.phar` from a folder that no longer existed: the
+  install failed with a `phar error`, left no tables, no gateway and no
+  `openreceive:*` commands, and the admin area reported success. The
+  extension now opens the archive when it first needs a class, from wherever
+  it then lives. Checked on Paymenter 1.5.9's official image, both a first
+  upload and an upload over 0.6.6.
+- **`@openreceive/next` and `@openreceive/express` accept the frameworks they
+  document again.** A dependency bump in 0.6.0 narrowed their peer ranges to
+  the versions this repository builds with (`next ^16.4.6`, `express
+  ^5.3.0`), so `npm install` refused Next 15, Next 16 before 16.4.6 and
+  Express 4 with ERESOLVE. The ranges are `^15.0.0 || ^16.0.0` and `^4.18.0 ||
+  ^5.0.0` again, and a test pins them.
+- **PHP: no log line for every wallet client.** The PHP engine logged a
+  DEBUG line ("receive-only wallet transport configured") each time it built
+  a wallet client, which hosts do on every request and every scheduled pass.
+  On Paymenter's official image, whose scheduler runs as root, a line a
+  minute could create the day's log file as root and turn every web request
+  into a 500.
+- **WooCommerce and Easy Digital Downloads: the settings page's Doctor says
+  "not set yet" before the first save.** It showed "Credentials: FAILED" with
+  a WP-CLI command and "Wallet preflight: FAILED" to an owner who had just
+  pasted a code. WP-CLI's `wp openreceive doctor` still fails without a code.
+- **FOSSBilling: the payment page leads with the checkout.** FOSSBilling's
+  "Processing Payment... Thank you for your patience." header above the
+  checkout is hidden while the client chooses how to pay. The module ZIP's
+  `composer.json` now states PHP `^8.3`, FOSSBilling 0.8's own floor, which
+  the extension directory shows as its compatibility.
+- **Doctors say what they checked.** `LSC_URI codes: 1 (format checked; the
+  swap provider is not contacted)` replaces `LSC_URI connections: 1` (JS,
+  Python), the wallet line says none of a receive-only wallet's methods can
+  send, and the agent-skills hint says it is not part of setup.
+
 - **Vendure: an order in a channel's second currency stays in that
   currency.** Moving the order to payment ran in the request's currency,
   which is the channel's default when the request names none, so Vendure
