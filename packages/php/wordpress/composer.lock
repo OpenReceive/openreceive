@@ -709,7 +709,7 @@
             "dist": {
                 "type": "path",
                 "url": "../openreceive",
-                "reference": "dcff277b7e1ad23988bbabc83cdc726c2c19ee25"
+                "reference": "877bc7617673859597a9b28d2b0e55b8317e8b9e"
             },
             "require": {
                 "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",
@@ -722,7 +722,8 @@
                 "psr/http-factory": "^1.0",
                 "psr/http-message": "^1.1 || ^2.0",
                 "psr/http-server-handler": "^1.0",
-                "psr/log": "^1.1 || ^2.0 || ^3.0"
+                "psr/log": "^1.1 || ^2.0 || ^3.0",
+                "swentel/nostr-php": "~1.9.4"
             },
             "require-dev": {
                 "nyholm/psr7": "^1.8",
