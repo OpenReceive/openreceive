@@ -16,9 +16,10 @@ namespace OpenReceive.AspNetCore;
 /// The engine for this application, built once on first use (or at startup with
 /// <see cref="OpenReceiveOptions.EagerStart"/>): the wallet client and its receive-only
 /// preflight, the library repository over the host's database, the service and the engine.
-/// Host code reaches it for one-off passes and the doctor report.
+/// Host code reaches it for one-off passes and the doctor report. A DI singleton: the
+/// container disposes it at shutdown, which disposes the engine and closes the wallet's relay sockets.
 /// </summary>
-public sealed class OpenReceiveRuntime
+public sealed class OpenReceiveRuntime : IAsyncDisposable, IDisposable
 {
     /// <summary>Every setting the engine reads from IConfiguration, flat (environment) or under an "OpenReceive" section.</summary>
     public static readonly IReadOnlyList<string> SettingNames = new[]
@@ -34,6 +35,7 @@ public sealed class OpenReceiveRuntime
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly List<string> _mounts = new();
     private Engine? _engine;
+    private bool _disposed;
 
     public OpenReceiveRuntime(IServiceProvider services, IOptions<OpenReceiveOptions> options, OpenReceiveHostType hostType)
     {
@@ -85,9 +87,11 @@ public sealed class OpenReceiveRuntime
     public async Task<Engine> GetEngineAsync(CancellationToken cancellationToken = default)
     {
         if (_engine is { } built) return built;
+        ObjectDisposedException.ThrowIf(_disposed, this);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             return _engine ??= await BuildAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -95,6 +99,26 @@ public sealed class OpenReceiveRuntime
             _gate.Release();
         }
     }
+
+    /// <summary>Disposes the engine, if one was built: its wallet client's relay sockets close.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        Engine? engine;
+        try
+        {
+            if (_disposed) return;
+            _disposed = true;
+            engine = _engine;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        if (engine is not null) await engine.DisposeAsync().ConfigureAwait(false);
+    }
+
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     /// <summary>One gated reconcile pass (a cron job or a host-only route).</summary>
     public async Task<IReadOnlyList<System.Text.Json.Nodes.JsonObject>> ReconcileAsync(CancellationToken cancellationToken = default) =>
@@ -165,18 +189,29 @@ public sealed class OpenReceiveRuntime
             client = new CachedWalletInfo(client, cache, CachedWalletInfo.KeyFor(env["NWC_URI"]!), _options.WalletInfoCacheTtl, _logger);
         }
         var http = _services.GetService<IHttpClientFactory>()?.CreateClient("openreceive");
-        var service = await Service.CreateAsync(client, new ServiceOptions
+        Service service;
+        try
         {
-            PriceProvider = _options.PriceProvider,
-            DisablePrices = _options.DisablePrices,
-            SwapProviders = _options.SwapProviders,
-            PriceCurrencies = _options.PriceCurrencies,
-            Clock = _options.Clock,
-            AllowSpendCapableWallet = _options.AllowSpendCapableWallet,
-            Environment = env,
-            Logger = _logger,
-            Http = http,
-        }, cancellationToken).ConfigureAwait(false);
+            service = await Service.CreateAsync(client, new ServiceOptions
+            {
+                PriceProvider = _options.PriceProvider,
+                DisablePrices = _options.DisablePrices,
+                SwapProviders = _options.SwapProviders,
+                PriceCurrencies = _options.PriceCurrencies,
+                Clock = _options.Clock,
+                AllowSpendCapableWallet = _options.AllowSpendCapableWallet,
+                Environment = env,
+                Logger = _logger,
+                Http = http,
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // No engine took the client this runtime opened (a failed preflight): close its
+            // relay sockets now. A host's own client stays the host's; the next request retries with it.
+            if (_options.WalletClient is null && client is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
         var clientIp = _options.ClientIp ?? (static context => context.Connection.RemoteIpAddress?.ToString());
         return new Engine(new ScopedHost(_services, _hostType), repository, service, new EngineOptions
         {

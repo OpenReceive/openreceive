@@ -52,21 +52,38 @@ public interface ISharedCache
 public sealed class NwcReceiveClient : IReceiveNwcClient, IAsyncDisposable
 {
     private readonly IReceiveNwcTransport _transport;
+    private readonly IDisposable? _ownedPool;
+    private int _disposed;
 
     public NwcUri Connection { get; }
 
+    /// <summary>True when the client opened its own relay pool, which its disposal closes.</summary>
+    internal bool OwnsRelayPool => _ownedPool is not null;
+
     public NwcReceiveClient(NwcUri connection, IReceiveNwcTransport transport)
+        : this(connection, transport, null)
+    {
+    }
+
+    /// <summary><paramref name="ownedPool"/> is disposed with this client: the relay sockets of a pool no one else shares.</summary>
+    internal NwcReceiveClient(NwcUri connection, IReceiveNwcTransport transport, IDisposable? ownedPool)
     {
         Connection = connection;
         _transport = transport;
+        _ownedPool = ownedPool;
     }
 
-    /// <summary>A client over the relays named in the connection code.</summary>
+    /// <summary>
+    /// A client over the relays named in the connection code. Without a <paramref name="pool"/>
+    /// the client opens its own, and disposing the client closes its relay sockets; a pool the
+    /// caller passes stays the caller's to dispose.
+    /// </summary>
     public static NwcReceiveClient Connect(string connectionUri, ILogger? logger = null, NostrClientPool? pool = null)
     {
         var uri = NwcUri.Parse(connectionUri.Trim());
-        var transport = new NwcRelayTransport(pool ?? new NostrClientPool(), uri, logger ?? NullLogger.Instance);
-        return new NwcReceiveClient(uri, transport);
+        var ownedPool = pool is null ? new NostrClientPool() : null;
+        var transport = new NwcRelayTransport(pool ?? ownedPool!, uri, logger ?? NullLogger.Instance);
+        return new NwcReceiveClient(uri, transport, ownedPool);
     }
 
     public async Task<JsonObject> PreflightAsync(CancellationToken cancellationToken = default)
@@ -114,7 +131,18 @@ public sealed class NwcReceiveClient : IReceiveNwcClient, IAsyncDisposable
         }
     }
 
-    public ValueTask DisposeAsync() => _transport.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
+        try
+        {
+            await _transport.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _ownedPool?.Dispose();
+        }
+    }
 
     public override string ToString() => $"NwcReceiveClient({Connection.Redacted})";
 }
@@ -126,7 +154,7 @@ public sealed class NwcReceiveClient : IReceiveNwcClient, IAsyncDisposable
 /// connection code, so the code itself never reaches the cache, and a new code always asks
 /// the wallet. A cache failure falls back to the live preflight.
 /// </summary>
-public sealed class CachedWalletInfo(IReceiveNwcClient inner, ISharedCache cache, string cacheKey, TimeSpan? ttl = null, ILogger? logger = null) : IReceiveNwcClient
+public sealed class CachedWalletInfo(IReceiveNwcClient inner, ISharedCache cache, string cacheKey, TimeSpan? ttl = null, ILogger? logger = null) : IReceiveNwcClient, IAsyncDisposable
 {
     public static readonly TimeSpan DefaultTtl = TimeSpan.FromSeconds(600);
 
@@ -165,4 +193,18 @@ public sealed class CachedWalletInfo(IReceiveNwcClient inner, ISharedCache cache
     public Task<JsonNode?> ListTransactionsAsync(JsonObject parameters, CancellationToken cancellationToken = default) => inner.ListTransactionsAsync(parameters, cancellationToken);
 
     public Task SubscribeNotificationsAsync(Func<JsonObject, Task> handler, CancellationToken cancellationToken = default) => inner.SubscribeNotificationsAsync(handler, cancellationToken);
+
+    /// <summary>Disposes the wrapped client, which this wrapper owns.</summary>
+    public ValueTask DisposeAsync() => WalletClients.DisposeAsync(inner);
+}
+
+/// <summary>Disposal of a wallet client whose owner is going away.</summary>
+internal static class WalletClients
+{
+    public static ValueTask DisposeAsync(IReceiveNwcClient client)
+    {
+        if (client is IAsyncDisposable asyncDisposable) return asyncDisposable.DisposeAsync();
+        if (client is IDisposable disposable) disposable.Dispose();
+        return ValueTask.CompletedTask;
+    }
 }

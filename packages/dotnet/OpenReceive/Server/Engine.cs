@@ -27,8 +27,9 @@ public sealed class EngineOptions
 /// repository and a service become the request handler hooks, the mount with request-path
 /// opportunistic reconcile, the settlement hook (write-once + OnPaid inside the transaction,
 /// AfterPaid after commit), the reconciler, the notifications worker and the doctor.
+/// Disposing the engine disposes its <see cref="Service"/> and so the wallet client's relay sockets.
 /// </summary>
-public sealed class Engine
+public sealed class Engine : IAsyncDisposable
 {
     /// <summary>How far back an earlier attempt's invoice may have expired and still be checked before a new attempt is minted.</summary>
     private const int EarlierAttemptLookbackSeconds = 10 * 60;
@@ -89,6 +90,9 @@ public sealed class Engine
         AssertEarlierAttemptsUnpaidAsync);
 
     public string Prefix => Router.Prefix;
+
+    /// <summary>Disposes the service (and with it the wallet client). Safe to call more than once.</summary>
+    public ValueTask DisposeAsync() => Service.DisposeAsync();
 
     /// <summary>One reconciliation pass (the reconcile one-shot / cron job).</summary>
     public Task<IReadOnlyList<JsonObject>> ReconcileAsync(CancellationToken cancellationToken = default) => Reconciler.ReconcileAsync(60, null, cancellationToken);

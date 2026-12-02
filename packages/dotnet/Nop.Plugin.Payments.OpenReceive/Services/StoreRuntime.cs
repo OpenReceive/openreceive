@@ -18,8 +18,9 @@ namespace Nop.Plugin.Payments.OpenReceive.Services;
 /// when an admin saves different ones: the receive-only wallet client and its preflight,
 /// the engine's repository over the store's own database, and <see cref="StoreHost"/>. The
 /// JSON routes, the pay page, the scheduled task and the admin page all reach it here.
+/// A DI singleton: the container disposes it at shutdown, which closes the wallet's relay sockets.
 /// </summary>
-public sealed class StoreRuntime
+public sealed class StoreRuntime : IAsyncDisposable, IDisposable
 {
     private readonly IServiceProvider _root;
     private readonly IHttpContextAccessor _httpContextAccessor;
@@ -27,7 +28,7 @@ public sealed class StoreRuntime
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Built? _built;
 
-    private sealed record Built(string Fingerprint, Engine Engine, IReadOnlyList<string> PriceCurrencies, IReceiveNwcClient Client);
+    private sealed record Built(string Fingerprint, Engine Engine, IReadOnlyList<string> PriceCurrencies);
 
     public StoreRuntime(IServiceProvider root, IHttpContextAccessor httpContextAccessor, ILoggerFactory? loggers = null)
     {
@@ -72,7 +73,7 @@ public sealed class StoreRuntime
             if (_built is { } again && again.Fingerprint == codes.Fingerprint) return again.Engine;
             var previous = _built;
             _built = await BuildAsync(codes, cancellationToken).ConfigureAwait(false);
-            if (previous?.Client is IAsyncDisposable old) _ = DisposeLaterAsync(old);
+            if (previous is not null) _ = DisposeLaterAsync(previous.Engine);
             return _built.Engine;
         }
         finally
@@ -82,7 +83,18 @@ public sealed class StoreRuntime
     }
 
     /// <summary>Forget the engine, so the next request builds one from the saved codes.</summary>
-    public void Invalidate() => _built = null;
+    public void Invalidate()
+    {
+        if (Interlocked.Exchange(ref _built, null) is { } previous) _ = DisposeLaterAsync(previous.Engine);
+    }
+
+    /// <summary>Disposes the current engine: its wallet client's relay sockets close.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _built, null) is { } current) await current.Engine.DisposeAsync().ConfigureAwait(false);
+    }
+
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     private async Task<Built> BuildAsync(CodeSet codes, CancellationToken cancellationToken)
     {
@@ -97,14 +109,24 @@ public sealed class StoreRuntime
             throw new ConfigurationException("OpenReceive cannot price this store: its primary currency is not one the price feed quotes.");
         }
         var client = WalletFactory(codes.Nwc!);
-        var service = await Service.CreateAsync(client, new ServiceOptions
+        Service service;
+        try
         {
-            PriceCurrencies = currencies,
-            PriceProvider = PriceProvider,
-            SwapProviders = SwapProviders,
-            Environment = codes.Environment(),
-            Logger = _logger,
-        }, cancellationToken).ConfigureAwait(false);
+            service = await Service.CreateAsync(client, new ServiceOptions
+            {
+                PriceCurrencies = currencies,
+                PriceProvider = PriceProvider,
+                SwapProviders = SwapProviders,
+                Environment = codes.Environment(),
+                Logger = _logger,
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // No engine took the client (a failed preflight): close its relay sockets now.
+            if (client is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
         var host = new StoreHost(_root, _httpContextAccessor, () => PriceCurrencies);
         var engine = new Engine(host, new SqlPaymentRepository(Database ?? StoreDatabase.Current()), service, new EngineOptions
         {
@@ -112,16 +134,16 @@ public sealed class StoreRuntime
             ClientIp = request => (request as HttpContext)?.Connection.RemoteIpAddress?.ToString(),
             Logger = _logger,
         });
-        return new Built(codes.Fingerprint, engine, currencies, client);
+        return new Built(codes.Fingerprint, engine, currencies);
     }
 
-    /// <summary>A replaced wallet client may still serve a request in flight; close its relay session a little later.</summary>
-    private static async Task DisposeLaterAsync(IAsyncDisposable client)
+    /// <summary>A replaced engine may still serve a request in flight; close its wallet's relay session a little later.</summary>
+    private static async Task DisposeLaterAsync(Engine engine)
     {
         try
         {
             await Task.Delay(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
-            await client.DisposeAsync().ConfigureAwait(false);
+            await engine.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception)
         {
