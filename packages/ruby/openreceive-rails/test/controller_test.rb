@@ -9,6 +9,7 @@ require "action_controller"
 
 require_relative "../app/controllers/openreceive/application_controller"
 require_relative "../app/controllers/openreceive/rates_controller"
+require_relative "../app/controllers/openreceive/payments_controller"
 
 # Minimal receive-only wallet so Configuration#request_handler can boot a Service.
 class ControllerFakeWallet
@@ -239,5 +240,39 @@ class EngineControllerAdapterTest < Minitest::Test
     dispatch(OpenReceiveCountingEchoController, :echo, build_env(StringIO.new("{}"), content_length: "2"))
     assert_equal 1, OpenReceiveCountingEchoController.passes,
                  "a payment route still runs exactly one pass"
+  end
+
+  # The JS handler's dispatch order: Sec-Fetch-Site, content type, JSON parse,
+  # declared fields and the reference are checked BEFORE the opportunistic
+  # pass, so an anonymous garbage POST is refused without a database read, a
+  # gate claim or a wallet scan.
+  def test_garbage_payment_posts_are_refused_before_the_reconcile_pass
+    passes = 0
+    original = OpenReceive.method(:maybe_reconcile!)
+    OpenReceive.define_singleton_method(:maybe_reconcile!) do |**_options|
+      passes += 1
+      { "reason" => "disabled" }
+    end
+    post = lambda do |raw, **headers|
+      env = build_env(StringIO.new(raw), content_length: raw.bytesize.to_s)
+      env["PATH_INFO"] = "/openreceive/payments/check"
+      env.merge!(headers.transform_keys(&:to_s))
+      dispatch(OpenReceive::PaymentsController, :check, env)
+    end
+    hash = "ab" * 32
+
+    assert_equal 403, post.call(JSON.generate("reference" => "r", "payment_hash" => hash),
+      HTTP_SEC_FETCH_SITE: "cross-site").first
+    assert_equal 415, post.call(JSON.generate("reference" => "r", "payment_hash" => hash),
+      CONTENT_TYPE: "text/plain").first
+    assert_equal 400, post.call("not json").first
+    assert_equal 400, post.call(JSON.generate("reference" => "r", "amount" => 1)).first
+    assert_equal 400, post.call(JSON.generate("payment_hash" => hash)).first
+    assert_equal 0, passes, "a refused request must not run the pass"
+
+    post.call(JSON.generate("reference" => "r", "payment_hash" => hash))
+    assert_equal 1, passes, "a well-formed request still runs exactly one pass"
+  ensure
+    OpenReceive.define_singleton_method(:maybe_reconcile!, original)
   end
 end

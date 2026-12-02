@@ -66,12 +66,28 @@ module OpenReceive
 
     private
 
+    # The shared handler's route name for each engine action.
+    OPENRECEIVE_ROUTES = {
+      "OpenReceive::CheckoutsController#prepare" => "checkout.prepare",
+      "OpenReceive::CheckoutsController#create" => "checkout.create",
+      "OpenReceive::PaymentsController#check" => "payment.check",
+      "OpenReceive::SwapsController#quote" => "swap.quote",
+      "OpenReceive::SwapsController#create" => "swap.create",
+      "OpenReceive::SwapsController#status" => "swap.read",
+      "OpenReceive::SwapsController#refund" => "swap.refund"
+    }.freeze
+    private_constant :OPENRECEIVE_ROUTES
+
     def openreceive_opportunistic_reconcile
-      # The body cap runs FIRST, matching the JS handler's dispatch order: an
-      # anonymous oversized POST is refused without a database read, without
-      # claiming the reconcile gate, and without triggering a wallet scan. The
-      # read is memoized, so the action reuses it.
-      openreceive_raw_body
+      # The cheap request checks run FIRST, matching the JS handler's dispatch
+      # order: the body cap, then Sec-Fetch-Site, content type, JSON parse,
+      # declared fields and the reference. An anonymous garbage POST is
+      # refused without a database read, without claiming the reconcile gate,
+      # and without triggering a wallet scan. The read is memoized, so the
+      # action reuses it.
+      raw_body = openreceive_raw_body
+      route = OPENRECEIVE_ROUTES["#{self.class.name}##{action_name}"]
+      Server::RequestHandler.precheck!(raw_body: raw_body, request: request, route: route) unless route.nil?
       @openreceive_reconcile_pass = OpenReceive.maybe_reconcile!
       yield
     end
