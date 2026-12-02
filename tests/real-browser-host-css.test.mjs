@@ -185,8 +185,13 @@ function snapshot(root) {
       ? document.querySelector("openreceive-checkout")?.shadowRoot
       : document.querySelector("[data-openreceive-root][data-openreceive-checkout]");
   if (!scope) return { missing: true, nodes: [] };
+  // A screen-reader-only label is never drawn, so the host's inherited text
+  // colour on it changes nothing the payer sees.
   const nodes = [...scope.querySelectorAll("*")].filter(
-    (node) => !(node instanceof HTMLStyleElement) && !(node instanceof HTMLScriptElement),
+    (node) =>
+      !(node instanceof HTMLStyleElement) &&
+      !(node instanceof HTMLScriptElement) &&
+      !node.classList.contains("sr-only"),
   );
   return {
     missing: false,

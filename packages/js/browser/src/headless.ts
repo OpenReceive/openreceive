@@ -63,6 +63,8 @@ export {
   assertDisplayInvoice,
   BrowserRequestError,
   copyInvoice,
+  copyTextToClipboard,
+  countdownAnnouncementDue,
   createBlockExplorerUrl,
   createCheckoutController,
   createCheckoutSnapshotFromInvoice,
@@ -99,6 +101,7 @@ export {
 } from "./internal/checkout.ts";
 export type { DetailLinkKind } from "./internal/checkout-links.ts";
 export { openCheckoutModal } from "./internal/checkout-modal.ts";
+export { focusCheckoutStep } from "./internal/step-focus.ts";
 export { revealOpenedPanel } from "./internal/reveal-panel.ts";
 export {
   mergeAttemptIntoCheckout,

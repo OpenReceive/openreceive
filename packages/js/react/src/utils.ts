@@ -1,4 +1,4 @@
-import type { BrowserLogContext } from "@openreceive/browser/headless";
+import { type BrowserLogContext, copyTextToClipboard } from "@openreceive/browser/headless";
 import type * as React from "react";
 
 export function joinClassNames(...values: readonly (string | undefined)[]): string | undefined {
@@ -36,13 +36,15 @@ export function selectAllInputHandlers(): {
   };
 }
 
+/**
+ * The clipboard API, then the selection-based copy where that API is missing
+ * or refuses: the same path the element's copy buttons take.
+ */
 export async function copyText(
   text: string,
   clipboard?: Pick<Clipboard, "writeText">,
 ): Promise<void> {
-  const target = clipboard ?? globalThis.navigator?.clipboard;
-  if (target === undefined) throw new Error("Clipboard API is unavailable.");
-  await target.writeText(text);
+  await copyTextToClipboard(text, clipboard);
 }
 
 export function getCheckoutLogContext(data: {

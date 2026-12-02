@@ -5,7 +5,10 @@ import {
   type CheckoutInvoiceSnapshot,
   type CheckoutSnapshot,
   type CheckoutState,
+  checkoutLabels,
   copyInvoice,
+  copyTextToClipboard,
+  countdownAnnouncementDue,
   createCheckoutActionEvent,
   createCheckoutController,
   createCheckoutErrorEvent,
@@ -20,6 +23,7 @@ import {
   createThemeChangeEvent,
   deriveStatus,
   enterCheckoutResumePath,
+  focusCheckoutStep,
   getSwapRefundFormError,
   loadPayTutorialImages,
   OPENRECEIVE_CHECKOUT_DATA_SELECTORS,
@@ -40,6 +44,7 @@ import {
   parsePaymentMethod,
   parseResolvedTheme,
   parseThemePreference,
+  payerErrorMessage,
   paymentMethods,
   resolveWizardSelection,
   revealOpenedPanel,
@@ -177,6 +182,19 @@ export function defineElements(options: DefineElementsOptions = {}): void {
     private refundAddressDraftFocused = false;
     private refundAddressDraftSelectionStart: number | null = null;
     private refundAddressDraftSelectionEnd: number | null = null;
+    /** A refund review or confirmation is in flight; its button stays locked. */
+    private refundSubmitting = false;
+    /** Why the last refund request failed, shown under the address field. */
+    private refundError: string | undefined;
+    /** The step (`data-openreceive-step`) last on screen; see focusCheckoutStep. */
+    private stepOnScreen: string | undefined;
+    /**
+     * The one live region that survives every rebuild of the shadow tree: it
+     * reads swap status changes and a few countdown marks, never every tick.
+     */
+    private announcer: HTMLElement | undefined;
+    /** `attemptId|label` of the swap status last on screen. */
+    private swapStatusOnScreen: string | undefined;
     /** Tutorial provider whose dialog was last focused, so re-renders don't re-steal focus. */
     private focusedTutorialProviderId: string | null = null;
     /** Undoes what `openCheckoutModal` set up for the open walkthrough. */
@@ -590,6 +608,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
     render() {
       this.captureRefundAddressDraft();
       const pickerFocus = this.capturePickerFocus();
+      const focusWasInside = (this.shadowRoot?.activeElement ?? null) !== null;
       const invoiceAttr = this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.invoice);
       const deferredReady =
         this.isCreateMode() &&
@@ -614,7 +633,11 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           });
           return;
         }
-        this.replaceChildren();
+        // Nothing to show yet: clear the rendered checkout, which lives in the
+        // shadow root. The light DOM belongs to the host (slot="order"
+        // content); a wrapper that inserts the element before setting its
+        // attributes (Angular) would otherwise lose that content here.
+        this.shadowRoot?.replaceChildren();
         return;
       }
 
@@ -708,6 +731,8 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           ...(this.session.wizardError === undefined
             ? {}
             : { wizardError: this.session.wizardError }),
+          refundSubmitting: this.refundSubmitting,
+          ...(this.refundError === undefined ? {} : { refundError: this.refundError }),
         },
         ...(this.lastCheckoutState === undefined ? {} : { liveState: this.lastCheckoutState }),
       });
@@ -758,6 +783,63 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       this.bindWizard(root, invoice, options.logger);
       this.restorePickerFocus(root, pickerFocus);
       this.renderSwapQrCodes(root);
+      this.attachAnnouncer(root);
+      this.announceSwapStatus();
+      // A new step takes focus when the payer was working in the checkout; the
+      // open walkthrough keeps it. Focus a rebuild dropped lands on the step
+      // too, rather than at the top of the page.
+      if (this.activeTutorialProviderId === null) {
+        const dropped = focusWasInside && root.activeElement === null;
+        this.stepOnScreen = focusCheckoutStep(
+          root,
+          dropped ? undefined : this.stepOnScreen,
+          focusWasInside,
+        );
+      }
+    }
+
+    private attachAnnouncer(root: ShadowRoot): void {
+      if (this.announcer === undefined) {
+        const node = root.ownerDocument.createElement("span");
+        node.setAttribute("part", "announcer");
+        node.className = orClasses.srOnly;
+        node.setAttribute("role", "status");
+        node.setAttribute("aria-live", "polite");
+        node.setAttribute("aria-atomic", "true");
+        this.announcer = node;
+      }
+      root.append(this.announcer);
+    }
+
+    /** Read `text` out once, politely. Cleared first so a repeat is read again. */
+    private announce(text: string): void {
+      const node = this.announcer;
+      if (node === undefined) return;
+      node.textContent = "";
+      globalThis.setTimeout(() => {
+        if (this.announcer === node) node.textContent = text;
+      }, 100);
+    }
+
+    /** A swap that moved on (waiting, confirming, converting…) is read out. */
+    private announceSwapStatus(): void {
+      const swapInvoice = this.selectedSwapAsset === null ? undefined : this.currentSwapInvoice();
+      const display =
+        swapInvoice === undefined
+          ? undefined
+          : createSwapDisplayModel(swapInvoice, { resumable: this.isResumable() });
+      const previous = this.swapStatusOnScreen;
+      this.swapStatusOnScreen =
+        display === undefined ? undefined : `${display.attemptId}|${display.providerStateLabel}`;
+      if (
+        display === undefined ||
+        previous === undefined ||
+        previous === this.swapStatusOnScreen ||
+        !previous.startsWith(`${display.attemptId}|`)
+      ) {
+        return;
+      }
+      this.announce(display.providerStateLabel);
     }
 
     /**
@@ -977,7 +1059,8 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         previous.terminal === next.terminal &&
         previous.paid === next.paid &&
         previous.expires_at === next.expires_at &&
-        previous.swap?.provider_state === next.swap?.provider_state
+        previous.swap?.provider_state === next.swap?.provider_state &&
+        previous.swap?.attention_reason === next.swap?.attention_reason
       );
     }
 
@@ -989,6 +1072,9 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       const countdown = root.querySelector('[part="countdown"] strong');
       if (countdown !== null && model.countdownLabel !== undefined) {
         countdown.textContent = model.countdownLabel;
+        if (countdownAnnouncementDue(model.expires_in_seconds ?? 0)) {
+          this.announce(`${model.countdownPrefix} ${model.countdownLabel}`);
+        }
       }
       const swapInvoice = this.currentSwapInvoice();
       if (swapInvoice !== undefined) {
@@ -996,6 +1082,9 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         const swapCountdown = root.querySelector('[part="swap-countdown"]');
         if (swapCountdown !== null && display !== undefined) {
           swapCountdown.textContent = display.countdownLabel;
+          if (countdownAnnouncementDue(display.expiresInSeconds)) {
+            this.announce(`${checkoutLabels.swapCountdownPrefix} ${display.countdownLabel}`);
+          }
         }
       }
     }
@@ -1193,8 +1282,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         button.addEventListener("click", () => {
           const value = button.getAttribute(OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapCopy);
           if (value === null) return;
-          void globalThis.navigator?.clipboard
-            ?.writeText(value)
+          void copyTextToClipboard(value)
             .then(() => showElementCopyFeedback(button))
             .catch((error) => this.dispatchError(error));
         });
@@ -1203,6 +1291,24 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       root.querySelectorAll(OPENRECEIVE_PAYMENT_WIZARD_SELECTORS.swapRefundForm).forEach((form) => {
         const input = form.querySelector(OPENRECEIVE_PAYMENT_WIZARD_SELECTORS.swapRefundAddress);
         const errorEl = form.querySelector(OPENRECEIVE_PAYMENT_WIZARD_SELECTORS.swapRefundError);
+        const submitButton = form.querySelector('button[type="submit"]');
+        // The confirm step holds the reviewed address in the field's own
+        // value attribute; an address edited away from it is reviewed again.
+        const staged =
+          form.getAttribute(OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundConfirm) === "true" &&
+          input instanceof HTMLInputElement
+            ? input.defaultValue.trim()
+            : undefined;
+        const confirming = () =>
+          staged !== undefined &&
+          input instanceof HTMLInputElement &&
+          input.value.trim() === staged;
+        const syncSubmitLabel = () => {
+          if (!(submitButton instanceof HTMLButtonElement) || this.refundSubmitting) return;
+          submitButton.textContent = confirming()
+            ? checkoutLabels.confirmRefund
+            : checkoutLabels.reviewRefundAddress;
+        };
         const payInAsset =
           form.getAttribute(OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundPayInAsset) ?? "";
         const networkLabel =
@@ -1235,6 +1341,8 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           }
           input.addEventListener("input", () => {
             this.refundAddressDraft = input.value;
+            this.refundError = undefined;
+            syncSubmitLabel();
             const address = input.value.trim();
             if (address.length === 0) {
               setRefundAddressError(undefined);
@@ -1253,16 +1361,20 @@ export function defineElements(options: DefineElementsOptions = {}): void {
             const end = this.refundAddressDraftSelectionEnd ?? input.value.length;
             input.setSelectionRange(start, end);
           }
-          const restoredError = validateRefundAddress(input.value.trim(), false);
+          syncSubmitLabel();
+          const restoredError =
+            this.refundError ?? validateRefundAddress(input.value.trim(), false);
           if (restoredError !== undefined) setRefundAddressError(restoredError);
         }
         form.addEventListener("submit", (event) => {
           event.preventDefault();
+          // One request at a time: Enter pressed twice, or a second click
+          // before the first answer, must not post the refund twice.
+          if (this.refundSubmitting) return;
           const attemptId = form.getAttribute(OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundForm);
           const refundAllowed =
             form.getAttribute(OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundAllowed) === "true";
-          const confirm =
-            form.getAttribute(OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.swapRefundConfirm) === "true";
+          const confirm = confirming();
           const refundAddress = input instanceof HTMLInputElement ? input.value.trim() : "";
           if (attemptId === null || !refundAllowed) return;
           const error = validateRefundAddress(refundAddress, true);
@@ -1359,6 +1471,21 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         });
       }
       if (this.activeTutorialProviderId === null) {
+        // Closed: focus goes back to the button that opened the walkthrough.
+        const opener = this.focusedTutorialProviderId;
+        if (opener !== null && this.closeTutorialModal !== undefined) {
+          [
+            ...root.querySelectorAll<HTMLElement>(
+              OPENRECEIVE_PAYMENT_WIZARD_SELECTORS.providerTutorial,
+            ),
+          ]
+            .find(
+              (button) =>
+                button.getAttribute(OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.providerTutorial) ===
+                opener,
+            )
+            ?.focus({ preventScroll: true });
+        }
         this.focusedTutorialProviderId = null;
         this.closeTutorialModal?.();
         this.closeTutorialModal = undefined;
@@ -1377,16 +1504,40 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       if (controller === undefined) return;
 
       const action = this.session.capture();
+      this.refundSubmitting = true;
+      this.refundError = undefined;
+      // Locked in place rather than by a rebuild, so the button keeps the
+      // focus it has; a poll that rebuilds meanwhile draws it locked too.
+      const button = this.shadowRoot?.querySelector(
+        `${OPENRECEIVE_PAYMENT_WIZARD_SELECTORS.swapRefundForm} button[type="submit"]`,
+      );
+      if (button instanceof HTMLButtonElement) {
+        button.setAttribute("aria-disabled", "true");
+        button.textContent = checkoutLabels.submitting;
+      }
       try {
         const invoice = confirm
           ? await controller.confirmSwapRefund({ attemptId, refundAddress })
           : await controller.stageSwapRefund({ attemptId, refundAddress });
         if (!action.isCurrent() || this.controller !== controller) return;
+        this.refundSubmitting = false;
         this.startedSwapInvoice = invoice;
         this.dismissedSwapInvoiceId = null;
         this.render();
       } catch (error) {
-        if (action.isCurrent() && this.controller === controller) this.dispatchError(error);
+        if (!action.isCurrent() || this.controller !== controller) return;
+        this.refundSubmitting = false;
+        // Under the field, in the payer's words; the original still reaches
+        // the host's openreceive-error listener.
+        this.refundError = payerErrorMessage(error, checkoutLabels.paymentRequestFailed, {
+          action: confirm ? "swap.refund.confirm" : "swap.refund.review",
+          ...(options.logger === undefined ? {} : { logger: options.logger }),
+        });
+        this.render();
+        this.dispatchError(error);
+      } finally {
+        // A checkout that moved on under the request leaves no locked button.
+        this.refundSubmitting = false;
       }
     }
 

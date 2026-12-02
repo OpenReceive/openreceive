@@ -122,9 +122,10 @@ async function axeHits(page, scopeSelector) {
   }, scopeSelector);
 }
 
-async function open(browser, surface, theme, { minimums = false } = {}) {
+async function open(browser, surface, theme, { minimums = false, refund = false } = {}) {
   const lab = await createLab();
   lab.stack.addOrder(REFERENCE, ORDER);
+  if (refund) lab.stack.swapProvider.forceRefundRequired("SOL_SOL");
   const tab = await openTab(browser, lab, {
     viewport: { width: 520, height: 1000 },
     colorScheme: theme,
@@ -220,7 +221,134 @@ async function screens(browser, surface, theme) {
   } finally {
     await visit.close();
   }
+
+  // The refund screens. Their callouts drew warning- and error-coloured words
+  // on their own pale tint: 1.69 to 2.87:1 in the light theme.
+  visit = await open(browser, surface, theme, { refund: true });
+  try {
+    await visit.scope.getByRole("button", { name: /^SOL/ }).first().click();
+    await visit.scope
+      .getByRole("button", { name: /^Continue/ })
+      .first()
+      .click();
+    const address = visit.scope.getByRole("textbox", { name: /refund address/i }).first();
+    await address.waitFor({ state: "visible", timeout: 30_000 });
+    await check("the refund form", visit);
+    for (const hit of await refundContrast(visit.tab.page, surface.scope)) {
+      found.push(`the refund form: ${hit}`);
+    }
+    // A wrong address shows its inline error, which must be readable too.
+    await address.fill("not-a-solana-address");
+    await address.blur();
+    await visit.scope
+      .getByRole("alert")
+      .filter({ hasText: /address/i })
+      .first()
+      .waitFor({ state: "visible", timeout: 10_000 });
+    await check("the refund form with an error", visit);
+    for (const hit of await refundContrast(visit.tab.page, surface.scope)) {
+      found.push(`the refund form with an error: ${hit}`);
+    }
+    await address.fill(SOLANA_REFUND);
+    await visit.scope
+      .getByRole("button", { name: /Review refund address/i })
+      .first()
+      .click();
+    await visit.scope
+      .getByRole("button", { name: /^Confirm refund/i })
+      .first()
+      .waitFor({ state: "visible", timeout: 10_000 });
+    await check("the refund confirmation", visit);
+    for (const hit of await refundContrast(visit.tab.page, surface.scope)) {
+      found.push(`the refund confirmation: ${hit}`);
+    }
+  } finally {
+    await visit.close();
+  }
   return found;
+}
+
+const SOLANA_REFUND = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+
+/**
+ * The refund screen's own colours, measured directly: every text node against
+ * the background it sits on (4.5:1), and the address field's border against
+ * the card around it (3:1, WCAG 1.4.11). axe skips text it cannot resolve a
+ * background for, and never measures a border.
+ */
+async function refundContrast(page, scopeSelector) {
+  return page.evaluate((selector) => {
+    const host = document.querySelector(selector);
+    const root = host?.shadowRoot ?? host;
+    if (root === null || root === undefined) return ["no checkout"];
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const paint = canvas.getContext("2d", { willReadFrequently: true });
+    const rgba = (color) => {
+      paint.clearRect(0, 0, 1, 1);
+      paint.fillStyle = "#000";
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    const over = (top, bottom) => [
+      top[0] * top[3] + bottom[0] * (1 - top[3]),
+      top[1] * top[3] + bottom[1] * (1 - top[3]),
+      top[2] * top[3] + bottom[2] * (1 - top[3]),
+      1,
+    ];
+    const background = (node) => {
+      const layers = [];
+      for (let at = node; at !== null; at = at.parentElement ?? at.getRootNode().host ?? null) {
+        if (!(at instanceof Element)) break;
+        const color = rgba(getComputedStyle(at).backgroundColor);
+        if (color[3] > 0) layers.push(color);
+        if (color[3] === 1) break;
+      }
+      return layers.reduceRight((under, layer) => over(layer, under), [255, 255, 255, 1]);
+    };
+    const luminance = ([r, g, b]) => {
+      const channel = (value) => {
+        const c = value / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    };
+    const ratio = (a, b) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const panel = root.querySelector('[part="swap-panel"], section');
+    if (panel === null) return ["no swap panel"];
+    const found = [];
+    for (const node of panel.querySelectorAll("*")) {
+      const hasText = [...node.childNodes].some(
+        (child) => child.nodeType === 3 && child.textContent.trim() !== "",
+      );
+      if (!hasText || node.closest("[hidden]") !== null) continue;
+      const style = getComputedStyle(node);
+      if (style.visibility === "hidden" || style.display === "none") continue;
+      const bg = background(node);
+      const fg = over(rgba(style.color), bg);
+      const value = ratio(fg, bg);
+      if (value < 4.5) {
+        found.push(
+          `"${node.textContent.trim().slice(0, 40)}" is ${value.toFixed(2)}:1 (${style.color})`,
+        );
+      }
+    }
+    const input = panel.querySelector('form input:not([type="hidden"])');
+    if (input !== null) {
+      const style = getComputedStyle(input);
+      const around = background(input.parentElement);
+      const border = over(rgba(style.borderTopColor), around);
+      const value = ratio(border, around);
+      if (value < 3) found.push(`the refund address border is ${value.toFixed(2)}:1`);
+    }
+    return found;
+  }, scopeSelector);
 }
 
 for (const engine of requestedEngines()) {

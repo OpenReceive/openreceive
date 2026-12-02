@@ -98,6 +98,13 @@ export const OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES = {
   orderDescription: "data-openreceive-order-description",
   theme: "data-openreceive-theme",
   themeToggle: "data-openreceive-theme-toggle",
+  /**
+   * The heading or primary action that takes keyboard focus when its step
+   * opens. The value names the step; focus moves only when it changes, and
+   * only when focus was already inside the checkout, so a poll never pulls
+   * focus from the page around it.
+   */
+  step: "data-openreceive-step",
 } as const;
 export const OPENRECEIVE_CHECKOUT_DATA_SELECTORS = attributeSelectors(
   OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES,

@@ -13,6 +13,7 @@ export {
 } from "./checkout-ticker.ts";
 // ./checkout-format.ts — display formatting.
 export {
+  countdownAnnouncementDue,
   deriveCheckoutStateLabels,
   escapeHtml,
   formatAmountCaption,
@@ -71,6 +72,7 @@ export {
 // ./checkout-actions.ts — QR, copy
 export {
   copyInvoice,
+  copyTextToClipboard,
   createQrPayloadSvg,
   createQrPngDataUrl,
   createQrSvg,

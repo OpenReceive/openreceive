@@ -22,11 +22,13 @@ import { useCheckoutSession } from "./checkout-session.ts";
 import {
   CopyInvoiceButton,
   InvoiceSummary,
+  LiveAnnouncer,
   PaymentState,
   QRCode,
   SatsDetail,
   WaitingState,
 } from "./components.ts";
+import { useStepFocus } from "./hooks.ts";
 import { ThemeToggle, useTheme } from "./theme.ts";
 import { TransactionDetails } from "./transaction-details.ts";
 import type { CheckoutProps } from "./types.ts";
@@ -454,6 +456,8 @@ function CheckoutView(
   // refund (through the hook's controller) and the swap quote and start
   // (through the wizard). A bearer-token app needs all of them authorized.
   const hostFetch = fetchProp ?? createFetch;
+  const rootRef = React.useRef<HTMLElement | null>(null);
+  useStepFocus(rootRef);
   const checkoutModel = useCheckout({
     checkout,
     logger,
@@ -539,6 +543,7 @@ function CheckoutView(
     "section",
     {
       ...sectionProps,
+      ref: rootRef,
       className: joinClassNames(className, orClasses.root, classNames?.root),
       [OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.root]: "",
       [OPENRECEIVE_STYLE_ROOT_ATTRIBUTE]: "",
@@ -632,6 +637,18 @@ function CheckoutView(
                   statusDetail: checkoutModel.statusDetail,
                   settled,
                   className: classNames?.waiting,
+                  ...(settled ? { step: "paid" } : {}),
+                }),
+                // The invoice countdown, read at a few marks rather than never
+                // (it sits outside every live region) or every second.
+                React.createElement(LiveAnnouncer, {
+                  key: "announcer",
+                  ...(checkoutModel.countdownLabel === undefined
+                    ? {}
+                    : {
+                        seconds: checkoutModel.expires_in_seconds,
+                        countdownText: `${checkoutModel.countdownPrefix} ${checkoutModel.countdownLabel}`,
+                      }),
                 }),
                 checkoutModel.countdownLabel === undefined
                   ? null
@@ -698,6 +715,7 @@ function CheckoutView(
                               type: "button",
                               className: orClasses.btn,
                               onClick: onStartOver,
+                              ...stepAttribute("expired"),
                             },
                             checkoutLabels.startOver,
                           ),
@@ -711,6 +729,7 @@ function CheckoutView(
                         },
                         React.createElement(CopyButton, {
                           key: "copy-invoice",
+                          ...stepAttribute(`lightning:${checkoutModel.invoice_id}`),
                           invoice: checkoutModel.invoice,
                           copyInvoice: checkoutModel.copyInvoice,
                           onError,
@@ -778,4 +797,13 @@ function CheckoutView(
       ],
     ],
   );
+}
+
+/**
+ * Marks a control as its step's focus target (see useStepFocus). Spread, so a
+ * host's own Button or CopyButton component receives it like any other
+ * attribute and may pass it to its DOM button.
+ */
+function stepAttribute(step: string): Record<string, string> {
+  return { [OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step]: step };
 }

@@ -6,7 +6,7 @@ import {
   resolveTransactionDetailRows,
 } from "@openreceive/browser/headless";
 import * as React from "react";
-import { ClipboardIcon } from "./components.ts";
+import { ClipboardIcon, CopiedIcon } from "./components.ts";
 import { useTransientValue } from "./hooks.ts";
 import { copyText, joinClassNames } from "./utils.ts";
 
@@ -117,6 +117,6 @@ function TransactionDetailCopyButton(props: {
           .catch((error) => props.onError?.(error));
       },
     },
-    React.createElement(ClipboardIcon),
+    React.createElement(copied ? CopiedIcon : ClipboardIcon),
   );
 }

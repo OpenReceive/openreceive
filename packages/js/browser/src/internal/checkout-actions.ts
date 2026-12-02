@@ -88,6 +88,21 @@ export async function copyInvoice(options: CopyInvoiceOptions): Promise<void> {
   );
 }
 
+/**
+ * Copy any value the checkout shows (a deposit address, an amount, a txid) the
+ * way {@link copyInvoice} copies the invoice: the clipboard API first, and the
+ * selection-based copy command where that API is missing or refuses (a page on
+ * plain http, some in-app browsers). Rejects only when both fail, with the
+ * clipboard API's own error. Every copy button in both renderers goes through
+ * here, so none of them is the one that silently does nothing.
+ */
+export async function copyTextToClipboard(
+  text: string,
+  clipboard?: Pick<Clipboard, "writeText">,
+): Promise<void> {
+  await writeToClipboard(text, clipboard);
+}
+
 async function writeToClipboard(
   text: string,
   injected: Pick<Clipboard, "writeText"> | undefined,
@@ -110,7 +125,12 @@ function copyBySelection(text: string): boolean {
   const page = globalThis.document;
   if (page?.body === undefined || page.body === null) return false;
   if (typeof page.execCommand !== "function") return false;
-  const focused = page.activeElement as HTMLElement | null;
+  // The button the payer pressed, which may sit inside a shadow root: the
+  // document only reports the host.
+  let focused = page.activeElement as HTMLElement | null;
+  while (focused?.shadowRoot?.activeElement) {
+    focused = focused.shadowRoot.activeElement as HTMLElement;
+  }
   const field = page.createElement("textarea");
   field.value = text;
   // Read-only, so a phone doesn't open its keyboard for it.
@@ -126,7 +146,7 @@ function copyBySelection(text: string): boolean {
     return false;
   } finally {
     field.remove();
-    focused?.focus?.();
+    focused?.focus?.({ preventScroll: true });
   }
 }
 

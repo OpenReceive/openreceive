@@ -9,6 +9,8 @@ import {
   createSwapUnavailableModel,
   createTransactionDetails,
   currentCheckoutUrl,
+  OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES,
+  payerErrorMessage,
   type DetailLinkKind,
   getSwapRefundFormError,
   orClasses,
@@ -19,7 +21,7 @@ import {
   type UnixSeconds,
 } from "@openreceive/browser/headless";
 import * as React from "react";
-import { ClipboardIcon, WaitingState } from "./components.ts";
+import { ClipboardIcon, CopiedIcon, WaitingState } from "./components.ts";
 import { useTransientValue } from "./hooks.ts";
 import { TransactionDetails } from "./transaction-details.ts";
 import type { SwapOptionDisplay } from "./types.ts";
@@ -105,6 +107,7 @@ export function renderSwapStartError(message: string, onRetry: () => void): Reac
           className: orClasses.btn,
           type: "button",
           onClick: onRetry,
+          [OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step]: "swap-error",
         },
         checkoutLabels.tryAgain,
       ),
@@ -122,6 +125,7 @@ export function renderSwapPreparing(assetLabel: string): React.ReactElement {
       waiting: true,
       statusTitle: checkoutLabels.preparingPaymentAddress,
       statusDetail: checkoutLabels.preparingPaymentAddressDetail.replace("{asset}", assetLabel),
+      step: `swap-preparing:${assetLabel}`,
     }),
   );
 }
@@ -164,6 +168,12 @@ export function renderSwapDepositPanel(options: {
   readonly onError?: (error: unknown) => void;
   readonly onRefund: (attemptId: string, refundAddress: string, confirm: boolean) => Promise<void>;
   readonly onBackToLightning: () => void;
+  /**
+   * The expired screen's one action: a new deposit address for the same coin
+   * (the session's `startSwap`, which never hands an expired attempt back).
+   * Omitted, the expired screen offers only the way back to Lightning.
+   */
+  readonly onNewAddress?: (payInAsset: string) => void;
   /** Does this checkout have a URL to return to? See `refundReturnLabel`. */
   readonly resumable?: boolean;
 }): React.ReactElement | null {
@@ -173,6 +183,11 @@ export function renderSwapDepositPanel(options: {
     ...(options.checkout?.fiat === undefined ? {} : { fiat: options.checkout.fiat }),
   });
   if (display === undefined) return null;
+  // The element that takes focus when this screen opens (useStepFocus).
+  const step = (name: string) => ({
+    [OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step]: `swap-${name}:${display.attemptId}`,
+    tabIndex: -1,
+  });
   const backButton = React.createElement(
     "button",
     {
@@ -189,7 +204,7 @@ export function renderSwapDepositPanel(options: {
     },
     React.createElement(
       "strong",
-      { className: orClasses.swapHeadingTitle },
+      { className: orClasses.swapHeadingTitle, ...step(display.state) },
       display.providerStateLabel,
     ),
     React.createElement(
@@ -213,7 +228,13 @@ export function renderSwapDepositPanel(options: {
       { className: orClasses.swapNetworkWarningContent },
       React.createElement(
         "strong",
-        { className: orClasses.swapHeadingTitle },
+        {
+          className: orClasses.swapHeadingTitle,
+          // The confirm step's focus goes to its Confirm button instead.
+          ...(display.state === "refund_required" && display.refundAddress !== undefined
+            ? {}
+            : step(display.state)),
+        },
         display.providerStateLabel,
       ),
       React.createElement(
@@ -231,6 +252,10 @@ export function renderSwapDepositPanel(options: {
       statusTitle: display.providerStateLabel,
       statusDetail: display.providerStateDetail,
       ...(countdownLabel === undefined ? {} : { countdownLabel }),
+      // The deposit screen's focus goes to its "Pay … to this address" line.
+      ...(display.state === "deposit"
+        ? {}
+        : { step: `swap-${display.state}:${display.attemptId}` }),
     });
 
   if (display.state === "creating") {
@@ -277,6 +302,7 @@ export function renderSwapDepositPanel(options: {
         waiting: false,
         statusTitle: display.providerStateLabel,
         statusDetail: display.providerStateDetail,
+        step: `swap-settled:${display.attemptId}`,
       }),
       highlightRows.length === 0
         ? null
@@ -352,14 +378,34 @@ export function renderSwapDepositPanel(options: {
       {
         className: orClasses.swapPanel,
       },
-      heading,
+      // An expired address is dead: the heading says so, and the one action
+      // is a new address for the same coin. Never the old one again.
       React.createElement(
-        "p",
-        {
-          className: orClasses.swapWarning,
-        },
-        "This payment address expired without a detected payment. Create a new payment address to try again.",
+        "div",
+        { className: orClasses.swapHeading },
+        React.createElement(
+          "strong",
+          { className: orClasses.swapHeadingTitle },
+          display.providerStateLabel,
+        ),
+        React.createElement(
+          "span",
+          { className: orClasses.swapHeadingDetail },
+          display.providerStateDetail,
+        ),
       ),
+      options.onNewAddress === undefined
+        ? null
+        : React.createElement(
+            "button",
+            {
+              className: orClasses.swapNewAddress,
+              type: "button",
+              onClick: () => options.onNewAddress?.(display.payInAsset),
+              [OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step]: `swap-expired:${display.attemptId}`,
+            },
+            checkoutLabels.newPaymentAddress,
+          ),
       renderSwapSupportDetails(display, options),
       backButton,
     );
@@ -435,6 +481,7 @@ export function renderSwapDepositPanel(options: {
         "p",
         {
           className: orClasses.swapInstruction,
+          ...step("deposit"),
         },
         "Pay ",
         React.createElement("strong", null, `${display.depositAmount} ${display.assetLabel}`),
@@ -773,7 +820,7 @@ function SwapCopyButton(props: {
       "aria-label": label,
       title: label,
     },
-    React.createElement(ClipboardIcon),
+    React.createElement(copied ? CopiedIcon : ClipboardIcon),
   );
 }
 
@@ -785,7 +832,9 @@ function renderSwapSupportDetails(
   },
   view: { readonly open?: boolean } = {},
 ): React.ReactElement | null {
-  const rowOptions = { ...options, payInAsset: display.payInAsset };
+  // The tx rows link to an explorer, as the element's do and as the settled
+  // and refund screens here already did.
+  const rowOptions = { ...options, payInAsset: display.payInAsset, kind: "tx" as const };
   const rows = [
     ...(display.depositTxId === undefined
       ? []
@@ -942,6 +991,8 @@ function SwapRefundForm(props: {
     [props.attemptId],
   );
   const [submitting, setSubmitting] = React.useState(false);
+  // Why the last request failed, in the payer's words, under the field.
+  const [submitError, setSubmitError] = React.useState<string | undefined>(undefined);
   const [showAddressError, setShowAddressError] = React.useState(false);
   const address = refundAddress.trim();
   const addressError = getSwapRefundFormError(props.payInAsset, address, props.networkLabel);
@@ -950,24 +1001,36 @@ function SwapRefundForm(props: {
     props.submittedRefundAddress !== undefined &&
     props.submittedRefundAddress === address;
   const disabled = submitting || !props.refundAllowed;
-  const showError = showAddressError && addressError !== undefined;
+  const shownError = showAddressError && addressError !== undefined ? addressError : submitError;
+  const showError = shownError !== undefined;
+  const label = checkoutLabels.refundAddressPlaceholder.replace("{network}", props.networkLabel);
   return React.createElement(
     "form",
     {
       className: orClasses.swapRefund,
       noValidate: true,
+      "aria-busy": submitting ? true : undefined,
       onSubmit: (event) => {
         event.preventDefault();
+        // One request at a time: Enter pressed twice must not post twice.
+        if (submitting) return;
         if (addressError !== undefined || !props.refundAllowed) {
           setShowAddressError(true);
           return;
         }
         setSubmitting(true);
+        setSubmitError(undefined);
         const captured = generation.current;
         void props
           .onRefund(props.attemptId, address, confirm)
           .catch((error) => {
-            if (captured === generation.current) props.onError?.(error);
+            if (captured !== generation.current) return;
+            setSubmitError(
+              payerErrorMessage(error, checkoutLabels.paymentRequestFailed, {
+                action: confirm ? "swap.refund.confirm" : "swap.refund.review",
+              }),
+            );
+            props.onError?.(error);
           })
           .finally(() => {
             if (captured === generation.current) setSubmitting(false);
@@ -1019,29 +1082,38 @@ function SwapRefundForm(props: {
           `Make sure you control this ${props.networkLabel} address. Refunds sent to the wrong address usually cannot be recovered.`,
         )
       : null,
-    React.createElement("input", {
-      // A typed address must reach the server as typed: a phone keyboard
-      // capitalizes the first letter of an empty field, and a Solana address
-      // carries no checksum to catch it.
-      autoCapitalize: "none",
-      autoComplete: "off",
-      autoCorrect: "off",
-      spellCheck: false,
-      "aria-invalid": showError ? true : undefined,
-      className: showError ? orClasses.swapRefundInputInvalid : orClasses.swapRefundInput,
-      onChange: (event) => {
-        const value = event.currentTarget.value;
+    // A label a screen reader reads; the placeholder and the lines above say
+    // the same to everyone else.
+    React.createElement(
+      "label",
+      { className: orClasses.swapRefundField },
+      React.createElement("span", { className: orClasses.srOnly }, label),
+      React.createElement("input", {
+        // A typed address must reach the server as typed: a phone keyboard
+        // capitalizes the first letter of an empty field, and a Solana address
+        // carries no checksum to catch it.
+        name: "refund_address",
+        autoCapitalize: "none",
+        autoComplete: "off",
+        autoCorrect: "off",
+        spellCheck: false,
+        "aria-invalid": showError ? true : undefined,
+        className: showError ? orClasses.swapRefundInputInvalid : orClasses.swapRefundInput,
+        onChange: (event) => {
+          const value = event.currentTarget.value;
 
-        setRefundAddress(value);
-      },
-      onBlur: () => {
-        if (refundAddress.trim().length > 0) setShowAddressError(true);
-      },
-      placeholder: checkoutLabels.refundAddressPlaceholder.replace("{network}", props.networkLabel),
-      required: true,
-      type: "text",
-      value: refundAddress,
-    }),
+          setRefundAddress(value);
+          setSubmitError(undefined);
+        },
+        onBlur: () => {
+          if (refundAddress.trim().length > 0) setShowAddressError(true);
+        },
+        placeholder: label,
+        required: true,
+        type: "text",
+        value: refundAddress,
+      }),
+    ),
     showError
       ? React.createElement(
           "p",
@@ -1049,15 +1121,24 @@ function SwapRefundForm(props: {
             className: orClasses.swapRefundError,
             role: "alert",
           },
-          addressError,
+          shownError,
         )
       : null,
     React.createElement(
       "button",
       {
         className: orClasses.btn,
-        disabled,
+        // aria-disabled while a request is in flight, not disabled: a disabled
+        // button drops the focus it holds. The submit handler refuses a second
+        // request either way.
+        disabled: !props.refundAllowed,
+        "aria-disabled": disabled ? true : undefined,
         type: "submit",
+        ...(confirm
+          ? {
+              [OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.step]: `swap-refund-confirm:${props.attemptId}`,
+            }
+          : {}),
       },
       submitting
         ? checkoutLabels.submitting

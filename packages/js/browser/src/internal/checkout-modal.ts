@@ -11,10 +11,13 @@ type CloseWatcherConstructor = new () => CloseWatcherLike;
 
 /**
  * Open `overlay` (the modal's backdrop; its first child is the box): focus it,
- * bring the box into view, and let Android's Back close it. Returns the
- * cleanup to run when the modal closes, by whatever route.
+ * keep Tab inside it, bring the box into view, and let Android's Back close it.
+ * Returns the cleanup to run when the modal closes, by whatever route.
  *
  * - Focus moves in without scrolling the page.
+ * - Tab and Shift+Tab cycle through the dialog's own controls and never reach
+ *   the page behind it. The active element is read from the overlay's own
+ *   root, so the trap holds inside the custom element's shadow root too.
  * - The box is scrolled into view when it is off the screen. Chrome 124, and
  *   any engine that still treats the checkout's size container as the
  *   containing block of a fixed overlay, centred it in the whole checkout
@@ -36,17 +39,46 @@ export function openCheckoutModal(overlay: HTMLElement, close: () => void): () =
       box.scrollIntoView({ block: "center" });
     }
   }
+  const trap = (event: KeyboardEvent) => trapModalTab(overlay, event);
+  overlay.addEventListener("keydown", trap);
+  const untrap = () => overlay.removeEventListener("keydown", trap);
   const Watcher = (globalThis as { CloseWatcher?: CloseWatcherConstructor }).CloseWatcher;
-  if (typeof Watcher !== "function") return () => {};
+  if (typeof Watcher !== "function") return untrap;
   let watcher: CloseWatcherLike;
   try {
     watcher = new Watcher();
   } catch {
-    return () => {};
+    return untrap;
   }
   watcher.onclose = close;
   return () => {
+    untrap();
     watcher.onclose = null;
     watcher.destroy();
   };
+}
+
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+function trapModalTab(overlay: HTMLElement, event: KeyboardEvent): void {
+  if (event.key !== "Tab") return;
+  const focusables = Array.from(overlay.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (element) => !element.hasAttribute("disabled") && element.closest("[hidden]") === null,
+  );
+  if (focusables.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const first = focusables[0] as HTMLElement;
+  const last = focusables[focusables.length - 1] as HTMLElement;
+  const root = overlay.getRootNode() as Document | ShadowRoot;
+  const active = root.activeElement;
+  const inside = active !== null && overlay.contains(active);
+  if (event.shiftKey && (!inside || active === first || active === overlay)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (!inside || active === last)) {
+    event.preventDefault();
+    first.focus();
+  }
 }

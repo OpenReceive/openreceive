@@ -31,6 +31,11 @@ export const checkoutLabels = {
     Record<string, string>
   >,
   countdownPrefix: "Invoice expires in",
+  /**
+   * What a screen reader hears for the swap deposit's countdown, which shows
+   * the time alone. Announced at a few marks, never every second.
+   */
+  swapCountdownPrefix: "Address expires in",
   startOver: "Start over",
   wizardTitle: "Pay this invoice",
   wizardSubtitle: "Choose how you want to pay.",
@@ -127,6 +132,15 @@ export const checkoutLabels = {
   preparingPaymentAddress: "Preparing payment address",
   preparingPaymentAddressDetail: "Getting your {asset} payment address…",
   createPaymentAddress: "Create {asset} ({network}) payment address",
+  /** The one action on an expired swap: a fresh deposit address for the same coin. */
+  newPaymentAddress: "New payment address",
+  /**
+   * The swap's status could not be read for a while (the checkout's own
+   * `swap_status_unavailable`). The poll keeps going, so the line says so and
+   * nothing more; it clears itself on the next good answer.
+   */
+  swapStatusUnavailableTitle: "Status unavailable",
+  swapStatusUnavailableDetail: "Retrying…",
   paymentBreakdown: "Payment breakdown",
   youSend: "You send",
   swapAndNetworkFees: "Swap + network fees",

@@ -43,6 +43,7 @@ import {
 } from "@openreceive/browser/headless";
 import * as React from "react";
 import { useCheckoutSession } from "./checkout-session.ts";
+import { LiveAnnouncer } from "./components.ts";
 import { useTickingUnixSeconds } from "./hooks.ts";
 import { ProviderTutorialModal, renderProviderOpenAction } from "./provider-tutorial.ts";
 import {
@@ -419,6 +420,13 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
           ...(props.resumable === undefined ? {} : { resumable: props.resumable }),
         })?.state;
   const refundOwed = activeSwapState === "refund_required";
+  // While a new address is being made for an expired one (or that start
+  // failed), the dead panel gives way to "Preparing" or the error.
+  const shownSwapForAsset =
+    activeSwapState === "expired" &&
+    (swapStartingAsset === selectedSwapAsset || swapStartError !== undefined)
+      ? undefined
+      : activeSwapForAsset;
   // Any of the three refund states: they all carry the louder "Save this before
   // you go" callout, and the quiet note below would be the same copy row on the
   // same screen twice.
@@ -434,14 +442,37 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
   });
 
   if (selectedSwapAsset !== null) {
+    const shownDisplay =
+      shownSwapForAsset === undefined
+        ? undefined
+        : createSwapDisplayModel(shownSwapForAsset, {
+            ...(now === undefined ? {} : { now }),
+          });
     return React.createElement(
       "div",
       {
         className: joinClassNames(orClasses.wizard, props.className),
       },
+      // Mounted for as long as the swap is on screen, so its words are read:
+      // a status that moved on, and the deposit countdown at a few marks.
+      React.createElement(LiveAnnouncer, {
+        key: "announcer",
+        ...(shownDisplay === undefined
+          ? {}
+          : {
+              attemptKey: shownDisplay.attemptId,
+              status: shownDisplay.providerStateLabel,
+              ...(shownDisplay.state === "deposit"
+                ? {
+                    seconds: shownDisplay.expiresInSeconds,
+                    countdownText: `${checkoutLabels.swapCountdownPrefix} ${shownDisplay.countdownLabel}`,
+                  }
+                : {}),
+            }),
+      }),
       React.createElement(
         "div",
-        { className: orClasses.wizardBody },
+        { key: "body", className: orClasses.wizardBody },
         refundOwed
           ? null
           : renderWizardBackBreadcrumb(
@@ -455,14 +486,14 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
           {
             className: orClasses.wizardResults,
           },
-          swapStartError !== undefined && activeSwapForAsset === undefined
+          swapStartError !== undefined && shownSwapForAsset === undefined
             ? renderSwapStartError(swapStartError, () => {
                 autoSwapAttemptedRef.current.delete(selectedSwapAsset);
                 void startSwap(selectedSwapAsset);
               })
-            : activeSwapForAsset !== undefined
+            : shownSwapForAsset !== undefined
               ? renderSwapDepositPanel({
-                  invoice: activeSwapForAsset,
+                  invoice: shownSwapForAsset,
                   checkout,
                   now,
                   encoder: props.qrEncoder,
@@ -470,9 +501,12 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
                   logger: props.logger,
                   onError: props.onError,
                   onRefund: refundSwap,
+                  onNewAddress: (payInAsset) => {
+                    void startSwap(payInAsset);
+                  },
                   ...(props.resumable === undefined ? {} : { resumable: props.resumable }),
                   onBackToLightning: () => {
-                    setDismissedSwapInvoiceId(activeSwapForAsset.invoice_id);
+                    setDismissedSwapInvoiceId(shownSwapForAsset.invoice_id);
                     clearSwapFocus();
                     // Ensure the Lightning invoice is ready (reuse or remint).
                     void props.onRequestLightning?.();
@@ -681,6 +715,9 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
                           logger: props.logger,
                           onError: props.onError,
                           onRefund: refundSwap,
+                          onNewAddress: (payInAsset) => {
+                            void startSwap(payInAsset);
+                          },
                           ...(props.resumable === undefined ? {} : { resumable: props.resumable }),
                           onBackToLightning: () => {
                             setDismissedSwapInvoiceId(activeSwapForRoute.invoice_id);
