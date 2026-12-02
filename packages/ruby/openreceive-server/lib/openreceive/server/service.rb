@@ -331,8 +331,11 @@ module OpenReceive
         asset = parse_pay_in_asset(data["pay_in_asset"])
         amount_msats, = validating_input { resolve_amount(data.fetch("amount")) }
         provider = select_provider(asset)
-        quote = stringify(call_provider(provider, :quote,
-          "pay_in_asset" => asset, "invoice_amount_msats" => amount_msats))
+        # A provider outage or 429 on quote is the same retryable 503 as on
+        # every other provider call, never the opaque 500.
+        quote = stringify(through_provider do
+          call_provider(provider, :quote, "pay_in_asset" => asset, "invoice_amount_msats" => amount_msats)
+        end)
         {
           "provider" => quote.fetch("provider"),
           "pay_asset" => quote.fetch("pay_asset"),
