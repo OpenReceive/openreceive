@@ -132,7 +132,10 @@ test("doctor probes the wallet and reports receive-only", async () => {
     walletClientFactory: receiveOnlyWallet,
   });
   assert.equal(code, 0);
-  assert.match(out, /wallet: reachable, receive-only: none of its methods can send \(make_invoice, list_transactions\)/);
+  assert.match(
+    out,
+    /wallet: reachable, receive-only: none of its methods can send \(make_invoice, list_transactions\)/,
+  );
 });
 
 test("doctor fails when preflight refuses the wallet", async () => {
@@ -435,7 +438,10 @@ test("doctor suggests the skills install only when no skill is installed", async
   const enable = (file, enabled) =>
     writeFile(file, JSON.stringify({ enabledPlugins: { "openreceive@openreceive": enabled } }));
   try {
-    assert.match(await skillsLine(), /optional, not part of setup — later, `npx openreceive skills install`/);
+    assert.match(
+      await skillsLine(),
+      /optional, not part of setup — later, `npx openreceive skills install`/,
+    );
     await mkdir(path.join(home, ".claude"));
     await enable(path.join(home, ".claude/settings.json"), true);
     assert.equal(

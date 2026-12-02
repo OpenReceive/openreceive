@@ -14,13 +14,18 @@ const hasPhp = spawnSync("php", ["-v"]).status === 0;
 // copying the extension to extensions/Gateways/OpenReceive, and installs it
 // in the same request. 0.6.6 opened vendor.phar at include time, so the
 // install read a phar that no longer existed and left no tables.
-test("the Paymenter extension's vendor.phar loads from its final folder after an upload", { skip: !hasPhp && "php is not installed" }, () => {
+test("the Paymenter extension's vendor.phar loads from its final folder after an upload", {
+  skip: !hasPhp && "php is not installed",
+}, () => {
   const work = mkdtempSync(path.join(tmpdir(), "openreceive-paymenter-autoload-"));
   try {
     const temporary = path.join(work, "storage/app/extensions/upload/OpenReceive");
     const final = path.join(work, "app/extensions/Gateways/OpenReceive");
     mkdirSync(temporary, { recursive: true });
-    cpSync(path.join(root, "packages/php/paymenter/autoload.php"), path.join(temporary, "autoload.php"));
+    cpSync(
+      path.join(root, "packages/php/paymenter/autoload.php"),
+      path.join(temporary, "autoload.php"),
+    );
 
     // A stand-in for the release's vendor.phar: an autoloader for one prefixed class.
     const pharSource = path.join(work, "phar-src");
@@ -43,7 +48,7 @@ spl_autoload_register(static function (string $class): void {
       "-d",
       "phar.readonly=0",
       "-r",
-      '$p = new Phar($argv[1]); $p->buildFromDirectory($argv[2]);',
+      "$p = new Phar($argv[1]); $p->buildFromDirectory($argv[2]);",
       path.join(temporary, "vendor.phar"),
       pharSource,
     ]);
