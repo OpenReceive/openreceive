@@ -162,7 +162,12 @@ test('the Angular component projects slot="order" content into the element', asy
     componentRef.changeDetectorRef.detectChanges();
     const element = host.querySelector("openreceive-checkout");
     assert.ok(element);
-    assert.equal(order.parentElement, element, "the order content must be the element's child");
+    // Compare identities as booleans: a failing assert.equal on two happy-dom
+    // nodes makes the test reporter inspect the whole DOM graph (gigabytes).
+    assert.ok(
+      order.parentElement === element,
+      `the order content must be the element's child, not <${order.parentElement?.localName}>`,
+    );
     assert.equal(order.getAttribute("slot"), "order");
   } finally {
     componentRef.destroy();

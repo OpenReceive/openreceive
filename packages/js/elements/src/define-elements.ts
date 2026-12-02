@@ -44,8 +44,8 @@ import {
   parsePaymentMethod,
   parseResolvedTheme,
   parseThemePreference,
-  paymentMethods,
   payerErrorMessage,
+  paymentMethods,
   resolveWizardSelection,
   revealOpenedPanel,
   selectCurrentSwapInvoice,
@@ -633,7 +633,11 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           });
           return;
         }
-        this.replaceChildren();
+        // Nothing to show yet: clear the rendered checkout, which lives in the
+        // shadow root. The light DOM belongs to the host (slot="order"
+        // content); a wrapper that inserts the element before setting its
+        // attributes (Angular) would otherwise lose that content here.
+        this.shadowRoot?.replaceChildren();
         return;
       }
 
