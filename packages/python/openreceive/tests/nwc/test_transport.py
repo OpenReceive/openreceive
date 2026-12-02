@@ -232,6 +232,19 @@ def test_socket_close_raises_closed(relay: FakeRelay) -> None:
     assert subscriber.error is not None and subscriber.error.kind == "closed"
 
 
+def test_a_relay_closing_the_subscription_raises_closed(relay: FakeRelay) -> None:
+    # The socket stays up, but the relay will send nothing more for this
+    # subscription: the worker must back off and resubscribe, not sit deaf.
+    subscriber = _Subscriber(_transport(relay)).start(relay, 23197)
+    relay.close_subscriptions("error: too many subscriptions")
+    subscriber.thread.join(timeout=5)
+    assert not subscriber.thread.is_alive()
+    assert subscriber.error is not None and subscriber.error.kind == "closed"
+    assert "too many subscriptions" in str(subscriber.error)
+    # The abandoned socket is closed, not left open beside the next one.
+    _wait(lambda: relay.open_connection_count() == 0)
+
+
 def test_transport_close_ends_subscription(relay: FakeRelay) -> None:
     transport = _transport(relay)
     subscriber = _Subscriber(transport).start(relay, 23197)
