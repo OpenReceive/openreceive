@@ -1,4 +1,4 @@
-import { unixSeconds } from "@openreceive/core";
+import { isBitcoinAmountCurrency, unixSeconds } from "@openreceive/core";
 import { sanitizeEvent } from "@openreceive/node";
 import type { CreateCheckoutAmount, NodeSettlementActionHook } from "@openreceive/node";
 import { hostError, HttpError, isServiceErrorShape } from "./errors.ts";
@@ -53,6 +53,39 @@ export function warnFailure(event: string, prefix: string, error: unknown): void
   const message = failureMessage(error);
   const sanitized = sanitizeEvent({ level: "warn", event, message });
   console.warn(`[openreceive] ${prefix}: ${String(sanitized.message)}`);
+}
+
+/**
+ * Log a request that ended in a 500 the payer cannot act on: an unexpected
+ * throw (a database error, a host hook bug) or a host-integration error the
+ * handler raised itself. The response says only "Internal server error.", so
+ * without this line the operator has nothing to go on. Same redaction as
+ * every other sink: a driver or relay error message can carry a credential.
+ */
+export function logRequestFailure(
+  error: unknown,
+  request: { readonly method: string; readonly path: string; readonly requestId: string },
+): void {
+  const stack = error instanceof Error && error.stack !== undefined ? error.stack : undefined;
+  const sanitized = sanitizeEvent({
+    level: "error",
+    event: "http.request.failed",
+    message: failureMessage(error),
+    ...(stack === undefined ? {} : { stack }),
+  });
+  // The stack's first line restates the message; keep only its frames.
+  const frames =
+    typeof sanitized.stack === "string"
+      ? sanitized.stack
+          .split("\n")
+          .filter((line) => /^\s+at /.test(line))
+          .join("\n")
+      : "";
+  const detail = frames === "" ? "" : `\n${frames}`;
+  console.error(
+    `[openreceive] ${request.method} ${request.path} failed (request ${request.requestId}): ` +
+      `${String(sanitized.message)}${detail}`,
+  );
 }
 
 interface CreateOpenReceiveHostBaseOptions {
@@ -246,9 +279,20 @@ export function createHost<Transaction = unknown>(options: CreateHostOptions<Tra
   // refund recovery for committed attempts are answered from OpenReceive's own
   // rows and never depend on (or wait for) the host's price hook.
   const priceFor = async (context: ResolveCheckoutContext): Promise<HostCheckoutPrice> => {
-    const amount = await options.amountFor(context.reference, context);
+    const amount: unknown = await options.amountFor(context.reference, context);
     if (amount === null) throw hostError("Unknown reference.", 404, "NOT_FOUND");
-    return amount;
+    // The host owns prices, so an amount it returns in the wrong shape is a
+    // host integration bug, never payer input: a 500 the operator sees in the
+    // log, not a payer-blaming 400 from the service's request validation.
+    const invalid = invalidHostPrice(amount);
+    if (invalid !== undefined) {
+      throw new HttpError(
+        500,
+        "INTERNAL",
+        `amountFor returned an invalid price for this reference: ${invalid}`,
+      );
+    }
+    return amount as HostCheckoutPrice;
   };
   const resolveCheckout: ResolveCheckoutHook = async (context) => {
     if (context.action === "swap.quote") {
@@ -365,6 +409,48 @@ export function createHost<Transaction = unknown>(options: CreateHostOptions<Tra
 export type HostCheckoutPrice = CreateCheckoutAmount & {
   readonly description?: string;
 };
+
+/**
+ * Why a value `amountFor` returned is not a price, or undefined when it is
+ * one: `{ sats }` as a positive integer (a number or a digit string), or
+ * `{ currency, value }` with an uppercase currency code and a positive decimal
+ * string, each optionally with a `description` string. The same shape the
+ * service accepts for a direct checkout.
+ */
+function invalidHostPrice(value: unknown): string | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return "expected { sats } or { currency, value }, or null for an unknown reference.";
+  }
+  const { description, ...amount } = value as Record<string, unknown>;
+  if (description !== undefined && description !== null && typeof description !== "string") {
+    return "description must be a string.";
+  }
+  const keys = Object.keys(amount);
+  if (keys.length === 1 && keys[0] === "sats") {
+    const sats = amount.sats;
+    if (typeof sats === "number" && Number.isSafeInteger(sats) && sats > 0) return undefined;
+    if (typeof sats === "string" && /^[0-9]+$/.test(sats) && BigInt(sats) > 0n) return undefined;
+    return "sats must be a positive integer.";
+  }
+  if (keys.length !== 2 || !keys.includes("currency") || !keys.includes("value")) {
+    return "expected { sats } or { currency, value }.";
+  }
+  const { currency, value: decimal } = amount;
+  if (
+    typeof currency !== "string" ||
+    !(isBitcoinAmountCurrency(currency) || /^[A-Z]{3}$/.test(currency))
+  ) {
+    return "currency must be uppercase ISO 4217, BTC, SAT, or SATS.";
+  }
+  if (
+    typeof decimal !== "string" ||
+    !/^[0-9]+(?:\.[0-9]+)?$/.test(decimal) ||
+    /^0+(?:\.0+)?$/.test(decimal)
+  ) {
+    return "value must be a positive decimal string.";
+  }
+  return undefined;
+}
 
 /** The response field, present only when the host returned one. */
 function describePrice(price: HostCheckoutPrice): { readonly description?: string } {

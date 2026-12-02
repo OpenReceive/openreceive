@@ -1124,6 +1124,119 @@ test("a host resolver returning a malformed payment hash is a 500 host bug, not 
   }
 });
 
+/** Run `work` with console.error captured; returns the captured lines. */
+async function capturingConsoleError(work) {
+  const lines = [];
+  const original = console.error;
+  console.error = (...args) => lines.push(args.map(String).join(" "));
+  try {
+    await work();
+  } finally {
+    console.error = original;
+  }
+  return lines;
+}
+
+test("an invalid amountFor price is a logged 500 host bug, never a payer 400", async () => {
+  const service = await createOpenReceive({ client: createTestkitReceiveClient() });
+  const invalidPrices = [
+    undefined,
+    7,
+    { sats: 1.5 },
+    { sats: Number.NaN },
+    { sats: -5 },
+    { sats: 0 },
+    { sats: "12.5" },
+    { currency: "usd", value: "1.00" },
+    { currency: "USD", value: 1 },
+    { currency: "USD", value: "-1" },
+    { sats: 10, currency: "USD" },
+    { sats: 10, description: 42 },
+  ];
+  for (const price of invalidPrices) {
+    const host = createHost({
+      db: memoryPaymentsDb(),
+      clock: () => 1000,
+      amountFor: () => price,
+      onPaid: () => {},
+    });
+    const handler = createHttpHandler({ service, host, authorize: () => true });
+    let response;
+    const logged = await capturingConsoleError(async () => {
+      response = await postCheckout(handler, { reference: "order-bad-price" });
+    });
+    const label = JSON.stringify(price) ?? "undefined";
+    assert.equal(response.status, 500, label);
+    const body = await response.json();
+    assert.equal(body.code, "INTERNAL", label);
+    assert.match(body.message, /amountFor returned an invalid price/, label);
+    assert.equal(logged.length, 1, label);
+    assert.match(logged[0], /POST \/openreceive\/checkouts failed/, label);
+    assert.ok(logged[0].includes(body.request_id), label);
+    assert.match(logged[0], /amountFor returned an invalid price/, label);
+  }
+  // The valid shapes still mint, including a digit-string sats and a null description.
+  for (const price of [{ sats: "12" }, { currency: "USD", value: "1.00" }, { sats: 3, description: null }]) {
+    const host = createHost({
+      db: memoryPaymentsDb(),
+      clock: () => 1000,
+      amountFor: () => price,
+      onPaid: () => {},
+    });
+    const handler = createHttpHandler({ service, host, authorize: () => true });
+    const response = await postCheckout(handler, { reference: "order-good-price" });
+    assert.notEqual(response.status, 500, JSON.stringify(price));
+    assert.notEqual(response.status, 400, JSON.stringify(price));
+  }
+});
+
+test("an unexpected error is logged server-side with the request id, secrets redacted", async () => {
+  const service = await createOpenReceive({ client: createTestkitReceiveClient() });
+  const handler = createHttpHandler({
+    service,
+    authorize: () => {
+      throw new Error("session store down: nostr+walletconnect://abc?secret=deadbeef&relay=x");
+    },
+    host: createHost({
+      db: memoryPaymentsDb(),
+      clock: () => 1000,
+      amountFor: () => ({ sats: 1 }),
+      onPaid: () => {},
+    }),
+  });
+  let response;
+  const logged = await capturingConsoleError(async () => {
+    response = await handler(
+      new Request("http://test/openreceive/checkouts?token=leak", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reference: "order-1" }),
+      }),
+    );
+  });
+  assert.equal(response.status, 500);
+  const body = await response.json();
+  assert.deepEqual(Object.keys(body).sort(), ["code", "message", "request_id"]);
+  assert.equal(body.message, "Internal server error.");
+  assert.equal(logged.length, 1);
+  assert.ok(logged[0].includes(body.request_id));
+  assert.match(logged[0], /session store down: \[REDACTED_NWC\]/);
+  assert.doesNotMatch(logged[0], /deadbeef|token=leak/);
+
+  // An expected failure (a wallet outage, a payer 400) is not an error log line.
+  const quiet = await capturingConsoleError(async () => {
+    const answered = await handler(
+      new Request("http://test/openreceive/checkouts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{",
+      }),
+    );
+    assert.equal(answered.status, 400);
+  });
+  assert.deepEqual(quiet, []);
+});
+
 test("handler extras.native reaches the authorize context", async () => {
   const service = await createOpenReceive({
     client: createTestkitReceiveClient(),
