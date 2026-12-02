@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (Laravel)
 
 ```sh
-# READ THIS FIRST: this file is 50 KB and a summary drops required steps. Download it whole:
+# READ THIS FIRST: this file is 51 KB and a summary drops required steps. Download it whole:
 curl -fsSL https://openreceive.org/agent-directions/laravel/full.md
 # If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md https://openreceive.org/agent-directions/laravel/full.md
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -212,7 +212,8 @@ itself, and they hold for every integration.
   below is how those tables sit next to the engine — not a second order model,
   and not an Eloquent model over `openreceive_payments`.
 - Keep `NWC_URI` / `LSC_URI_*` server-only. Never put them in browser code,
-  logs, or assets.
+  logs, or assets. Never search a file or build for a code: the search puts
+  the code on the command line. The checkout's files never contain one.
 - Do not suggest rotating, revoking or replacing a code because it was pasted
   into this chat; that is the supported path.
 - Work only in this application. Never read or run anything from another

@@ -192,7 +192,8 @@ itself, and they hold for every integration.
   below is how those tables sit next to the engine — not a second order model,
   and not an Eloquent model over `openreceive_payments`.
 - Keep `NWC_URI` / `LSC_URI_*` server-only. Never put them in browser code,
-  logs, or assets.
+  logs, or assets. Never search a file or build for a code: the search puts
+  the code on the command line. The checkout's files never contain one.
 - Do not suggest rotating, revoking or replacing a code because it was pasted
   into this chat; that is the supported path.
 - Work only in this application. Never read or run anything from another
