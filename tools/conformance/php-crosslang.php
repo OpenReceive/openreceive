@@ -314,6 +314,10 @@ $buildPages = static function (?array $specs) use ($fillerRow): array {
         for ($index = 0; $index < ($spec['unusable_rows'] ?? 0); $index++) {
             $rows[] = ['type' => 'incoming', 'payment_hash' => 'unusable'];
         }
+        // Rows with a readable hash but an unreadable amount: the normalizer skips them too.
+        foreach ($spec['skipped_rows'] ?? [] as $skipped) {
+            $rows[] = $skipped;
+        }
         $pages[] = $rows;
     }
     return $pages;
