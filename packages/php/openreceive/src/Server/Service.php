@@ -329,7 +329,7 @@ final class Service
 
     /**
      * @param array<string, mixed> $request
-     * @return array{transactions: list<array<string, mixed>>, skipped_rows?: int}
+     * @return array{transactions: list<array<string, mixed>>, skipped_rows?: int, skipped_payment_hashes?: list<string>}
      */
     public function reconciliationPage(array $request): array
     {

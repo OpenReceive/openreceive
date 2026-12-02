@@ -103,7 +103,12 @@ final class Requests
      * (skipped and counted), but ALL rows unusable is the unrecognized-shape
      * case wearing a different hat. Mirrors the JS normalizeListTransactionsResult.
      *
-     * @return array{transactions: list<array<string, mixed>>, skipped_rows?: int}
+     * `skipped_payment_hashes` lists the readable payment hashes of the
+     * skipped rows (fewer than `skipped_rows` when a row had none), so a
+     * scan can tell a skipped row that could be one of its attempts from one
+     * that cannot.
+     *
+     * @return array{transactions: list<array<string, mixed>>, skipped_rows?: int, skipped_payment_hashes?: list<string>}
      */
     public static function normalizeListTransactionsResponse(mixed $response): array
     {
@@ -122,6 +127,10 @@ final class Requests
         // walk normalizes again, and must still see how many rows the wallet sent.
         $transactions = [];
         $skipped = is_int($data['skipped_rows'] ?? null) ? $data['skipped_rows'] : 0;
+        $skippedHashes = array_values(array_filter(
+            is_array($data['skipped_payment_hashes'] ?? null) ? $data['skipped_payment_hashes'] : [],
+            static fn (mixed $hash): bool => is_string($hash) && preg_match(Kernel::LOWER_HEX_64_PATTERN, $hash) === 1,
+        ));
         foreach ($rows as $row) {
             try {
                 if (!Records::isRecord($row) || (is_array($row) && array_is_list($row))) {
@@ -133,6 +142,12 @@ final class Requests
                 $transactions[] = $normalized === [] ? ['type' => null] : $normalized;
             } catch (\InvalidArgumentException) {
                 $skipped++;
+                $fields = Records::isRecord($row) ? Records::asArray($row) : [];
+                $hash = $fields['payment_hash'] ?? $fields['paymentHash'] ?? null;
+                $hash = is_string($hash) ? strtolower(trim($hash)) : '';
+                if (preg_match(Kernel::LOWER_HEX_64_PATTERN, $hash) === 1) {
+                    $skippedHashes[] = $hash;
+                }
             }
         }
         if ($transactions === [] && $skipped > 0) {
@@ -141,6 +156,9 @@ final class Requests
         $result = ['transactions' => $transactions];
         if ($skipped > 0) {
             $result['skipped_rows'] = $skipped;
+            if ($skippedHashes !== []) {
+                $result['skipped_payment_hashes'] = $skippedHashes;
+            }
         }
         return $result;
     }
