@@ -12,6 +12,7 @@ use OpenReceive\Testing\FakeWallet;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 
@@ -90,5 +91,12 @@ final class TestKernel extends Kernel
         if ($this->mountRoutes) {
             $routes->import('.', 'openreceive');
         }
+        // One page of the host app that is not OpenReceive's.
+        $routes->add('home', '/home')->controller('kernel::home');
+    }
+
+    public function home(): Response
+    {
+        return new Response('home');
     }
 }

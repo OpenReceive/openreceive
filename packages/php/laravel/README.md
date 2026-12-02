@@ -64,7 +64,8 @@ render `<openreceive-checkout reference="{{ $order->id }}">` with
   `TrustProxies` decides who the payer is.
 - Warns at boot while a placeholder trait is still in `Host.php`; in
   production runs the receive-only wallet preflight eagerly when a web process
-  boots (a bad or spend-capable `NWC_URI` stops the deploy), skipping the
+  boots (a bad or spend-capable `NWC_URI` stops the deploy; a relay that does
+  not answer is logged and only the OpenReceive routes answer 503), skipping the
   known secretless build commands (`config:cache`, `migrate`, …).
 
 Container seams a host or a test may bind before the engine is resolved:

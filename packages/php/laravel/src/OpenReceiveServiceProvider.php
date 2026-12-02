@@ -27,6 +27,7 @@ use OpenReceive\Nwc\NwcUriParseError;
 use OpenReceive\Nwc\ReceiveNwcClient;
 use OpenReceive\Rates\PriceProvider;
 use OpenReceive\Server\Doctor;
+use OpenReceive\Server\EagerPreflight;
 use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PdoConnection;
@@ -76,8 +77,13 @@ final class OpenReceiveServiceProvider extends ServiceProvider
 
         $this->app->singleton(Engine::class, function (Application $app): Engine {
             $config = (array) $app->make('config')->get('openreceive');
-            $connection = $app->make('db')->connection($config['connection'] ?? null);
-            $repository = new SqlPaymentRepository(new PdoConnection($connection->getPdo()));
+            $name = $config['connection'] ?? null;
+            // Asked again before each statement: after Illuminate reconnects or
+            // purges the connection (Octane, a queue worker) the engine follows
+            // it instead of keeping the dead handle.
+            $repository = new SqlPaymentRepository(new PdoConnection(
+                static fn (): \PDO => $app->make('db')->connection($name)->getPdo(),
+            ));
             return new Engine(
                 $app->make(Host::class),
                 $repository,
@@ -261,9 +267,30 @@ final class OpenReceiveServiceProvider extends ServiceProvider
         return !is_string($command) || !in_array($command, self::SECRETLESS_COMMANDS, true);
     }
 
-    /** Builds the Service now — and with it the receive-only wallet preflight, which throws on a missing, dead or spend-capable wallet. */
+    /**
+     * Builds the Service now — and with it the receive-only wallet preflight,
+     * which throws on a missing or spend-capable wallet or one that cannot
+     * receive. A wallet or relay that does not answer is logged instead: this
+     * runs on every request under PHP-FPM, and a relay blip must not make the
+     * whole site answer 500. The OpenReceive routes answer 503 until the
+     * wallet answers again (EagerPreflight).
+     */
     public function eagerPreflight(): void
     {
-        $this->app->make(Service::class);
+        EagerPreflight::run(
+            fn (): Service => $this->app->make(Service::class),
+            $this->app->make(LoggerInterface::class),
+            self::sharedCache($this->app),
+        );
+    }
+
+    /** The app's default cache store as the engine's SharedCache, or null when the app has none. */
+    public static function sharedCache(Application $app): ?AppSharedCache
+    {
+        try {
+            return new AppSharedCache($app->make('cache')->store());
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }

@@ -315,9 +315,11 @@ one IP. The client IP is `$request->ip()`, so behind a proxy Laravel's
 
 In production, the engine builds the wallet client when your app boots. It
 also runs the receive-only preflight right away: it reaches the wallet and
-checks that the code cannot spend. A missing `NWC_URI`, a dead relay, or a
-spend-capable wallet then stops the deploy. Otherwise those problems would
-show up as 500 errors for customers on the first checkout. Outside production
+checks that the code cannot spend. A missing `NWC_URI` or a spend-capable
+wallet then stops the deploy. Otherwise those problems would show up as 500
+errors for customers on the first checkout. A relay or wallet that does not
+answer is logged instead, and only the OpenReceive routes answer a retryable
+503 until it does: the rest of your site stays up. Outside production
 (tests, consoles), the engine builds the client lazily, on first use, so no
 live wallet is needed.
 

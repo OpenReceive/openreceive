@@ -200,7 +200,7 @@ final class EngineFactory
         return $this->optional('runtime_settings', RuntimeSettings::class);
     }
 
-    private function logger(): LoggerInterface
+    public function logger(): LoggerInterface
     {
         return $this->optional('logger', LoggerInterface::class) ?? new NullLogger();
     }
@@ -208,6 +208,13 @@ final class EngineFactory
     private function cachePool(): ?CacheItemPoolInterface
     {
         return $this->optional('cache', CacheItemPoolInterface::class);
+    }
+
+    /** The configured cache pool as the engine's SharedCache, or null when there is none. */
+    public function sharedCache(): ?PoolSharedCache
+    {
+        $pool = $this->cachePool();
+        return $pool === null ? null : new PoolSharedCache($pool);
     }
 
     /**

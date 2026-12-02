@@ -69,7 +69,8 @@ return [
     'wallet_info_cache_seconds' => 600,
 
     // In production the wallet is checked when the application boots (a bad
-    // NWC_URI stops the deploy instead of the first checkout). The secretless
+    // NWC_URI stops the deploy instead of the first checkout; a relay that does
+    // not answer is logged, and only the OpenReceive routes answer 503). The secretless
     // build-step commands (config:cache, migrate, …) skip it and the workers
     // check on first use; set false to turn the boot check off entirely.
     'eager_preflight' => true,
