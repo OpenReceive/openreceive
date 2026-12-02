@@ -239,6 +239,59 @@ final class EngineTest extends TestCase
         self::assertSame('This reference is already paid.', self::json($refused)['message']);
     }
 
+    public function testAGarbagePostIsRefusedBeforeTheReconcilePass(): void
+    {
+        $engine = $this->engine();
+        $passes = 0;
+        $handler = new \OpenReceive\Server\Psr15Handler($engine->requestHandler(), '/openreceive', null, static function () use (&$passes): array {
+            $passes++;
+            return ['reason' => 'gate_busy'];
+        });
+        $factory = new Psr17Factory();
+        $post = static fn (string $body, string $type = 'application/json', string $site = ''): ResponseInterface => $handler->handle(
+            ($site === '' ? $factory->createServerRequest('POST', 'http://shop.test/openreceive/checkouts') : $factory->createServerRequest('POST', 'http://shop.test/openreceive/checkouts')->withHeader('sec-fetch-site', $site))
+                ->withHeader('content-type', $type)->withBody($factory->createStream($body)),
+        );
+        self::assertSame(400, $post('not json')->getStatusCode());
+        self::assertSame(400, $post('{"reference":"order-1","amount":1}')->getStatusCode());
+        self::assertSame(400, $post('{"reference":"order-1","bogus":1}')->getStatusCode());
+        self::assertSame(400, $post('{}')->getStatusCode());
+        self::assertSame(415, $post('{"reference":"order-1"}', 'text/plain')->getStatusCode());
+        self::assertSame(403, $post('{"reference":"order-1"}', 'application/json', 'cross-site')->getStatusCode());
+        self::assertSame(0, $passes, 'no refused request claimed the gate or read the database');
+        $post('{"reference":"order-1"}');
+        self::assertSame(1, $passes, 'a well-formed request still runs its one pass');
+    }
+
+    public function testABodyDeliveredInShortReadsIsReadWhole(): void
+    {
+        $engine = $this->engine();
+        $factory = new Psr17Factory();
+        // A PSR-7 stream may return fewer bytes than asked: this one hands out three at a time.
+        $body = new class ((string) json_encode(['reference' => 'order-1'])) implements \Psr\Http\Message\StreamInterface {
+            private int $at = 0;
+            public function __construct(private readonly string $data) {}
+            public function __toString(): string { return $this->data; }
+            public function close(): void {}
+            public function detach() { return null; }
+            public function getSize(): ?int { return null; }
+            public function tell(): int { return $this->at; }
+            public function eof(): bool { return $this->at >= strlen($this->data); }
+            public function isSeekable(): bool { return false; }
+            public function seek(int $offset, int $whence = SEEK_SET): void { throw new \RuntimeException('not seekable'); }
+            public function rewind(): void { throw new \RuntimeException('not seekable'); }
+            public function isWritable(): bool { return false; }
+            public function write(string $string): int { throw new \RuntimeException('read-only'); }
+            public function isReadable(): bool { return true; }
+            public function read(int $length): string { $chunk = substr($this->data, $this->at, min($length, 3)); $this->at += strlen($chunk); return $chunk; }
+            public function getContents(): string { $rest = substr($this->data, $this->at); $this->at = strlen($this->data); return $rest; }
+            public function getMetadata(?string $key = null) { return $key === null ? [] : null; }
+        };
+        $request = $factory->createServerRequest('POST', 'http://shop.test/openreceive/checkouts')->withHeader('content-type', 'application/json')->withBody($body);
+        $response = $engine->psr15Handler()->handle($request);
+        self::assertSame(201, $response->getStatusCode(), (string) $response->getBody());
+    }
+
     public function testUnknownForbiddenAndMalformedReferencesAnswerWithTheContract(): void
     {
         $engine = $this->engine();

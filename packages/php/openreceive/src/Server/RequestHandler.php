@@ -574,6 +574,19 @@ final class RequestHandler
         }
     }
 
+    /**
+     * The cheap refusals every body-bearing route makes first: cross-site,
+     * content type, body cap, a JSON object, only the route's declared fields
+     * (no payer amount), and a reference. A mount runs this BEFORE its
+     * opportunistic reconcile pass (the JS handler's order), so an anonymous
+     * garbage POST is refused without a database read, a gate claim or a
+     * wallet scan. Throws the route's own 400/403/413/415.
+     */
+    public function assertCheapRequestChecks(string $action, string $rawBody, mixed $request): void
+    {
+        $this->requiredReference($this->parse($rawBody, $action, $request));
+    }
+
     /** @return array<string, mixed> */
     private function parse(string $raw, string $route, mixed $request): array
     {

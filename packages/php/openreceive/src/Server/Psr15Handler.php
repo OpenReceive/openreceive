@@ -26,6 +26,16 @@ use Psr\Http\Server\RequestHandlerInterface;
 final class Psr15Handler implements RequestHandlerInterface
 {
     public const KNOWN_PATHS = ['/checkouts/prepare', '/checkouts', '/payments/check', '/swaps/quote', '/swaps', '/swaps/status', '/swaps/refunds', '/rates'];
+    /** Each body-bearing route's action name (what authorize and the declared-field table use). */
+    private const ROUTE_ACTIONS = [
+        'prepareCheckout' => 'checkout.prepare',
+        'createCheckout' => 'checkout.create',
+        'checkPayment' => 'payment.check',
+        'quoteSwap' => 'swap.quote',
+        'createSwap' => 'swap.create',
+        'getSwap' => 'swap.read',
+        'refundSwap' => 'swap.refund',
+    ];
 
     private readonly string $prefix;
     private readonly ResponseFactoryInterface $responses;
@@ -92,8 +102,13 @@ final class Psr15Handler implements RequestHandlerInterface
                 // Unauthenticated GET /rates never consumes the wallet-scan budget.
                 return $this->respond($this->handler->readRates($request->getUri()->getQuery(), $request, $requestId));
             }
-            // The body cap runs FIRST: an anonymous oversized POST is refused without a database read or a gate claim.
+            // The body cap and the body's cheap checks (cross-site, content type,
+            // JSON, declared fields, reference) run FIRST, as in the JS handler: an
+            // anonymous garbage POST is refused without a database read or a gate claim.
             $rawBody = $this->readBody($request);
+            if ($this->opportunisticReconcile !== null) {
+                $this->handler->assertCheapRequestChecks(self::ROUTE_ACTIONS[$route], $rawBody, $request);
+            }
             $pass = $this->opportunisticReconcile === null ? null : ($this->opportunisticReconcile)();
             if ($route === 'checkPayment') {
                 return $this->respond($this->handler->checkPayment($rawBody, $request, $requestId, $pass, $this->attemptStatus));
@@ -109,7 +124,9 @@ final class Psr15Handler implements RequestHandlerInterface
 
     /**
      * Pre-auth body cap: an over-declared Content-Length is rejected before
-     * any read, and the read itself stops one byte past the cap.
+     * any read, and the read itself stops one byte past the cap. PSR-7 lets a
+     * read return fewer bytes than asked (a chunked or socket-backed body), so
+     * it reads until EOF.
      */
     private function readBody(ServerRequestInterface $request): string
     {
@@ -121,7 +138,14 @@ final class Psr15Handler implements RequestHandlerInterface
         if ($stream->isSeekable()) {
             $stream->rewind();
         }
-        $value = $stream->read(RequestHandler::MAX_BODY_BYTES + 1);
+        $value = '';
+        while (strlen($value) <= RequestHandler::MAX_BODY_BYTES && !$stream->eof()) {
+            $chunk = $stream->read(RequestHandler::MAX_BODY_BYTES + 1 - strlen($value));
+            if ($chunk === '') {
+                break;
+            }
+            $value .= $chunk;
+        }
         if ($stream->isSeekable()) {
             $stream->rewind();
         }
