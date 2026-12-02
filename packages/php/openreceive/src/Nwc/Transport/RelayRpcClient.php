@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenReceive\Nwc\Transport;
 
 use dsbaars\nostr\Nip47\Event\RequestEvent;
+use OpenReceive\Nwc\Info;
 use OpenReceive\Nwc\NwcRequestError;
 use OpenReceive\Nwc\WalletUnavailableError;
 use Psr\Http\Message\StreamInterface;
@@ -74,44 +75,80 @@ final class RelayRpcClient
         }
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * The connection's capabilities, read the way NIP-47 separates them: the
+     * kind 13194 info event advertises the wallet service at large plus its
+     * encryption modes, and `get_info` lists what THIS connection may call.
+     * A multi-tenant hub's service-wide event lists spend methods even for a
+     * receive-only connection, so the method list (and with it receive-only)
+     * comes from `get_info` alone, as in the JS engine; the event chooses the
+     * encryption that `get_info` and every later request use.
+     *
+     * @return array<string, mixed>
+     */
     public function info(): array
     {
         $deadline = microtime(true) + $this->timeoutSeconds;
+        $service = $this->serviceInfo($deadline);
+        $mode = isset($service['encryption']) ? Info::chooseEncryptionMode($service['encryption']) : null;
+        if ($mode !== null) {
+            $this->setEncryption($mode);
+        }
+        $info = Records::asArray($this->execute(new Nip47Command('get_info', []), $deadline));
+        // Encryption is negotiated service-wide: the event's modes win over get_info's.
+        foreach (['encryption', 'notifications'] as $key) {
+            if (isset($service[$key])) {
+                $info[$key] = $service[$key];
+            }
+        }
+        return $info;
+    }
+
+    /**
+     * The encryption and notifications tags of the wallet-signed kind 13194
+     * info event, or null when the relay has none within a short budget.
+     *
+     * @return array{encryption?: list<string>, notifications?: list<string>}|null
+     */
+    private function serviceInfo(float $deadline): ?array
+    {
         $socket = $this->connector->open($deadline, cancelled: $this->isStopped(...));
         $subscription = bin2hex(random_bytes(8));
         $buffer = '';
         $answered = false;
         try {
             $socket->write(json_encode(['REQ', $subscription, ['kinds' => [13194], 'authors' => [$this->connection['wallet_pubkey']], 'limit' => 1]], JSON_THROW_ON_ERROR));
-            // Reserve most of the overall budget for the get_info fallback.
+            // Reserve most of the overall budget for get_info.
             $infoDeadline = min($deadline, microtime(true) + 1.0);
             while (!$this->isStopped() && microtime(true) < $infoDeadline) {
                 foreach ($this->messages($socket, $buffer) as $message) {
                     if (($message[0] ?? null) === 'EOSE') {
                         $answered = true;
-                        break 2;
+                        return null;
                     }
                     $event = $message[2] ?? [];
                     if (($message[0] ?? null) !== 'EVENT' || ($event['kind'] ?? null) !== 13194 || !WalletEvent::signedBy($event, $this->connection['wallet_pubkey'])) {
                         continue;
                     }
-                    $info = ['methods' => preg_split('/\s+/', trim((string) ($event['content'] ?? ''))) ?: []];
+                    $tags = [];
                     foreach ($event['tags'] ?? [] as $tag) {
-                        if (in_array($tag[0] ?? null, ['encryption', 'notifications'], true)) {
-                            $info[$tag[0]] = preg_split('/\s+/', (string) ($tag[1] ?? '')) ?: [];
+                        if (is_array($tag) && in_array($tag[0] ?? null, ['encryption', 'notifications'], true)) {
+                            $tags[$tag[0]] = Info::stringList((string) ($tag[1] ?? ''));
                         }
                     }
                     $answered = true;
-                    return $info;
+                    return $tags;
                 }
                 usleep(10_000);
             }
+        } catch (WalletUnavailableError) {
+            // The relay dropped the socket: get_info fails over on its own.
+            return null;
         } finally {
-            // The wallet's first history page usually follows the preflight.
+            // get_info follows at once on the same socket.
             $answered ? $this->keep($socket, $buffer, $subscription) : self::close($socket, $subscription);
         }
-        return Records::asArray($this->execute(new Nip47Command('get_info', []), $deadline));
+        return null;
     }
 
     /** Preserve nested JSON object/list shapes for the transaction normalizer. */
@@ -148,7 +185,7 @@ final class RelayRpcClient
                 while (!$this->isStopped() && microtime(true) < $relayDeadline) {
                     foreach ($this->messages($socket, $buffer) as $message) {
                         $event = $message[2] ?? [];
-                        if (($message[0] ?? null) !== 'EVENT' || ($event['kind'] ?? null) !== 23195 || ($event['pubkey'] ?? null) !== $this->connection['wallet_pubkey'] || !in_array(['e', $request->getId()], $event['tags'] ?? [], true)) {
+                        if (($message[0] ?? null) !== 'EVENT' || ($event['kind'] ?? null) !== 23195 || ($event['pubkey'] ?? null) !== $this->connection['wallet_pubkey'] || !self::tagsReference($event['tags'] ?? null, $request->getId())) {
                             continue;
                         }
                         // Checked last because it is the slow one. The signature covers the
@@ -229,6 +266,23 @@ final class RelayRpcClient
         }
         $buffer .= $chunk;
         return array_map(static fn (string $json): array => json_decode($json, true, flags: JSON_THROW_ON_ERROR), NotificationListener::drainMessages($buffer));
+    }
+
+    /**
+     * Whether an `e` tag names this request. NIP-01 lets a tag carry more
+     * elements (a relay URL hint), so only the first two are compared.
+     */
+    private static function tagsReference(mixed $tags, string $requestId): bool
+    {
+        if (!is_array($tags)) {
+            return false;
+        }
+        foreach ($tags as $tag) {
+            if (is_array($tag) && ($tag[0] ?? null) === 'e' && ($tag[1] ?? null) === $requestId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static function close(StreamInterface $socket, string $subscription): void

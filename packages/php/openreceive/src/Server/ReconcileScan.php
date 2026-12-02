@@ -28,6 +28,8 @@ final class ReconcileScan
     public static function slice(Service $service, array &$window, int $maxPages, float $deadline, ?callable $onPositive = null): array
     {
         $results = [];
+        /** @var array<string, true> $finalSeen hashes this slice read as settled, expired or failed */
+        $finalSeen = [];
         $expected = array_fill_keys(array_column($window['attempts'], 'payment_hash'), true);
         $used = 0;
         $resumed = $window['offset'] > 0 || $window['view'] !== 'default';
@@ -66,23 +68,38 @@ final class ReconcileScan
             $used++;
             $overlapOnly = false;
             $rows = $page['transactions'];
-            $physical = count($rows) + ($page['skipped_rows'] ?? 0);
+            $skippedRows = $page['skipped_rows'] ?? 0;
+            $physical = count($rows) + $skippedRows;
+            // A row the normalizer skipped could be a paid attempt this walk then
+            // never sees. Only a skipped row whose readable hash names none of the
+            // attempts being checked is harmless; any other leaves absence unproven,
+            // so this sweep closes nothing by absence (it still settles what it read).
+            $skippedHashes = $page['skipped_payment_hashes'] ?? [];
+            if ($skippedRows > count($skippedHashes) || array_intersect_key($expected, array_flip($skippedHashes)) !== []) {
+                $window['absence_safe'] = false;
+            }
             $fingerprint = hash('sha256', json_encode(array_column($rows, 'payment_hash'), JSON_THROW_ON_ERROR));
             foreach ($rows as $row) {
                 $hash = $row['payment_hash'] ?? null;
                 if (!isset($expected[$hash]) || !in_array($row['type'] ?? null, [null, 'incoming'], true)) continue;
                 $status = Settlement::status($row);
-                if (($window['observations'][$hash]['status'] ?? null) === 'settled') continue;
-                // Wallet evidence remains observed even if its host transaction rolls back.
-                // Otherwise the end of this same sweep could invent absence for a paid hash.
-                $window['observations'][$hash] = ['status' => $status, 'transaction_state' => $row['transaction_state'] ?? null];
                 if (in_array($status, ['settled', 'expired', 'failed'], true)) {
+                    // A replayed sparse row must never erase positive finality.
+                    if (($results[$hash]['status'] ?? null) === 'settled') continue;
+                    // Finality is never kept in the durable window (the JS scan's
+                    // rule): a payment whose settlement was not recorded is read
+                    // again by the next slice instead of being skipped until the
+                    // window wraps. Within this sweep it still blocks absence.
+                    unset($window['observations'][$hash]);
+                    $finalSeen[$hash] = true;
                     $checked = $service->paymentResult($hash, $row);
                     // Commit a payment while this page is available: a later page
                     // failure cannot erase authenticated wallet evidence. A wallet-reported
                     // failure or expiry closes nothing until this scan completes.
                     if ($status === 'settled' && $onPositive !== null && !$onPositive($checked)) continue;
                     $results[$hash] = $checked;
+                } elseif (!isset($finalSeen[$hash])) {
+                    $window['observations'][$hash] = ['status' => $status, 'transaction_state' => $row['transaction_state'] ?? null];
                 }
             }
             if ($replayingAnchor) {
@@ -105,7 +122,7 @@ final class ReconcileScan
                     $previous = null;
                     continue;
                 }
-                return self::complete($window, $expected, $results);
+                return self::complete($window, $expected, $results, $finalSeen);
             }
             if ($fingerprint === $previous) return ['checks' => array_values($results), 'complete' => false, 'stalled' => true];
             $window['anchor_offset'] = $offset;
@@ -114,7 +131,7 @@ final class ReconcileScan
             $previous = $fingerprint;
             // Every expected hash has been seen, pending ones too: a wallet lists
             // each invoice once, so later pages cannot change what this walk found.
-            if (array_diff_key($expected, $window['observations']) === []) return self::complete($window, $expected, $results);
+            if (array_diff_key($expected, $window['observations'], $finalSeen) === []) return self::complete($window, $expected, $results, $finalSeen);
         }
         return self::continued($window, $results, $overlapOnly);
     }
@@ -123,14 +140,16 @@ final class ReconcileScan
      * A fresh sweep certifies, from its start, every expected hash it saw
      * pending or did not see at all: the proof that closes one after expiry.
      *
+     * @param array<string, true> $finalSeen
      * @return array{checks: list<array<string, mixed>>, complete: bool, stalled: bool}
      */
-    private static function complete(array $window, array $expected, array $results): array
+    private static function complete(array $window, array $expected, array $results, array $finalSeen): array
     {
         if ($window['absence_safe']) {
             foreach (array_keys($expected) as $hash) {
                 $observation = $window['observations'][$hash] ?? null;
-                if (isset($results[$hash]) || in_array($observation['status'] ?? null, ['settled', 'expired', 'failed'], true)) continue;
+                // A final status in an observation is a checkpoint written before finality left the window.
+                if (isset($results[$hash]) || isset($finalSeen[$hash]) || in_array($observation['status'] ?? null, ['settled', 'expired', 'failed'], true)) continue;
                 $checked = ['payment_hash' => $hash, 'status' => $observation['status'] ?? 'not_found', '_coverage_started_at' => $window['started_at']];
                 if ($observation !== null) $checked['details'] = ['transaction' => ['transaction_state' => $observation['transaction_state']]];
                 $results[$hash] = $checked;

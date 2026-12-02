@@ -64,7 +64,8 @@ render `<openreceive-checkout reference="{{ $order->id }}">` with
   `TrustProxies` decides who the payer is.
 - Warns at boot while a placeholder trait is still in `Host.php`; in
   production runs the receive-only wallet preflight eagerly when a web process
-  boots (a bad or spend-capable `NWC_URI` stops the deploy), skipping the
+  boots (a bad or spend-capable `NWC_URI` stops the deploy; a relay that does
+  not answer is logged and only the OpenReceive routes answer 503), skipping the
   known secretless build commands (`config:cache`, `migrate`, …).
 
 Container seams a host or a test may bind before the engine is resolved:
@@ -79,7 +80,7 @@ fit those seams, which is how the tests here and the Buy a Button demo's
 | Command | What it does |
 | --- | --- |
 | `php artisan openreceive:install [--force]` | Scaffold the config, the Host and the migration. |
-| `php artisan openreceive:doctor [--no-wallet]` | Credentials as set/unset (never a value), the host and its placeholders, the route mount, the wallet preflight. |
+| `php artisan openreceive:doctor [--no-wallet]` | Credentials as set/unset (never a value), the host and its placeholders, the route mount, both tables, the wallet preflight. Exits 1 on a failed check. |
 | `php artisan openreceive:reconcile` | One reconciliation pass over pending attempts. |
 | `php artisan openreceive:notifications` | The optional long-running worker: NWC-02 `payment_received` listener plus a periodic pass every `OPENRECEIVE_NOTIFICATIONS_RECONCILE_INTERVAL_SECONDS` (default 15), resubscribing with backoff. One per deployment. |
 

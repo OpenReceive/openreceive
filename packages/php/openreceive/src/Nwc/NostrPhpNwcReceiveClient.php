@@ -58,9 +58,10 @@ final class NostrPhpNwcReceiveClient implements ReceiveNwcClient
     }
 
     /**
-     * The kind 13194 info event (methods, notifications, encryption), falling
-     * back to a get_info command when the relay has none. Read once; the
-     * result also decides the encryption mode every later request uses.
+     * This connection's get_info methods, with the encryption and
+     * notifications of the service-wide kind 13194 info event when the relay
+     * has one. Read once; the result also decides the encryption mode every
+     * later request uses.
      */
     public function preflight(): array
     {

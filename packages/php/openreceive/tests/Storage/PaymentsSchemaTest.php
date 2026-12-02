@@ -52,6 +52,26 @@ final class PaymentsSchemaTest extends DatabaseCase
         (new SqlPaymentRepository($db))->reconcilableAttempts();
     }
 
+    public function testAResolvedConnectionFollowsTheHostsReconnectButNotInsideATransaction(): void
+    {
+        $handles = [new \PDO('sqlite::memory:'), new \PDO('sqlite::memory:')];
+        $current = 0;
+        $db = new PdoConnection(static function () use (&$handles, &$current): \PDO { return $handles[$current]; });
+        PaymentsSchema::migrate($db);
+        self::assertSame($handles[0], $db->pdo());
+        self::assertSame(\PDO::ERRMODE_EXCEPTION, $handles[0]->getAttribute(\PDO::ATTR_ERRMODE));
+        $db->transaction(static function (PdoConnection $inside) use (&$current, $handles): void {
+            $current = 1; // the host reconnects mid-transaction
+            self::assertSame($handles[0], $inside->pdo(), 'a transaction stays on the handle it began on');
+            $inside->execute("UPDATE openreceive_meta SET value = value WHERE key = 'schema_version'");
+        });
+        // The next statement runs on the host's new handle, configured like the first.
+        self::assertSame($handles[1], $db->pdo());
+        self::assertSame(\PDO::ERRMODE_EXCEPTION, $handles[1]->getAttribute(\PDO::ATTR_ERRMODE));
+        PaymentsSchema::migrate($db);
+        self::assertSame(1, self::countRows($db, "SELECT COUNT(*) AS n FROM openreceive_meta WHERE key = 'schema_version'"));
+    }
+
     public function testANewerStoredSchemaVersionIsRefused(): void
     {
         $db = self::freshDatabase('sqlite');
@@ -71,5 +91,21 @@ final class PaymentsSchemaTest extends DatabaseCase
     {
         $this->expectException(\InvalidArgumentException::class);
         PaymentsSchema::statements('sqlite', 'payments; DROP TABLE x');
+    }
+
+    /**
+     * MySQL TEXT stops at 64 KB. The JSON columns are MEDIUMTEXT in the JS
+     * engine's DDL, and the PHP engine must create the same columns.
+     */
+    public function testTheMysqlJsonColumnsAreMediumtextLikeTheJsEngine(): void
+    {
+        $js = (string) file_get_contents(dirname(__DIR__, 5) . '/packages/js/core/src/payments-ddl.ts');
+        $mysql = implode("\n", PaymentsSchema::statements('mysql'));
+        foreach (['checkout_data' => 'MEDIUMTEXT NOT NULL', 'swap_data' => 'MEDIUMTEXT'] as $column => $definition) {
+            self::assertStringContainsString("name: \"{$column}\", definition: \"{$definition}\"", $js);
+            self::assertMatchesRegularExpression("/^  {$column} {$definition},$/m", $mysql);
+        }
+        self::assertStringContainsString('value MEDIUMTEXT NOT NULL,', $js);
+        self::assertMatchesRegularExpression('/^  value MEDIUMTEXT NOT NULL,$/m', $mysql);
     }
 }

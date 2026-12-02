@@ -20,6 +20,15 @@ final class StorageTest extends TestCase
         self::assertSame(PaymentsSchema::SCHEMA_VERSION, (new SqlPaymentRepository($connection))->meta()->storedSchemaVersion());
     }
 
+    public function testAnUnmigratedDatabaseIsDiagnosedThroughDbal(): void
+    {
+        $this->boot();
+        // DBAL's TableNotFoundException is neither a PDOException nor a RuntimeException.
+        $this->expectException(\OpenReceive\ConfigurationError::class);
+        $this->expectExceptionMessage('have not been migrated');
+        (new SqlPaymentRepository(new DbalConnection($this->dbal())))->reconcilableAttempts();
+    }
+
     public function testDoctrineSchemaToolsNeverSeeTheEngineTables(): void
     {
         $this->boot();

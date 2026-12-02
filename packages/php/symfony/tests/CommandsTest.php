@@ -52,6 +52,28 @@ final class CommandsTest extends TestCase
         self::assertStringContainsString('NOT CONFIGURED — run `bin/console openreceive:install`', $out);
     }
 
+    public function testDoctorChecksBothTablesAndExitsNonZeroOnAFailure(): void
+    {
+        $this->boot();
+        $unmigrated = $this->command('openreceive:doctor', ['--no-wallet' => true]);
+        self::assertStringContainsString('database tables:  FAILED — openreceive_payments and openreceive_meta do not exist', $unmigrated->getDisplay());
+        self::assertSame(1, $unmigrated->getStatusCode());
+
+        $this->migrate();
+        $ok = $this->command('openreceive:doctor', ['--no-wallet' => true]);
+        self::assertStringContainsString('database tables:  ok — openreceive_payments and openreceive_meta exist', $ok->getDisplay());
+        self::assertSame(0, $ok->getStatusCode());
+    }
+
+    public function testDoctorShowsWhyTheHostServiceCannotBeBuilt(): void
+    {
+        $this->boot(['host' => \OpenReceive\Symfony\Tests\Fixtures\ExplodingHost::class]);
+        $this->migrate();
+        $tester = $this->command('openreceive:doctor', ['--no-wallet' => true]);
+        self::assertStringContainsString('host:             FAILED — could not build the openreceive host service — RuntimeException: the shop settings table is missing', $tester->getDisplay());
+        self::assertSame(1, $tester->getStatusCode());
+    }
+
     public function testDoctorRunsTheWalletPreflight(): void
     {
         $this->boot();

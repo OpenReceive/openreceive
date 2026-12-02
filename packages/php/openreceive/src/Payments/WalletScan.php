@@ -37,6 +37,8 @@ final class WalletScan
     ): array {
         $pages = self::normalizeMaxPages($maxPages);
         $outstanding = array_map([self::class, 'normalizePaymentHash'], $expected);
+        $expectedHashes = $outstanding;
+        $absenceUnproven = false;
         $scanFrom = $from === null ? null : self::normalizeUnix($from, 'from');
         $scanUntil = $until === null ? null : self::normalizeUnix($until, 'until');
         $rows = [];
@@ -59,6 +61,13 @@ final class WalletScan
             }
             $response = Requests::normalizeListTransactionsResponse($listTransactions($request));
             $page = $response['transactions'];
+            // A skipped row could be an expected payment this walk then never
+            // sees, unless its readable hash names none of them: then a hash not
+            // found is not proven absent (reported as truncated, never not_found).
+            $skippedHashes = $response['skipped_payment_hashes'] ?? [];
+            if (($response['skipped_rows'] ?? 0) > count($skippedHashes) || array_intersect($expectedHashes, $skippedHashes) !== []) {
+                $absenceUnproven = true;
+            }
             foreach ($page as $row) {
                 if (($row['type'] ?? null) !== null && $row['type'] !== 'incoming') {
                     continue;
@@ -86,7 +95,7 @@ final class WalletScan
             $previousPage = $pageKey;
             $offset += count($page) + ($response['skipped_rows'] ?? 0);
         }
-        return ['rows' => $rows, 'truncated' => $truncated];
+        return ['rows' => $rows, 'truncated' => $truncated || ($absenceUnproven && $outstanding !== [])];
     }
 
     public static function normalizeMaxPages(?int $value): int

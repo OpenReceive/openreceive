@@ -50,6 +50,40 @@ final class TransportHeadersTest extends TestCase
         self::assertSame(17, FixedFloatProvider::readRetryAfterSeconds($response['headers'] ?? [], null));
     }
 
+    public function testThePsr18TransportGivesGuzzleEachRequestsTimeout(): void
+    {
+        $mock = new \GuzzleHttp\Handler\MockHandler([new Response(200, [], '{}'), new Response(500, [], 'down')]);
+        $client = new \GuzzleHttp\Client(['handler' => \GuzzleHttp\HandlerStack::create($mock)]);
+        $factory = new Psr17Factory();
+        $transport = new Psr18Transport($client, $factory, $factory);
+        $transport->request('GET', 'https://price.test/', [], null, 5000);
+        self::assertSame(5.0, $mock->getLastOptions()['timeout']);
+        self::assertSame(5.0, $mock->getLastOptions()['connect_timeout']);
+        // No timeout given: StreamTransport's default, never Guzzle's unbounded 0. A 500 is an answer, not an exception.
+        self::assertSame(500, $transport->request('GET', 'https://price.test/')['status']);
+        self::assertEquals(StreamTransport::DEFAULT_TIMEOUT_MS / 1000, $mock->getLastOptions()['timeout']);
+    }
+
+    public function testAPeerThatNeverAnswersTimesOutThroughGuzzle(): void
+    {
+        // A listening socket nobody accepts from: the handshake completes in the backlog, no reply ever comes.
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        self::assertIsResource($server);
+        $address = stream_socket_get_name($server, false);
+        $factory = new Psr17Factory();
+        $transport = new Psr18Transport(new \GuzzleHttp\Client(), $factory, $factory);
+        $started = microtime(true);
+        try {
+            $transport->request('GET', "http://{$address}/price", [], null, 300);
+            self::fail('a silent peer must time out');
+        } catch (\OpenReceive\Http\TransportException $e) {
+            self::assertTrue($e->timedOut, $e->getMessage());
+        } finally {
+            fclose($server);
+        }
+        self::assertLessThan(3.0, microtime(true) - $started);
+    }
+
     public function testATransportThatReturnsNoHeadersStillWorks(): void
     {
         $response = (new CallableTransport(static fn (): array => ['status' => 429, 'body' => '{"data":{"retry_after":41}}']))->request('POST', 'https://swap.test/api/v2/create');

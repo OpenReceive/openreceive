@@ -8,6 +8,7 @@ use OpenReceive\ConfigurationError;
 use OpenReceive\Host;
 use OpenReceive\Http\HttpTransport;
 use OpenReceive\Http\Psr18Transport;
+use OpenReceive\Http\StreamTransport;
 use OpenReceive\Kernel;
 use OpenReceive\Nwc\NostrPhpNwcReceiveClient;
 use OpenReceive\Nwc\NwcUriParseError;
@@ -199,7 +200,7 @@ final class EngineFactory
         return $this->optional('runtime_settings', RuntimeSettings::class);
     }
 
-    private function logger(): LoggerInterface
+    public function logger(): LoggerInterface
     {
         return $this->optional('logger', LoggerInterface::class) ?? new NullLogger();
     }
@@ -207,6 +208,13 @@ final class EngineFactory
     private function cachePool(): ?CacheItemPoolInterface
     {
         return $this->optional('cache', CacheItemPoolInterface::class);
+    }
+
+    /** The configured cache pool as the engine's SharedCache, or null when there is none. */
+    public function sharedCache(): ?PoolSharedCache
+    {
+        $pool = $this->cachePool();
+        return $pool === null ? null : new PoolSharedCache($pool);
     }
 
     /**
@@ -229,18 +237,25 @@ final class EngineFactory
         return $service;
     }
 
-    /** Guzzle or Symfony's PSR-18 client when the app ships one, the engine's stream transport otherwise. */
-    private static function httpTransport(): ?HttpTransport
+    /**
+     * Guzzle or Symfony's PSR-18 client when the app ships one, the engine's stream transport otherwise.
+     * Psr18Transport bounds each request with its own timeout; the clients'
+     * defaults are the same 10 s in total (Symfony's `timeout` alone is only
+     * an idle timeout), so nothing they send can wait forever.
+     */
+    public static function httpTransport(): ?HttpTransport
     {
         if (!class_exists(\Nyholm\Psr7\Factory\Psr17Factory::class)) {
             return null;
         }
         $factory = new \Nyholm\Psr7\Factory\Psr17Factory();
+        $seconds = StreamTransport::DEFAULT_TIMEOUT_MS / 1000;
         if (class_exists(\Symfony\Component\HttpClient\Psr18Client::class)) {
-            return new Psr18Transport(new \Symfony\Component\HttpClient\Psr18Client(null, $factory, $factory), $factory, $factory);
+            $client = \Symfony\Component\HttpClient\HttpClient::create(['timeout' => $seconds, 'max_duration' => $seconds]);
+            return new Psr18Transport(new \Symfony\Component\HttpClient\Psr18Client($client, $factory, $factory), $factory, $factory);
         }
         if (class_exists(\GuzzleHttp\Client::class)) {
-            return new Psr18Transport(new \GuzzleHttp\Client(['http_errors' => false]), $factory, $factory);
+            return new Psr18Transport(new \GuzzleHttp\Client(['http_errors' => false, 'timeout' => $seconds, 'connect_timeout' => $seconds]), $factory, $factory);
         }
         return null;
     }

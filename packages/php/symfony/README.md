@@ -49,7 +49,7 @@ prints a secret.
 | Command | What it does |
 | --- | --- |
 | `openreceive:install` | Scaffold the config, routes, Host and migration |
-| `openreceive:doctor` | Credentials (set/unset only), host hooks, route mount, wallet preflight |
+| `openreceive:doctor` | Credentials (set/unset only), host hooks, route mount, both tables, wallet preflight; exits 1 on a failed check |
 | `openreceive:reconcile` | One reconciliation pass over pending payment attempts |
 | `openreceive:notifications` | Optional worker: NWC-02 notifications plus a periodic pass |
 | `openreceive:skills` | Install the bundled agent skills into this project |

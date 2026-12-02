@@ -49,7 +49,10 @@ final class MetaStore
         }
         try {
             $stored = $this->storedSchemaVersion();
-        } catch (\PDOException | \RuntimeException $e) {
+        } catch (\Throwable $e) {
+            if (!self::isDatabaseError($e)) {
+                throw $e;
+            }
             if (self::isMissingTableError($e)) {
                 throw new ConfigurationError(
                     "The {$this->table} table does not exist — the OpenReceive tables have not been migrated in this "
@@ -194,10 +197,22 @@ final class MetaStore
     }
 
     /**
+     * A driver's failure: PDO (and Illuminate's QueryException), mysqli and
+     * $wpdb adapters throw these, and Doctrine DBAL its own Exception, which is
+     * neither — DBAL is no dependency of this package, so it is named as a string.
+     */
+    private static function isDatabaseError(\Throwable $error): bool
+    {
+        return $error instanceof \PDOException
+            || $error instanceof \RuntimeException
+            || is_a($error, 'Doctrine\DBAL\Exception');
+    }
+
+    /**
      * sqlite: "no such table"; postgres: SQLSTATE 42P01; mysql: 1146 / 42S02.
      * Everything else — connection refused, permissions — is not a migration diagnosis.
      */
-    private static function isMissingTableError(\Throwable $error): bool
+    public static function isMissingTableError(\Throwable $error): bool
     {
         $message = $error->getMessage();
         return str_contains($message, 'no such table')

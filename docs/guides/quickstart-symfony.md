@@ -312,9 +312,10 @@ IP. The client IP is `Request::getClientIp()`, so behind a proxy
 
 In `prod`, the first request of each PHP process builds the wallet client and
 runs the receive-only preflight: it reaches the wallet and checks that the code
-cannot spend. A missing `NWC_URI`, a dead relay, or a spend-capable wallet then
-shows on the first page load after a deploy, not as a failed checkout for a
-customer. Set `eager_preflight: false` to turn that off. Console commands
+cannot spend. A missing `NWC_URI` or a spend-capable wallet then shows on the
+first page load after a deploy, not as a failed checkout for a customer. A relay
+or wallet that does not answer is logged instead, and only the OpenReceive
+routes answer a retryable 503 until it does: the rest of your site stays up. Set `eager_preflight: false` to turn that off. Console commands
 (`cache:clear`, migrations) never need the code.
 
 PHP builds the engine again on every request. So the bundle caches the
@@ -413,7 +414,9 @@ Two more commands help:
   cron line running it every minute, or a Symfony Scheduler task.
   → [When the payer leaves the page](deploying.md#when-the-payer-leaves-the-page)
 - `bin/console openreceive:doctor` reports every credential as set or unset,
-  the host and its placeholders, the route mount, and the wallet preflight.
+  the host and its placeholders, the route mount, both OpenReceive tables, and
+  the wallet preflight. It exits 1 when a check fails, so a deploy script can
+  stop on it.
 
 ## Swap secrets
 

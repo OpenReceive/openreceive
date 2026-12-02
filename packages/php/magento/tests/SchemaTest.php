@@ -41,7 +41,7 @@ class SchemaTest extends TestCase
                     $table['indexes'][] = array_map('trim', explode(',', $m[1]));
                 } elseif (str_starts_with($line, 'CONSTRAINT ') && str_contains($line, ' CHECK ')) {
                     $table['checks']++;
-                } elseif (preg_match('/\A`?(\w+)`? (BIGINT|VARCHAR\((\d+)\)|TEXT|DATETIME\(6\))(.*)\z/', $line, $m)) {
+                } elseif (preg_match('/\A`?(\w+)`? (BIGINT|VARCHAR\((\d+)\)|MEDIUMTEXT|TEXT|DATETIME\(6\))(.*)\z/', $line, $m)) {
                     $rest = $m[4];
                     $type = strtolower(preg_replace('/\(.*\z/', '', $m[2]));
                     $table['columns'][$m[1]] = [

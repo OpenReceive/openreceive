@@ -22,6 +22,8 @@ final class Rates
     /** A cache stamp this far in the future means the clock stepped backwards: stale, not "fresh until wall-clock catches up". */
     public const PRICE_FEED_CLOCK_SKEW_SECONDS = 5;
     public const PRICE_FEED_PRIMARY_TIMEOUT_MS = 5000;
+    /** The fallback's own ceiling (the JS OPENRECEIVE_PRICE_FEED_FALLBACK_TIMEOUT_MS): unbounded, a black-holed feed holds every fiat quote. */
+    public const PRICE_FEED_FALLBACK_TIMEOUT_MS = 10_000;
     public const STATIC_PRICE_SOURCE_ID = 'static_mock';
     public const STATIC_BTC_FIAT_RATES = ['bitcoin' => ['usd' => '50000.00', 'aud' => '80000.00']];
     public const PRICE_FEED_VS_CURRENCIES = 'usd,aed,ars,aud,bdt,bhd,bmd,brl,cad,chf,clp,cny,czk,dkk,eur,gbp,gel,hkd,huf,idr,ils,inr,jpy,krw,kwd,lkr,mmk,mxn,myr,ngn,nok,nzd,php,pkr,pln,rub,sar,sek,sgd,thb,try,twd,uah,vnd,zar';
@@ -176,13 +178,14 @@ final class Rates
         ?string $fallbackUrl = null,
         ?int $primaryTimeoutMs = null,
         ?SharedCache $sharedCache = null,
+        ?int $fallbackTimeoutMs = null,
     ): CachedPriceFeed {
         $primaryUrl ??= self::PRIMARY_PRICE_FEED_URL;
         $fallbackUrl ??= self::FALLBACK_PRICE_FEED_URL;
         return new CachedPriceFeed(
             $currencies,
             new HttpSimplePriceProvider($primaryUrl, 'primary', $http, $primaryTimeoutMs ?? self::PRICE_FEED_PRIMARY_TIMEOUT_MS),
-            new HttpSimplePriceProvider($fallbackUrl, 'fallback', $http),
+            new HttpSimplePriceProvider($fallbackUrl, 'fallback', $http, $fallbackTimeoutMs ?? self::PRICE_FEED_FALLBACK_TIMEOUT_MS),
             $cacheSeconds,
             $clock,
             $sharedCache,

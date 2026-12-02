@@ -50,6 +50,19 @@ final class RatesTest extends TestCase
         self::assertSame([Rates::PRIMARY_PRICE_FEED_URL, Rates::FALLBACK_PRICE_FEED_URL], $requests);
     }
 
+    public function testBothLiveFeedsCarryATimeoutLikeTheJsEngine(): void
+    {
+        $timeouts = [];
+        $http = new CallableTransport(static function (string $method, string $url, array $headers, ?string $body, ?int $timeoutMs) use (&$timeouts): array {
+            $timeouts[$url] = $timeoutMs;
+            return $url === Rates::PRIMARY_PRICE_FEED_URL ? ['status' => 503, 'body' => 'down'] : ['status' => 200, 'body' => '{"bitcoin":{"usd":"50000.00"}}'];
+        });
+        Rates::createCachedLivePriceFeed(['USD'], $http)->btcFiatPrice('USD');
+        self::assertSame([Rates::PRIMARY_PRICE_FEED_URL => 5000, Rates::FALLBACK_PRICE_FEED_URL => 10_000], $timeouts);
+        $js = (string) file_get_contents(__DIR__ . '/../../../js/core/src/rates/constants.ts');
+        self::assertMatchesRegularExpression('/OPENRECEIVE_PRICE_FEED_FALLBACK_TIMEOUT_MS = 10_000\b/', $js, 'the fallback ceiling matches the JS engine');
+    }
+
     public function testJsonNumbersBecomePlainDecimalStringsWithoutFloatArithmetic(): void
     {
         self::assertSame('50000', Rates::normalizeBtcFiatRate(50000, 'bitcoin.usd'));
