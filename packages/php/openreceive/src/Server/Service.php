@@ -386,7 +386,7 @@ final class Service
         $asset = $this->parsePayInAsset($input['pay_in_asset'] ?? null);
         [$amountMsats] = $this->validatingInput(fn (): array => $this->resolveAmount($this->requiredKey($input, 'amount')));
         $provider = $this->selectProvider($asset);
-        $quote = Records::asArray($provider->quote($asset, $amountMsats));
+        $quote = Records::asArray($this->throughProvider(static fn (): mixed => $provider->quote($asset, $amountMsats)));
         return Records::compact([
             'provider' => $quote['provider'] ?? $provider->name(),
             'pay_asset' => $this->requiredKey($quote, 'pay_asset'),

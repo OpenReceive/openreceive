@@ -212,6 +212,33 @@ final class SwapProviderFailuresTest extends TestCase
         self::assertTrue($body['retryable']);
     }
 
+    public function testAQuoteTheProviderCouldNotAnswerIsARetryable503(): void
+    {
+        $quoting = new class implements SwapProvider {
+            public ?\Throwable $failure = null;
+            public function name(): string { return 'ff-io'; }
+            public function supportedPayInAssets(): array { return ['USDT_TRON']; }
+            public function payInAssetCatalog(): array { return []; }
+            public function invoiceExpirySeconds(?string $payInAsset = null): int { return 1800; }
+            public function quote(string $payInAsset, int $invoiceAmountMsats): array { throw $this->failure ?? new \LogicException('unset'); }
+            public function createSwap(string $payInAsset, string $bolt11, int $invoiceAmountMsats): array { throw new \LogicException('not created'); }
+            public function getStatus(array $order): array { throw new \LogicException('not polled'); }
+            public function requestRefund(array $order, string $refundAddress): void {}
+        };
+        $service = new Service(new FakeWallet(), false, [$quoting], ['USD'], logger: $this->logger());
+        $quote = static fn (): array => $service->quoteSwap(['amount' => ['sats' => 20_000], 'pay_in_asset' => 'USDT_TRON']);
+        foreach ([['timeout', null, 503], ['http', 502, 503], ['rate_limited', 429, 503], ['api', null, 502]] as [$kind, $httpStatus, $status]) {
+            $quoting->failure = new \OpenReceive\Swap\FixedFloatApiError('ccies', $kind, "FixedFloat ccies {$kind}", $httpStatus);
+            try {
+                $quote();
+                self::fail('the quote failure was not mapped');
+            } catch (\OpenReceive\Server\Errors\ServiceError $error) {
+                self::assertSame($status, $error->status, $kind);
+                self::assertSame($status === 503 ? true : null, $error->retryable, $kind);
+            }
+        }
+    }
+
     public function testStatusAndRefundCallsMapTheSameWay(): void
     {
         $engine = $this->engine();
