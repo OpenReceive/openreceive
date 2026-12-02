@@ -50,6 +50,8 @@ export interface NwcWalletNotification {
 export interface NormalizedListTransactions extends ListTransactionsResult {
   /** Rows the wallet returned that could not be normalized and were skipped. */
   readonly skippedRows: number;
+  /** The readable payment hashes of those skipped rows (see ListTransactionsResult). */
+  readonly skippedPaymentHashes: readonly string[];
 }
 
 /**
@@ -231,8 +233,12 @@ export function normalizeListTransactionsResult(rawResult: unknown): NormalizedL
   // depends on every pass succeeding, and a rejected scan can neither settle
   // nor close pending attempts (a permanent livelock while the bad row stays
   // inside the scan window). Bad rows are skipped and surfaced via skippedRows.
+  // A skipped row's hash, when it is still readable, tells the scan whether
+  // the row could be one of the attempts it checks: if it could, the scan
+  // must not close any attempt by absence.
   const transactions: NwcTransaction[] = [];
   let skippedRows = 0;
+  const skippedPaymentHashes: string[] = [];
   for (const rawTransaction of rawTransactions) {
     if (
       typeof rawTransaction !== "object" ||
@@ -246,6 +252,11 @@ export function normalizeListTransactionsResult(rawResult: unknown): NormalizedL
       transactions.push(normalizeNwcTransaction(rawTransaction));
     } catch {
       skippedRows += 1;
+      const row = rawTransaction as Record<string, unknown>;
+      const hash = row.payment_hash ?? row.paymentHash;
+      if (typeof hash === "string" && /^[0-9a-fA-F]{64}$/.test(hash)) {
+        skippedPaymentHashes.push(hash.toLowerCase());
+      }
     }
   }
   // ALL rows unusable is the unrecognized-shape case wearing a different hat:
@@ -256,7 +267,7 @@ export function normalizeListTransactionsResult(rawResult: unknown): NormalizedL
   if (transactions.length === 0 && skippedRows > 0) {
     throw new TypeError("list_transactions returned no usable rows");
   }
-  return { transactions, skippedRows };
+  return { transactions, skippedRows, skippedPaymentHashes };
 }
 
 /**

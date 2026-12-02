@@ -1,6 +1,6 @@
 import { OPENRECEIVE_TRANSACTION_PAGE_LIMIT } from "./generated/contracts.ts";
 import type { ReceiveNwcClient } from "./nwc/client.ts";
-import { paymentCheckFromTransaction, type PaymentCheck } from "./payments.ts";
+import { paymentCheckFromTransaction, type PaymentCheck, skippedRowsMayHide } from "./payments.ts";
 import { unixSeconds } from "./values.ts";
 
 /** Nonsecret, versioned durable scan state. The payment ledger remains authoritative. */
@@ -123,6 +123,10 @@ export async function scanPaymentSlice(input: {
     const physicalRows = page.transactions.length + (page.skippedRows ?? 0);
     if (physicalRows > 0 && page.transactions.length === 0)
       throw new TypeError("list_transactions returned no usable rows");
+    // A skipped row that may be one of ours (its hash is ours or unreadable)
+    // could be a paid attempt: this sweep still settles what it read, but it
+    // can no longer prove any attempt absent.
+    if (skippedRowsMayHide(page, expected)) window.absence_safe = false;
     const fingerprint = pageFingerprint(
       page.transactions.map((tx) => tx.payment_hash ?? ""),
       physicalRows,

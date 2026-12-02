@@ -1,5 +1,5 @@
 {
-  "description": "Wallet-history walk truncation semantics for reconcilePaymentAttempts / reconcile_payments. A walk that ends before the wallet runs out of rows (page cap, pass deadline, or a wallet that ignores `offset` and repeats a page) is TRUNCATED: a hash such a walk did not see is unproven, never proven absent, so it must be OMITTED from the results instead of reported not_found \u2014 reporting not_found would let a caller close a paid attempt. Pages are built by expanding `filler_rows` into settled incoming rows whose payment_hash is 56 'f' characters followed by the 8-digit zero-padded value of page*10000+index; both harnesses use the same expansion. `unusable_rows` adds that many rows the wallet sent but no engine can normalize (payment_hash present and not 64 hex), after the page's own rows: a harness whose fake client returns raw pages appends such rows and lets the walk's normalizer drop them; a harness whose fake client returns normalized pages reports the count as the page's skipped-row count. Either way the page the WALLET sent was full, so it never proves the wallet ran out of rows. Physical offsets advance by the returned raw row count (including unusable rows); a short nonempty page is not exhaustion. Harnesses map each descriptor to its cumulative physical offset, not floor(offset/20). Missing descriptors represent an actual empty page.",
+  "description": "Wallet-history walk truncation semantics for reconcilePaymentAttempts / reconcile_payments. A walk that ends before the wallet runs out of rows (page cap, pass deadline, or a wallet that ignores `offset` and repeats a page) is TRUNCATED: a hash such a walk did not see is unproven, never proven absent, so it must be OMITTED from the results instead of reported not_found \u2014 reporting not_found would let a caller close a paid attempt. Pages are built by expanding `filler_rows` into settled incoming rows whose payment_hash is 56 'f' characters followed by the 8-digit zero-padded value of page*10000+index; both harnesses use the same expansion. `unusable_rows` adds that many rows the wallet sent but no engine can normalize (payment_hash present and not 64 hex), after the page's own rows: a harness whose fake client returns raw pages appends such rows and lets the walk's normalizer drop them; a harness whose fake client returns normalized pages reports the count as the page's skipped-row count. Either way the page the WALLET sent was full, so it never proves the wallet ran out of rows. Physical offsets advance by the returned raw row count (including unusable rows); a short nonempty page is not exhaustion. Harnesses map each descriptor to its cumulative physical offset, not floor(offset/20). Missing descriptors represent an actual empty page. `skipped_rows` lists raw rows the wallet sent that no engine can normalize (`amount_msats` is not a number) but whose `payment_hash` is readable 64-hex; they come after the page's unusable rows. A raw-page harness appends them and lets the walk's normalizer drop them; a normalized-page harness reports them in the page's skipped-row count AND reports each one's payment_hash as a skipped row's readable hash. Skipped-row rule: a skipped row whose readable hash matches none of the attempts the walk checks is ignored; any other skipped row (its hash matches an attempt being checked, or it has no readable hash, as every unusable row) means the walk cannot prove any attempt absent, so hashes it did not see are OMITTED instead of reported not_found, while rows it did read still settle.",
   "page_limit": 20,
   "cases": [
     {
@@ -350,6 +350,145 @@
       "expected": {
         "results": [],
         "omitted": ["2222222222222222222222222222222222222222222222222222222222222222"]
+      }
+    },
+    {
+      "name": "unreadable_skipped_row_on_a_complete_walk_omits_instead_of_not_found",
+      "attempts": [
+        {
+          "payment_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+          "created_at": 1000
+        }
+      ],
+      "clock": 2000,
+      "wallet": {
+        "pages": [
+          {
+            "filler_rows": 3,
+            "unusable_rows": 1
+          }
+        ]
+      },
+      "expected": {
+        "results": [],
+        "omitted": ["3333333333333333333333333333333333333333333333333333333333333333"]
+      }
+    },
+    {
+      "name": "skipped_row_with_a_foreign_readable_hash_still_proves_absence",
+      "attempts": [
+        {
+          "payment_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+          "created_at": 1000
+        }
+      ],
+      "clock": 2000,
+      "wallet": {
+        "pages": [
+          {
+            "filler_rows": 3,
+            "skipped_rows": [
+              {
+                "type": "incoming",
+                "payment_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "amount_msats": "not-a-number",
+                "transaction_state": "settled",
+                "created_at": 1000,
+                "settled_at": 1200
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "payment_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+            "status": "not_found"
+          }
+        ],
+        "omitted": []
+      }
+    },
+    {
+      "name": "skipped_row_carrying_an_expected_hash_omits_instead_of_not_found",
+      "attempts": [
+        {
+          "payment_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+          "created_at": 1000
+        }
+      ],
+      "clock": 2000,
+      "wallet": {
+        "pages": [
+          {
+            "filler_rows": 3,
+            "skipped_rows": [
+              {
+                "type": "incoming",
+                "payment_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+                "amount_msats": "not-a-number",
+                "transaction_state": "settled",
+                "created_at": 1000,
+                "settled_at": 1200
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "results": [],
+        "omitted": ["3333333333333333333333333333333333333333333333333333333333333333"]
+      }
+    },
+    {
+      "name": "skipped_row_still_lets_the_walk_settle_what_it_read",
+      "attempts": [
+        {
+          "payment_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+          "created_at": 1000
+        },
+        {
+          "payment_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+          "created_at": 1000
+        }
+      ],
+      "clock": 2000,
+      "wallet": {
+        "pages": [
+          {
+            "rows": [
+              {
+                "type": "incoming",
+                "payment_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+                "amount_msats": 5000,
+                "transaction_state": "settled",
+                "created_at": 1000,
+                "settled_at": 1200
+              }
+            ],
+            "filler_rows": 2,
+            "skipped_rows": [
+              {
+                "type": "incoming",
+                "payment_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+                "amount_msats": "not-a-number",
+                "transaction_state": "settled",
+                "created_at": 1000,
+                "settled_at": 1200
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "payment_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+            "status": "settled"
+          }
+        ],
+        "omitted": ["3333333333333333333333333333333333333333333333333333333333333333"]
       }
     }
   ]

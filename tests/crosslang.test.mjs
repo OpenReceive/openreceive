@@ -10,6 +10,7 @@ import {
   reconcilePaymentAttempts,
 } from "@openreceive/core";
 import { isValidAddressForSwapNetwork } from "@openreceive/core/swap-address";
+import { createPaymentScanWindow, scanPaymentSlice } from "../packages/js/core/src/payment-scan.ts";
 import { normalizeNwcWalletError } from "../packages/js/node/src/nwc/errors.ts";
 import { normalizeFixedFloatStatus } from "../packages/js/node/src/swap/fixedfloat-orders.ts";
 import {
@@ -249,10 +250,18 @@ test("wallet-scan-truncation vectors reconcile through the production walk", asy
     created_at: 1000,
     settled_at: 1100,
   });
+  // Raw pages, as the wallet sent them: the production normalizer drops and
+  // counts the unusable and skipped rows, and reports the skipped rows'
+  // readable hashes, exactly as the shipped NWC client does.
   const buildPages = (specs) =>
     (specs ?? []).map((spec, page) => [
       ...(spec.rows ?? []),
       ...Array.from({ length: spec.filler_rows ?? 0 }, (_, index) => fillerRow(page, index)),
+      ...Array.from({ length: spec.unusable_rows ?? 0 }, () => ({
+        type: "incoming",
+        payment_hash: "unusable",
+      })),
+      ...(spec.skipped_rows ?? []),
     ]);
   for (const item of family.cases) {
     const pages = buildPages(item.wallet.pages);
@@ -261,22 +270,21 @@ test("wallet-scan-truncation vectors reconcile through the production walk", asy
     const client = {
       listTransactions: async (request) => {
         const source = request.unpaid === true ? unpaidPages : pages;
-        const descriptors =
-          request.unpaid === true && item.wallet.unpaid_pages !== undefined
-            ? item.wallet.unpaid_pages
-            : item.wallet.pages;
         let index = 0;
         let consumed = 0;
         if (!item.wallet.ignores_offset) {
           while (index < source.length && consumed < (request.offset ?? 0)) {
-            consumed += source[index].length + (descriptors[index]?.unusable_rows ?? 0);
+            consumed += source[index].length;
             index++;
           }
         }
-        const skippedRows = descriptors[index]?.unusable_rows;
+        const { transactions, skippedRows, skippedPaymentHashes } = normalizeListTransactionsResult(
+          { transactions: source[index] ?? [] },
+        );
         return {
-          transactions: source[index] ?? [],
-          ...(skippedRows === undefined ? {} : { skippedRows }),
+          transactions,
+          ...(skippedRows === 0 ? {} : { skippedRows }),
+          ...(skippedPaymentHashes.length === 0 ? {} : { skippedPaymentHashes }),
         };
       },
     };
@@ -297,6 +305,35 @@ test("wallet-scan-truncation vectors reconcile through the production walk", asy
       assert.ok(!byHash.has(hash), `${item.name}: ${hash} must be omitted`);
     }
     assert.equal(results.length, item.expected.results.length, `${item.name}: result count`);
+
+    // The skipped-row rule binds the gated durable scan too: a complete sweep
+    // with a skipped row that may be ours closes nothing by absence.
+    const skipsRows = item.wallet.pages.some(
+      (spec) => spec.unusable_rows !== undefined || spec.skipped_rows !== undefined,
+    );
+    if (!skipsRows || item.max_pages !== undefined || item.wallet.unpaid_pages !== undefined)
+      continue;
+    const slice = await scanPaymentSlice({
+      client,
+      window: createPaymentScanWindow(
+        item.attempts.map((attempt) => ({
+          payment_hash: attempt.payment_hash,
+          created_at: attempt.created_at,
+          expires_at: attempt.created_at + 600,
+          created_at_source: "host",
+        })),
+        item.clock,
+      ),
+      clock: () => item.clock,
+    });
+    assert.equal(slice.outcome, "complete", `${item.name}: slice outcome`);
+    const sliced = new Map(slice.checks.map((check) => [check.paymentHash, check.status]));
+    for (const row of item.expected.results) {
+      assert.equal(sliced.get(row.payment_hash), row.status, `${item.name} (slice)`);
+    }
+    for (const hash of item.expected.omitted) {
+      assert.ok(!sliced.has(hash), `${item.name} (slice): ${hash} must be omitted`);
+    }
   }
 });
 

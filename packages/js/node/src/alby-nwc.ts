@@ -420,6 +420,9 @@ export class AlbyNwcReceiveClient implements ReceiveNwcClient {
     return {
       transactions: result.transactions,
       ...(result.skippedRows === 0 ? {} : { skippedRows: result.skippedRows }),
+      ...(result.skippedPaymentHashes.length === 0
+        ? {}
+        : { skippedPaymentHashes: result.skippedPaymentHashes }),
     };
   }
 
