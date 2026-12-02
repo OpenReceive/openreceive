@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 from typing import Any
 
@@ -414,6 +415,34 @@ def test_schema_sql_renders_per_dialect() -> None:
     assert "payment_hash ~ '^[0-9a-f]{64}$'" in payments_schema_sql("postgresql")
     with pytest.raises(ValueError):
         payments_schema_sql("oracle")
+
+
+def test_mysql_meta_value_holds_a_checkpoint_past_64_kib() -> None:
+    # TEXT stops at 64 KiB on MySQL; a reconcile checkpoint can reach 128 KiB.
+    mysql_sql = payments_schema_sql("mysql")
+    assert "value MEDIUMTEXT NOT NULL" in mysql_sql
+    # The payload columns are native JSON there, larger than MEDIUMTEXT.
+    assert "checkout_data JSON NOT NULL" in mysql_sql and "swap_data JSON" in mysql_sql
+    for dialect in ("postgres", "sqlite"):
+        assert "value TEXT NOT NULL" in payments_schema_sql(dialect)
+
+
+def test_a_large_reconcile_checkpoint_round_trips(
+    repository: SqlPaymentRepository, clock: dict[str, int]
+) -> None:
+    claim = repository.claim_reconcile_gate(now=clock["now"], interval_seconds=3)
+    assert claim is not None
+    scheduler = dict(claim["scheduler"])
+    observations = {
+        f"{i:064x}": {"status": "pending", "transaction_state": None} for i in range(850)
+    }
+    scheduler["windows"] = [{"attempts": [], "observations": observations}]
+    assert 96 * 1024 < len(json.dumps(scheduler)) < 128 * 1024
+    assert repository.checkpoint_reconcile_gate(claim, scheduler, now=clock["now"], release=True)
+    clock["now"] += 60
+    again = repository.claim_reconcile_gate(now=clock["now"], interval_seconds=3)
+    assert again is not None
+    assert again["scheduler"]["windows"][0]["observations"] == observations
 
 
 def test_reconciliation_uses_wallet_snapshot_deadline_and_keeps_deposit_reuse(repository, clock):
