@@ -423,7 +423,7 @@ test("the theme prop locks the checkout over the stored preference and hides the
     await until(() => handle.container.querySelector("[data-openreceive-theme='dark']") !== null, {
       label: "locked theme",
     });
-    assert.equal(handle.container.querySelector("[data-openreceive-theme-toggle]"), null);
+    assert.ok(handle.container.querySelector("[data-openreceive-theme-toggle]") === null);
   } finally {
     handle.unmount();
     globalThis.localStorage.removeItem(OPENRECEIVE_THEME_STORAGE_KEY);
@@ -442,7 +442,7 @@ test("themeToggle={false} hides the control but still stamps data-theme", async 
     await until(() => handle.container.querySelector("[data-openreceive-theme]") !== null, {
       label: "stamped theme without toggle",
     });
-    assert.equal(handle.container.querySelector("[data-openreceive-theme-toggle]"), null);
+    assert.ok(handle.container.querySelector("[data-openreceive-theme-toggle]") === null);
   } finally {
     handle.unmount();
   }
@@ -931,7 +931,7 @@ test("Bitcoin selected again after the mint reuses the bolt11 instead of minting
     back.click();
     const again = await until(() => handle.button("Bitcoin"), { label: "method grid again" });
     await until(() => !handle.button(checkoutLabels.copyInvoice), { label: "invoice hidden" });
-    assert.equal(handle.container.querySelector("[data-test-lightning-qr]"), null);
+    assert.ok(handle.container.querySelector("[data-test-lightning-qr]") === null);
     assert.ok(handle.text().includes(checkoutLabels.wizardTitle));
     assert.ok(!handle.text().includes("Waiting for payment"));
     again.click();
@@ -1242,7 +1242,7 @@ test("a failed quote is silent: no amount, no error, and Continue still starts t
     });
     await flush();
     assert.equal(handle.text().includes("≈"), false, "no amount, and nothing in its place");
-    assert.equal(handle.container.querySelector('[role="alert"]'), null, "the payer sees no error");
+    assert.ok(handle.container.querySelector('[role="alert"]') === null, "the payer sees no error");
     assert.doesNotMatch(handle.text(), /unreachable|Try again|Could not/);
     assert.deepEqual(errors, [], "a failed quote is not a host error either");
     const failed = logs.filter((entry) => entry.event === "swap.quote.failed");
@@ -1368,13 +1368,13 @@ test("the amount arriving does not take keyboard focus off Continue", async () =
     assert.equal(before.disabled, false);
     assert.ok(handle.container.querySelector('p[aria-live="polite"][aria-busy="true"]'));
     before.focus();
-    assert.equal(document.activeElement, before);
+    assert.ok(document.activeElement === before);
 
     releaseQuote();
     await until(() => handle.text().includes("≈ 0.0421 SOL"), { label: "the SOL amount" });
     assert.equal(handle.button(checkoutLabels.continue), before, "the same button, not a new one");
-    assert.equal(document.activeElement, before);
-    assert.equal(handle.container.querySelector('p[aria-busy="true"]'), null);
+    assert.ok(document.activeElement === before);
+    assert.ok(handle.container.querySelector('p[aria-busy="true"]') === null);
   } finally {
     releaseQuote();
     handle.unmount();
@@ -1436,7 +1436,7 @@ test("an expired saved swap keeps its recovery panel when the checkout mounts", 
     await until(() => handle.text().includes("Payment window closed"), {
       label: "saved expired deposit recovery panel",
     });
-    assert.equal(handle.container.querySelector('input[aria-label="Address"]'), null);
+    assert.ok(handle.container.querySelector('input[aria-label="Address"]') === null);
     assert.equal(handle.text().includes("Start over"), false);
     assert.equal(handle.text().includes("We are checking for an existing deposit"), true);
   } finally {

@@ -290,7 +290,7 @@ test("the Vue wrapper renders no order wrapper without order content", async () 
   try {
     app.mount(container);
     const element = container.querySelector("openreceive-checkout");
-    assert.equal(element.querySelector('[slot="order"]'), null);
+    assert.ok(element.querySelector('[slot="order"]') === null);
   } finally {
     app.unmount();
     container.remove();

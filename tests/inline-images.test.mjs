@@ -109,8 +109,8 @@ test("the React tutorial renders no <img> before the screenshots load, then a da
       label: "tutorial image",
     });
     assert.ok(image.getAttribute("src")?.startsWith(WEBP_PREFIX));
-    assert.equal(container.querySelector("img[src='']"), null);
-    assert.equal(container.querySelector("img[src='undefined']"), null);
+    assert.ok(container.querySelector("img[src='']") === null);
+    assert.ok(container.querySelector("img[src='undefined']") === null);
   } finally {
     root.unmount();
     container.remove();

@@ -201,7 +201,7 @@ test("double-clicking Bitcoin mints exactly one Lightning invoice", async () => 
     assert.match(loading?.textContent ?? "", /Preparing payment/);
     assert.ok(loading.querySelector('[part="spinner"]'));
     assert.equal(loading.getAttribute("aria-live"), "polite");
-    assert.equal(element.shadowRoot.querySelector('[part="payment-layout"]'), null);
+    assert.ok(element.shadowRoot.querySelector('[part="payment-layout"]') === null);
 
     mint.resolve(checkoutBody("order-1", 21_000, "a".repeat(64)));
     await untilLocal(() => element.getAttribute("invoice") !== null, { label: "minted invoice" });
@@ -241,13 +241,13 @@ test("a failed Lightning mint clears the loading status and lets the payer retry
     await untilLocal(() => element.shadowRoot.querySelector('[role="alert"]'));
     assert.doesNotMatch(element.shadowRoot.textContent, /Preparing payment/);
     assert.match(element.shadowRoot.textContent, /Could not create the Lightning invoice/);
-    assert.equal(element.shadowRoot.querySelector('[part="payment-layout"]'), null);
+    assert.ok(element.shadowRoot.querySelector('[part="payment-layout"]') === null);
 
     failMint = false;
     element.shadowRoot.querySelector('[data-or-breadcrumb="method"]').click();
     element.shadowRoot.querySelector('[data-or-method="bitcoin"]').click();
     await untilLocal(() => element.shadowRoot.querySelector('[part="copy"]'));
-    assert.equal(element.shadowRoot.querySelector('[role="alert"]'), null);
+    assert.ok(element.shadowRoot.querySelector('[role="alert"]') === null);
     assert.doesNotMatch(element.shadowRoot.textContent, /Preparing payment/);
   } finally {
     mint.resolve();
@@ -294,7 +294,7 @@ test("a mint the wallet did not answer shows payer words and a Try again that mi
     await untilLocal(() => element.shadowRoot.querySelector('[part="copy"]'), {
       label: "minted invoice after Try again",
     });
-    assert.equal(element.shadowRoot.querySelector('[part="wizard-error"]'), null);
+    assert.ok(element.shadowRoot.querySelector('[part="wizard-error"]') === null);
   } finally {
     element.remove();
   }
@@ -599,9 +599,9 @@ test("checkout and theme-toggle shadow roots share one adopted stylesheet", asyn
   try {
     const root = await untilLocal(() => element.shadowRoot, { label: "checkout shadow root" });
     assert.equal(root.adoptedStyleSheets.length, 1);
-    assert.equal(root.querySelector("style"), null, "styles must not be inlined per render");
+    assert.ok(root.querySelector("style") === null, "styles must not be inlined per render");
     assert.equal(toggle.shadowRoot?.adoptedStyleSheets.length, 1);
-    assert.equal(toggle.shadowRoot?.querySelector("style"), null);
+    assert.ok(toggle.shadowRoot?.querySelector("style") === null);
     assert.equal(
       root.adoptedStyleSheets[0],
       toggle.shadowRoot?.adoptedStyleSheets[0],
@@ -932,7 +932,7 @@ test("a one-network coin tile asks for the amount, shows it, and starts nothing 
     // One network is not a question: the review step is the amount and
     // Continue, with no network chooser to click past.
     const root = element.shadowRoot;
-    assert.equal(root.querySelector("[data-or-swap-network-value]"), null);
+    assert.ok(root.querySelector("[data-or-swap-network-value]") === null);
     assert.doesNotMatch(root.textContent, /Choose SOL network/);
     const tile = await coinTile(element, "SOL");
     assert.equal(tile.getAttribute("aria-pressed"), "true");
@@ -1043,8 +1043,8 @@ test("a failed quote is silent: no amount, no error, and Continue still starts t
     await flush(2);
     const root = element.shadowRoot;
     assert.equal(estimateText(element), "", "no amount, and nothing in its place");
-    assert.equal(root.querySelector('[part="method-estimate"] [part="spinner"]'), null);
-    assert.equal(root.querySelector('[role="alert"]'), null, "the payer is shown no error");
+    assert.ok(root.querySelector('[part="method-estimate"] [part="spinner"]') === null);
+    assert.ok(root.querySelector('[role="alert"]') === null, "the payer is shown no error");
     assert.doesNotMatch(root.textContent, /unreachable|Try again|Could not/);
     assert.deepEqual(errors, [], "a failed quote is not a host error either");
     const failed = logs.filter((entry) => entry.event === "swap.quote.failed");
@@ -1171,7 +1171,7 @@ test("the amount arriving does not take keyboard focus off Continue", async () =
     assert.equal(line.getAttribute("aria-busy"), "true");
     assert.ok(line.querySelector('[part="spinner"]'));
     before.focus();
-    assert.equal(element.shadowRoot.activeElement, before);
+    assert.ok(element.shadowRoot.activeElement === before);
 
     quote.resolve(swapQuoteBody("SOL_SOL", { pay_amount: "0.0421" }));
     await untilLocal(() => estimateText(element) === "≈ 0.0421 SOL", { label: "the SOL amount" });
@@ -1754,7 +1754,7 @@ test("the wizard icons are inline SVG", async () => {
     const inline = tile.querySelector('svg[role="img"]');
     assert.ok(inline, "the Bitcoin tile draws its icon as inline SVG");
     assert.equal(inline.getAttribute("aria-label"), "Bitcoin");
-    assert.equal(tile.querySelector("img"), null);
+    assert.ok(tile.querySelector("img") === null);
     const imgSources = [...element.shadowRoot.querySelectorAll("img")].map((img) =>
       img.getAttribute("src"),
     );

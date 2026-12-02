@@ -164,6 +164,11 @@ swap-data, and HTTP vectors:
 npm run test:ruby
 ```
 
+In a happy-dom test, compare DOM nodes as a boolean (`assert.ok(a === b, "...")`), never
+with `assert.equal(nodeA, nodeB)` or `deepStrictEqual`: when that fails, `node:assert`
+prints both nodes 1000 levels deep, and the whole happy-dom window behind them grows the
+test runner to tens of gigabytes until the machine runs out of memory.
+
 Before declaring work done, report the exact checks run and any intentional skip.
 
 ## Trust model

@@ -270,7 +270,7 @@ for (const surface of [reactSurface("create"), elementSurface("create")]) {
           label: `${surface.name} paid panel`,
         });
         assert.ok(!handle.bitcoinTile(), "the method chooser is gone");
-        assert.equal(handle.root().querySelector('[role="alert"]'), null, "no error on the page");
+        assert.ok(handle.root().querySelector('[role="alert"]') === null, "no error on the page");
         assert.equal(stack.wallet.listInvoices().length, 1, "nothing new was minted");
         assert.equal(stack.settlements.length, 1, "onPaid fired once");
       } finally {
@@ -357,7 +357,7 @@ for (const surface of NO_SWAP_SURFACES) {
       });
       await settle(4);
       assert.doesNotMatch(handle.text(), /Loading currencies/, "no stuck loading tile");
-      assert.equal(handle.root().querySelector('[role="alert"]'), null, "no error on the page");
+      assert.ok(handle.root().querySelector('[role="alert"]') === null, "no error on the page");
       assert.doesNotMatch(handle.text(), /USDT|USDC|Could not|failed/i);
       assert.equal(minted(), hostMintedFirst ? 1 : 0, "the page view mints nothing");
       if (!hostMintedFirst) {
@@ -369,7 +369,7 @@ for (const surface of NO_SWAP_SURFACES) {
       if (tile !== qr()) tile.click();
       await until(qr, { label: `${surface.name} QR code` });
       assert.equal(minted(), 1, "one invoice, minted by the click");
-      assert.equal(handle.root().querySelector('[role="alert"]'), null);
+      assert.ok(handle.root().querySelector('[role="alert"]') === null);
 
       const hash = stack.wallet.listInvoices().at(-1).payment_hash;
       stack.wallet.settleInvoice({ payment_hash: hash });
