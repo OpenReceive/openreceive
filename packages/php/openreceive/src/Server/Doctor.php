@@ -11,6 +11,9 @@ use OpenReceive\Kernel;
 use OpenReceive\Nwc\Errors;
 use OpenReceive\Nwc\ReceiveNwcClient;
 use OpenReceive\Nwc\WalletUnavailableError;
+use OpenReceive\Storage\DatabaseConnection;
+use OpenReceive\Storage\MetaStore;
+use OpenReceive\Storage\PaymentsSchema;
 
 /**
  * Step 0 of the agent directions, as report lines. PRESENCE ONLY: no secret is
@@ -22,9 +25,10 @@ final class Doctor
     /**
      * @param array<string, mixed> $env
      * @param (callable(): mixed)|null $walletCheck builds the Service (and with it the receive-only preflight); return it so the report can prove the wallet accepts the code; a throw is reported, never raised
+     * @param (callable(): DatabaseConnection)|null $databaseCheck the engine's database connection, to check both tables exist; null leaves the line out
      * @return list<string>
      */
-    public static function report(array $env, ?Host $host = null, ?callable $walletCheck = null, ?string $mountedAt = null): array
+    public static function report(array $env, ?Host $host = null, ?callable $walletCheck = null, ?string $mountedAt = null, ?callable $databaseCheck = null): array
     {
         $set = static fn (string $name): string => trim((string) ($env[$name] ?? '')) === '' ? 'unset' : 'set';
         $lines = [
@@ -43,6 +47,9 @@ final class Doctor
             $lines[] = '  on_paid:          ' . (self::usesTrait($host, LoggingOnPaid::class) ? 'the generated placeholder (logging-only) — replace it' : 'set');
         }
         $lines[] = '  engine mounted:   ' . ($mountedAt === null ? 'unknown — the host mounts Psr15Handler' : "at {$mountedAt}");
+        if ($databaseCheck !== null) {
+            $lines[] = '  database tables:  ' . self::databaseReport($databaseCheck);
+        }
         $lines[] = '  wallet preflight: ' . self::walletReport($walletCheck);
         $lines[] = self::agentSkillsLine((string) getcwd(), ($env['HOME'] ?? null) ?: (getenv('HOME') ?: null));
         return $lines;
@@ -113,6 +120,55 @@ final class Doctor
                 throw new \RuntimeException('the wallet published its details but did not answer a signed request. The secret in NWC_URI may be wrong, or the wallet may be offline. Copy the code from your wallet again and rerun.', 0, $e);
             }
             throw $e;
+        }
+    }
+
+    /**
+     * Whether a report has a failed check (a line that says FAILED or NOT
+     * CONFIGURED). A doctor command exits non-zero on one; the generated
+     * placeholders and the skills line are advice, not failures.
+     *
+     * @param list<string> $lines
+     */
+    public static function failed(array $lines): bool
+    {
+        foreach ($lines as $line) {
+            if (preg_match('/\A  [a-z_ ]+:\s+(FAILED|NOT CONFIGURED)\b/', $line) === 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Both engine tables, read through the engine's own connection: the JS
+     * `doctor --db` and the Django doctor check the same.
+     *
+     * @param callable(): DatabaseConnection $databaseCheck
+     */
+    public static function databaseReport(callable $databaseCheck, string $table = PaymentsSchema::DEFAULT_TABLE, string $metaTable = PaymentsSchema::DEFAULT_META_TABLE): string
+    {
+        try {
+            $db = $databaseCheck();
+            $missing = [];
+            foreach ([$table, $metaTable] as $name) {
+                PaymentsSchema::assertIdentifier($name);
+                try {
+                    $db->query("SELECT 1 FROM {$name} LIMIT 1");
+                } catch (\Throwable $e) {
+                    if (!MetaStore::isMissingTableError($e)) {
+                        throw $e;
+                    }
+                    $missing[] = $name;
+                }
+            }
+            if ($missing !== []) {
+                return 'FAILED — ' . implode(' and ', $missing) . (count($missing) === 1 ? ' does' : ' do') . ' not exist: run the OpenReceive migration through your migration workflow. https://openreceive.org/guides/storage.md';
+            }
+            (new MetaStore($db, $metaTable))->assertSupportedSchema();
+            return "ok — {$table} and {$metaTable} exist";
+        } catch (\Throwable $e) {
+            return 'FAILED — ' . Reconciler::sanitizeFailureMessage($e);
         }
     }
 

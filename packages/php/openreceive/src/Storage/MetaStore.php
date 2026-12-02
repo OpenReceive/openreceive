@@ -197,10 +197,6 @@ final class MetaStore
     }
 
     /**
-     * sqlite: "no such table"; postgres: SQLSTATE 42P01; mysql: 1146 / 42S02.
-     * Everything else — connection refused, permissions — is not a migration diagnosis.
-     */
-    /**
      * A driver's failure: PDO (and Illuminate's QueryException), mysqli and
      * $wpdb adapters throw these, and Doctrine DBAL its own Exception, which is
      * neither — DBAL is no dependency of this package, so it is named as a string.
@@ -212,7 +208,11 @@ final class MetaStore
             || is_a($error, 'Doctrine\DBAL\Exception');
     }
 
-    private static function isMissingTableError(\Throwable $error): bool
+    /**
+     * sqlite: "no such table"; postgres: SQLSTATE 42P01; mysql: 1146 / 42S02.
+     * Everything else — connection refused, permissions — is not a migration diagnosis.
+     */
+    public static function isMissingTableError(\Throwable $error): bool
     {
         $message = $error->getMessage();
         return str_contains($message, 'no such table')

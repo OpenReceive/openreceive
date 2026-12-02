@@ -437,7 +437,9 @@ Two more commands help:
   `routes/console.php`, with Laravel's usual `schedule:run` cron.
   → [When the payer leaves the page](deploying.md#when-the-payer-leaves-the-page)
 - `php artisan openreceive:doctor` reports every credential as set or unset,
-  the host and its placeholders, the route mount, and the wallet preflight.
+  the host and its placeholders, the route mount, both OpenReceive tables, and
+  the wallet preflight. It exits 1 when a check fails, so a deploy script can
+  stop on it.
 
 ## Swap secrets
 
