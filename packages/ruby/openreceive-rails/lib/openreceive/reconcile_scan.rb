@@ -42,6 +42,7 @@ module OpenReceive
         if window.fetch("absence_safe")
           expected.each do |hash|
             observation = window.fetch("observations")[hash]
+            # Final observations come only from checkpoints older releases wrote.
             next if results.key?(hash) || %w[settled expired failed].include?(observation&.fetch("status"))
 
             result = { "payment_hash" => hash, "status" => observation.nil? ? "not_found" : observation.fetch("status"), "_coverage_started_at" => window.fetch("started_at") }
@@ -79,20 +80,32 @@ module OpenReceive
 
         rows = page.fetch("transactions")
         physical = rows.length + page.fetch("skipped_rows", 0)
+        # A dropped row that could be one of these attempts (unreadable, or
+        # readable and expected) may be the paid one: this window still settles
+        # what it reads, but no longer proves any attempt absent.
+        window["absence_safe"] = false if OpenReceive::Nwc.skipped_rows_hide_expected?(page, expected)
         fingerprint = Digest::SHA256.hexdigest(JSON.generate(rows.map { |row| row["payment_hash"] }))
         rows.each do |row|
           hash = row["payment_hash"]
           next unless expected.include?(hash) && [nil, "incoming"].include?(row["type"])
-          next if window.fetch("observations").dig(hash, "status") == "settled"
 
           status = OpenReceive::Settlement.status(row)
           if %w[settled expired failed].include?(status)
+            # A replayed sparse observation must never erase positive finality.
+            next if results.dig(hash, "status") == "settled"
+
             results[hash] = service.send(:payment_result, hash, row)
+            # Finality is never kept as an observation: a settlement whose
+            # delivery the deadline skipped or the host failed is read and
+            # delivered again by the next slice, not skipped until the window
+            # wraps. Mirrors the JS scanPaymentSlice.
+            window.fetch("observations").delete(hash)
             # Only a payment commits as found: a wallet-reported failure or
             # expiry closes nothing until this scan completes.
             on_finality&.call(results[hash]) if status == "settled" && Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+          elsif !results.key?(hash)
+            window.fetch("observations")[hash] = { "status" => status, "transaction_state" => row["transaction_state"] }
           end
-          window.fetch("observations")[hash] = { "status" => status, "transaction_state" => row["transaction_state"] }
         end
         if replaying
           replaying = false
@@ -119,7 +132,7 @@ module OpenReceive
         previous = fingerprint
         # Every expected hash has been seen, pending ones too: a wallet lists
         # each invoice once, so later pages cannot change what this walk found.
-        return complete.call if expected.all? { |hash| window.fetch("observations").key?(hash) }
+        return complete.call if expected.all? { |hash| results.key?(hash) || window.fetch("observations").key?(hash) }
       end
       continued.call
     end

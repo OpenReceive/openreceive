@@ -517,6 +517,60 @@ class SchemaVersionGateTest < Minitest::Test
     recreate_meta_table!
   end
 
+  def configure_doctor!
+    OpenReceive.configure do |config|
+      config.nwc_client = FakeWallet.new
+      config.authorize = ->(_context) { true }
+      config.amount_for = ->(_reference) { { "sats" => 100 } }
+      config.on_paid = ->(_settlement) {}
+    end
+  end
+
+  # The doctor is a health gate, like the JS `openreceive doctor --db` and
+  # Django's openreceive_doctor: the task exits 1 unless the report is ok.
+  def test_doctor_passes_a_clean_install_and_fails_on_missing_tables
+    configure_doctor!
+    report = OpenReceive.doctor_report(env: {}, mount_path: "/openreceive")
+    assert report.fetch("ok"), report.fetch("lines").join("\n")
+    assert_includes report.fetch("lines"), "  database:         openreceive_payments and openreceive_meta present"
+
+    drop_meta_table!
+    report = OpenReceive.doctor_report(env: {}, mount_path: "/openreceive")
+    refute report.fetch("ok")
+    assert(report.fetch("lines").any? { |line| line.include?("database:         openreceive_meta missing") })
+  ensure
+    recreate_meta_table!
+  end
+
+  def test_doctor_fails_on_a_newer_schema_a_missing_hook_or_no_configure
+    configure_doctor!
+    seed_schema_version(OpenReceive::Server::PAYMENTS_SCHEMA_VERSION + 1)
+    refute OpenReceive.doctor_report(env: {}, mount_path: "/openreceive").fetch("ok")
+
+    OpenReceiveMeta.delete_all
+    reset_schema_check!
+    OpenReceive.config.amount_for = nil
+    report = OpenReceive.doctor_report(env: {}, mount_path: "/openreceive")
+    refute report.fetch("ok")
+    assert_includes report.fetch("lines"),
+                    "  amount_for:       MISSING — the engine refuses to serve checkouts without it"
+
+    OpenReceive.reset_config!
+    refute OpenReceive.doctor_report(env: {}, mount_path: nil).fetch("ok")
+  end
+
+  # A generated placeholder hook and an unmounted engine are reported, but
+  # they do not fail the gate (the Django doctor's rule).
+  def test_doctor_reports_placeholders_without_failing
+    configure_doctor!
+    OpenReceive.config.on_paid = OpenReceive::LOGGING_ON_PAID
+    report = OpenReceive.doctor_report(env: { "NWC_URI" => "secret-value" }, mount_path: nil)
+    assert report.fetch("ok"), report.fetch("lines").join("\n")
+    assert_includes report.fetch("lines"), "  NWC_URI:          set"
+    refute_includes report.fetch("lines").join("\n"), "secret-value"
+    assert(report.fetch("lines").any? { |line| line.include?("generated placeholder (logging-only)") })
+  end
+
   def drop_meta_table!
     connection = ActiveRecord::Base.connection
     connection.drop_table(:openreceive_meta)
@@ -570,12 +624,17 @@ class ConfigurationContractTest < Minitest::Test
   # command, and its one hard rule is that it reports PRESENCE and never a
   # value.
   def test_doctor_reports_presence_only_and_never_a_secret
-    rake = File.read(File.expand_path("../lib/tasks/openreceive.rake", __dir__))
-    assert_includes rake, "task doctor: :environment"
+    task = File.read(File.expand_path("../lib/tasks/openreceive.rake", __dir__))
+    assert_includes task, "task doctor: :environment"
+    # The task exits non-zero when a check failed: it is a health gate.
+    assert_includes task, %q(exit 1 unless report.fetch("ok"))
+    # The report itself is built in the library.
+    rake = File.read(File.expand_path("../lib/openreceive/configuration.rb", __dir__))
     # Every credential line goes through the set/unset lambda. An interpolation
     # of the value itself is the one mistake this task must never make.
-    assert_includes rake, %q(ENV[name].to_s.strip.empty? ? "unset" : "set")
-    refute_match(/\#\{ENV\[/, rake)
+    assert_includes rake, %q(env[name].to_s.strip.empty? ? "unset" : "set")
+    refute_match(/\#\{ENV\[/i, rake)
+    refute_match(/\#\{ENV\[/i, task)
     for name in %w[NWC_URI LSC_URI_PRIMARY LSC_URI_BACKUP]
       assert_includes rake, name
     end
@@ -1392,6 +1451,83 @@ class ReconcileTest < Minitest::Test
 
     assert_equal "settled", OpenReceivePayment.find_by(payment_hash: hash).status
     assert_equal 1, @fulfilled.length
+  end
+
+  # One wallet row the normalizer drops, next to a settled attempt the walk
+  # can read and an attempt past expiry plus grace that has no readable row.
+  def reconcile_with_a_dropped_row(dropped)
+    now = Time.now.to_i
+    grace = OpenReceive::Server::Reconciliation::EXPIRY_GRACE_SECONDS
+    settled_order, settled_hash = pending_attempt(expires_at: now + 600)
+    _gone_order, gone_hash = pending_attempt(expires_at: now - grace - 100)
+    @wallet.add_transaction(settled_hash, state: "settled", settled_at: now - 5)
+    @wallet.transactions << dropped.call(gone_hash)
+    OpenReceive.reconcile!(now: now)
+    assert_equal "settled", OpenReceivePayment.find_by(payment_hash: settled_hash).status
+    assert_equal [settled_order.id], @fulfilled.map(&:reference)
+    OpenReceivePayment.find_by(payment_hash: gone_hash)
+  end
+
+  def test_a_dropped_row_carrying_an_attempt_hash_closes_nothing_by_absence
+    # The attempt's own row was dropped (here: an amount the normalizer cannot
+    # read). It may be the paid row, so the pass must not close it expired.
+    gone = reconcile_with_a_dropped_row(lambda do |hash|
+      { "type" => "incoming", "payment_hash" => hash, "amount" => "garbage", "state" => "settled" }
+    end)
+    assert_equal "pending", gone.status
+  end
+
+  def test_a_dropped_row_without_a_readable_hash_closes_nothing_by_absence
+    gone = reconcile_with_a_dropped_row(->(_hash) { { "type" => "incoming", "payment_hash" => "not-hex" } })
+    assert_equal "pending", gone.status
+  end
+
+  def test_a_dropped_row_naming_another_invoice_still_lets_absence_close
+    gone = reconcile_with_a_dropped_row(lambda do |_hash|
+      { "type" => "incoming", "payment_hash" => "e" * 64, "amount" => "garbage" }
+    end)
+    assert_equal %w[expired not_found_after_expiry], [gone.status, gone.status_reason]
+  end
+end
+
+class ReconcileScanSliceTest < Minitest::Test
+  # Two full pages: the first holds the paid attempt, the walk is cut at one
+  # page per slice, and the other attempt is never listed.
+  class TwoPageWallet
+    def initialize(paid_hash)
+      @rows = Array.new(40) do |index|
+        { "type" => "incoming", "payment_hash" => format("%064x", index + 1), "amount_msats" => 1000,
+          "transaction_state" => "settled", "created_at" => 1000, "settled_at" => 1100 }
+      end
+      @rows[3] = @rows[3].merge("payment_hash" => paid_hash, "settled_at" => 1200)
+    end
+
+    def list_transactions(request)
+      { "transactions" => @rows.drop(Integer(request.fetch("offset", 0))).first(20) }
+    end
+  end
+
+  def test_an_undelivered_settlement_is_delivered_again_by_the_next_slice
+    paid = "a" * 64
+    service = OpenReceive::Server::Service.new(nwc_client: TwoPageWallet.new(paid), clock: -> { 1000 })
+    attempts = [paid, "b" * 64].map do |hash|
+      { "payment_hash" => hash, "created_at" => 1000, "expires_at" => 1600, "created_at_source" => "wallet" }
+    end
+    window = OpenReceive::ReconcileScan.new_window(attempts, 1000, 60)
+    deliveries = []
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 60
+
+    # The host's delivery fails on the first slice (an on_paid that raised).
+    _checks, complete, = OpenReceive::ReconcileScan.slice(service, window, max_pages: 1, deadline: deadline,
+      on_finality: ->(check) { deliveries << check.fetch("payment_hash") })
+    refute complete
+    refute window.fetch("observations").key?(paid), "finality is never kept as an observation"
+
+    # The resumed slice reads the paid row again and delivers it again.
+    checks, = OpenReceive::ReconcileScan.slice(service, JSON.parse(JSON.generate(window)), max_pages: 2,
+      deadline: deadline, on_finality: ->(check) { deliveries << check.fetch("payment_hash") })
+    assert_equal [paid, paid], deliveries
+    assert_equal "settled", checks.find { |check| check["payment_hash"] == paid }&.fetch("status")
   end
 end
 

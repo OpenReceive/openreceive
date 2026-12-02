@@ -175,8 +175,8 @@ class OpenReceiveRatesTest < Minitest::Test
     assert_equal "58000.00", result.fetch("rates").fetch("bitcoin").fetch("usd")
     assert_equal %w[https://primary.test/price https://fallback.test/price],
                  http.calls.map { |call| call[:url] }
-    # The primary carries the 5s timeout; the fallback carries none.
-    assert_equal [5000, nil], http.calls.map { |call| call[:timeout_ms] }
+    # The primary carries the 5s timeout; the fallback its own 10s one.
+    assert_equal [5000, 10_000], http.calls.map { |call| call[:timeout_ms] }
   end
 
   def test_cached_feed_fails_over_when_primary_times_out
@@ -396,6 +396,41 @@ class OpenReceiveRatesTest < Minitest::Test
   end
 
   # --- misc ----------------------------------------------------------------
+
+  def test_both_live_feeds_carry_a_timeout
+    providers = OpenReceive::Rates.create_live_price_feed_providers
+    assert_equal 5000, providers.fetch(:primary).timeout_ms
+    assert_equal 10_000, providers.fetch(:fallback).timeout_ms
+    assert_equal 10_000, OpenReceive::Rates::PRICE_FEED_FALLBACK_TIMEOUT_MS
+  end
+
+  # Net::HTTP's own timeouts are per operation: a server that sends one byte
+  # at a time never trips them. The default transport bounds the whole request.
+  def test_the_default_transport_bounds_a_trickling_reply_in_total
+    require "socket"
+    server = TCPServer.new("127.0.0.1", 0)
+    thread = Thread.new do
+      client = server.accept
+      client.readpartial(4096)
+      client.write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n")
+      200.times do
+        client.write(" ")
+        sleep 0.05
+      end
+    rescue StandardError
+      nil
+    ensure
+      client&.close
+    end
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert_raises(Timeout::Error) do
+      OpenReceive::Rates.default_http_get("http://127.0.0.1:#{server.addr[1]}/price", {}, 400)
+    end
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2
+  ensure
+    thread&.kill
+    server&.close
+  end
 
   def test_feed_requires_at_least_one_currency
     providers = OpenReceive::Rates.create_live_price_feed_providers

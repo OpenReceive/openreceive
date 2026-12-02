@@ -594,6 +594,98 @@ module OpenReceive
       preflight_skip_reason.nil?
     end
 
+    # `bin/rails openreceive:doctor`, as data: { "ok" => Boolean, "lines" =>
+    # [...] }. The task prints the lines and exits 1 unless ok, like the JS
+    # `openreceive doctor` and Django's `openreceive_doctor`: a doctor is a
+    # health gate, so a script or an agent can tell a clean install from a
+    # broken one by the exit status alone.
+    #
+    # Failing checks: configure never ran, a hook the engine requires is
+    # missing, the payment tables are not migrated (or carry a newer schema),
+    # and the wallet preflight. A generated placeholder hook and an unmounted
+    # engine are reported but do not fail it. `mount_path` is where the engine
+    # is mounted, nil when it is not (the task reads it from the routes).
+    #
+    # PRESENCE ONLY. No secret is ever printed, echoed, or partially shown;
+    # every credential line is "set" or "unset". That rule is what makes this
+    # safe to run in a shared terminal, paste into an issue, or hand to a
+    # coding agent.
+    def doctor_report(env: ENV, mount_path: nil)
+      set = ->(name) { env[name].to_s.strip.empty? ? "unset" : "set" }
+      lines = [
+        "openreceive:doctor",
+        "Agent skills: run `bin/rails openreceive:skills`",
+        "  NWC_URI:          #{set.call('NWC_URI')}",
+        "  LSC_URI_PRIMARY:  #{set.call('LSC_URI_PRIMARY')}",
+        "  LSC_URI_BACKUP:   #{set.call('LSC_URI_BACKUP')}"
+      ]
+      failed = false
+      required = "MISSING — the engine refuses to serve checkouts without it"
+
+      if configured?
+        hook = lambda do |value, placeholder, name|
+          return required if value.nil?
+          return "the generated placeholder (#{name}) — replace it" if value.equal?(placeholder)
+
+          "set"
+        end
+        hooks = {
+          "authorize" => hook.call(config.authorize, ALLOW_ALL_AUTHORIZE, "allow-all"),
+          "amount_for" => config.amount_for.nil? ? required : "set",
+          "on_paid" => hook.call(config.on_paid, LOGGING_ON_PAID, "logging-only")
+        }
+        # A custom repository brings its own resolve_checkout and
+        # on_checkout_created in place of amount_for.
+        hooks["amount_for"] = "not used (custom repository)" if config.advanced_hooks? && config.amount_for.nil?
+        lines << "  configure:        run"
+        hooks.each do |name, state|
+          lines << "  #{"#{name}:".ljust(18)}#{state}"
+          failed ||= state == required
+        end
+      else
+        lines << "  configure:        NOT RUN — run `bin/rails generate openreceive:install`"
+        failed = true
+      end
+
+      tables_ok, tables = doctor_database_report
+      failed ||= !tables_ok
+      lines << "  database:         #{tables}"
+      lines << "  engine mounted:   " \
+               "#{mount_path.nil? ? 'no — add `mount OpenReceive::Engine` to config/routes.rb' : "at #{mount_path}"}"
+
+      # The wallet check, last and best-effort: it is the only line that talks
+      # to a relay, and a doctor that raises tells an operator less than one
+      # that reports. The receive-only verdict is the whole point — a
+      # spend-capable connection is refused, not warned about.
+      wallet = doctor_wallet_report
+      failed ||= wallet.start_with?("FAILED")
+      lines << "  wallet preflight: #{wallet}"
+      { "ok" => !failed, "lines" => lines }
+    end
+
+    # The doctor's database line: are both engine tables migrated in the
+    # database this app serves, at a schema generation this library knows?
+    # Returns [ok, text]. A custom repository owns its own storage, so the
+    # check is skipped there. Mirrors the JS doctor's --db check.
+    def doctor_database_report
+      return [true, "skipped — OpenReceive.configure has not run"] unless configured?
+      return [true, "skipped — a custom repository owns payment storage"] if config.advanced_hooks?
+
+      connection = OpenReceivePayment.connection
+      missing = [OpenReceivePayment.table_name, OpenReceiveMeta.table_name].reject do |table|
+        connection.table_exists?(table)
+      end
+      unless missing.empty?
+        return [false, "#{missing.join(' and ')} missing — the migration has not run; run " \
+                       "`bin/rails generate openreceive:install`, then `bin/rails db:migrate`"]
+      end
+
+      OpenReceiveMeta.assert_supported_schema!
+      [true, "#{OpenReceivePayment.table_name} and #{OpenReceiveMeta.table_name} present"]
+    rescue StandardError => error
+      [false, sanitize_failure_message(error)]
+    end
+
     # One line for `bin/rails openreceive:doctor`: did the wallet check pass?
     #
     # It builds the service, which is the same eager preflight the engine runs

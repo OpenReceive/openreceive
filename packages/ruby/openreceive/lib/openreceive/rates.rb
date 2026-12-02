@@ -3,6 +3,7 @@
 require "bigdecimal"
 require "json"
 require "net/http"
+require "timeout"
 require "uri"
 
 module OpenReceive
@@ -27,6 +28,9 @@ module OpenReceive
 
     # The primary feed must answer within this window before the fallback is tried.
     PRICE_FEED_PRIMARY_TIMEOUT_MS = 5000
+    # The fallback feed's own bound: an unbounded fallback would hold every
+    # fiat quote open. Mirrors the JS OPENRECEIVE_PRICE_FEED_FALLBACK_TIMEOUT_MS.
+    PRICE_FEED_FALLBACK_TIMEOUT_MS = 10_000
 
     PRICE_SOURCE_IDS = %w[static_mock primary fallback].freeze
     STATIC_PRICE_SOURCE_ID = "static_mock"
@@ -155,8 +159,10 @@ module OpenReceive
     end
 
     # Builds the primary and fallback live feed providers from the hard-coded
-    # URLs (or caller overrides). The primary provider carries the 5s timeout.
-    def create_live_price_feed_providers(http: nil, primary_url: nil, fallback_url: nil, primary_timeout_ms: nil)
+    # URLs (or caller overrides). Both carry a timeout: 5s for the primary,
+    # 10s for the fallback.
+    def create_live_price_feed_providers(http: nil, primary_url: nil, fallback_url: nil, primary_timeout_ms: nil,
+                                         fallback_timeout_ms: nil)
       {
         primary: HttpSimplePriceProvider.new(
           url: primary_url || PRIMARY_PRICE_FEED_URL,
@@ -167,19 +173,22 @@ module OpenReceive
         fallback: HttpSimplePriceProvider.new(
           url: fallback_url || FALLBACK_PRICE_FEED_URL,
           source: "fallback",
-          http: http
+          http: http,
+          timeout_ms: fallback_timeout_ms || PRICE_FEED_FALLBACK_TIMEOUT_MS
         )
       }
     end
 
     # Wires the hard-coded (or overridden) feeds to a disposable local cache.
     def create_cached_live_price_feed(currencies:, http: nil, clock: nil, cache_seconds: nil,
-                                      primary_url: nil, fallback_url: nil, primary_timeout_ms: nil)
+                                      primary_url: nil, fallback_url: nil, primary_timeout_ms: nil,
+                                      fallback_timeout_ms: nil)
       providers = create_live_price_feed_providers(
         http: http,
         primary_url: primary_url,
         fallback_url: fallback_url,
-        primary_timeout_ms: primary_timeout_ms
+        primary_timeout_ms: primary_timeout_ms,
+        fallback_timeout_ms: fallback_timeout_ms
       )
       CachedPriceFeed.new(
         currencies: currencies,
@@ -206,21 +215,30 @@ module OpenReceive
 
     # Default HTTP transport on stdlib Net::HTTP. Injectable replacements must
     # be callable as call(url, headers, timeout_ms) and return a Hash with
-    # :status (Integer) and :body (String).
+    # :status (Integer) and :body (String). timeout_ms bounds the whole
+    # request, like the JS fetch timer: Net::HTTP's own timeouts are per
+    # operation, so a server that trickles its reply would never trip them.
     def default_http_get(url, headers, timeout_ms)
       uri = URI.parse(url)
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = uri.scheme == "https"
-      unless timeout_ms.nil?
-        seconds = timeout_ms / 1000.0
-        http.open_timeout = seconds
-        http.read_timeout = seconds
-        http.write_timeout = seconds if http.respond_to?(:write_timeout=)
-      end
       request = Net::HTTP::Get.new(uri.request_uri)
       headers.each { |key, value| request[key] = value }
-      response = http.start { |connection| connection.request(request) }
+      response = within_total_timeout(http, timeout_ms) { http.start { |connection| connection.request(request) } }
       { status: Integer(response.code), body: response.body.to_s }
+    end
+
+    # Runs one Net::HTTP exchange under a total deadline of timeout_ms (nil:
+    # unbounded), with the per-operation timeouts set to the same value.
+    # Raises Timeout::Error when the deadline passes.
+    def within_total_timeout(http, timeout_ms, &block)
+      return yield if timeout_ms.nil?
+
+      seconds = timeout_ms / 1000.0
+      http.open_timeout = seconds
+      http.read_timeout = seconds
+      http.write_timeout = seconds if http.respond_to?(:write_timeout=)
+      Timeout.timeout(seconds, &block)
     end
 
     # Serves the fixed static_mock table (same semantics as JS

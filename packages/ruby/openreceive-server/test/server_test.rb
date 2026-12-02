@@ -730,6 +730,31 @@ class StorageFreeServerTest < Minitest::Test
     assert_equal [], results
   end
 
+  # A complete walk whose page dropped a row that could be the attempt (its
+  # hash unreadable, or readable and expected) proves nothing absent: the
+  # attempt is omitted, never not_found. A dropped row naming another invoice
+  # is harmless, and absence still holds.
+  def test_a_dropped_row_that_could_be_the_attempt_leaves_absence_unproven
+    settled_hash = "1" * 64
+    gone_hash = "3" * 64
+    settled_row = filler_page(0).first.merge("payment_hash" => settled_hash, "settled_at" => 1200)
+    attempts = [
+      { "payment_hash" => settled_hash, "created_at" => 1000 },
+      { "payment_hash" => gone_hash, "created_at" => 1000 }
+    ]
+    run = lambda do |dropped|
+      paged_service(PagedWallet.new([[settled_row, dropped]])).reconcile_payments("attempts" => attempts)
+        .to_h { |result| [result.fetch("payment_hash"), result.fetch("status")] }
+    end
+
+    assert_equal({ settled_hash => "settled" },
+      run.call({ "type" => "incoming", "payment_hash" => gone_hash, "amount" => "garbage" }))
+    assert_equal({ settled_hash => "settled" }, run.call({ "type" => "incoming", "payment_hash" => "not-hex" }))
+    assert_equal({ settled_hash => "settled" }, run.call("scalar row"))
+    assert_equal({ settled_hash => "settled", gone_hash => "not_found" },
+      run.call({ "type" => "incoming", "payment_hash" => "e" * 64, "amount" => "garbage" }))
+  end
+
   # The refund address is the last chance to recover a mis-sent deposit: it is
   # validated against the order's own pay-in network (length + checksum) with
   # the JS 400 contract BEFORE anything reaches the provider's emergency

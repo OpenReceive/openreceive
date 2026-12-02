@@ -317,7 +317,10 @@ module OpenReceive
           inclusive = scan_incoming_transactions(
             expected: missing, from: from, until_time: until_time, unpaid: true, **bounds
           )
-          truncated = settled.fetch(:truncated) || inclusive.fetch(:truncated)
+          # A dropped row that could be one of these attempts (unreadable, or
+          # readable and expected) leaves absence unproven like a cut walk.
+          truncated = settled.fetch(:truncated) || inclusive.fetch(:truncated) ||
+                      settled.fetch(:blind, false) || inclusive.fetch(:blind, false)
           inclusive.fetch(:rows).each { |hash, row| by_hash[hash] ||= row }
         end
         # A hash the walk could not decide is OMITTED rather than reported
@@ -340,8 +343,11 @@ module OpenReceive
         asset = parse_pay_in_asset(data["pay_in_asset"])
         amount_msats, = validating_input { resolve_amount(data.fetch("amount")) }
         provider = select_provider(asset)
-        quote = stringify(call_provider(provider, :quote,
-          "pay_in_asset" => asset, "invoice_amount_msats" => amount_msats))
+        # A provider outage or 429 on quote is the same retryable 503 as on
+        # every other provider call, never the opaque 500.
+        quote = stringify(through_provider do
+          call_provider(provider, :quote, "pay_in_asset" => asset, "invoice_amount_msats" => amount_msats)
+        end)
         {
           "provider" => quote.fetch("provider"),
           "pay_asset" => quote.fetch("pay_asset"),

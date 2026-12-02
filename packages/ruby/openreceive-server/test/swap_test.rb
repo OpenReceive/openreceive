@@ -1532,6 +1532,29 @@ class SwapProviderFailureTest < Minitest::Test
     end
   end
 
+  # A provider whose listing answers but whose quote call fails in transport.
+  class QuoteOutageProvider
+    def name = "fixedfloat"
+    def supported_pay_in_assets = ["USDT_TRON"]
+    def invoice_expiry_seconds(pay_in_asset: nil) = 1800
+
+    def quote(pay_in_asset:, invoice_amount_msats:)
+      raise SWAP::FixedFloatApiError.new(path: "price", kind: "network", message: "connection refused")
+    end
+  end
+
+  def test_a_provider_outage_on_quote_is_a_retryable_503
+    service = OpenReceive::Server::Service.new(
+      nwc_client: SwapServiceIntegrationTest::Wallet.new, swap_providers: [QuoteOutageProvider.new],
+      price_provider: false, clock: -> { NOW }, logger: @log
+    )
+    error = assert_raises(OpenReceive::Server::ServiceError) do
+      service.quote_swap("amount" => { "sats" => 20_000 }, "pay_in_asset" => "USDT_TRON")
+    end
+    assert_equal [503, "INTERNAL", "The swap provider is temporarily unreachable. Please try again shortly.", true],
+                 [error.status, error.code, error.message, error.retryable]
+  end
+
   def test_status_and_refund_calls_map_the_same_way
     swap_data = { "version" => 1, "provider_order" => BASE_ORDER.dup }
     @routes["order"] = REFUSED

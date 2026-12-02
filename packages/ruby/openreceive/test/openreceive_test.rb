@@ -122,6 +122,25 @@ class OpenReceiveCoreTest < Minitest::Test
     assert_equal 1, once.fetch("skipped_rows")
     assert_equal 1, OpenReceive.normalize_list_transactions_response(once).fetch("skipped_rows")
   end
+
+  def test_a_skipped_row_keeps_its_readable_hash_for_the_absence_rule
+    page = OpenReceive.normalize_list_transactions_response(
+      "transactions" => [
+        { "payment_hash" => "B" * 64, "amount" => "garbage" },
+        { "payment_hash" => "a" * 64, "amount" => 1000, "state" => "settled" }
+      ]
+    )
+    assert_equal ["b" * 64], page.fetch("skipped_payment_hashes")
+    again = OpenReceive.normalize_list_transactions_response(page)
+    assert_equal ["b" * 64], again.fetch("skipped_payment_hashes")
+    refute OpenReceive::Nwc.skipped_rows_hide_expected?(again, ["c" * 64])
+    assert OpenReceive::Nwc.skipped_rows_hide_expected?(again, ["b" * 64])
+    # A row with no readable hash could be any invoice.
+    unreadable = OpenReceive.normalize_list_transactions_response(
+      "transactions" => ["scalar", { "payment_hash" => "a" * 64, "amount" => 1000 }]
+    )
+    assert OpenReceive::Nwc.skipped_rows_hide_expected?(unreadable, ["c" * 64])
+  end
 end
 
 class OpenReceivePaymentsWalkTest < Minitest::Test

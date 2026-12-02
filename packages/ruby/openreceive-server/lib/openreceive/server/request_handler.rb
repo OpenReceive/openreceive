@@ -59,6 +59,20 @@ module OpenReceive
         @client_ip = client_ip
       end
 
+      # The cheap refusals the JS handler's dispatch runs before its
+      # opportunistic reconcile pass: Sec-Fetch-Site, content type, body cap,
+      # JSON parse, the route's declared fields (a payer amount by name) and
+      # the reference. The Rails engine runs it before maybe_reconcile!, so an
+      # anonymous garbage POST is refused without a database read, a gate
+      # claim or a wallet scan. Raises the error the route itself would; the
+      # route repeats the same checks. Needs no service, so it never touches
+      # the wallet: the checks read only the request.
+      def self.precheck!(raw_body:, request:, route:)
+        checker = allocate
+        checker.send(:required_reference, checker.send(:parse, raw_body, route, request: request))
+        nil
+      end
+
       def prepare_checkout(raw_body:, request:, request_id:)
         handle(request_id) do
           body = parse(raw_body, "checkout.prepare", request: request)

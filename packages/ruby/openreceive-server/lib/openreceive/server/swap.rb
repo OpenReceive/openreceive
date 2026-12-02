@@ -54,12 +54,6 @@ module OpenReceive
         uri = URI.parse(url)
         http = Net::HTTP.new(uri.host, uri.port)
         http.use_ssl = uri.scheme == "https"
-        unless timeout_ms.nil?
-          seconds = timeout_ms / 1000.0
-          http.open_timeout = seconds
-          http.read_timeout = seconds
-          http.write_timeout = seconds if http.respond_to?(:write_timeout=)
-        end
         request =
           if method.to_s.upcase == "POST"
             Net::HTTP::Post.new(uri.request_uri)
@@ -68,7 +62,10 @@ module OpenReceive
           end
         headers.each { |key, value| request[key] = value }
         request.body = body unless body.nil?
-        response = http.start { |connection| connection.request(request) }
+        # timeout_ms bounds the whole exchange, like the JS fetch timer.
+        response = OpenReceive::Rates.within_total_timeout(http, timeout_ms) do
+          http.start { |connection| connection.request(request) }
+        end
         { status: Integer(response.code), headers: response.each_header.to_h, body: response.body.to_s }
       end
 

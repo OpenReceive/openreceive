@@ -16,50 +16,17 @@ namespace :openreceive do
   # the NAME in a compose file and proves nothing about the value. This asks the
   # process, which is the only place that always knows.
   #
-  # PRESENCE ONLY. No secret is ever printed, echoed, or partially shown; every
-  # line is "set" or "unset". That rule is what makes this safe to run in a
-  # shared terminal, paste into an issue, or hand to a coding agent.
-  desc "Report OpenReceive's install state: credentials (set/unset only), engine mount, hooks"
+  # PRESENCE ONLY: every credential line is "set" or "unset" (see
+  # OpenReceive.doctor_report, which builds the report). Exits 1 when a check
+  # failed, like the JS and Django doctors: it is a health gate.
+  desc "Report OpenReceive's install state: credentials (set/unset only), tables, engine mount, hooks"
   task doctor: :environment do
-    set = ->(name) { ENV[name].to_s.strip.empty? ? "unset" : "set" }
-    lines = [
-      "openreceive:doctor",
-      "Agent skills: run `bin/rails openreceive:skills`",
-      "  NWC_URI:          #{set.call('NWC_URI')}",
-      "  LSC_URI_PRIMARY:  #{set.call('LSC_URI_PRIMARY')}",
-      "  LSC_URI_BACKUP:   #{set.call('LSC_URI_BACKUP')}"
-    ]
-
-    if OpenReceive.configured?
-      config = OpenReceive.config
-      hook = lambda do |value, placeholder, name|
-        return "MISSING — the engine refuses to serve checkouts without it" if value.nil?
-        return "the generated placeholder (#{name}) — replace it" if value.equal?(placeholder)
-
-        "set"
-      end
-      lines << "  configure:        run"
-      lines << "  authorize:        #{hook.call(config.authorize, OpenReceive::ALLOW_ALL_AUTHORIZE,
-                                                'allow-all')}"
-      lines << "  amount_for:       #{config.amount_for.nil? ? 'MISSING — the engine refuses to serve checkouts without it' : 'set'}"
-      lines << "  on_paid:          #{hook.call(config.on_paid, OpenReceive::LOGGING_ON_PAID,
-                                                'logging-only')}"
-    else
-      lines << "  configure:        NOT RUN — run `bin/rails generate openreceive:install`"
-    end
-
     mount = Rails.application.routes.routes.find do |route|
       route.app.respond_to?(:app) && route.app.app == OpenReceive::Engine
     end
-    lines << "  engine mounted:   #{mount.nil? ? 'no — add `mount OpenReceive::Engine` to config/routes.rb' : "at #{mount.path.spec}"}"
-
-    # The wallet check, last and best-effort: it is the only line that talks to
-    # a relay, and a doctor that raises tells an operator less than one that
-    # reports. The receive-only verdict is the whole point — a spend-capable
-    # connection is refused, not warned about.
-    lines << "  wallet preflight: #{OpenReceive.doctor_wallet_report}"
-
-    puts lines.join("\n")
+    report = OpenReceive.doctor_report(mount_path: mount&.path&.spec&.to_s)
+    puts report.fetch("lines").join("\n")
+    exit 1 unless report.fetch("ok")
   end
 
   desc "Run one OpenReceive reconciliation pass over pending payment attempts"

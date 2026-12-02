@@ -41,7 +41,10 @@ class CreateOpenReceiveTables < ActiveRecord::Migration[<%= migration_version %>
     # openreceive_payments, never a second one.
     create_table :openreceive_meta, id: false do |t|
       t.string :key, null: false, primary_key: true
-      t.text :value, null: false
+      # The reconcile checkpoint may reach 128 KiB. On MySQL a plain text
+      # column holds only 64 KiB, so this limit makes it MEDIUMTEXT (16 MiB);
+      # Postgres and SQLite text columns are unbounded either way.
+      t.text :value, null: false, limit: 16_777_215
       t.bigint :rev, null: false, default: 0
     end
 
