@@ -276,6 +276,17 @@ final class Service
         $response = $this->callNwc(fn (): array => $this->nwcClient->makeInvoice($request));
         try {
             $wallet = Requests::normalizeMakeInvoiceResponse($response);
+            // The order is bound to this invoice's payment hash, so an invoice for
+            // any other amount would settle the order at that amount. Lightning
+            // amounts here are whole sats, so an honest wallet mints exactly this.
+            if ($wallet['amount_msats'] !== $request['amount_msats']) {
+                $this->logger?->error(sprintf(
+                    'checkout.invoice_amount.rejected: The wallet returned an invoice for %d msats when %d were requested; the checkout was refused and no payer instructions were exposed.',
+                    $wallet['amount_msats'],
+                    $request['amount_msats']
+                ));
+                throw new WalletContractError('Error with the backing NWC wallet: it returned an invoice for a different amount.');
+            }
             $createdAt = $wallet['created_at'] ?? ($this->clock)();
             // The ledger row stores the wallet's OWN expires_at, so reuse
             // buffering, reconciliation and the expiry+grace close rule stay

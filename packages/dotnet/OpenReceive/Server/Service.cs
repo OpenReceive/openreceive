@@ -231,6 +231,14 @@ public sealed partial class Service
             // Never blames the payer, and never puts the raw parse failure on the wire.
             throw new WalletContractException();
         }
+        // The order is bound to this invoice's payment hash, so an invoice for any other
+        // amount would settle the order at that amount. Lightning amounts here are whole
+        // sats, so an honest wallet mints exactly this.
+        if (wallet.AmountMsats != request.AmountMsats)
+        {
+            _logger?.LogError("checkout.invoice_amount.rejected: The wallet returned an invoice for {Got} msats when {Requested} were requested; the checkout was refused and no payer instructions were exposed.", wallet.AmountMsats, request.AmountMsats);
+            throw new WalletContractException("Error with the backing NWC wallet: it returned an invoice for a different amount.");
+        }
         var createdAt = wallet.CreatedAt ?? _clock();
         // The ledger row stores the wallet's OWN expires_at, so reuse buffering, reconciliation
         // and the expiry+grace close rule stay consistent with the real invoice.

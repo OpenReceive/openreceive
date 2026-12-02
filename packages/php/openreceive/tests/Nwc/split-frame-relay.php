@@ -5,12 +5,13 @@ declare(strict_types=1);
 // A throwaway websocket relay for RelayWebsocketTest, which starts it with
 // proc_open and stops it by its handle:
 //
-//     php split-frame-relay.php <piece bytes> <pause ms> < reply
+//     php split-frame-relay.php <piece bytes> <pause ms> <wallet secret> < reply
 //
 // It listens on a free port on 127.0.0.1, prints the address, accepts one
 // connection, answers the HTTP Upgrade and waits for the client's NIP-47
 // EVENT. It sends the reply from stdin, with that event's id in place of
-// {request-id}, as one text frame written in pieces with a pause after each,
+// {request-id} and the event signed again with the wallet secret (the client
+// drops replies the wallet did not sign), as one text frame written in pieces with a pause after each,
 // so the client's reads find the frame partly arrived, as they do when a real
 // relay's TLS records come in one by one. Then it waits for the client to hang
 // up. Anything unexpected, or TIMEOUT_SECONDS of silence, ends it with a line
@@ -93,6 +94,8 @@ function takeFrame(string &$buffer): ?array
 
 $pieceBytes = (int) ($argv[1] ?? 0);
 $pauseMicroseconds = (int) ($argv[2] ?? 0) * 1000;
+$walletSecret = (string) ($argv[3] ?? '');
+require __DIR__ . '/../../vendor/autoload.php';
 if ($pieceBytes < 1) {
     fail('usage: split-frame-relay.php <piece bytes> <pause ms> < reply');
 }
@@ -133,7 +136,14 @@ while ($id === null) {
     }
 }
 
-$message = str_replace('{request-id}', $id, $reply);
+$message = json_decode(str_replace('{request-id}', $id, $reply), true, flags: JSON_THROW_ON_ERROR);
+$event = new \swentel\nostr\Event\Event();
+$event->setKind($message[2]['kind']);
+$event->setTags($message[2]['tags']);
+$event->setContent($message[2]['content']);
+(new \swentel\nostr\Sign\Sign())->signEvent($event, $walletSecret);
+$message[2] = json_decode($event->toJson(), true, flags: JSON_THROW_ON_ERROR);
+$message = json_encode($message, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 $length = strlen($message);
 $frame = "\x81" . match (true) {
     $length < 126 => chr($length),

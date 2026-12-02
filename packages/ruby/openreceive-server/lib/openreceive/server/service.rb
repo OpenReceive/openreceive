@@ -217,6 +217,18 @@ module OpenReceive
         response = call_nwc(:make_invoice, request)
         begin
           wallet = OpenReceive.normalize_make_invoice_response(response)
+          # The order is bound to this invoice's payment hash, so an invoice for
+          # any other amount would settle the order at that amount. Lightning
+          # amounts here are whole sats, so an honest wallet mints exactly this.
+          if wallet.fetch("amount_msats") != request["amount_msats"]
+            @logger&.error(
+              "checkout.invoice_amount.rejected: The wallet returned an invoice for " \
+              "#{wallet.fetch('amount_msats')} msats when #{request['amount_msats']} were " \
+              "requested; the checkout was refused and no payer instructions were exposed."
+            )
+            raise WalletContractError,
+                  "Error with the backing NWC wallet: it returned an invoice for a different amount."
+          end
           created_at = wallet["created_at"] || @clock.call
           # The ledger row stores the wallet's OWN expires_at, so reuse
           # buffering, reconciliation, and the expiry+grace close rule all stay

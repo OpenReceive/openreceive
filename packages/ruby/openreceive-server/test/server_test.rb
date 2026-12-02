@@ -349,6 +349,30 @@ class StorageFreeServerTest < Minitest::Test
     assert_match(/required 1800s, got 600s/, logged.first)
   end
 
+  # The order is bound to the invoice's payment hash, so an invoice for
+  # another amount (a relay replaying an older, smaller one, say) would settle
+  # the order for that amount. It is refused before a payer sees it.
+  def test_create_checkout_refuses_an_invoice_for_a_different_amount
+    [1_000, 999_000, 1_001_000].each do |minted|
+      wallet = clamping_wallet(1900)
+      wallet.define_singleton_method(:make_invoice) { |request| super(request).merge("amount_msats" => minted) }
+      logged = []
+      logger = Object.new
+      logger.define_singleton_method(:error) { |message| logged << message }
+      service = OpenReceive::Server::Service.new(nwc_client: wallet, clock: -> { 1000 }, logger: logger)
+
+      error = assert_raises(OpenReceive::Server::WalletContractError) do
+        service.create_checkout("reference" => "ruby-amount", "amount" => { "sats" => 1000 })
+      end
+
+      assert_equal 502, error.status
+      assert_equal "UNSUPPORTED_METHOD", error.code
+      assert_equal "Error with the backing NWC wallet: it returned an invoice for a different amount.", error.message
+      assert_equal 1, logged.length
+      assert_match(/invoice_amount.rejected: .* for #{minted} msats when 1000000 were requested/, logged.first)
+    end
+  end
+
   # A wallet that mints LONGER than a required floor is fine: the shadow
   # invoice still outlives the provider order.
   def test_create_checkout_accepts_a_wallet_minting_longer_than_a_required_expiry

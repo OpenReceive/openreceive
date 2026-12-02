@@ -81,7 +81,10 @@ final class NostrPhpNwcReceiveClient implements ReceiveNwcClient
 
     public function subscribeNotifications(callable $handler, ?callable $onIdle = null): void
     {
-        $this->listener ??= new NotificationListener($this->connection);
+        // The listener reads only the notification kind of the negotiated
+        // encryption, so the encryption is settled first (cached after once).
+        $this->preflight();
+        $this->listener ??= new NotificationListener($this->connection, encryption: $this->rpc->encryption());
         $this->listener->listen($handler, $onIdle);
     }
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **PHP: wallet events from the relay must carry the wallet's signature.**
+  The PHP engine's relay client and notification listener read an event once
+  its author field named the wallet, without checking the event's id and
+  signature. A relay could then attach an older wallet reply to a newer
+  request, such as an invoice for a smaller amount to a larger order, or forge
+  the wallet's info event. Every event is now checked against the wallet's key
+  before any of its fields is read, as the Python, Ruby, Node and .NET engines
+  already did, and the notification listener reads only the notification kind
+  of the negotiated encryption. This affects every PHP integration (WooCommerce,
+  Easy Digital Downloads, Magento, Shopware, PrestaShop, Sylius, Laravel,
+  Symfony, Paymenter, FOSSBilling and HikaShop).
+- **Every engine: an invoice for another amount is refused.** The order is
+  bound to the invoice's payment hash, so `createCheckout` now refuses a
+  wallet invoice whose amount differs from the one requested (502
+  `UNSUPPORTED_METHOD`, logged as `checkout.invoice_amount.rejected`) before
+  any payer sees it.
+
 ## 0.6.7 - 2026-12-02
 
 ### Fixed

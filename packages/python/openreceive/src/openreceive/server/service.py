@@ -296,6 +296,18 @@ class Service:
         response = self._call_nwc("make_invoice", request)
         try:
             wallet = normalize_make_invoice_response(response)
+            # The order is bound to this invoice's payment hash, so an invoice for
+            # any other amount would settle the order at that amount. Lightning
+            # amounts here are whole sats, so an honest wallet mints exactly this.
+            if wallet["amount_msats"] != request["amount_msats"]:
+                self._log(
+                    "error",
+                    f"checkout.invoice_amount.rejected: The wallet returned an invoice for {wallet['amount_msats']} msats "
+                    f"when {request['amount_msats']} were requested; the checkout was refused and no payer instructions were exposed.",
+                )
+                raise WalletContractError(
+                    "Error with the backing NWC wallet: it returned an invoice for a different amount."
+                )
             created_at = wallet.get("created_at") or self._clock()
             # The ledger row stores the wallet's OWN expires_at so reuse
             # buffering, reconciliation and the expiry+grace rule stay

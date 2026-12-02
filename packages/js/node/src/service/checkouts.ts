@@ -79,9 +79,29 @@ export async function createCheckout(
     expiry,
     metadata,
   });
-  // The wallet is trusted to mint what we asked for: the amount it reports is
-  // the amount recorded on the checkout, so the ledger row always matches the
-  // invoice the payer is shown (the Ruby engine does the same).
+  // The order is bound to this invoice's payment hash, so an invoice for any
+  // other amount would settle the order at that amount. Lightning amounts here
+  // are whole sats, so an honest wallet mints exactly what was asked; anything
+  // else (a relay replaying an older, smaller invoice, say) is refused before a
+  // payer sees it. Every engine applies the same check.
+  if (walletInvoice.amount_msats !== BigInt(resolved.amountMsats)) {
+    emitLog(
+      context.options,
+      "error",
+      "checkout.invoice_amount.rejected",
+      `The wallet returned an invoice for ${walletInvoice.amount_msats} msats when ${resolved.amountMsats} were requested; the checkout was refused and no payer instructions were exposed.`,
+      {
+        reference: input.reference,
+        requested_amount_msats: resolved.amountMsats,
+        minted_amount_msats: walletInvoice.amount_msats.toString(),
+      },
+    );
+    throw serviceError(
+      502,
+      "UNSUPPORTED_METHOD",
+      "Error with the backing NWC wallet: it returned an invoice for a different amount.",
+    );
+  }
   const createdAt = walletInvoice.created_at ?? now;
   // The ledger row stores the wallet's OWN expires_at, so reuse buffering,
   // reconciliation, and the expiry+grace close rule all stay consistent with

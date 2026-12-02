@@ -144,6 +144,51 @@ test("createCheckout fails closed when the wallet undercuts a required expiry", 
   await openreceive.close();
 });
 
+// The order is bound to the invoice's payment hash, so an invoice for another
+// amount (a relay replaying an older, smaller one, say) would settle the order
+// for that amount. It is refused before a payer sees it.
+test("createCheckout refuses an invoice for a different amount", async () => {
+  const now = 1000;
+  for (const minted of [1_000n, 999_000n, 1_001_000n]) {
+    const wallet = createTestkitReceiveClient({ now: () => now });
+    const originalMakeInvoice = wallet.makeInvoice.bind(wallet);
+    wallet.makeInvoice = async (request) => ({
+      ...(await originalMakeInvoice(request)),
+      amount_msats: minted,
+    });
+    const events = [];
+    const openreceive = await createOpenReceive({
+      client: wallet,
+      clock: () => now,
+      onEvent: (event) => events.push(event),
+    });
+    await assert.rejects(
+      () => openreceive.createCheckout({ reference: "order-amount", amount: { sats: 1000 } }),
+      (error) => {
+        assert.equal(error.code, "UNSUPPORTED_METHOD");
+        assert.equal(
+          error.message,
+          "Error with the backing NWC wallet: it returned an invoice for a different amount.",
+        );
+        return true;
+      },
+    );
+    const rejection = events.find((event) => event.event === "checkout.invoice_amount.rejected");
+    assert.equal(rejection?.level, "error");
+    assert.equal(rejection?.requested_amount_msats, 1_000_000);
+    assert.equal(rejection?.minted_amount_msats, String(minted));
+    await openreceive.close();
+  }
+  const wallet = createTestkitReceiveClient({ now: () => now });
+  const openreceive = await createOpenReceive({ client: wallet, clock: () => now });
+  const checkout = await openreceive.createCheckout({
+    reference: "order-amount-ok",
+    amount: { sats: 1000 },
+  });
+  assert.equal(checkout.amountMsats, 1_000_000);
+  await openreceive.close();
+});
+
 // A wallet that mints LONGER than a required floor is fine: the shadow invoice
 // still outlives the provider order.
 test("a wallet minting longer than a required expiry is accepted", async () => {
@@ -161,27 +206,6 @@ test("a wallet minting longer than a required expiry is accepted", async () => {
     expirySeconds: 1800,
   });
   assert.equal(checkout.expiresAt, now + 3600);
-  await openreceive.close();
-});
-
-test("createCheckout records the amount the wallet actually minted", async () => {
-  const now = 1000;
-  const wallet = createTestkitReceiveClient({ now: () => now });
-  const originalMakeInvoice = wallet.makeInvoice.bind(wallet);
-  wallet.makeInvoice = async (request) => {
-    const invoice = await originalMakeInvoice(request);
-    // Simulate a wallet quoting its own amount: 1 sat short.
-    return { ...invoice, amount_msats: invoice.amount_msats - 1000n };
-  };
-  const openreceive = await createOpenReceive({ client: wallet, clock: () => now });
-
-  // The wallet is trusted, so the checkout carries the wallet's amount rather
-  // than the requested one — the ledger row always matches the payer's invoice.
-  const checkout = await openreceive.createCheckout({
-    reference: "order-amount",
-    amount: { sats: 1000 },
-  });
-  assert.equal(checkout.amountMsats, 999_000);
   await openreceive.close();
 });
 

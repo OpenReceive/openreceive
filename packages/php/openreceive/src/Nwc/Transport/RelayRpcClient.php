@@ -47,6 +47,11 @@ final class RelayRpcClient
         $this->encryption = $mode;
     }
 
+    public function encryption(): string
+    {
+        return $this->encryption;
+    }
+
     /**
      * Dispatch host signal handlers before observing cancellation.
      * @phpstan-impure
@@ -88,7 +93,7 @@ final class RelayRpcClient
                         break 2;
                     }
                     $event = $message[2] ?? [];
-                    if (($message[0] ?? null) !== 'EVENT' || ($event['kind'] ?? null) !== 13194 || ($event['pubkey'] ?? null) !== $this->connection['wallet_pubkey']) {
+                    if (($message[0] ?? null) !== 'EVENT' || ($event['kind'] ?? null) !== 13194 || !WalletEvent::signedBy($event, $this->connection['wallet_pubkey'])) {
                         continue;
                     }
                     $info = ['methods' => preg_split('/\s+/', trim((string) ($event['content'] ?? ''))) ?: []];
@@ -144,6 +149,13 @@ final class RelayRpcClient
                     foreach ($this->messages($socket, $buffer) as $message) {
                         $event = $message[2] ?? [];
                         if (($message[0] ?? null) !== 'EVENT' || ($event['kind'] ?? null) !== 23195 || ($event['pubkey'] ?? null) !== $this->connection['wallet_pubkey'] || !in_array(['e', $request->getId()], $event['tags'] ?? [], true)) {
+                            continue;
+                        }
+                        // Checked last because it is the slow one. The signature covers the
+                        // e tag, so only now is this reply bound to THIS request: the
+                        // encrypted content names no request, and a relay could otherwise
+                        // re-tag an older reply, such as a smaller invoice, onto it.
+                        if (!WalletEvent::signedBy($event, $this->connection['wallet_pubkey'])) {
                             continue;
                         }
                         $plain = $this->encryption === 'nip44_v2'

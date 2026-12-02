@@ -14,11 +14,11 @@ use swentel\nostr\Key\Key;
  * bundled nostr-php-nwc client uses. Written here because the library's own
  * NwcNotificationListener decrypts NIP-04 only (kind 23196), re-types the
  * payload (dropping `state`), and never returns on a dead socket. This one
- * subscribes to kinds 23196 and 23197, decrypts each event with the
- * connection key (the wallet's pubkey + the client's secret: an event from
- * any other author cannot decrypt, and the filter is author-bound too),
- * forwards the raw NWC-02 payload, and ENDS — by throwing — when the socket
- * closes, so the worker's resubscribe backoff can take over.
+ * subscribes to the notification kind of the negotiated encryption (23196
+ * for NIP-04, 23197 for NIP-44; both when none was given), drops every event
+ * the wallet's key did not sign (WalletEvent), decrypts the rest with the
+ * connection key, forwards the raw NWC-02 payload, and ENDS — by throwing —
+ * when the socket closes, so the worker's resubscribe backoff can take over.
  */
 final class NotificationListener
 {
@@ -33,9 +33,15 @@ final class NotificationListener
     private bool $running = false;
     private readonly RelayConnector $connector;
 
-    /** @param array{wallet_pubkey: string, relays: list<string>, client_secret: string} $connection the Uri::parse result */
-    public function __construct(array $connection, private readonly int $lookbackSeconds = 60, private readonly ?int $idleTimeoutSeconds = 120, ?RelayConnector $connector = null)
+    /**
+     * @param array{wallet_pubkey: string, relays: list<string>, client_secret: string} $connection the Uri::parse result
+     * @param string|null $encryption the negotiated mode ('nip04' or 'nip44_v2'); null listens for both kinds
+     */
+    public function __construct(array $connection, private readonly int $lookbackSeconds = 60, private readonly ?int $idleTimeoutSeconds = 120, ?RelayConnector $connector = null, private readonly ?string $encryption = null)
     {
+        if ($encryption !== null && !in_array($encryption, ['nip04', 'nip44_v2'], true)) {
+            throw new \InvalidArgumentException('Unsupported NWC encryption.');
+        }
         $this->walletPubkey = $connection['wallet_pubkey'];
         $this->clientSecret = $connection['client_secret'];
         $this->relays = $connection['relays'];
@@ -63,7 +69,7 @@ final class NotificationListener
         $socket = $this->connector->open(microtime(true) + 8.0, $onIdle, $this->isStopped(...));
         $subscriptionId = 'openreceive-' . bin2hex(random_bytes(8));
         $filter = [
-            'kinds' => [self::NIP04_KIND, self::NIP44_KIND],
+            'kinds' => $this->kinds(),
             'authors' => [$this->walletPubkey],
             '#p' => [$this->clientPubkey],
             'since' => time() - $this->lookbackSeconds,
@@ -110,6 +116,21 @@ final class NotificationListener
 
     private function isStopped(): bool { return !$this->running; }
 
+    /**
+     * A wallet that speaks NIP-44 publishes each notification as both kinds;
+     * only the negotiated one is read, as in the other engines.
+     *
+     * @return list<int>
+     */
+    private function kinds(): array
+    {
+        return match ($this->encryption) {
+            'nip04' => [self::NIP04_KIND],
+            'nip44_v2' => [self::NIP44_KIND],
+            default => [self::NIP04_KIND, self::NIP44_KIND],
+        };
+    }
+
     public function stop(): void
     {
         $this->running = false;
@@ -124,7 +145,13 @@ final class NotificationListener
         }
         $event = $decoded[2];
         $kind = $event['kind'] ?? null;
-        if (($event['pubkey'] ?? null) !== $this->walletPubkey || !in_array($kind, [self::NIP04_KIND, self::NIP44_KIND], true)) {
+        if (($event['pubkey'] ?? null) !== $this->walletPubkey || !in_array($kind, $this->kinds(), true)) {
+            return;
+        }
+        // Decryption alone proves nothing about the tags or the kind, and a
+        // relay can replay any old ciphertext: only the wallet's signature
+        // makes the event the wallet's.
+        if (!WalletEvent::signedBy($event, $this->walletPubkey)) {
             return;
         }
         $payload = $this->decrypt((string) ($event['content'] ?? ''), $kind === self::NIP44_KIND);

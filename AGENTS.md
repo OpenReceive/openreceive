@@ -168,8 +168,13 @@ Before declaring work done, report the exact checks run and any intentional skip
 ## Trust model
 
 Our own server, the configured NWC wallet, and the configured swap provider are trusted. The
-frontend formats what the server sent: a throw in a checkout panel is a bug in our own API
-surfacing, not a display-boundary bug class to defend against. Do not reintroduce
+relays that carry NWC events are not: every engine reads a wallet event only once its id
+and its signature by the wallet pubkey check out (the encrypted content names no request, so
+the signed `e` tag is what ties a reply to its request), and refuses a minted invoice whose
+amount differs from the one requested.
+
+The frontend formats what the server sent: a throw in a checkout panel is a bug in our own
+API surfacing, not a display-boundary bug class to defend against. Do not reintroduce
 "untrusted-wire" readers or blanking display wrappers for our own JSON, NWC replies, or
 FixedFloat deposit addresses; adapter work (field aliases, string-to-number coercion) is fine.
 

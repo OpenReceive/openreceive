@@ -66,7 +66,7 @@ final class RelayWebsocketTest extends TestCase
             'content' => Nip04::encrypt($plain, $walletSecret, (new Key())->getPublicKey($clientSecret))]], JSON_THROW_ON_ERROR);
         self::assertGreaterThan(2 * self::PIECE_BYTES, strlen($reply), 'the frame spans at least three pieces');
 
-        $connection = ['wallet_pubkey' => $walletPubkey, 'client_secret' => $clientSecret, 'relays' => [$this->startRelay($reply)]];
+        $connection = ['wallet_pubkey' => $walletPubkey, 'client_secret' => $clientSecret, 'relays' => [$this->startRelay($reply, $walletSecret)]];
         $rpc = new RelayRpcClient($connection, timeoutSeconds: 3.0);
         $result = $rpc->execute(new Nip47Command('list_transactions', ['limit' => 20]));
 
@@ -74,10 +74,10 @@ final class RelayWebsocketTest extends TestCase
     }
 
     /** Starts the relay with the reply it will send and returns its ws:// URL. */
-    private function startRelay(string $reply): string
+    private function startRelay(string $reply, string $walletSecret): string
     {
         $relay = proc_open(
-            [PHP_BINARY, __DIR__ . '/split-frame-relay.php', (string) self::PIECE_BYTES, (string) self::PAUSE_MS],
+            [PHP_BINARY, __DIR__ . '/split-frame-relay.php', (string) self::PIECE_BYTES, (string) self::PAUSE_MS, $walletSecret],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR],
             $this->pipes,
         );

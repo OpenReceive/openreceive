@@ -12,7 +12,10 @@ use OpenReceive\Nwc\Transport\RelayRpcClient;
 use OpenReceive\Nwc\WalletUnavailableError;
 use PHPUnit\Framework\TestCase;
 use swentel\nostr\Encryption\Nip04;
+use swentel\nostr\Encryption\Nip44;
+use swentel\nostr\Event\Event;
 use swentel\nostr\Key\Key;
+use swentel\nostr\Sign\Sign;
 
 /** Real encryption and signed requests over disposable scripted relay sockets. */
 final class RelayFailoverTest extends TestCase
@@ -45,11 +48,115 @@ final class RelayFailoverTest extends TestCase
 
     private function response(array $request, string $method, array $result): string
     {
+        return json_encode(['EVENT', 'rpc', $this->reply($request['id'], $method, $result)], JSON_THROW_ON_ERROR);
+    }
+
+    /** A wallet reply to one request id, signed by the wallet like a real one. */
+    private function reply(string $requestId, string $method, array $result): array
+    {
         $connection = $this->connection();
         $plain = json_encode(['result_type' => $method, 'result' => $result], JSON_THROW_ON_ERROR);
-        return json_encode(['EVENT', 'rpc', ['kind' => 23195, 'pubkey' => $connection['wallet_pubkey'],
-            'tags' => [['e', $request['id']]],
-            'content' => Nip04::encrypt($plain, str_repeat('1', 64), (new Key())->getPublicKey($connection['client_secret']))]], JSON_THROW_ON_ERROR);
+        return self::signed(23195, [['e', $requestId], ['p', (new Key())->getPublicKey($connection['client_secret'])]],
+            Nip04::encrypt($plain, str_repeat('1', 64), (new Key())->getPublicKey($connection['client_secret'])));
+    }
+
+    /** @return array<string, mixed> an event signed by the test wallet (secret 11…1) */
+    private static function signed(int $kind, array $tags, string $content): array
+    {
+        $event = new Event();
+        $event->setKind($kind);
+        $event->setTags($tags);
+        $event->setContent($content);
+        (new Sign())->signEvent($event, str_repeat('1', 64));
+        return json_decode($event->toJson(), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    private static function frames(string $subscription, array ...$events): string
+    {
+        return implode('', array_map(static fn (array $event): string => json_encode(['EVENT', $subscription, $event], JSON_THROW_ON_ERROR), $events));
+    }
+
+    public function testARelayCannotPutAnOlderSmallerInvoiceOnANewRequest(): void
+    {
+        $connection = $this->connection();
+        // A genuine wallet reply the relay kept back from an earlier request: a 1-sat invoice.
+        $small = $this->reply(str_repeat('0', 64), 'make_invoice', ['invoice' => 'lnbc10n1small', 'payment_hash' => str_repeat('a', 64), 'amount' => 1000]);
+        $socket = new ScriptedRelaySocket(function (array $message) use ($small): string {
+            if ($message[0] !== 'EVENT') return '';
+            $id = $message[1]['id'];
+            $retagged = [...$small, 'tags' => [['e', $id]]];
+            unset($retagged['id'], $retagged['sig']);
+            return self::frames('rpc',
+                // the old content under a new e tag, unsigned
+                $retagged,
+                // the same, keeping the old reply's real id and signature
+                [...$small, 'tags' => [['e', $id]]],
+                // the same, with a signature by some other key
+                [...self::signedBy(str_repeat('3', 64), 23195, [['e', $id]], $small['content']), 'pubkey' => $small['pubkey']],
+                // the wallet's real reply to THIS request
+                $this->reply($id, 'make_invoice', ['invoice' => 'lnbc100u1real', 'payment_hash' => str_repeat('b', 64), 'amount' => 10_000_000]));
+        });
+        $rpc = new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket));
+        $result = $rpc->execute(new Nip47Command('make_invoice', ['amount' => 10_000_000]));
+        self::assertSame(str_repeat('b', 64), $result->payment_hash, 'only the signed reply to this request is read');
+        self::assertSame(10_000_000, $result->amount);
+    }
+
+    public function testAMintWhoseOnlyRepliesAreForgedNeverReadsOne(): void
+    {
+        $connection = $this->connection();
+        $small = $this->reply(str_repeat('0', 64), 'make_invoice', ['invoice' => 'lnbc10n1small', 'payment_hash' => str_repeat('a', 64), 'amount' => 1000]);
+        $socket = new ScriptedRelaySocket(static function (array $message) use ($small): string {
+            return $message[0] === 'EVENT' ? self::frames('rpc', [...$small, 'tags' => [['e', $message[1]['id']]]]) : '';
+        });
+        $rpc = new RelayRpcClient($connection, new RelayConnector(['wss://only.invalid'], static fn () => $socket), timeoutSeconds: 0.5);
+        $this->expectException(WalletUnavailableError::class);
+        $rpc->execute(new Nip47Command('make_invoice', ['amount' => 10_000_000]));
+    }
+
+    public function testAnUnsignedInfoEventCannotChooseTheEncryption(): void
+    {
+        $connection = $this->connection();
+        $forged = ['kind' => 13194, 'pubkey' => $connection['wallet_pubkey'], 'created_at' => time(), 'tags' => [['encryption', 'nip04']],
+            'content' => 'make_invoice list_transactions', 'id' => str_repeat('0', 64), 'sig' => str_repeat('0', 128)];
+        $real = self::signed(13194, [['encryption', 'nip44_v2 nip04'], ['notifications', 'payment_received']], 'make_invoice list_transactions get_info');
+        $socket = new ScriptedRelaySocket(static fn (array $message): string => $message[0] === 'REQ'
+            ? self::frames($message[1], $forged, $real) . json_encode(['EOSE', $message[1]], JSON_THROW_ON_ERROR) : '');
+        $info = (new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket)))->info();
+        self::assertSame(['nip44_v2', 'nip04'], $info['encryption']);
+        self::assertContains('get_info', $info['methods']);
+    }
+
+    public function testNotificationsAreSignedAndOfTheNegotiatedKind(): void
+    {
+        $connection = $this->connection();
+        $clientPubkey = (new Key())->getPublicKey($connection['client_secret']);
+        $payload = static fn (int $settledAt): string => json_encode(['notification_type' => 'payment_received',
+            'notification' => ['payment_hash' => str_repeat('a', 64), 'settled_at' => $settledAt]], JSON_THROW_ON_ERROR);
+        $nip44 = static fn (string $plain): string => Nip44::encrypt($plain, Nip44::getConversationKey(str_repeat('1', 64), $clientPubkey));
+        $unsigned = self::signed(23197, [['p', $clientPubkey]], $nip44($payload(1)));
+        unset($unsigned['sig']);
+        $nip04Twin = self::signed(23196, [['p', $clientPubkey]], Nip04::encrypt($payload(2), str_repeat('1', 64), $clientPubkey));
+        $real = self::signed(23197, [['p', $clientPubkey]], $nip44($payload(3)));
+        $socket = new ScriptedRelaySocket(static fn (array $message): string => $message[0] === 'REQ'
+            ? self::frames($message[1], $unsigned, $nip04Twin, $real) : '');
+        $listener = new NotificationListener($connection, connector: new RelayConnector($connection['relays'], static fn () => $socket), encryption: 'nip44_v2');
+        $received = [];
+        $listener->listen(function (array $notification) use ($listener, &$received): void { $received[] = $notification; $listener->stop(); });
+        self::assertSame([23197], $socket->sent[0][2]['kinds'], 'only the negotiated kind is requested');
+        self::assertCount(1, $received);
+        self::assertSame(3, $received[0]['notification']['settled_at'], 'the unsigned event and the NIP-04 twin are dropped');
+    }
+
+    /** @return array<string, mixed> */
+    private static function signedBy(string $secret, int $kind, array $tags, string $content): array
+    {
+        $event = new Event();
+        $event->setKind($kind);
+        $event->setTags($tags);
+        $event->setContent($content);
+        (new Sign())->signEvent($event, $secret);
+        return json_decode($event->toJson(), true, flags: JSON_THROW_ON_ERROR);
     }
 
     public function testFirstRelayRefusesAndHistoryRpcUsesAuthenticatedSecondRelay(): void
@@ -278,8 +385,7 @@ final class RelayFailoverTest extends TestCase
     {
         $connection = $this->connection();
         $plain = json_encode(['notification_type' => 'payment_received', 'notification' => ['payment_hash' => str_repeat('a', 64), 'settled_at' => 1234]], JSON_THROW_ON_ERROR);
-        $event = ['kind' => 23196, 'pubkey' => $connection['wallet_pubkey'], 'tags' => [],
-            'content' => Nip04::encrypt($plain, str_repeat('1', 64), (new Key())->getPublicKey($connection['client_secret']))];
+        $event = self::signed(23196, [], Nip04::encrypt($plain, str_repeat('1', 64), (new Key())->getPublicKey($connection['client_secret'])));
         $socket = new ScriptedRelaySocket(static fn (array $message): string => $message[0] === 'REQ'
             ? json_encode(['EVENT', $message[1], [...$event, 'pubkey' => str_repeat('f', 64)]], JSON_THROW_ON_ERROR) . json_encode(['EVENT', $message[1], $event], JSON_THROW_ON_ERROR) : '');
         $calls = 0;
