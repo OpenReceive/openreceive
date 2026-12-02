@@ -483,6 +483,28 @@ public sealed partial class RequestHandler
         }
     }
 
+    /// <summary>
+    /// The checks that need no host data and no database: Sec-Fetch-Site, Content-Type, the body
+    /// cap, the JSON parse, the route's declared fields and its required payer fields. The router
+    /// runs them BEFORE the opportunistic reconcile pass (the JS handler's order), so an
+    /// anonymous garbage POST is refused without a database read, a gate claim or a wallet scan.
+    /// The route then runs the same checks again on the same body.
+    /// </summary>
+    internal static void Precheck(string rawBody, string action, OpenReceiveHttpRequest request)
+    {
+        var body = Parse(rawBody, action, request);
+        RequiredReference(body);
+        switch (action)
+        {
+            case "payment.check" or "swap.read" or "swap.refund":
+                RequiredPaymentHash(body["payment_hash"]);
+                break;
+            case "swap.quote" or "swap.create":
+                Required(body["pay_in_asset"], "pay_in_asset");
+                break;
+        }
+    }
+
     private static JsonObject Parse(string raw, string route, OpenReceiveHttpRequest request)
     {
         AssertNotCrossSite(request);

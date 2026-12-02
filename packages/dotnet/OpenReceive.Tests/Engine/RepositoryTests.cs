@@ -177,6 +177,40 @@ public sealed class RepositoryTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task AFullSizeCheckpointAndALargeSnapshotFitTheColumns(string dialect)
+    {
+        await using var db = await TestDb.CreateAsync(dialect);
+        var key = dialect switch { "mysql" => "`key`", "sqlserver" => "[key]", _ => "key" };
+        // A reconcile checkpoint may reach MetaStore.MaxCheckpointBytes; MySQL TEXT stops at 64 KiB.
+        var checkpoint = new string('x', MetaStore.MaxCheckpointBytes);
+        var insertMeta = $"INSERT INTO {db.MetaTable} ({key}, value, rev) VALUES (?, ?, 0)";
+        var insertRow = $"INSERT INTO {db.Table} (reference, payment_hash, status, expires_at, checkout_data, swap_data, inserted_at, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?)";
+        var t = new DbTimestamp(1000);
+        await db.ExecuteAsync(insertMeta, "big-checkpoint", checkpoint);
+        await db.ExecuteAsync(insertRow, "big", TestDb.Counter(1), t, checkpoint, checkpoint, t, t, t);
+        Assert.Equal(MetaStore.MaxCheckpointBytes, Convert.ToString((await db.QueryAsync($"SELECT value FROM {db.MetaTable} WHERE {key} = ?", "big-checkpoint"))[0]["value"])!.Length);
+        if (dialect != "mysql")
+        {
+            Assert.Empty(PaymentsSchema.UpgradeStatements(db.Database.Dialect));
+            return;
+        }
+        // A table an older release created as TEXT refuses it (strict mode), until the upgrade widens it.
+        await db.ExecuteAsync($"DELETE FROM {db.MetaTable} WHERE {key} = ?", "big-checkpoint");
+        await db.ExecuteAsync($"DELETE FROM {db.Table} WHERE reference = ?", "big");
+        await db.ExecuteAsync($"ALTER TABLE {db.MetaTable} MODIFY value TEXT NOT NULL");
+        await db.ExecuteAsync($"ALTER TABLE {db.Table} MODIFY checkout_data TEXT NOT NULL, MODIFY swap_data TEXT NULL");
+        await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(() => db.ExecuteAsync(insertMeta, "too-big", checkpoint));
+        await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(() => db.ExecuteAsync(insertRow, "too-big", TestDb.Counter(2), t, checkpoint, null, t, t, t));
+        for (var run = 0; run < 2; run++)
+        {
+            foreach (var statement in PaymentsSchema.UpgradeStatements(SqlDialect.MySql, db.Table, db.MetaTable)) await db.ExecuteAsync(statement);
+        }
+        await db.ExecuteAsync(insertMeta, "fits-now", checkpoint);
+        await db.ExecuteAsync(insertRow, "fits-now", TestDb.Counter(3), t, checkpoint, checkpoint, t, t, t);
+    }
+
     [Fact]
     public void TheDdlIsRenderedPerDialectWithTheSameColumnsAndIndexes()
     {
@@ -194,6 +228,11 @@ public sealed class RepositoryTests
         Assert.Contains("reference NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL", sqlServer);
         Assert.Contains("checkout_data NVARCHAR(MAX) NOT NULL", sqlServer);
         Assert.Contains("DATETIME2(6)", sqlServer);
+        // MySQL TEXT stops at 64 KiB: the JSON columns and the meta value are MEDIUMTEXT, as in JS.
+        var mySql = string.Join("\n", PaymentsSchema.Statements(SqlDialect.MySql));
+        Assert.Contains("  checkout_data MEDIUMTEXT NOT NULL,", mySql);
+        Assert.Contains("  swap_data MEDIUMTEXT,", mySql);
+        Assert.Contains("  value MEDIUMTEXT NOT NULL,", mySql);
         Assert.Throws<ArgumentException>(() => PaymentsSchema.Statements(SqlDialect.Sqlite, "bad name"));
     }
 

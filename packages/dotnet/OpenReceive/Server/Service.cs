@@ -37,9 +37,10 @@ public sealed class ServiceOptions
 /// The storage-agnostic receive checkout service (the PHP and Ruby Service twin): prepare and
 /// create checkout, the wallet reconcile page, swap quote/create/status/refund, rates, and
 /// the boot-time receive-only wallet preflight. It never touches the host database;
-/// <see cref="RequestHandler"/> and <see cref="Engine"/> bind it to hosts.
+/// <see cref="RequestHandler"/> and <see cref="Engine"/> bind it to hosts. The service owns its
+/// wallet client: disposing the service disposes the client and closes its relay sockets.
 /// </summary>
-public sealed partial class Service
+public sealed partial class Service : IAsyncDisposable
 {
     public const int PageLimit = OpenReceiveTables.TransactionPageLimit;
     /// <summary>Upper bound on wallet history pages per scan.</summary>
@@ -65,6 +66,7 @@ public sealed partial class Service
     private readonly Func<long> _clock;
     private readonly ILogger? _logger;
     private readonly ConcurrentDictionary<string, long> _rateLimitLogTimes = new(StringComparer.Ordinal);
+    private int _disposed;
 
     public IReceiveNwcClient NwcClient { get; }
     public IReadOnlyList<string> PriceCurrencies { get; }
@@ -99,7 +101,7 @@ public sealed partial class Service
     }
 
     /// <summary>The quickstart: NWC_URI (and LSC_URI_*, OPENRECEIVE_*) from the environment, the bundled relay transport, live prices.</summary>
-    public static Task<Service> FromEnvironmentAsync(ServiceOptions? options = null, CancellationToken cancellationToken = default)
+    public static async Task<Service> FromEnvironmentAsync(ServiceOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new ServiceOptions();
         var env = options.Environment ?? ProcessEnvironment();
@@ -109,7 +111,16 @@ public sealed partial class Service
         {
             client = new CachedWalletInfo(client, cache, CachedWalletInfo.KeyFor(env["NWC_URI"]!), options.WalletInfoCacheTtl, options.Logger);
         }
-        return CreateAsync(client, options, cancellationToken);
+        try
+        {
+            return await CreateAsync(client, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // No service took the client: close its relay sockets here.
+            await WalletClients.DisposeAsync(client).ConfigureAwait(false);
+            throw;
+        }
     }
 
     /// <summary>The relay client for NWC_URI, or a ConfigurationException that never quotes the code.</summary>
@@ -147,6 +158,10 @@ public sealed partial class Service
     public long Now() => _clock();
 
     public Func<long> Clock => _clock;
+
+    /// <summary>Disposes the wallet client (its relay sockets). Safe to call more than once.</summary>
+    public ValueTask DisposeAsync() =>
+        Interlocked.Exchange(ref _disposed, 1) == 1 ? ValueTask.CompletedTask : WalletClients.DisposeAsync(NwcClient);
 
     public async Task<JsonObject> PrepareCheckoutAsync(JsonObject input, CancellationToken cancellationToken = default)
     {

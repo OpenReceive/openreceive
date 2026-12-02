@@ -1,5 +1,7 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OpenReceive.Nwc;
 
@@ -69,6 +71,25 @@ public sealed record ListTransactionsResult
     public required IReadOnlyList<NwcTransaction> Transactions { get; init; }
     /// <summary>Rows on this page that could not be normalized and were dropped.</summary>
     public int SkippedRows { get; init; }
+
+    /// <summary>
+    /// One entry per dropped row: its canonical payment_hash when the row still carried a
+    /// readable one, else null. Empty when the page was built without them (then each of the
+    /// <see cref="SkippedRows"/> counts as unreadable).
+    /// </summary>
+    public IReadOnlyList<string?> SkippedPaymentHashes { get; init; } = Array.Empty<string?>();
+
+    /// <summary>
+    /// True when a dropped row could be one of <paramref name="expected"/>: it had no readable
+    /// payment_hash, or the hash it had is expected. A walk over such a page cannot prove any
+    /// attempt absent; a dropped row whose readable hash matches none of them is ignored.
+    /// </summary>
+    public bool SkippedRowsMayHide(IReadOnlySet<string> expected)
+    {
+        if (SkippedRows == 0) return false;
+        if (SkippedPaymentHashes.Count < SkippedRows) return true;
+        return SkippedPaymentHashes.Any(hash => hash is null || expected.Contains(hash));
+    }
 }
 
 /// <summary>A normalized NWC-02 wallet notification.</summary>

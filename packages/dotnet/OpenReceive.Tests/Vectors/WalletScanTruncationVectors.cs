@@ -73,23 +73,31 @@ public sealed class WalletScanTruncationVectors
         for (var pageNumber = 0; pageNumber < pages.Count; pageNumber += 1)
         {
             var page = pages[pageNumber]!.AsObject();
-            var rows = new List<NwcTransaction>();
-            foreach (var row in page["rows"] as JsonArray ?? new JsonArray()) rows.Add(NwcNormalize.Transaction(row));
+            // The raw page the wallet sent: its rows, the filler, then the unusable and skipped
+            // rows. The real normalizer drops what it cannot read and keeps each dropped row's
+            // readable hash, as the engine's own list_transactions path does.
+            var raw = new JsonArray();
+            foreach (var row in page["rows"] as JsonArray ?? new JsonArray()) raw.Add(row!.DeepClone());
             var filler = page["filler_rows"]?.GetValue<int>() ?? 0;
             for (var index = 0; index < filler; index += 1)
             {
-                rows.Add(new NwcTransaction
+                raw.Add(new JsonObject
                 {
-                    Type = "incoming",
-                    PaymentHash = new string('f', 56) + (pageNumber * 10000 + index).ToString("D8"),
-                    AmountMsats = 1000,
-                    TransactionState = "settled",
-                    CreatedAt = 1000,
-                    SettledAt = 1001,
+                    ["type"] = "incoming",
+                    ["payment_hash"] = new string('f', 56) + (pageNumber * 10000 + index).ToString("D8"),
+                    ["amount_msats"] = 1000,
+                    ["transaction_state"] = "settled",
+                    ["created_at"] = 1000,
+                    ["settled_at"] = 1001,
                 });
             }
-            // This list hands over normalized pages, so an unusable row is one already dropped and counted.
-            expanded.Add(new ListTransactionsResult { Transactions = rows, SkippedRows = page["unusable_rows"]?.GetValue<int>() ?? 0 });
+            var unusable = page["unusable_rows"]?.GetValue<int>() ?? 0;
+            for (var index = 0; index < unusable; index += 1)
+            {
+                raw.Add(new JsonObject { ["type"] = "incoming", ["payment_hash"] = "not-a-hash", ["amount_msats"] = 1000, ["created_at"] = 1000 });
+            }
+            foreach (var row in page["skipped_rows"] as JsonArray ?? new JsonArray()) raw.Add(row!.DeepClone());
+            expanded.Add(NwcNormalize.ListTransactions(new JsonObject { ["transactions"] = raw }));
         }
         return expanded;
     }

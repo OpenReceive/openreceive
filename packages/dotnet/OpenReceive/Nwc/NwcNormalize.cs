@@ -135,7 +135,7 @@ public static class NwcNormalize
 
         // One quirky wallet row must never reject the whole scan; bad rows are skipped and counted.
         var transactions = new List<NwcTransaction>();
-        var skippedRows = 0;
+        var skippedHashes = new List<string?>();
         foreach (var row in rawTransactions)
         {
             try
@@ -145,16 +145,22 @@ public static class NwcNormalize
             }
             catch (NwcNormalizeException)
             {
-                skippedRows += 1;
+                skippedHashes.Add(ReadableHash(row));
             }
         }
         // ALL rows unusable is the unrecognized-shape case wearing a different hat.
-        if (transactions.Count == 0 && skippedRows > 0)
+        if (transactions.Count == 0 && skippedHashes.Count > 0)
         {
             throw new NwcNormalizeException("list_transactions returned no usable rows");
         }
-        return new ListTransactionsResult { Transactions = transactions, SkippedRows = skippedRows };
+        return new ListTransactionsResult { Transactions = transactions, SkippedRows = skippedHashes.Count, SkippedPaymentHashes = skippedHashes };
     }
+
+    /// <summary>The canonical payment_hash of a row we could not normalize, or null when it has no readable one.</summary>
+    private static string? ReadableHash(JsonNode? row) =>
+        row is JsonObject record && NonEmptyString(First(record, "payment_hash", "paymentHash")) is { } hash && Hex64.IsMatch(hash)
+            ? CanonicalHash(hash)
+            : null;
 
     public static NwcTransaction Transaction(JsonNode? raw)
     {

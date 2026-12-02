@@ -71,8 +71,20 @@ public sealed class OpenReceiveRouter
             }
             // Unauthenticated GET /rates never consumes the wallet-scan budget.
             if (route == "rates") return await Handler.ReadRatesAsync(request.QueryString, request, requestId, cancellationToken).ConfigureAwait(false);
-            // The body cap runs FIRST: an anonymous oversized POST is refused without a database read or a gate claim.
+            // The body cap runs FIRST, then the cheap request checks (cross-site, content type,
+            // JSON, required fields): an anonymous oversized or garbage POST is refused without a
+            // database read, a gate claim or a wallet scan.
             var rawBody = await ReadBodyAsync(request, cancellationToken).ConfigureAwait(false);
+            RequestHandler.Precheck(rawBody, route switch
+            {
+                "prepare" => "checkout.prepare",
+                "create" => "checkout.create",
+                "check" => "payment.check",
+                "quote" => "swap.quote",
+                "swap" => "swap.create",
+                "status" => "swap.read",
+                _ => "swap.refund",
+            }, request);
             var pass = _opportunisticReconcile is null ? null : await _opportunisticReconcile(cancellationToken).ConfigureAwait(false);
             return route switch
             {

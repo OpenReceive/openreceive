@@ -30,6 +30,8 @@ public static partial class Rates
     /// <summary>A cache stamp this far in the future means the clock stepped backwards: stale.</summary>
     public const int PriceFeedClockSkewSeconds = 5;
     public const int PriceFeedPrimaryTimeoutMs = 5000;
+    /// <summary>The fallback feed's total budget (request and body), as in JS: without one a slow fallback holds every fiat quote open.</summary>
+    public const int PriceFeedFallbackTimeoutMs = 10_000;
     public const string StaticPriceSourceId = "static_mock";
     public const string StaticBtcUsdPrice = "50000.00";
     /// <summary>A second static currency, so every store's tests can price an order that is not in US dollars.</summary>
@@ -144,7 +146,8 @@ public static partial class Rates
         int? cacheSeconds = null,
         string? primaryUrl = null,
         string? fallbackUrl = null,
-        int? primaryTimeoutMs = null)
+        int? primaryTimeoutMs = null,
+        int? fallbackTimeoutMs = null)
     {
         primaryUrl ??= PrimaryPriceFeedUrl;
         fallbackUrl ??= FallbackPriceFeedUrl;
@@ -152,7 +155,7 @@ public static partial class Rates
         return new CachedPriceFeed(
             currencies,
             new HttpSimplePriceProvider(primaryUrl, "primary", http, primaryTimeoutMs ?? PriceFeedPrimaryTimeoutMs),
-            new HttpSimplePriceProvider(fallbackUrl, "fallback", http),
+            new HttpSimplePriceProvider(fallbackUrl, "fallback", http, fallbackTimeoutMs ?? PriceFeedFallbackTimeoutMs),
             cacheSeconds,
             clock);
     }
@@ -178,47 +181,49 @@ public sealed class StaticPriceProvider : IPriceProvider
         Task.FromResult(Rates.StaticBtcFiatPrice(currency));
 }
 
-/// <summary>Fetches a Simple Price compatible endpoint; a slow endpoint fails within its timeout so the caller can fall through.</summary>
+/// <summary>
+/// Fetches a Simple Price compatible endpoint. With <c>timeoutMs</c> the whole exchange (the
+/// request and reading the body) fails within it, so the caller can fall through; both feeds
+/// <see cref="Rates.CreateCachedLivePriceFeed"/> builds carry one.
+/// </summary>
 public sealed class HttpSimplePriceProvider(string url, string source, HttpClient http, int? timeoutMs = null)
 {
     public string Url { get; } = url;
     public string Source { get; } = source;
+    public int? TimeoutMs { get; } = timeoutMs;
 
     public async Task<IReadOnlyDictionary<string, string>> AllBtcFiatRatesAsync(CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (timeoutMs is { } ms) cts.CancelAfter(ms);
-        HttpResponseMessage response;
+        if (TimeoutMs is { } ms) cts.CancelAfter(ms);
+        string body;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, Url);
             request.Headers.Accept.ParseAdd("application/json");
-            response = await http.SendAsync(request, cts.Token).ConfigureAwait(false);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+            var status = (int)response.StatusCode;
+            if (status < 200 || status > 299) throw new PriceFeedException($"price source {Source} returned HTTP {status}");
+            body = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new PriceFeedException($"price source {Source} did not respond within {timeoutMs}ms", e);
+            throw new PriceFeedException($"price source {Source} did not respond within {TimeoutMs}ms", e);
         }
         catch (HttpRequestException e)
         {
             throw new PriceFeedException($"price source {Source} request failed: {e.Message}", e);
         }
-        using (response)
+        JsonNode? parsed;
+        try
         {
-            var status = (int)response.StatusCode;
-            if (status < 200 || status > 299) throw new PriceFeedException($"price source {Source} returned HTTP {status}");
-            var body = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-            JsonNode? parsed;
-            try
-            {
-                parsed = JsonNode.Parse(body);
-            }
-            catch (JsonException e)
-            {
-                throw new PriceFeedException($"price source {Source} returned invalid JSON", e);
-            }
-            return Rates.ParseAvailableSimplePriceResponse(parsed);
+            parsed = JsonNode.Parse(body);
         }
+        catch (JsonException e)
+        {
+            throw new PriceFeedException($"price source {Source} returned invalid JSON", e);
+        }
+        return Rates.ParseAvailableSimplePriceResponse(parsed);
     }
 }
 
@@ -256,6 +261,10 @@ public sealed class CachedPriceFeed : IPriceProvider
     }
 
     public string Source => _entry?.Source ?? "primary";
+
+    internal HttpSimplePriceProvider Primary => _primary;
+
+    internal HttpSimplePriceProvider Fallback => _fallback;
 
     public async Task<string> BtcFiatPriceAsync(string currency, CancellationToken cancellationToken = default)
     {
