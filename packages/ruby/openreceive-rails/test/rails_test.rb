@@ -517,6 +517,60 @@ class SchemaVersionGateTest < Minitest::Test
     recreate_meta_table!
   end
 
+  def configure_doctor!
+    OpenReceive.configure do |config|
+      config.nwc_client = FakeWallet.new
+      config.authorize = ->(_context) { true }
+      config.amount_for = ->(_reference) { { "sats" => 100 } }
+      config.on_paid = ->(_settlement) {}
+    end
+  end
+
+  # The doctor is a health gate, like the JS `openreceive doctor --db` and
+  # Django's openreceive_doctor: the task exits 1 unless the report is ok.
+  def test_doctor_passes_a_clean_install_and_fails_on_missing_tables
+    configure_doctor!
+    report = OpenReceive.doctor_report(env: {}, mount_path: "/openreceive")
+    assert report.fetch("ok"), report.fetch("lines").join("\n")
+    assert_includes report.fetch("lines"), "  database:         openreceive_payments and openreceive_meta present"
+
+    drop_meta_table!
+    report = OpenReceive.doctor_report(env: {}, mount_path: "/openreceive")
+    refute report.fetch("ok")
+    assert(report.fetch("lines").any? { |line| line.include?("database:         openreceive_meta missing") })
+  ensure
+    recreate_meta_table!
+  end
+
+  def test_doctor_fails_on_a_newer_schema_a_missing_hook_or_no_configure
+    configure_doctor!
+    seed_schema_version(OpenReceive::Server::PAYMENTS_SCHEMA_VERSION + 1)
+    refute OpenReceive.doctor_report(env: {}, mount_path: "/openreceive").fetch("ok")
+
+    OpenReceiveMeta.delete_all
+    reset_schema_check!
+    OpenReceive.config.amount_for = nil
+    report = OpenReceive.doctor_report(env: {}, mount_path: "/openreceive")
+    refute report.fetch("ok")
+    assert_includes report.fetch("lines"),
+                    "  amount_for:       MISSING — the engine refuses to serve checkouts without it"
+
+    OpenReceive.reset_config!
+    refute OpenReceive.doctor_report(env: {}, mount_path: nil).fetch("ok")
+  end
+
+  # A generated placeholder hook and an unmounted engine are reported, but
+  # they do not fail the gate (the Django doctor's rule).
+  def test_doctor_reports_placeholders_without_failing
+    configure_doctor!
+    OpenReceive.config.on_paid = OpenReceive::LOGGING_ON_PAID
+    report = OpenReceive.doctor_report(env: { "NWC_URI" => "secret-value" }, mount_path: nil)
+    assert report.fetch("ok"), report.fetch("lines").join("\n")
+    assert_includes report.fetch("lines"), "  NWC_URI:          set"
+    refute_includes report.fetch("lines").join("\n"), "secret-value"
+    assert(report.fetch("lines").any? { |line| line.include?("generated placeholder (logging-only)") })
+  end
+
   def drop_meta_table!
     connection = ActiveRecord::Base.connection
     connection.drop_table(:openreceive_meta)
@@ -570,12 +624,17 @@ class ConfigurationContractTest < Minitest::Test
   # command, and its one hard rule is that it reports PRESENCE and never a
   # value.
   def test_doctor_reports_presence_only_and_never_a_secret
-    rake = File.read(File.expand_path("../lib/tasks/openreceive.rake", __dir__))
-    assert_includes rake, "task doctor: :environment"
+    task = File.read(File.expand_path("../lib/tasks/openreceive.rake", __dir__))
+    assert_includes task, "task doctor: :environment"
+    # The task exits non-zero when a check failed: it is a health gate.
+    assert_includes task, %q(exit 1 unless report.fetch("ok"))
+    # The report itself is built in the library.
+    rake = File.read(File.expand_path("../lib/openreceive/configuration.rb", __dir__))
     # Every credential line goes through the set/unset lambda. An interpolation
     # of the value itself is the one mistake this task must never make.
-    assert_includes rake, %q(ENV[name].to_s.strip.empty? ? "unset" : "set")
-    refute_match(/\#\{ENV\[/, rake)
+    assert_includes rake, %q(env[name].to_s.strip.empty? ? "unset" : "set")
+    refute_match(/\#\{ENV\[/i, rake)
+    refute_match(/\#\{ENV\[/i, task)
     for name in %w[NWC_URI LSC_URI_PRIMARY LSC_URI_BACKUP]
       assert_includes rake, name
     end
