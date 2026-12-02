@@ -238,6 +238,44 @@ function postJson(url, body, headers = {}) {
   });
 }
 
+test("express mounted at its own prefix serves the routes there instead of 404ing them", async () => {
+  const service = await newService();
+  const { host } = testHost();
+  const app = express();
+  app.use(express.json());
+  // The prefix written twice: the mount path and the default prefix.
+  app.use("/openreceive", openReceiveExpress({ service, authorize: () => true, host }));
+  const router = express.Router();
+  router.use("/pay", openReceiveExpress({ service, authorize: () => true, host, prefix: "/pay" }));
+  app.use("/v1", router);
+  app.get("/openreceive-status", (_req, res) => res.json({ app: true }));
+  const { url, close } = await serveExpress(app);
+  try {
+    const created = await postJson(
+      `${url}/openreceive/checkouts`,
+      JSON.stringify({ reference: "order-own-mount" }),
+    );
+    assert.equal(created.status, 201);
+    assert.equal((await created.json()).checkout.reference, "order-own-mount");
+    const nested = await postJson(
+      `${url}/v1/pay/checkouts`,
+      JSON.stringify({ reference: "order-nested-mount" }),
+    );
+    assert.equal(nested.status, 201);
+    // The literal double prefix keeps working for apps that already use it.
+    const doubled = await postJson(
+      `${url}/openreceive/openreceive/checkouts`,
+      JSON.stringify({ reference: "order-double" }),
+    );
+    assert.equal(doubled.status, 201);
+    // A sibling path that only shares the prefix's letters stays the app's.
+    const sibling = await fetch(`${url}/openreceive-status`);
+    assert.deepEqual(await sibling.json(), { app: true });
+  } finally {
+    await close();
+  }
+});
+
 // NestJS adds its JSON parser only at listen, after anything main.ts mounts,
 // and an Express app may mount express.json() after OpenReceive or not at
 // all. The adapter reads such a body itself, under the handler's cap.
