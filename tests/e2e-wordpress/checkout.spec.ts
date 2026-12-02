@@ -123,7 +123,10 @@ for (const mode of ["blocks", "classic", "plain-permalinks", "swap-refund"] as c
         await recovery.getByPlaceholder("Tron refund address").fill(swap.deposit_address);
         await recovery.getByRole("button", { name: "Review refund address" }).click();
         await recovery.getByRole("button", { name: "Confirm refund" }).click();
-        await expect(recovery.getByText("Refund pending")).toBeVisible();
+        // The screen-reader announcer repeats the status, so match the step's heading.
+        await expect(recovery.locator('[data-openreceive-step^="swap-refund_pending"]')).toHaveText(
+          "Refund pending",
+        );
       } finally {
         await returning.close();
       }
