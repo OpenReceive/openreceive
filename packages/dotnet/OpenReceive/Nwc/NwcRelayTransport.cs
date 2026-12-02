@@ -27,7 +27,7 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
 {
     public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(10);
 
-    private readonly NostrClientPool _pool;
+    private readonly Func<Uri[], CancellationToken, Task<(INostrClient Client, IDisposable Usage)>> _connect;
     private readonly NwcUri _uri;
     private readonly ILogger _logger;
     private readonly TimeSpan _requestTimeout;
@@ -36,8 +36,14 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
     private NwcServiceInfo? _serviceInfo;
 
     public NwcRelayTransport(NostrClientPool pool, NwcUri uri, ILogger logger, TimeSpan? requestTimeout = null)
+        : this(async (relays, ct) => await pool.GetClientAndConnect(relays, ct).ConfigureAwait(false), uri, logger, requestTimeout)
     {
-        _pool = pool;
+    }
+
+    /// <summary>Tests hand in the relay connection (a lease on a connected client) instead of a pool.</summary>
+    internal NwcRelayTransport(Func<Uri[], CancellationToken, Task<(INostrClient Client, IDisposable Usage)>> connect, NwcUri uri, ILogger logger, TimeSpan? requestTimeout = null)
+    {
+        _connect = connect;
         _uri = uri;
         _logger = logger;
         _requestTimeout = requestTimeout ?? DefaultRequestTimeout;
@@ -60,7 +66,7 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
         using var cts = Bounded(cancellationToken);
         try
         {
-            var (client, usage) = await _pool.GetClientAndConnect(Relays, cts.Token).ConfigureAwait(false);
+            var (client, usage) = await _connect(Relays, cts.Token).ConfigureAwait(false);
             using (usage)
             {
                 var filter = new NostrSubscriptionFilter
@@ -111,7 +117,7 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
         using var cts = Bounded(cancellationToken);
         try
         {
-            var (client, usage) = await _pool.GetClientAndConnect(Relays, cts.Token).ConfigureAwait(false);
+            var (client, usage) = await _connect(Relays, cts.Token).ConfigureAwait(false);
             using (usage)
             {
                 var request = new NIP47.Nip47Request { Method = method, Parameters = (JsonObject)parameters.DeepClone() };
@@ -137,11 +143,36 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
         }
         catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            var decryptFailed = e is JsonException || e is ArgumentNullException || e is NullReferenceException ||
-                                e.Message.Contains("decrypt", StringComparison.OrdinalIgnoreCase) ||
-                                e.Message.Contains("padding", StringComparison.OrdinalIgnoreCase) ||
-                                e.Message.Contains("mac", StringComparison.OrdinalIgnoreCase);
-            throw Transport($"NWC {method}", e, cancellationToken, decryptFailed);
+            // A reply that failed to decrypt arrives here already marked by ReadReply; nothing
+            // else is a scheme mismatch, so nothing else is resent.
+            throw Transport($"NWC {method}", e, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Decrypts and reads one reply. Only a failure to DECRYPT marks the exception
+    /// <see cref="NwcTransportException.DecryptFailed"/> (a scheme mismatch, retried once after
+    /// renegotiation). A reply that decrypts but is not a NIP-47 response is a failed request
+    /// like any other unreadable reply: resending it could mint a second invoice.
+    /// </summary>
+    internal async Task<NIP47.Nip47Response?> ReadReplyAsync(NostrEvent responseEvent, NIP47.EncryptionScheme scheme, string method)
+    {
+        string decrypted;
+        try
+        {
+            decrypted = await DecryptAsync(responseEvent, scheme).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            throw new NwcTransportException($"NWC {method}: the reply could not be decrypted: {SecretSafeDiagnostics.Text(e.Message)}", e) { DecryptFailed = true };
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<NIP47.Nip47Response>(decrypted);
+        }
+        catch (JsonException e)
+        {
+            throw new NwcTransportException($"NWC {method}: the wallet's reply is not a readable NIP-47 response.", e);
         }
     }
 
@@ -304,8 +335,7 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
             await client.CreateSubscription(subscriptionId, new[] { filter }, cancellationToken).ConfigureAwait(false);
             await client.PublishEvent(evt, cancellationToken).ConfigureAwait(false);
             var responseEvent = await reply.Task.ConfigureAwait(false);
-            var decrypted = await DecryptAsync(responseEvent, scheme).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<NIP47.Nip47Response>(decrypted);
+            return await ReadReplyAsync(responseEvent, scheme, request.Method).ConfigureAwait(false);
         }
         finally
         {
@@ -366,12 +396,12 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
         return cts;
     }
 
-    private NwcTransportException Transport(string what, Exception e, CancellationToken outer, bool decryptFailed = false)
+    private NwcTransportException Transport(string what, Exception e, CancellationToken outer)
     {
         if (e is OperationCanceledException && !outer.IsCancellationRequested)
         {
             return new NwcTransportException($"{what} timed out after {_requestTimeout.TotalSeconds:0}s on {string.Join(", ", _uri.Relays)}.", e);
         }
-        return new NwcTransportException($"{what} failed: {SecretSafeDiagnostics.Text(e.Message)}", e) { DecryptFailed = decryptFailed };
+        return new NwcTransportException($"{what} failed: {SecretSafeDiagnostics.Text(e.Message)}", e);
     }
 }
