@@ -654,6 +654,31 @@ test("sendHostRouteError has fastify and next counterparts", async () => {
   assert.equal(nextAdapter.sendHostRouteError(new Error("boom")), null);
 });
 
+test("next adapter exports OPTIONS, so a cors preflight reaches the handler", async () => {
+  const service = await newService();
+  const { host } = testHost();
+  const handlers = openReceiveNextHandlers({
+    service,
+    authorize: () => true,
+    host,
+    cors: { origins: ["https://shop.example"] },
+  });
+  assert.equal(typeof handlers.OPTIONS, "function");
+  const response = await handlers.OPTIONS(
+    new Request("https://api.example/openreceive/checkouts", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://shop.example",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "content-type",
+      },
+    }),
+  );
+  assert.ok(response.status === 204 || response.status === 200, String(response.status));
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://shop.example");
+  assert.match(response.headers.get("access-control-allow-methods") ?? "", /POST/);
+});
+
 test("next adapter refuses rateLimiting without an IP source", async () => {
   const service = await newService();
   const { host } = testHost({ countAttemptsFromIp: () => 0 });

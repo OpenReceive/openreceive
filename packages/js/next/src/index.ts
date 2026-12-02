@@ -22,6 +22,9 @@ import {
 //     service, authorize, host
 //   });
 //
+// With `cors` set, also export OPTIONS so the browser's preflight reaches the handler:
+// `export const { GET, POST, OPTIONS } = ...`.
+//
 // The incoming NextRequest is passed through as `native`, so its cookie/session helpers are
 // available to your policy:
 //
@@ -35,6 +38,12 @@ export type NextRouteHandler = (request: Request) => Promise<Response>;
 export interface NextHandlers {
   readonly GET: NextRouteHandler;
   readonly POST: NextRouteHandler;
+  /**
+   * The CORS preflight. Export it from the route file when `cors` lists the
+   * pages' origins; without it Next answers the preflight itself and the
+   * browser refuses the cross-site request.
+   */
+  readonly OPTIONS: NextRouteHandler;
   /** The underlying framework-agnostic handler, if you need it directly. */
   readonly handler: HttpHandler;
   /**
@@ -65,7 +74,7 @@ export interface NextHandlersOptions extends CreateHttpHandlerOptions, NextAdapt
 export interface NextStackOptions extends CreateStackOptions, NextAdapterExtras {}
 
 /**
- * Build Next.js App Router GET/POST handlers for the OpenReceive routes.
+ * Build Next.js App Router GET/POST/OPTIONS handlers for the OpenReceive routes.
  *
  * Two forms: the all-in-one happy path (host hooks + `wallet` + `storage`; the
  * adapter builds the service and host, exposing `ready`/`close` — no
@@ -88,6 +97,7 @@ export function openReceiveNextHandlers(
     return {
       GET: route,
       POST: route,
+      OPTIONS: route,
       handler: stack.handler,
       ready: stack.ready,
       close: stack.close,
@@ -101,7 +111,7 @@ export function openReceiveNextHandlers(
     }),
   });
   const route: NextRouteHandler = (request) => handler(request, { native: request });
-  return { GET: route, POST: route, handler };
+  return { GET: route, POST: route, OPTIONS: route, handler };
 }
 
 /**
