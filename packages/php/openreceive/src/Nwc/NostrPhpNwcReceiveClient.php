@@ -31,6 +31,8 @@ final class NostrPhpNwcReceiveClient implements ReceiveNwcClient
     /** @var array<string, mixed>|null */
     private ?array $infoCache = null;
 
+    // $logger stays in the signature: hosts pass one positionally before $client.
+    // @phpstan-ignore constructor.unusedParameter
     public function __construct(string $connectionUri, ?LoggerInterface $logger = null, ?NwcClient $client = null)
     {
         $this->connection = Uri::parse($connectionUri);
