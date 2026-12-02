@@ -86,6 +86,7 @@ public static class ReconcileScan
             window["observations"] = observations;
         }
         var used = 0;
+        var undelivered = new HashSet<string>(StringComparer.Ordinal);
         var resumed = Offset(window) > 0 || View(window) != "default";
         // Offset membership can move between passes. Stable boundaries alone cannot prove that
         // unseen earlier entries did not change.
@@ -141,17 +142,21 @@ public static class ReconcileScan
                 var hash = row.PaymentHash;
                 if (hash is null || !expected.Contains(hash) || row.Type is not (null or "incoming")) continue;
                 var status = Nwc.Settlement.Classify(row).Status;
-                if (Json.String(observations[hash]?["status"]) == "settled") continue;
-                // Wallet evidence remains observed even if its host transaction rolls back.
-                observations[hash] = new JsonObject { ["status"] = status, ["transaction_state"] = row.TransactionState };
-                if (status is "settled" or "expired" or "failed")
+                // A settlement is offered once per slice: delivered, or refused until a later slice.
+                if (Json.String(observations[hash]?["status"]) == "settled" || undelivered.Contains(hash)) continue;
+                var checkedResult = status is "settled" or "expired" or "failed" ? service.PaymentResult(hash, row) : null;
+                // Commit a payment while this page is available. Only a DELIVERED settlement is
+                // recorded: one the hook skipped or failed leaves no observation, so a later
+                // slice that reads this row delivers it again, and this one never closes it by absence.
+                if (status == "settled" && onPositive is not null && !await onPositive(checkedResult!).ConfigureAwait(false))
                 {
-                    var checkedResult = service.PaymentResult(hash, row);
-                    // Commit a payment while this page is available; a wallet-reported failure or
-                    // expiry closes nothing until this scan completes.
-                    if (status == "settled" && onPositive is not null && !await onPositive(checkedResult).ConfigureAwait(false)) continue;
-                    results[hash] = checkedResult;
+                    observations.Remove(hash);
+                    undelivered.Add(hash);
+                    continue;
                 }
+                observations[hash] = new JsonObject { ["status"] = status, ["transaction_state"] = row.TransactionState };
+                // A wallet-reported failure or expiry closes nothing until this scan completes.
+                if (checkedResult is not null) results[hash] = checkedResult;
             }
             if (replayingAnchor)
             {
@@ -177,7 +182,7 @@ public static class ReconcileScan
                     previous = null;
                     continue;
                 }
-                return Complete(window, expected, observations, results);
+                return Complete(window, expected, observations, results, undelivered);
             }
             if (fingerprint == previous) return new ScanSlice(results.Values.ToList(), false, true);
             window["anchor_offset"] = offset;
@@ -186,13 +191,13 @@ public static class ReconcileScan
             previous = fingerprint;
             // Every expected hash has been seen, pending ones too: a wallet lists each invoice
             // once, so later pages cannot change what this walk found.
-            if (expected.All(h => observations.ContainsKey(h))) return Complete(window, expected, observations, results);
+            if (expected.All(h => observations.ContainsKey(h))) return Complete(window, expected, observations, results, undelivered);
         }
         return Continued(window, results, overlapOnly);
     }
 
     /// <summary>A fresh sweep certifies, from its start, every expected hash it saw pending or did not see at all.</summary>
-    private static ScanSlice Complete(JsonObject window, IReadOnlySet<string> expected, JsonObject observations, OrderedDictionary<string, JsonObject> results)
+    private static ScanSlice Complete(JsonObject window, IReadOnlySet<string> expected, JsonObject observations, OrderedDictionary<string, JsonObject> results, IReadOnlySet<string> undelivered)
     {
         if (Json.Bool(window["absence_safe"]) != false)
         {
@@ -200,7 +205,7 @@ public static class ReconcileScan
             {
                 var observation = observations[hash] as JsonObject;
                 var observed = Json.String(observation?["status"]);
-                if (results.ContainsKey(hash) || observed is "settled" or "expired" or "failed") continue;
+                if (results.ContainsKey(hash) || undelivered.Contains(hash) || observed is "settled" or "expired" or "failed") continue;
                 var checkedResult = new JsonObject
                 {
                     ["payment_hash"] = hash,

@@ -6,8 +6,9 @@ using OpenReceive.Support;
 namespace OpenReceive.Tests.Engine;
 
 /// <summary>
-/// What a wallet scan may conclude from rows it could not read: absence is never proven past
-/// a dropped row that could be ours.
+/// What a wallet scan may conclude from rows it could not read, and what it records for a
+/// payment whose settlement hook did not take: absence is never proven past a dropped row
+/// that could be ours, and only a delivered settlement is remembered.
 /// </summary>
 public sealed class ScanSafetyTests
 {
@@ -82,5 +83,52 @@ public sealed class ScanSafetyTests
         var reconciler = new Reconciler(service, repo, (e, ct) => repo.MarkPaidOnceAsync(e.PaymentHash, e.PaidAt, e.Details, _ => Task.CompletedTask, ct), OpportunisticReconcileOptions.Disabled, null, () => Now);
         await reconciler.ReconcileAsync();
         Assert.Equal("settled", (await repo.FindByPaymentHashAsync(Ours))!.Status);
+    }
+
+    [Fact]
+    public async Task ASettlementTheHookDidNotTakeIsDeliveredWhenALaterSliceReadsItAgain()
+    {
+        var other = TestDb.Hash("still-unseen");
+        var service = await ServiceAsync(OnePage(Settled(Ours)));
+        var window = ReconcileScan.NewWindow(new[]
+        {
+            new PendingAttempt(Ours, CreatedAt, "wallet", ExpiresAt),
+            new PendingAttempt(other, CreatedAt, "wallet", ExpiresAt),
+        }, Now, 60);
+
+        // Slice one reads the page, the hook refuses, and the page cap ends the slice.
+        var offered = 0;
+        var first = await ReconcileScan.SliceAsync(service, window, 1, Clocks.Monotonic() + 30, _ =>
+        {
+            offered++;
+            return Task.FromResult(false);
+        });
+        Assert.Equal(1, offered);
+        Assert.False(first.Complete);
+        Assert.Empty(first.Checks);
+        Assert.Null(window["observations"]![Ours]);
+
+        // Slice two re-reads the last page (the overlap) and hands the payment over again.
+        var delivered = new List<string>();
+        var second = await ReconcileScan.SliceAsync(service, window, 5, Clocks.Monotonic() + 30, check =>
+        {
+            delivered.Add(Json.String(check["payment_hash"])!);
+            return Task.FromResult(true);
+        });
+        Assert.Equal(new[] { Ours }, delivered);
+        Assert.Equal("settled", Json.String(Assert.Single(second.Checks, c => Json.String(c["payment_hash"]) == Ours)["status"]));
+        Assert.Equal("settled", Json.String(window["observations"]![Ours]!["status"]));
+        // Resumed, the window proves nothing absent: the other attempt is left alone.
+        Assert.DoesNotContain(second.Checks, c => Json.String(c["payment_hash"]) == other);
+    }
+
+    [Fact]
+    public async Task ASliceNeverClosesByAbsenceAnAttemptWhoseSettlementTheHookRefused()
+    {
+        var service = await ServiceAsync(OnePage(Settled(Ours)));
+        var window = ReconcileScan.NewWindow(new[] { new PendingAttempt(Ours, CreatedAt, "wallet", ExpiresAt) }, Now, 60);
+        var slice = await ReconcileScan.SliceAsync(service, window, 10, Clocks.Monotonic() + 30, _ => Task.FromResult(false));
+        Assert.True(slice.Complete);
+        Assert.Empty(slice.Checks);
     }
 }
