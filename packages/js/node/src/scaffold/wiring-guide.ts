@@ -140,12 +140,17 @@ function claimSnippet(options: ScaffoldPaymentsOptions): string {
     [paidAt, reference],
   );
   if (claimed.length === 0) return; // someone else already fulfilled it`;
+  const [kind, ref] = options.dialect === "postgres" ? ["$1", "$2"] : ["?", "?"];
   return `\`\`\`ts
 const onPaid = async ({ reference, paidAt, query }) => {
   // \`query\` runs in OpenReceive's settlement transaction, so the order
   // transition and the payment record commit or roll back together.
 ${claim}
-  await shipOrder(reference);
+  // Same transaction: record the shipping/email work in your outbox rather
+  // than doing it inline. Anything that reaches outside the transaction
+  // survives a rollback and runs again on the retry; your worker sends each
+  // outbox row after commit.
+  await query("INSERT INTO outbox (kind, reference) VALUES (${kind}, ${ref})", ["order_paid", reference]);
 };
 \`\`\``;
 }
