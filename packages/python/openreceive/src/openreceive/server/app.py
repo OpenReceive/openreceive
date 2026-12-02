@@ -130,17 +130,19 @@ class OpenReceiveApp:
         kind = RequestHandler.route_kind(request, self.prefix)
         if kind is None or kind == "rates":
             return self.handler.dispatch(request)
-        # The body cap runs FIRST: an anonymous oversized POST is refused without
-        # a database read, a gate claim or a wallet scan.
-        content_length = request.content_length
-        declared = request.header("content-length")
-        if (content_length is not None and content_length > 64 * 1024) or (
-            declared is not None and declared.strip().isdigit() and int(declared) > 64 * 1024
-        ):
-            return self.handler.dispatch(request)
+        # The cheap refusals run FIRST (the JS handler's order): an anonymous
+        # oversized, cross-site, non-JSON, malformed or reference-less POST is
+        # refused without a database read, a gate claim or a wallet scan.
+        try:
+            raw_body = self.handler.read_payment_body(request, kind)
+        except Exception as error:
+            return self.handler.error_response(error, RequestHandler.new_request_id())
         reconcile_pass = self.reconciler.maybe_reconcile()
         return self.handler.dispatch(
-            request, reconcile_pass=reconcile_pass, attempt_status=self.reconciler.attempt_status
+            request,
+            reconcile_pass=reconcile_pass,
+            attempt_status=self.reconciler.attempt_status,
+            raw_body=raw_body,
         )
 
     # --------------------------------------------------- engine-owned hooks

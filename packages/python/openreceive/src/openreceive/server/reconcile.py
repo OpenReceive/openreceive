@@ -209,19 +209,20 @@ class Reconciler:
             delivered: dict[str, bool] = {}
             before_scan = copy.deepcopy(scheduler)
 
-            def deliver_finality(checked: dict[str, Any]) -> None:
+            def deliver_finality(checked: dict[str, Any]) -> bool:
                 hash_value = str(checked["payment_hash"])
                 current_time = self._clock() if now is None else observed_at
                 if not self.repository.checkpoint_reconcile_gate(
                     claim, before_scan, now=current_time
                 ):
                     delivered[hash_value] = False
-                    return
+                    return False
                 if checked.get("status") == "settled" and checked.get("paid_at"):
                     delivered[hash_value] = self._settle_attempt(checked)
                 else:
                     self._record_transition(by_hash[hash_value], checked, observed_at)
                     delivered[hash_value] = True
+                return delivered[hash_value]
 
             with self.service.reusing_wallet_connection():
                 checks, complete, stalled = scan_slice(
@@ -241,7 +242,16 @@ class Reconciler:
                     if not delivered[checked["payment_hash"]]:
                         continue
                 elif checked.get("status") == "settled" and checked.get("paid_at"):
-                    continue  # Result arrived after this pass lost its deadline/lease.
+                    # Read after the slice's deadline: deliver it now while the
+                    # lease holds (the JS gate does the same). Undelivered, the
+                    # slice kept no observation of it, so a later pass retries.
+                    if not lease_owned or not self._settle_attempt(checked):
+                        continue
+                    transaction = (checked.get("details") or {}).get("transaction") or {}
+                    window["observations"][checked["payment_hash"]] = {
+                        "status": "settled",
+                        "transaction_state": transaction.get("transaction_state"),
+                    }
                 else:
                     if not lease_owned:
                         continue

@@ -133,6 +133,8 @@ def classify_transport_failure(error: BaseException) -> str | None:
     classifySwapTransportFailure."""
     if getattr(error, "weight_budget", False) is True:
         return "rate_limited"
+    if isinstance(error, rates_feed.RatesFeedUnreachableError):
+        return "unreachable"
     if not isinstance(error, FixedFloatApiError):
         return None
     if error.kind == "rate_limited" or error.http_status == 429:

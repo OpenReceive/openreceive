@@ -402,7 +402,11 @@ class Service:
         with self._validating_input():
             amount_msats, _ = self._resolve_amount(data["amount"])
         provider = self._select_provider(asset)
-        quote = stringify(provider.quote(pay_in_asset=asset, invoice_amount_msats=amount_msats))
+        quote = stringify(
+            self._through_provider(
+                lambda: provider.quote(pay_in_asset=asset, invoice_amount_msats=amount_msats)
+            )
+        )
         return compact(
             {
                 "provider": quote["provider"],

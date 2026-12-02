@@ -624,3 +624,67 @@ def test_prepare_names_the_newest_pending_attempt(harness: Harness) -> None:
     assert newest != first
     status, body, _ = harness.call("POST", "/checkouts/prepare", {"reference": REFERENCE})
     assert status == 200 and body["pending_payment_hash"] == newest
+
+
+@pytest.mark.parametrize(
+    ("headers", "raw", "status"),
+    [
+        ({"content-type": "application/json", "sec-fetch-site": "cross-site"}, b"{}", 403),
+        ({"content-type": "text/plain"}, b'{"reference":"order-42"}', 415),
+        ({"content-type": "application/json"}, b"{not json", 400),
+        ({"content-type": "application/json"}, b"[]", 400),
+        ({"content-type": "application/json"}, b'{"reference":"order-42","amount":1}', 400),
+        ({"content-type": "application/json"}, b'{"reference":"order-42","x":1}', 400),
+        ({"content-type": "application/json"}, b'{"memo":"no reference"}', 400),
+        ({"content-type": "application/json"}, b"x" * (64 * 1024 + 1), 413),
+    ],
+    ids=[
+        "cross_site",
+        "content_type",
+        "bad_json",
+        "not_an_object",
+        "payer_amount",
+        "undeclared_field",
+        "no_reference",
+        "oversized",
+    ],
+)
+@pytest.mark.parametrize(
+    "route", ["/checkouts", "/payments/check", "/swaps/quote", "/swaps/status"]
+)
+def test_a_garbage_post_is_refused_before_any_database_read_or_scan(
+    harness: Harness,
+    monkeypatch: pytest.MonkeyPatch,
+    route: str,
+    headers: dict[str, str],
+    raw: bytes,
+    status: int,
+) -> None:
+    """The JS handler's order: the cheap request checks run before the
+    opportunistic reconcile, so an anonymous garbage POST costs no database
+    read, no gate claim and no wallet scan."""
+    touched: list[str] = []
+
+    def recording(name: str) -> Any:
+        def touch(*_: Any, **__: Any) -> Any:
+            touched.append(name)
+            raise AssertionError("a refused request touched the ledger")
+
+        return touch
+
+    # The pass swallows its own failures, so the calls are counted.
+    for name in ("list_reconcilable_attempts", "claim_reconcile_gate", "list_for_reference"):
+        monkeypatch.setattr(harness.repository, name, recording(name))
+    answer, body, _ = harness.app.handle(
+        HttpRequest(
+            method="POST",
+            path=f"/openreceive{route}",
+            headers=headers,
+            body=raw,
+            content_length=len(raw),
+            framework_request={"user": "alice", "ip": "203.0.113.9"},
+        )
+    )
+    assert answer == status, body
+    assert body["request_id"].startswith("req_")
+    assert touched == []

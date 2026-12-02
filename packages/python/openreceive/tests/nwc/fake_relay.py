@@ -203,6 +203,19 @@ class FakeRelay:
         for connection in connections:
             connection.close()
 
+    def close_subscriptions(self, reason: str = "error: shutting down subscriptions") -> None:
+        """NIP-01 CLOSED for every live subscription; the sockets stay open."""
+        with self._lock:
+            targets = [
+                (connection, sub_id)
+                for connection, subs in self._subscriptions.items()
+                for sub_id in list(subs)
+            ]
+            for connection, sub_id in targets:
+                self._subscriptions[connection].pop(sub_id, None)
+        for connection, sub_id in targets:
+            _send(connection, ["CLOSED", sub_id, reason])
+
     def push_notification(
         self,
         notification_type: str,

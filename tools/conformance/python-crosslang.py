@@ -299,6 +299,9 @@ def scan_build_pages(specs: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
             {"type": "incoming", "payment_hash": "unusable"}
             for _ in range(int(spec.get("unusable_rows", 0)))
         )
+        # Readable hash, unusable amount: dropped by the normalizer, which
+        # keeps the hash for the skipped-row rule.
+        rows.extend(dict(row) for row in spec.get("skipped_rows", []))
         pages.append(rows)
     return pages
 

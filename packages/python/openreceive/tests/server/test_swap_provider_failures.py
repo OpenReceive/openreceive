@@ -24,6 +24,7 @@ from openreceive.swap.fixedfloat import (
     FixedFloatProvider,
     classify_transport_failure,
 )
+from openreceive.swap.rates_feed import RatesFeedError, RatesFeedUnreachableError
 from openreceive.testing import FakeWallet
 
 REFERENCE = "order-swap"
@@ -205,6 +206,9 @@ def test_classify_transport_failure_matches_the_js_classes() -> None:
     assert classify_transport_failure(api("http", 500)) == "unreachable"
     assert classify_transport_failure(api("http", 400)) == "refused"
     assert classify_transport_failure(api("api")) == "refused"
+    # The provider's public rates not answering is an outage too.
+    assert classify_transport_failure(RatesFeedUnreachableError("timed out")) == "unreachable"
+    assert classify_transport_failure(RatesFeedError("Invalid cache blob")) is None
     # Not a provider transport failure: the handler's opaque 500 stays.
     assert classify_transport_failure(RuntimeError("bug")) is None
 
@@ -416,3 +420,39 @@ def test_a_provider_without_the_check_is_not_asked(caplog: pytest.LogCaptureFixt
     # invoice was made first.
     assert provider.creates == 1
     assert len(busy.wallet.list_invoices()) == 1
+
+
+# --- a quote is a provider call too
+
+UNREACHABLE_MESSAGE = "The swap provider is temporarily unreachable. Please try again shortly."
+QUOTE = {"reference": REFERENCE, "pay_in_asset": "USDT_TRON"}
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [TimeoutError("timed out"), {"status": 503, "body": ""}],
+    ids=["timeout", "http_503"],
+)
+def test_a_quote_whose_rates_do_not_answer_is_a_retryable_503(shop: Shop, answer: Any) -> None:
+    shop.answers["fixed.xml"] = answer
+    status, body = shop.post("/swaps/quote", QUOTE)
+    assert status == 503, body
+    assert body == {**body, "code": "INTERNAL", "message": UNREACHABLE_MESSAGE, "retryable": True}
+    assert "fixed.xml" in shop.calls
+
+
+@pytest.mark.parametrize(
+    ("kind", "status_code", "expected"),
+    [("network", None, 503), ("rate_limited", 429, 503), ("api", None, 502)],
+)
+def test_a_quote_maps_provider_failures_like_the_other_swap_calls(
+    shop: Shop, kind: str, status_code: int | None, expected: int
+) -> None:
+    def failing(**_: Any) -> dict[str, Any]:
+        raise FixedFloatApiError(path="ccies", kind=kind, message="x", http_status=status_code)
+
+    shop.provider.quote = failing  # type: ignore[method-assign]
+    status, body = shop.post("/swaps/quote", QUOTE)
+    assert status == expected, body
+    assert body["code"] == "INTERNAL"
+    assert body.get("retryable", False) is (expected == 503)

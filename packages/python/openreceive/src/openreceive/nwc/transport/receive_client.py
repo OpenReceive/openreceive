@@ -197,7 +197,9 @@ class NwcTransport:
         requested (wallets that support NIP-44 publish both kinds for one
         notification). Every event must be signed by the wallet pubkey; the
         rest is ignored. Raises ``TransportError("closed")`` when the socket
-        ends so the caller can back off and resubscribe.
+        ends, or when the relay CLOSEs the subscription (the socket stays up
+        but nothing more would arrive), so the caller can back off and
+        resubscribe.
         """
         mode = self.encryption()
         kind = _NOTIFICATION_KIND[mode]
@@ -206,13 +208,20 @@ class NwcTransport:
         with self._lock:
             self._subscription = session
         try:
+            sub_id = _sub_id("ntf")
             session.subscribe(
-                _sub_id("ntf"),
+                sub_id,
                 {"kinds": [kind], "authors": [self.wallet_pubkey], "#p": [self.pubkey]},
             )
             while not stop.is_set():
                 frame = session.read(_STOP_POLL_SECONDS)
-                if frame is None or frame[0] != "EVENT":
+                if frame is None:
+                    continue
+                if frame[0] == "CLOSED" and len(frame) > 1 and frame[1] == sub_id:
+                    raise TransportError(
+                        "closed", f"relay closed the notification subscription: {frame[2:]}"
+                    )
+                if frame[0] != "EVENT":
                     continue
                 event = frame[2]
                 if not self._authentic(event) or event.get("kind") != kind:

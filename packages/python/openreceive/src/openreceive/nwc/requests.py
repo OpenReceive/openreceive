@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from openreceive import money
@@ -109,6 +110,10 @@ def normalize_list_transactions_response(response: object) -> dict[str, Any]:
     transactions: list[dict[str, Any]] = []
     carried = data.get("skipped_rows")
     skipped = carried if isinstance(carried, int) else 0
+    # The readable payment hashes of skipped rows, so a scan can tell a quirky
+    # row of another invoice from one that may be the payment it looks for.
+    carried_hashes = data.get("skipped_payment_hashes")
+    skipped_hashes = list(carried_hashes) if isinstance(carried_hashes, list) else []
     for row in rows:
         try:
             if not hasattr(row, "items"):
@@ -116,13 +121,31 @@ def normalize_list_transactions_response(response: object) -> dict[str, Any]:
             transactions.append(normalize_transaction(row))
         except (KeyError, ValueError, TypeError):
             skipped += 1
+            readable = _readable_payment_hash(row)
+            if readable is not None:
+                skipped_hashes.append(readable)
     # ALL rows unusable is the unrecognized-shape case wearing a different hat.
     if not transactions and skipped:
         raise ValueError("list_transactions returned no usable rows")
     result: dict[str, Any] = {"transactions": transactions}
     if skipped:
         result["skipped_rows"] = skipped
+    if skipped_hashes:
+        result["skipped_payment_hashes"] = skipped_hashes
     return result
+
+
+def skipped_row_may_match(page: Mapping[str, Any], expected: Collection[str]) -> bool:
+    """Whether a row this normalized page skipped could be one of `expected`.
+    A skipped row whose readable payment hash matches none of them is another
+    invoice and changes nothing; any other skipped row might be a payment
+    under check, so the scan holding this page must not close an attempt by
+    its absence (it may still settle what it read)."""
+    skipped = page.get("skipped_rows", 0)
+    hashes = page.get("skipped_payment_hashes") or []
+    if not isinstance(skipped, int) or skipped <= 0:
+        return False
+    return skipped > len(hashes) or any(value in expected for value in hashes)
 
 
 def normalize_transaction(transaction: object) -> dict[str, Any]:
@@ -160,6 +183,20 @@ def _first(data: dict[str, Any], *keys: str) -> object:
         if value is not None:
             return value
     return None
+
+
+def _readable_payment_hash(row: object) -> str | None:
+    """A skipped row's payment hash when it still reads as 64 hex, else None."""
+    if not hasattr(row, "items"):
+        return None
+    try:
+        value = _first(stringify(row), "payment_hash", "paymentHash")
+    except (KeyError, ValueError, TypeError):
+        return None
+    if not isinstance(value, str):
+        return None
+    hash_text = value.strip().lower()
+    return hash_text if LOWER_HEX_64_PATTERN.match(hash_text) else None
 
 
 def _optional_payment_hash(value: object) -> str | None:

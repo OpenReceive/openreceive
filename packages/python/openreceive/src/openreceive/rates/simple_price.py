@@ -1,6 +1,6 @@
 """A Simple Price compatible HTTP endpoint on the httpx sync client with an
-explicit timeout: a slow endpoint fails within the window so the cached feed
-can fall through to the next provider."""
+explicit total timeout: a slow endpoint fails within the window so the cached
+feed can fall through to the next provider."""
 
 from __future__ import annotations
 
@@ -20,12 +20,12 @@ class HttpGet(Protocol):
 def default_http_get(
     url: str, headers: Mapping[str, str], timeout_ms: int | None
 ) -> dict[str, Any]:
-    import httpx
+    from openreceive.swap.http import bounded_http_request
 
-    timeout = None if timeout_ms is None else timeout_ms / 1000.0
-    with httpx.Client(timeout=timeout, follow_redirects=False) as client:
-        response = client.get(url, headers=dict(headers))
-    return {"status": response.status_code, "body": response.text}
+    response = bounded_http_request(
+        method="GET", url=url, headers=headers, content=None, timeout_ms=timeout_ms
+    )
+    return {"status": response["status"], "body": response["body"]}
 
 
 class HttpSimplePriceProvider:

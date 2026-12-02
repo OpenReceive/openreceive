@@ -23,6 +23,7 @@ from sqlalchemy import (
     Table,
     Text,
 )
+from sqlalchemy.dialects import mysql
 
 from openreceive.storage.repository import ATTEMPT_STATUSES
 
@@ -128,7 +129,10 @@ def payments_tables(
         meta_table_name,
         metadata,
         Column("key", String(255), primary_key=True),
-        Column("value", Text(), nullable=False),
+        # A reconcile checkpoint can outgrow MySQL's 64 KiB TEXT (strict mode
+        # then refuses it as "Data too long"): MEDIUMTEXT there, like the JS DDL.
+        # checkout_data and swap_data are native JSON on MySQL, already larger.
+        Column("value", Text().with_variant(mysql.MEDIUMTEXT(), "mysql"), nullable=False),
         Column("rev", BigInteger(), nullable=False, server_default="0"),
     )
     return PaymentsTables(metadata=metadata, payments=payments, meta=meta, dialect=normalized)

@@ -3,7 +3,9 @@
 the JS core `listIncomingTransactions`.
 
 A walk that ended before the wallet ran out of rows is TRUNCATED — a hash such
-a walk did not see is unproven, never proven absent.
+a walk did not see is unproven, never proven absent. So is a walk that skipped
+a row which could have been one of the expected invoices (no readable payment
+hash, or one that matches): it settles what it read and proves nothing absent.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from openreceive._generated.tables import TRANSACTION_PAGE_LIMIT
-from openreceive.nwc.requests import normalize_list_transactions_response
+from openreceive.nwc.requests import normalize_list_transactions_response, skipped_row_may_match
 from openreceive.values import LOWER_HEX_64_PATTERN, normalize_payment_hash, to_int
 
 MAX_PAGES = 10_000
@@ -39,6 +41,8 @@ def list_incoming_transactions(
 ) -> ScanResult:
     pages = _normalize_max_pages(max_pages)
     outstanding = {normalize_payment_hash(value) for value in expected}
+    wanted = frozenset(outstanding)
+    absence_safe = True
     rows: dict[str, dict[str, Any]] = {}
     offset = 0
     previous_page: str | None = None
@@ -59,6 +63,8 @@ def list_incoming_transactions(
             request["until"] = _normalize_unix(scan_until, "until")
         response = normalize_list_transactions_response(client.list_transactions(request))
         page = response["transactions"]
+        if skipped_row_may_match(response, wanted):
+            absence_safe = False
         for row in page:
             if row.get("type") not in (None, "incoming"):
                 continue
@@ -70,8 +76,11 @@ def list_incoming_transactions(
         # The wallet ran out of rows only when the page IT sent was short: a row
         # the normalizer dropped was still a row, and a full page with one of
         # them dropped must not read as the end of the history.
-        if not outstanding or len(page) + response.get("skipped_rows", 0) == 0:
+        if not outstanding:
             truncated = False
+            break
+        if len(page) + response.get("skipped_rows", 0) == 0:
+            truncated = not absence_safe
             break
         # A wallet that ignores `offset` serves the same page forever; stop
         # instead of paging to the cap, and keep the scan marked incomplete.
