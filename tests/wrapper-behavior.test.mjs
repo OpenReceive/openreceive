@@ -251,6 +251,77 @@ test("the Svelte wrapper mounts: svelte mount() renders the checkout shell for a
   }
 });
 
+// React renders its children in the element's `order` slot position, and the
+// element exposes that slot; the Vue and Svelte wrappers used to drop it.
+test("the Vue wrapper forwards #order content into the element's order slot", async () => {
+  stubFetch("order-vue-slot");
+  const Checkout = await loadVueCheckout();
+  const { createApp, h } = await import("vue");
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const app = createApp({
+    render: () =>
+      h(
+        Checkout,
+        { reference: "order-vue-slot" },
+        { order: () => h("p", { class: "order-line" }, "Sticker pack x1") },
+      ),
+  });
+  try {
+    app.mount(container);
+    const element = container.querySelector("openreceive-checkout");
+    assert.ok(element);
+    const wrapper = element.querySelector(':scope > [slot="order"]');
+    assert.ok(wrapper, "the #order content must sit in a slot=order child of the element");
+    assert.equal(wrapper.querySelector(".order-line")?.textContent, "Sticker pack x1");
+  } finally {
+    app.unmount();
+    container.remove();
+  }
+});
+
+test("the Vue wrapper renders no order wrapper without order content", async () => {
+  stubFetch("order-vue-noslot");
+  const Checkout = await loadVueCheckout();
+  const { createApp } = await import("vue");
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const app = createApp(Checkout, { reference: "order-vue-noslot" });
+  try {
+    app.mount(container);
+    const element = container.querySelector("openreceive-checkout");
+    assert.equal(element.querySelector('[slot="order"]'), null);
+  } finally {
+    app.unmount();
+    container.remove();
+  }
+});
+
+test("the Svelte wrapper forwards an order snippet into the element's order slot", async () => {
+  stubFetch("order-svelte-slot");
+  const Checkout = await loadSvelteCheckout();
+  const { mount, unmount, createRawSnippet } = await import(svelteClientUrl);
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const order = createRawSnippet(() => ({
+    render: () => '<p class="order-line">Sticker pack x1</p>',
+  }));
+  const component = mount(Checkout, {
+    target: container,
+    props: { reference: "order-svelte-slot", order, $$slots: { order: true } },
+  });
+  try {
+    const element = container.querySelector("openreceive-checkout");
+    assert.ok(element);
+    const wrapper = element.querySelector(':scope > [slot="order"]');
+    assert.ok(wrapper, "the order snippet must sit in a slot=order child of the element");
+    assert.equal(wrapper.querySelector(".order-line")?.textContent, "Sticker pack x1");
+  } finally {
+    await unmount(component);
+    container.remove();
+  }
+});
+
 for (const framework of ["vue", "svelte"])
   test(`${framework} identity changes discard a delayed element mint`, async () => {
     let releaseMint;

@@ -33,7 +33,11 @@ import { ElementBindingsDirective } from "./openreceive-element-bindings.directi
             [openreceiveElementBindings]="shell.themeToggle"
           ></openreceive-theme-toggle>
         }
-        <openreceive-checkout [openreceiveElementBindings]="shell.checkout"></openreceive-checkout>
+        <!-- Order context: host content marked slot="order" lands in the
+             element's own order slot, where React's children render. -->
+        <openreceive-checkout [openreceiveElementBindings]="shell.checkout"
+          ><ng-content select="[slot=order]"></ng-content
+        ></openreceive-checkout>
       }
     </section>
   `,

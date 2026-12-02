@@ -135,6 +135,42 @@ test("the Angular component renders the checkout shell into a real DOM", async (
   }
 });
 
+// React renders its children in the element's `order` slot position, and the
+// element exposes that slot; the Angular wrapper used to drop the content.
+test('the Angular component projects slot="order" content into the element', async () => {
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    json: async () => ({ reference: "order-ng-slot", amount_msats: 21_000, payment_methods: [] }),
+  });
+  const { createApplication } = await import("@angular/platform-browser");
+  const appRef = await createApplication({ providers: [provideZonelessChangeDetection()] });
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const order = document.createElement("p");
+  order.setAttribute("slot", "order");
+  order.textContent = "Sticker pack x1";
+  const componentRef = createComponent(CheckoutComponent, {
+    environmentInjector: appRef.injector,
+    hostElement: host,
+    projectableNodes: [[order]],
+  });
+  try {
+    componentRef.setInput("reference", "order-ng-slot");
+    appRef.attachView(componentRef.hostView);
+    componentRef.changeDetectorRef.detectChanges();
+    const element = host.querySelector("openreceive-checkout");
+    assert.ok(element);
+    assert.equal(order.parentElement, element, "the order content must be the element's child");
+    assert.equal(order.getAttribute("slot"), "order");
+  } finally {
+    componentRef.destroy();
+    appRef.destroy();
+    host.remove();
+  }
+});
+
 test("Angular input identity changes discard a delayed mint", async () => {
   const calls = [];
   let releaseMint;

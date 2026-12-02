@@ -118,6 +118,14 @@ const shell = computed(() => {
       :is="shell.checkout.tagName"
       v-bind="asAttributes(shell.checkout.attributes)"
       v-on="shell.checkout.listeners"
-    />
+    >
+      <!--
+        Order context, projected into the element's own `order` slot: children
+        that carry slot="order" pass straight through, and a #order template
+        is wrapped in one that does. Same place React's children render.
+      -->
+      <slot />
+      <div v-if="$slots.order" slot="order"><slot name="order" /></div>
+    </component>
   </section>
 </template>

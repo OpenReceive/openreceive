@@ -45,6 +45,9 @@ export let onStartOver: ((event: Event) => void) | undefined = undefined;
 export let onError: ((event: Event) => void) | undefined = undefined;
 export let options: CheckoutShellOptions = {};
 
+/** The light-DOM wrapper that lands in the element's `order` slot. */
+const orderSlot = { slot: "order" };
+
 // Storage and matchMedia only exist in the browser: resolving the theme before mount
 // would make a server-rendered shell disagree with the first client render.
 let mounted = false;
@@ -137,5 +140,17 @@ function checkoutListeners(node: HTMLElement, listeners: CheckoutElementListener
     this={shell.checkout.tagName}
     {...shell.checkout.attributes}
     use:checkoutListeners={shell.checkout.listeners}
-  />
+  >
+    <!--
+      Order context, projected into the element's own `order` slot: children
+      that carry slot="order" pass straight through, and slot="order" content
+      (or an `order` snippet) is wrapped in one that does. Same place React's
+      children render. The attribute is spread so Svelte does not read it as
+      its own slot syntax.
+    -->
+    <slot />
+    {#if $$slots.order}
+      <div {...orderSlot}><slot name="order" /></div>
+    {/if}
+  </svelte:element>
 </section>
