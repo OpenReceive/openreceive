@@ -44,9 +44,13 @@ Add the Laravel package:
 composer require openreceive/laravel -W
 ```
 
-`-W` lets Composer move Guzzle to 7.x: the wallet client's WebSocket
-middleware needs Guzzle 7, and a Laravel 13 app can lock Guzzle 8. That is
-the whole install. `openreceive/laravel` depends on
+`-W` (`--with-all-dependencies`) lets Composer update or downgrade any
+locked package the new one touches, `laravel/framework` included. It is
+needed because the wallet client's WebSocket middleware needs Guzzle 7, and a
+Laravel 13 app can lock Guzzle 8. Expect dozens of packages to move, such as
+`laravel/framework` to a newer minor release and `guzzlehttp/*` down to 7.x.
+Composer prints each one; review that list before you commit
+`composer.lock`. That is the whole install. `openreceive/laravel` depends on
 `openreceive/openreceive`, the engine. So the default wallet client works with
 nothing else added. It is built from `NWC_URI`. Package discovery registers the
 service provider. If your app brings its own NWC client, bind
@@ -360,6 +364,11 @@ defineElements();
 {{-- resources/views/orders/pay.blade.php --}}
 <openreceive-checkout reference="{{ $order->id }}" resumable></openreceive-checkout>
 ```
+
+If the layout that renders this view has no `@vite()`, the import above never
+reaches the page. Add `@vite(['resources/js/app.js'])` to that layout's
+`<head>` when the app builds with Vite (`npm run build`), or use the
+standalone files below.
 
 The element creates the checkout for `reference`, then renders and polls
 itself. React, Vue, Svelte, and Angular apps use the matching wrapper package

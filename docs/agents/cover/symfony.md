@@ -1,6 +1,6 @@
 # OpenReceive agent directions: Symfony (0.6.6)
 
-These directions are 49 KB. Download them with your shell and follow them from Step 0:
+These directions are 50 KB. Download them with your shell and follow them from Step 0:
 
     curl -fsSL https://openreceive.org/agent-directions/symfony/full.md
 

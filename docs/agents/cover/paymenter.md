@@ -1,6 +1,6 @@
 # OpenReceive agent directions: Paymenter (0.6.6)
 
-These directions are 20 KB. Download them with your shell and follow them from Step 0:
+These directions are 21 KB. Download them with your shell and follow them from Step 0:
 
     curl -fsSL https://openreceive.org/agent-directions/paymenter/full.md
 

@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (TanStack Start)
 
 ```sh
-# READ THIS FIRST: this file is 42 KB and a summary drops required steps. Download it whole:
+# READ THIS FIRST: this file is 43 KB and a summary drops required steps. Download it whole:
 curl -fsSL https://openreceive.org/agent-directions/tanstack-start/full.md
 # If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md https://openreceive.org/agent-directions/tanstack-start/full.md
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -106,7 +106,7 @@ say which line in which file is missing, and stop.
    through getting it:
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Paste the code here and I will store it.
@@ -275,11 +275,12 @@ itself, and they hold for every integration.
 - Show the payer the transaction record, collapsed behind a caret, on the live
   checkout AND on your own receipt page: a payment hash and a deposit txid are
   their only evidence that they paid you. The drop-ins already render it and
-  the `description`, so this costs code only on a custom UI or a receipt page,
-  never a reason to replace the drop-in. Build it with
-  `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with no
-  bundler (the standalone file has no `createTransactionDetails`, and one bad
-  import stops the whole page), and render the caret only when it returns rows.
+  the `description`, so this costs code only on a custom UI, never a reason to
+  replace the drop-in. A receipt page mounts the checkout (below). Build it
+  with `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with
+  no bundler (the standalone file has no `createTransactionDetails`, and one
+  bad import stops the whole page), and render the caret only when it returns
+  rows.
 - On Node, build the stack ONCE, on the first request, around the app's
   existing `pg` Pool, in a `.server.ts` module that the route loads with a
   dynamic `import()` (route files are also bundled for the browser). The
@@ -361,12 +362,15 @@ products, and you do not join them.
   expired invoice does not cancel the order; a later checkout may mint another
   attempt. The library refuses a new checkout under a reference that already
   settled (409).
-- **A paid order's page says it is paid and shows no checkout.** Nothing is left
-  to pay, and a checkout cannot start a new payment for a paid order. Mount the
-  checkout only while the order is unpaid. When it settles on the page, update
-  the page's status line from `onSettled` on `<Checkout>`: `onPaid` has already
-  marked the order paid. Keep that checkout mounted, because it is the payer's
-  receipt.
+- **A paid order's page says it is paid and offers no way to pay.** For its
+  receipt, mount the same checkout with no settled handler: for a paid order
+  it opens on its receipt and transaction record, never on the payment
+  methods. Never read `openreceive_payments` for a receipt: `swap_data` holds
+  the swap provider's credentials. Add the settled handler, and any line about
+  coming back to pay or for a refund, only while the order is unpaid. When it
+  settles on the page, update the page's status line from `onSettled` on
+  `<Checkout>`: `onPaid` has already marked the order paid. Keep that checkout
+  mounted: it is the payer's receipt.
 - **Pass this app's `db` handle.** Do not add a Prisma/Drizzle relation from
   Order to `openreceive_payments`, and do not implement `PaymentRepository`
   unless no supported handle can reach this database. `reference` is not unique
@@ -621,8 +625,8 @@ idempotent. See [Payment storage](https://openreceive.org/guides/storage.md).
 ### On Supabase (Lovable)
 
 On Supabase the route keeps payments in your Supabase database through its
-HTTPS API, with the project's secret key. There is no `pg` pool. Use
-`@openreceive/*` 0.4.24 or newer:
+HTTPS API, with the project's secret key. There is no `pg` pool. Install the latest
+`@openreceive/*` release:
 
 ```sh
 npm install @openreceive/http @openreceive/react
@@ -667,7 +671,7 @@ export async function handleOpenReceive(request: Request): Promise<Response> {
     // The price comes from the order row, never from the request.
     amountFor: async (reference) => {
       const order = await findOrder(reference);
-      return order?.status === "pending"
+      return order?.status === "awaiting_payment"
         ? { currency: order.currency, value: order.total, description: order.title }
         : null;
     },

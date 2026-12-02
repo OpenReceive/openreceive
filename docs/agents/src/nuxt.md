@@ -83,7 +83,7 @@ say which line in which file is missing, and stop.
    through getting it:
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Paste the code here and I will store it.
@@ -252,11 +252,12 @@ itself, and they hold for every integration.
 - Show the payer the transaction record, collapsed behind a caret, on the live
   checkout AND on your own receipt page: a payment hash and a deposit txid are
   their only evidence that they paid you. The drop-ins already render it and
-  the `description`, so this costs code only on a custom UI or a receipt page,
-  never a reason to replace the drop-in. Build it with
-  `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with no
-  bundler (the standalone file has no `createTransactionDetails`, and one bad
-  import stops the whole page), and render the caret only when it returns rows.
+  the `description`, so this costs code only on a custom UI, never a reason to
+  replace the drop-in. A receipt page mounts the checkout (below). Build it
+  with `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with
+  no bundler (the standalone file has no `createTransactionDetails`, and one
+  bad import stops the whole page), and render the caret only when it returns
+  rows.
 - `@openreceive/nuxt` goes in `modules` in `nuxt.config.ts`, and the hooks
   in `server/openreceive.ts`, as the default export of `defineOpenReceive`
   from `@openreceive/nuxt/server`. Do not add a payment route of your own
@@ -315,12 +316,15 @@ products, and you do not join them.
   expired invoice does not cancel the order; a later checkout may mint another
   attempt. The library refuses a new checkout under a reference that already
   settled (409).
-- **A paid order's page says it is paid and shows no checkout.** Nothing is left
-  to pay, and a checkout cannot start a new payment for a paid order. Mount the
-  checkout only while the order is unpaid. When it settles on the page, update
-  the page's status line from `@settled` on `<Checkout>`: `onPaid` has already
-  marked the order paid. Keep that checkout mounted, because it is the payer's
-  receipt.
+- **A paid order's page says it is paid and offers no way to pay.** For its
+  receipt, mount the same checkout with no settled handler: for a paid order
+  it opens on its receipt and transaction record, never on the payment
+  methods. Never read `openreceive_payments` for a receipt: `swap_data` holds
+  the swap provider's credentials. Add the settled handler, and any line about
+  coming back to pay or for a refund, only while the order is unpaid. When it
+  settles on the page, update the page's status line from `@settled` on
+  `<Checkout>`: `onPaid` has already marked the order paid. Keep that checkout
+  mounted: it is the payer's receipt.
 - **Pass this app's `db` handle.** Do not add a Prisma/Drizzle relation from
   Order to `openreceive_payments`, and do not implement `PaymentRepository`
   unless no supported handle can reach this database. `reference` is not unique

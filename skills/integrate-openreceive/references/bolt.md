@@ -86,7 +86,7 @@ Ask one question per message, and never repeat a code back.
    the secret `NWC_URI` and walk them through getting it:
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Then click the database icon at the top, open
@@ -162,12 +162,15 @@ every settlement.
 - **The order is unpaid or paid.** Do not copy attempt statuses (`pending`,
   `expired`, `failed`, `attention`) onto it, and do not add a relation to
   `openreceive_payments`.
-- **A paid order's page says it is paid and shows no checkout.** Nothing is
-  left to pay, and a checkout cannot start a new payment for a paid order.
-  Mount the checkout only while the order is unpaid. When it settles on the
-  page, update the page's status line from `onSettled` on `<Checkout>`:
-  `openreceive_on_paid` has already marked the order paid. Keep that
-  checkout mounted, because it is the payer's receipt.
+- **A paid order's page says it is paid and offers no way to pay.** For its
+  receipt, mount the same checkout with no settled handler: for a paid order
+  it opens on its receipt and transaction record, never on the payment
+  methods. Never read `openreceive_payments` for a receipt: `swap_data` holds
+  the swap provider's credentials. Add the settled handler, and any line about
+  coming back to pay or for a refund, only while the order is unpaid. When it
+  settles on the page, update the page's status line from `onSettled` on
+  `<Checkout>`: `openreceive_on_paid` has already marked the order paid. Keep
+  that checkout mounted: it is the payer's receipt.
 
 ## Step 4 — `openreceive_on_paid` and the price trigger
 

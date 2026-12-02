@@ -45,7 +45,7 @@ not into this chat. Ask one question per message.
 1. **First message — the NWC code, and nothing else.**
 
    > To receive payments you need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Keep the code for the plugin's settings page in

@@ -12,7 +12,7 @@ provider you configure converts the payment to **BTC over Lightning**, and it
 settles into the same wallet. Available assets and networks depend on the
 provider.
 
-Use `@openreceive/*` 0.4.27 or newer.
+Install the latest `@openreceive/*` release: the agent directions are written for it.
 
 What we test, and what we don't:
 
@@ -56,7 +56,7 @@ What we test, and what we don't:
 
 <!-- platform-prompt:begin -->
 ```text
-Add Bitcoin Lightning checkout to this app with OpenReceive. Fetch https://openreceive.org/agent-directions/bolt/full.md and follow it exactly: it has the migrations, the server function and the checkout page. NWC_URI and LSC_URI_PRIMARY are already saved as this project's secrets, so do not ask me for them. Use @openreceive packages 0.4.27 or newer.
+Add Bitcoin Lightning checkout to this app with OpenReceive. Fetch https://openreceive.org/agent-directions/bolt/full.md and follow it exactly: it has the migrations, the server function and the checkout page. NWC_URI and LSC_URI_PRIMARY are already saved as this project's secrets, so do not ask me for them. Use the latest @openreceive packages.
 ```
 <!-- platform-prompt:end -->
 

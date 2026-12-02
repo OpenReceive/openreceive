@@ -498,7 +498,7 @@ const FRAMEWORKS = [
     agent_stack: "paymenter",
     adapter_package: "openreceive-paymenter",
     install:
-      "Unzip openreceive-paymenter-<version>.zip into extensions/Gateways, then php artisan app:extension:install gateway OpenReceive",
+      "Upload openreceive-paymenter-<version>.zip in Admin → Extensions → Upload Extension, or unzip it into extensions/Gateways and run php artisan app:extension:install gateway OpenReceive",
     requires: "Paymenter ≥ 1.5, PHP ≥ 8.3, GMP and sodium",
     demo: null,
     example_path: "packages/php/paymenter",

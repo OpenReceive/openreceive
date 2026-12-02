@@ -122,8 +122,8 @@ idempotent. See [Payment storage](../guides/storage.md).
 ## On Supabase (Lovable)
 
 On Supabase the route keeps payments in your Supabase database through its
-HTTPS API, with the project's secret key. There is no `pg` pool. Use
-`@openreceive/*` 0.4.24 or newer:
+HTTPS API, with the project's secret key. There is no `pg` pool. Install the latest
+`@openreceive/*` release:
 
 ```sh
 npm install @openreceive/http @openreceive/react
@@ -168,7 +168,7 @@ export async function handleOpenReceive(request: Request): Promise<Response> {
     // The price comes from the order row, never from the request.
     amountFor: async (reference) => {
       const order = await findOrder(reference);
-      return order?.status === "pending"
+      return order?.status === "awaiting_payment"
         ? { currency: order.currency, value: order.total, description: order.title }
         : null;
     },

@@ -48,7 +48,7 @@ do not ask again; say which file is missing, and stop. Never print it.
 1. **First message — the NWC code, and nothing else.**
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Paste the code here and I will store it.
@@ -88,6 +88,10 @@ the container, as the web user:
 docker compose exec -T -u nginx paymenter sh -c 'cd /app/extensions/Gateways && curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v{{release}}/openreceive-paymenter-{{release}}.zip && unzip -q openreceive-paymenter-{{release}}.zip && rm openreceive-paymenter-{{release}}.zip'
 docker compose exec -T -u nginx paymenter php artisan app:extension:install gateway OpenReceive
 ```
+
+If the container cannot reach github.com, download the ZIP on the host, copy
+it in with `docker compose cp openreceive-paymenter-{{release}}.zip paymenter:/tmp/`,
+and unzip it from `/tmp` into `/app/extensions/Gateways` as `nginx`.
 
 On a server, unpack it into `<paymenter>/extensions/Gateways/` the same way,
 make the folder the web user's, and run the same `app:extension:install`. That

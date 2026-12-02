@@ -76,7 +76,7 @@ say which line in which file is missing, and stop.
    through getting it:
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Paste the code here and I will store it.
@@ -107,10 +107,14 @@ say which line in which file is missing, and stop.
    `lightning+swapconnect://`, ask them to copy it again. Otherwise add
    `LSC_URI_PRIMARY=<paste>` to the same `.env` with the file-editing tool,
    never a shell command. Swaps are now on, so build the refund route back (the
-   swap non-negotiable below) as part of this integration. A guest's long-lived
-   cookie is signed with the project's `SECRET_KEY` (`set_signed_cookie` with a
-   `max_age` of weeks); add no other secret. If they chose Bitcoin only, leave
-   `LSC_URI_PRIMARY` unset and skip that route.
+   swap non-negotiable below) as part of this integration. On a guest shop,
+   keep the guest's orders on a cookie that lasts weeks, signed with the
+   project's `SECRET_KEY`: `response.set_signed_cookie()` with a `max_age` of
+   weeks, read with `request.get_signed_cookie()`. Add no other secret. A
+   refund can come hours later, and an expired session then strands the
+   deposit. If guests own orders through the session or an unsigned cookie
+   today, keep reading that too, or existing visitors lose their orders. If
+   they chose Bitcoin only, leave `LSC_URI_PRIMARY` unset and skip that route.
 5. **Make the server load the file — yourself.** Django does not
    read `.env` on its own. If the app already uses `django-environ`, make sure
    it reads this file; otherwise add it and call `environ.Env.read_env()` in
@@ -262,11 +266,12 @@ itself, and they hold for every integration.
 - Show the payer the transaction record, collapsed behind a caret, on the live
   checkout AND on your own receipt page: a payment hash and a deposit txid are
   their only evidence that they paid you. The drop-ins already render it and
-  the `description`, so this costs code only on a custom UI or a receipt page,
-  never a reason to replace the drop-in. Build it with
-  `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with no
-  bundler (the standalone file has no `createTransactionDetails`, and one bad
-  import stops the whole page), and render the caret only when it returns rows.
+  the `description`, so this costs code only on a custom UI, never a reason to
+  replace the drop-in. A receipt page mounts the checkout (below). Build it
+  with `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with
+  no bundler (the standalone file has no `createTransactionDetails`, and one
+  bad import stops the whole page), and render the caret only when it returns
+  rows.
 - HTTP JSON is snake_case; the browser packages' TypeScript APIs are camelCase.
 - Money is integers or decimal strings — never binary floats.
 
@@ -310,12 +315,16 @@ products, and you do not join them.
   expired invoice does not cancel the order; a later checkout may mint another
   attempt. The engine refuses a new checkout under a reference that already
   settled (409).
-- **A paid order's page says it is paid and shows no checkout.** Nothing is left
-  to pay, and a checkout cannot start a new payment for a paid order. Mount the
-  checkout only while the order is unpaid. When it settles on the page, update
-  the page's status line from the `openreceive-settled` event on
-  `<openreceive-checkout>`: `on_paid` has already marked the order paid. Keep
-  that checkout mounted, because it is the payer's receipt.
+- **A paid order's page says it is paid and offers no way to pay.** For its
+  receipt, mount the same checkout with no settled handler: for a paid order
+  it opens on its receipt and transaction record, never on the payment
+  methods. Never read `openreceive_payments` for a receipt: `swap_data` holds
+  the swap provider's credentials. Add the settled handler, and any line about
+  coming back to pay or for a refund, only while the order is unpaid. When it
+  settles on the page, update the page's status line from the
+  `openreceive-settled` event on `<openreceive-checkout>`: `on_paid` has
+  already marked the order paid. Keep that checkout mounted: it is the payer's
+  receipt.
 - **Do not relate to `OpenReceivePayment`.** No `ForeignKey`, no `OneToOne`, no
   `ManyToMany` either direction, and no admin `inline` on it. `reference` is not
   unique (many attempts per order). Fulfillment is a guarded transition on YOUR

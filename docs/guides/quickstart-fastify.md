@@ -59,7 +59,8 @@ No ORM? You can pass a bare driver handle (`pg`, `node:sqlite`,
 Instead of scaffolding, run the same DDL once yourself, using
 `paymentsSchemaSql(dialect)` from `@openreceive/http`. Your adapter already
 pulls that package in, but this import is yours, so install it too:
-`npm install @openreceive/http`.
+`npm install @openreceive/http`. The DDL is idempotent, so an app that already
+creates its own schema when it starts can run it there, beside its own tables.
 <!-- shared:end migrate -->
 
 ## 3. Add wallet credentials

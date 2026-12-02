@@ -20,8 +20,28 @@ them. Paymenter's cron job must run, as Paymenter's own install guide sets up.
 ## Install the extension
 
 Each GitHub release attaches the extension as a ZIP that holds one
-`OpenReceive` folder. It belongs in Paymenter's `extensions/Gateways/`
-directory, next to Stripe and PayPal:
+`OpenReceive` folder:
+[openreceive-paymenter-0.6.6.zip](https://github.com/OpenReceive/openreceive/releases/download/v0.6.6/openreceive-paymenter-0.6.6.zip).
+The GitHub source-code ZIP is not an installable extension.
+
+### From the admin area
+
+In Paymenter's admin area, open **Extensions**, choose **Upload Extension**
+and pick the ZIP. Paymenter copies the folder to `extensions/Gateways/`,
+creates the extension's two tables and its gateway, named "Bitcoin
+Lightning", and adds the `openreceive:*` commands. Until a wallet code is
+saved, checkout does not offer it. Uploading a newer ZIP later upgrades it in
+place.
+
+Upload needs 0.6.7 or later. With 0.6.6 and earlier, the button copies the
+folder but the install step fails, so no tables or gateway are created
+(Paymenter logs a `phar error`). Use the command below instead; it repairs a
+half-finished upload too.
+
+### From a terminal
+
+The folder belongs in Paymenter's `extensions/Gateways/` directory, next to
+Stripe and PayPal:
 
 ```sh
 cd /var/www/paymenter
@@ -33,13 +53,11 @@ sudo -u www-data php artisan app:extension:install gateway OpenReceive
 ```
 
 Use your own Paymenter directory and web server user. The last command creates
-the extension's two tables and its gateway, named "Bitcoin Lightning". Until a
-wallet code is saved, checkout does not offer it.
+the extension's two tables and its gateway.
 
 The ZIP already bundles the extension's dependencies and the checkout's
 script, under their own prefixed names, so Composer never runs and nothing in
 Paymenter's own `vendor/` changes. Paymenter updates leave the folder alone.
-The GitHub source-code ZIP is not an installable extension.
 
 ### Paymenter in Docker
 
@@ -51,9 +69,18 @@ commands inside the container as its web user, `nginx`:
 docker compose exec -u nginx paymenter php artisan app:extension:install gateway OpenReceive
 ```
 
+If the container cannot reach github.com, download the ZIP on the host and
+copy it in with `docker compose cp openreceive-paymenter-0.6.6.zip
+paymenter:/tmp/`, then unzip it from there.
+
 Always pass `-u nginx`. A command that runs as root can create Paymenter's
 daily log file as root, and every web request then fails with a 500 until you
-fix the ownership with `chown -R nginx:nginx /app/storage`.
+fix the ownership with `chown -R nginx:nginx /app/storage`. The official image
+runs Paymenter's scheduler from root's crontab, so this can also happen at
+midnight UTC whenever a scheduled task writes the first log line of the day.
+OpenReceive's every-minute pass logs a line only while a payment is open, so a
+quiet shop is safe, but a busy one is not. Run the scheduler as `nginx`
+instead: move the `schedule:run` line from root's crontab to `crontab -u nginx`.
 
 ## Configure the wallet
 
@@ -143,7 +170,8 @@ Tested on 2026-10-16 with Paymenter 1.5.9's official Docker image and MariaDB
 11.8, a test wallet and a test swap provider: install from the built ZIP,
 configure from stdin, the doctor, and a client paying an invoice by Lightning
 in Chromium, after which the invoice reads paid with the payment hash as its
-transaction.
+transaction. On 2026-12-01, on the same image: **Upload Extension** with a
+0.6.7 build, as a first install and over 0.6.6.
 
 Not tested: PostgreSQL or SQLite, Paymenter in a subdirectory of a domain, and
 Paymenter's automatic charges of saved payment methods. Lightning cannot pull

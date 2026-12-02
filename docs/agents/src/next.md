@@ -80,7 +80,7 @@ again; say which line in which file is missing, and stop.
    through getting it:
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Paste the code here and I will store it.
@@ -114,8 +114,12 @@ again; say which line in which file is missing, and stop.
    shop also needs a secret to sign the payer's long-lived cookie: if
    `.env.local` sets no `SESSION_SECRET` (check by name), add one with
    `printf '\nSESSION_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env.local`,
-   which makes it in the shell and never shows it. An app that already signs
-   its cookies keeps its own secret. If they chose Bitcoin only, leave
+   which makes it in the shell and never shows it. Sign the cookie's value as
+   `<id>.<HMAC-SHA256(id, SESSION_SECRET) in hex>` with `node:crypto`'s
+   `createHmac`, and check it with `timingSafeEqual`. If the app already sets
+   an unsigned guest cookie, keep accepting it and re-issue it signed: a
+   switch that drops it orphans every existing visitor's orders. An app that
+   already signs its cookies keeps its own secret. If they chose Bitcoin only, leave
    `LSC_URI_PRIMARY` unset and skip that route.
 5. **Make the server load the file — yourself.** Next loads
    `.env.local` into `process.env` on its own: do not add `dotenv`, and never
@@ -199,7 +203,9 @@ itself, and they hold for every integration.
 - The project's own rules (its `AGENTS.md`, contributing guide) win over these
   directions. If one forbids a step here, such as running migrations, ask the
   owner and wait for the answer, even if doctor cannot pass yet. Do not move
-  the step somewhere the rule does not name, such as app startup.
+  the step somewhere the rule does not name, such as app startup. (An app
+  whose own pattern is to create its schema at startup is not such a rule:
+  run OpenReceive's idempotent DDL there with the rest.)
 - Restart only this app's server, on the port it already uses: stop the
   process you started, or the one listening on that port, by its pid (or
   restart its Compose service). Never `pkill` or `killall` by name: that
@@ -248,17 +254,23 @@ itself, and they hold for every integration.
 - Show the payer the transaction record, collapsed behind a caret, on the live
   checkout AND on your own receipt page: a payment hash and a deposit txid are
   their only evidence that they paid you. The drop-ins already render it and
-  the `description`, so this costs code only on a custom UI or a receipt page,
-  never a reason to replace the drop-in. Build it with
-  `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with no
-  bundler (the standalone file has no `createTransactionDetails`, and one bad
-  import stops the whole page), and render the caret only when it returns rows.
+  the `description`, so this costs code only on a custom UI, never a reason to
+  replace the drop-in. A receipt page mounts the checkout (below). Build it
+  with `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with
+  no bundler (the standalone file has no `createTransactionDetails`, and one
+  bad import stops the whole page), and render the caret only when it returns
+  rows.
 - The route file is a SERVER module and stays on the Node runtime with
   `export const runtime = "nodejs"` and `export const dynamic =
   "force-dynamic"` — never the Edge runtime, never cached. Nothing in it may be
   imported from a client component. `<Checkout>` is a CLIENT component: it
   lives in a `"use client"` file, which also imports `styles.css`. Render it
-  at `app/checkout/[reference]/page.tsx`, the order's own resumable URL.
+  at `app/checkout/[reference]/page.tsx`, the order's own resumable URL (an
+  existing order page, such as `/orders/[id]`, works the same).
+- Check the app's global CSS for bare element rules (`button {}`, `form {}`,
+  `input {}`) outside any `@layer`: they beat the checkout's layered styles
+  and break its layout. Scope them to the app's own containers, or move them
+  into the `base` layer (`@layer base { … }`).
 - Set `rateLimiting` with `trustProxyIpHeader: true` only behind Vercel or a
   reverse proxy you run that replaces `x-forwarded-for`; elsewhere a client
   sends its own, so leave both off (`rateLimiting` alone refuses to construct).
@@ -304,13 +316,15 @@ products, and you do not join them.
   expired invoice does not cancel the order; a later checkout may mint another
   attempt. The library refuses a new checkout under a reference that already
   settled (409).
-- **A paid order's page says it is paid and shows no checkout.** Nothing is left
-  to pay, and a checkout cannot start a new payment for a paid order. Mount the
-  checkout, and any line about coming back to pay or for a refund, only while
-  the order is unpaid. When it settles on the page, update
-  the page's status line from `onSettled` on `<Checkout>`: `onPaid` has already
-  marked the order paid. Keep that checkout mounted, because it is the payer's
-  receipt.
+- **A paid order's page says it is paid and offers no way to pay.** For its
+  receipt, mount the same checkout with no settled handler: for a paid order
+  it opens on its receipt and transaction record, never on the payment
+  methods. Never read `openreceive_payments` for a receipt: `swap_data` holds
+  the swap provider's credentials. Add the settled handler, and any line about
+  coming back to pay or for a refund, only while the order is unpaid. When it
+  settles on the page, update the page's status line from `onSettled` on
+  `<Checkout>`: `onPaid` has already marked the order paid. Keep that checkout
+  mounted: it is the payer's receipt.
 - **Pass this app's `db` handle.** Do not add a Prisma/Drizzle relation from
   Order to `openreceive_payments`, and do not implement `PaymentRepository`
   unless no supported handle can reach this database. `reference` is not unique

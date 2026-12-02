@@ -66,7 +66,7 @@ Ask one question per message, and never repeat a code back.
    `NWC_URI` and walk them through getting it:
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Then in Vercel, open the project's Settings →
@@ -182,10 +182,11 @@ page, or set from the page's address on a static page. With swaps on, add
 the recipe's "The way back to a swap refund": its `api/order-swap.js`, a
 `swap_payment_hash` column on the order, and the page's listener and
 `resume-payment-hash`. A paid order's page
-says it is paid and shows no checkout. When it settles on the page, update
-the page's status line from the `openreceive-settled` event: `onPaid` has
-already marked the order paid. Keep that checkout mounted, because it is the
-payer's receipt.
+says it is paid and offers no way to pay. For its receipt, mount the same
+checkout with no settled listener: for a paid order it opens on its receipt
+and transaction record. When it settles on the page, update the page's status
+line from the `openreceive-settled` event: `onPaid` has already marked the
+order paid. Keep that checkout mounted: it is the payer's receipt.
 
 ## Step 6 — check it
 

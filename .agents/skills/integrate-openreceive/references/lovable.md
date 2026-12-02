@@ -87,7 +87,7 @@ question per message.
    `NWC_URI` and walk them through getting it:
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Paste it into the secret input for NWC_URI.
@@ -161,12 +161,15 @@ every settlement.
 - **The order is unpaid or paid.** Do not copy attempt statuses (`pending`,
   `expired`, `failed`, `attention`) onto it, and do not add a relation to
   `openreceive_payments`.
-- **A paid order's page says it is paid and shows no checkout.** Nothing is left
-  to pay, and a checkout cannot start a new payment for a paid order. Mount the
-  checkout only while the order is unpaid. When it settles on the page, update
-  the page's status line from `onSettled` on `<Checkout>`: `openreceive_on_paid`
-  has already marked the order paid. Keep that checkout mounted, because it is
-  the payer's receipt.
+- **A paid order's page says it is paid and offers no way to pay.** For its
+  receipt, mount the same checkout with no settled handler: for a paid order
+  it opens on its receipt and transaction record, never on the payment
+  methods. Never read `openreceive_payments` for a receipt: `swap_data` holds
+  the swap provider's credentials. Add the settled handler, and any line about
+  coming back to pay or for a refund, only while the order is unpaid. When it
+  settles on the page, update the page's status line from `onSettled` on
+  `<Checkout>`: `openreceive_on_paid` has already marked the order paid. Keep
+  that checkout mounted: it is the payer's receipt.
 
 ## Step 4 — `openreceive_on_paid`
 
@@ -427,8 +430,8 @@ idempotent. See [Payment storage](https://openreceive.org/guides/storage.md).
 ### On Supabase (Lovable)
 
 On Supabase the route keeps payments in your Supabase database through its
-HTTPS API, with the project's secret key. There is no `pg` pool. Use
-`@openreceive/*` 0.4.24 or newer:
+HTTPS API, with the project's secret key. There is no `pg` pool. Install the latest
+`@openreceive/*` release:
 
 ```sh
 npm install @openreceive/http @openreceive/react
@@ -473,7 +476,7 @@ export async function handleOpenReceive(request: Request): Promise<Response> {
     // The price comes from the order row, never from the request.
     amountFor: async (reference) => {
       const order = await findOrder(reference);
-      return order?.status === "pending"
+      return order?.status === "awaiting_payment"
         ? { currency: order.currency, value: order.total, description: order.title }
         : null;
     },

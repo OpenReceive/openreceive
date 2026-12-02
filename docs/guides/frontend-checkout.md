@@ -201,6 +201,17 @@ wrapper shell each set that attribute on themselves. Your page keeps its own
 resets, headings, buttons and theme variables, whatever order the stylesheets
 load in.
 
+The other direction is not protected. Every rule in `styles.css` sits in a
+cascade layer, and a plain rule of your page outside any `@layer` (`button
+{ width: 100% }`, `form { display: grid }`, `input { … }`) beats it inside the
+checkout too. The `<openreceive-checkout>` element draws in a shadow root,
+which page rules never reach; the React, Vue, Svelte and Angular components
+and the transaction-details panel draw in the page. Keep your bare element
+rules off them: move them into the `base` layer (`@layer base { button { … }
+}`, the layer name the checkout's own resets use, so the checkout's later
+layers win), scope them to your own containers, or exclude
+`:where([data-openreceive-root], [data-openreceive-root] *)`.
+
 If the page that embeds the checkout always uses one theme, lock it and skip
 all of that:
 

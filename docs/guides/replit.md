@@ -11,7 +11,7 @@ provider you configure converts the payment to **BTC over Lightning**, and it
 settles into the same wallet. Available assets and networks depend on the
 provider.
 
-Use `@openreceive/*` 0.4.19 or newer.
+Install the latest `@openreceive/*` release: the agent directions are written for it.
 
 ## Before you start
 
@@ -41,7 +41,7 @@ Add Bitcoin Lightning checkout to this app with OpenReceive. Download the direct
 
 curl -fsSL https://openreceive.org/agent-directions/node/full.md
 
-NWC_URI and LSC_URI_PRIMARY are already set as this app's Secrets, and the server reads them from process.env. Do not ask me for them, and do not look for them, check them or print them. Mount the payment routes on the Express server and store payments in this app's Postgres database, through DATABASE_URL. Create OpenReceive's tables when the server starts (the schema SQL is idempotent), because a published Replit app gets its own production database. Use @openreceive packages 0.4.19 or newer.
+NWC_URI and LSC_URI_PRIMARY are already set as this app's Secrets, and the server reads them from process.env. Do not ask me for them, and do not look for them, check them or print them. Mount the payment routes on the Express server and store payments in this app's Postgres database, through DATABASE_URL. Create OpenReceive's tables when the server starts (the schema SQL is idempotent), because a published Replit app gets its own production database. Use the latest @openreceive packages.
 ```
 <!-- platform-prompt:end -->
 
@@ -50,8 +50,11 @@ Bitcoin only, with no swap provider? Then in the prompt, replace
 `I want Bitcoin only, with no swaps. NWC_URI is already set`.
 
 If Agent offers to switch from **Free** to **Power**, choose **Continue on
-Power**. Power can use paid credits. In our test, Agent on Free stopped
-partway through this setup, and on Power it finished in about 11 minutes.
+Power**. Power can use paid credits. On Power, Agent finished this setup in
+about 11 minutes. Free can finish it too: on 2026-12-01, Agent on Free, on an
+account with no subscription, finished in about 11 minutes, but that used up
+the plan's quota (no follow-up request went through), and **Publish** asked
+to upgrade. To publish, you need a paid plan.
 
 <img alt="Replit Agent recommending Power mode, with a Continue on Power button" width="400" src="../assets/replit/3-continue-on-power.webp">
 

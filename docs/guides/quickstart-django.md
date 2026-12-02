@@ -417,7 +417,7 @@ the order row, and hand it back as `resume-payment-hash`:
   checkout.addEventListener("openreceive-state", ({ detail: { state } }) => {
     if (state.rail !== "swap" || !state.payment_hash || state.payment_hash === saved) return;
     saved = state.payment_hash;
-    fetch(`/orders/${checkout.getAttribute("reference")}/swap-hash`, {
+    fetch("{% url 'order_swap_hash' order.pk %}", {
       method: "POST",
       headers: { "X-CSRFToken": "{{ csrf_token }}" },
       body: new URLSearchParams({ payment_hash: saved }),
@@ -426,11 +426,13 @@ the order row, and hand it back as `resume-payment-hash`:
 </script>
 ```
 
-`/orders/:id/swap-hash` is a view of your own. It checks that the order belongs
-to this payer, as your order page does, and that the hash is 64 hex characters,
-then saves it in a `swap_payment_hash` column, empty until a swap starts. Not
-in browser storage: another browser has none, and a payer who returns after the
-swap's half hour would land on the payment methods with the refund off-screen
+`order_swap_hash` is the URL name of a view of your own (such as
+`orders/<pk>/swap-hash` in your `urls.py`); `{% url %}` keeps the path in one
+place. The view checks that the order belongs to this payer, as your order
+page does, and that the hash is 64 hex characters, then saves it in a
+`swap_payment_hash` column, empty until a swap starts. Not in browser
+storage: another browser has none, and a payer who returns after the swap's
+half hour would land on the payment methods with the refund off-screen
 ([Swap refunds](swap-refunds.md)).
 
 <!-- shared:begin next -->

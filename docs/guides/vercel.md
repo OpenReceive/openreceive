@@ -11,7 +11,7 @@ provider you configure converts the payment to **BTC over Lightning**, and it
 settles into the same wallet. Available assets and networks depend on the
 provider.
 
-Use `@openreceive/*` 0.4.19 or newer. Earlier versions cannot reach the wallet
+Install the latest `@openreceive/*` release. Versions before 0.4.19 cannot reach the wallet
 from a Next.js 16 production build.
 
 A site on Vercel with no framework, just static pages and functions in
@@ -136,7 +136,7 @@ Add Bitcoin Lightning checkout to this app with OpenReceive. Download the direct
 
 curl -fsSL https://openreceive.org/agent-directions/next/full.md
 
-NWC_URI and LSC_URI_PRIMARY are already set as this project's environment variables, so do not ask me for them. Store payments in the Neon database: a pg Pool on DATABASE_URL for the app, and DATABASE_URL_UNPOOLED to create the tables. Use @openreceive packages 0.4.19 or newer.
+NWC_URI and LSC_URI_PRIMARY are already set as this project's environment variables, so do not ask me for them. Store payments in the Neon database: a pg Pool on DATABASE_URL for the app, and DATABASE_URL_UNPOOLED to create the tables. Use the latest @openreceive packages.
 ```
 <!-- platform-prompt:end -->
 

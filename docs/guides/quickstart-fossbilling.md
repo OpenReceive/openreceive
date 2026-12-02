@@ -63,9 +63,10 @@ the module alone, with its files at the top of the ZIP rather than inside
 [FOSSBilling's extension directory](https://extensions.fossbilling.org/extension/openreceive)
 lists and installs. Its **Install** button unpacks the ZIP into
 `modules/Openreceive`, and activating OpenReceive under **Extensions** then
-writes the payment gateway, as above. Both ZIPs hold the same module. The
-directory gets a new version only when a release matters to FOSSBilling
-sites, so it can list an older version than the latest release.
+writes the payment gateway, as above. Both ZIPs hold the same module. Each
+version in the directory waits for its moderators' review, so the directory
+can trail a release by some days. Check the version it lists against the one
+on this page; if it is older, install the GitHub release ZIP instead.
 
 ### FOSSBilling in Docker
 

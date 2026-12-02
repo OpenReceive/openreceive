@@ -61,7 +61,8 @@ No ORM? You can pass a bare driver handle (`pg`, `node:sqlite`,
 Instead of scaffolding, run the same DDL once yourself, using
 `paymentsSchemaSql(dialect)` from `@openreceive/http`. Your adapter already
 pulls that package in, but this import is yours, so install it too:
-`npm install @openreceive/http`.
+`npm install @openreceive/http`. The DDL is idempotent, so an app that already
+creates its own schema when it starts can run it there, beside its own tables.
 <!-- shared:end migrate -->
 
 ## 3. Add wallet credentials
@@ -254,30 +255,44 @@ same module. The page that renders it can stay a server component.
 // app/checkout/[reference]/order-checkout.tsx
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Checkout } from "@openreceive/react";
 import "@openreceive/react/styles.css";
 
-type Order = { id: string; swapPaymentHash?: string };
+type Order = {
+  id: string;
+  title: string; // what the payer is buying
+  total: string; // formatted, e.g. "$12.00"
+  paid: boolean;
+  swapPaymentHash?: string;
+};
 
 export function OrderCheckout({ order }: { order: Order }) {
+  const [paid, setPaid] = useState(order.paid);
   const saved = useRef(order.swapPaymentHash); // the order row's swap_payment_hash
   return (
-    <Checkout
-      reference={order.id}
-      prefix="/openreceive"
-      routeReference={order.id} // the order is in this page's URL
-      resumePaymentHash={order.swapPaymentHash || undefined}
-      onState={(state) => {
-        if (state.rail !== "swap" || !state.payment_hash || state.payment_hash === saved.current) return;
-        saved.current = state.payment_hash;
-        void fetch(`/orders/${order.id}/swap-hash`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ payment_hash: state.payment_hash }),
-        });
-      }}
-    />
+    <main>
+      <h1>{order.title}</h1>
+      <p>Total: {order.total}</p>
+      <p role="status">{paid ? "Paid. Thank you!" : "Waiting for payment."}</p>
+      <Checkout
+        reference={order.id}
+        prefix="/openreceive"
+        routeReference={order.id} // the order is in this page's URL
+        resumePaymentHash={order.swapPaymentHash || undefined}
+        // Only while unpaid: on a paid order the checkout is the receipt.
+        onSettled={order.paid ? undefined : () => setPaid(true)}
+        onState={(state) => {
+          if (state.rail !== "swap" || !state.payment_hash || state.payment_hash === saved.current) return;
+          saved.current = state.payment_hash;
+          void fetch(`/orders/${order.id}/swap-hash`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ payment_hash: state.payment_hash }),
+          });
+        }}
+      />
+    </main>
   );
 }
 ```
@@ -296,9 +311,26 @@ export default async function CheckoutPage({
   const { reference } = await params;
   const order = await orders.findForViewer(reference); // your own lookup, scoped to the session
   if (!order) notFound();
-  return <OrderCheckout order={{ id: order.id, swapPaymentHash: order.swapPaymentHash ?? undefined }} />;
+  return (
+    <OrderCheckout
+      order={{
+        id: order.id,
+        title: order.title,
+        total: order.formattedTotal,
+        paid: order.status === "paid",
+        swapPaymentHash: order.swapPaymentHash ?? undefined,
+      }}
+    />
+  );
 }
 ```
+
+The page names what the payer is buying and the total, and its status line
+turns to paid from `onSettled` (`onPaid` has already marked the order paid on
+the server). A paid order's page offers no way to pay: the same `<Checkout>`,
+with no `onSettled`, opens on its receipt and transaction record. Never read
+`openreceive_payments` to build a receipt yourself: its `swap_data` holds the
+swap provider's credentials.
 
 `routeReference` tells the checkout the order is already in the URL, so a payer
 can bookmark the page. With swaps on, `onState` keeps the swap's payment hash

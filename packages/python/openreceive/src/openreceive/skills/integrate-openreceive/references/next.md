@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (Next.js)
 
 ```sh
-# READ THIS FIRST: this file is 48 KB and a summary drops required steps. Download it whole:
+# READ THIS FIRST: this file is 50 KB and a summary drops required steps. Download it whole:
 curl -fsSL https://openreceive.org/agent-directions/next/full.md
 # If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md https://openreceive.org/agent-directions/next/full.md
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -100,7 +100,7 @@ again; say which line in which file is missing, and stop.
    through getting it:
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Paste the code here and I will store it.
@@ -134,8 +134,12 @@ again; say which line in which file is missing, and stop.
    shop also needs a secret to sign the payer's long-lived cookie: if
    `.env.local` sets no `SESSION_SECRET` (check by name), add one with
    `printf '\nSESSION_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env.local`,
-   which makes it in the shell and never shows it. An app that already signs
-   its cookies keeps its own secret. If they chose Bitcoin only, leave
+   which makes it in the shell and never shows it. Sign the cookie's value as
+   `<id>.<HMAC-SHA256(id, SESSION_SECRET) in hex>` with `node:crypto`'s
+   `createHmac`, and check it with `timingSafeEqual`. If the app already sets
+   an unsigned guest cookie, keep accepting it and re-issue it signed: a
+   switch that drops it orphans every existing visitor's orders. An app that
+   already signs its cookies keeps its own secret. If they chose Bitcoin only, leave
    `LSC_URI_PRIMARY` unset and skip that route.
 5. **Make the server load the file — yourself.** Next loads
    `.env.local` into `process.env` on its own: do not add `dotenv`, and never
@@ -219,7 +223,9 @@ itself, and they hold for every integration.
 - The project's own rules (its `AGENTS.md`, contributing guide) win over these
   directions. If one forbids a step here, such as running migrations, ask the
   owner and wait for the answer, even if doctor cannot pass yet. Do not move
-  the step somewhere the rule does not name, such as app startup.
+  the step somewhere the rule does not name, such as app startup. (An app
+  whose own pattern is to create its schema at startup is not such a rule:
+  run OpenReceive's idempotent DDL there with the rest.)
 - Restart only this app's server, on the port it already uses: stop the
   process you started, or the one listening on that port, by its pid (or
   restart its Compose service). Never `pkill` or `killall` by name: that
@@ -268,17 +274,23 @@ itself, and they hold for every integration.
 - Show the payer the transaction record, collapsed behind a caret, on the live
   checkout AND on your own receipt page: a payment hash and a deposit txid are
   their only evidence that they paid you. The drop-ins already render it and
-  the `description`, so this costs code only on a custom UI or a receipt page,
-  never a reason to replace the drop-in. Build it with
-  `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with no
-  bundler (the standalone file has no `createTransactionDetails`, and one bad
-  import stops the whole page), and render the caret only when it returns rows.
+  the `description`, so this costs code only on a custom UI, never a reason to
+  replace the drop-in. A receipt page mounts the checkout (below). Build it
+  with `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with
+  no bundler (the standalone file has no `createTransactionDetails`, and one
+  bad import stops the whole page), and render the caret only when it returns
+  rows.
 - The route file is a SERVER module and stays on the Node runtime with
   `export const runtime = "nodejs"` and `export const dynamic =
   "force-dynamic"` — never the Edge runtime, never cached. Nothing in it may be
   imported from a client component. `<Checkout>` is a CLIENT component: it
   lives in a `"use client"` file, which also imports `styles.css`. Render it
-  at `app/checkout/[reference]/page.tsx`, the order's own resumable URL.
+  at `app/checkout/[reference]/page.tsx`, the order's own resumable URL (an
+  existing order page, such as `/orders/[id]`, works the same).
+- Check the app's global CSS for bare element rules (`button {}`, `form {}`,
+  `input {}`) outside any `@layer`: they beat the checkout's layered styles
+  and break its layout. Scope them to the app's own containers, or move them
+  into the `base` layer (`@layer base { … }`).
 - Set `rateLimiting` with `trustProxyIpHeader: true` only behind Vercel or a
   reverse proxy you run that replaces `x-forwarded-for`; elsewhere a client
   sends its own, so leave both off (`rateLimiting` alone refuses to construct).
@@ -324,13 +336,15 @@ products, and you do not join them.
   expired invoice does not cancel the order; a later checkout may mint another
   attempt. The library refuses a new checkout under a reference that already
   settled (409).
-- **A paid order's page says it is paid and shows no checkout.** Nothing is left
-  to pay, and a checkout cannot start a new payment for a paid order. Mount the
-  checkout, and any line about coming back to pay or for a refund, only while
-  the order is unpaid. When it settles on the page, update
-  the page's status line from `onSettled` on `<Checkout>`: `onPaid` has already
-  marked the order paid. Keep that checkout mounted, because it is the payer's
-  receipt.
+- **A paid order's page says it is paid and offers no way to pay.** For its
+  receipt, mount the same checkout with no settled handler: for a paid order
+  it opens on its receipt and transaction record, never on the payment
+  methods. Never read `openreceive_payments` for a receipt: `swap_data` holds
+  the swap provider's credentials. Add the settled handler, and any line about
+  coming back to pay or for a refund, only while the order is unpaid. When it
+  settles on the page, update the page's status line from `onSettled` on
+  `<Checkout>`: `onPaid` has already marked the order paid. Keep that checkout
+  mounted: it is the payer's receipt.
 - **Pass this app's `db` handle.** Do not add a Prisma/Drizzle relation from
   Order to `openreceive_payments`, and do not implement `PaymentRepository`
   unless no supported handle can reach this database. `reference` is not unique
@@ -523,7 +537,8 @@ No ORM? You can pass a bare driver handle (`pg`, `node:sqlite`,
 Instead of scaffolding, run the same DDL once yourself, using
 `paymentsSchemaSql(dialect)` from `@openreceive/http`. Your adapter already
 pulls that package in, but this import is yours, so install it too:
-`npm install @openreceive/http`.
+`npm install @openreceive/http`. The DDL is idempotent, so an app that already
+creates its own schema when it starts can run it there, beside its own tables.
 
 ### 3. Add wallet credentials
 
@@ -711,30 +726,44 @@ same module. The page that renders it can stay a server component.
 // app/checkout/[reference]/order-checkout.tsx
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Checkout } from "@openreceive/react";
 import "@openreceive/react/styles.css";
 
-type Order = { id: string; swapPaymentHash?: string };
+type Order = {
+  id: string;
+  title: string; // what the payer is buying
+  total: string; // formatted, e.g. "$12.00"
+  paid: boolean;
+  swapPaymentHash?: string;
+};
 
 export function OrderCheckout({ order }: { order: Order }) {
+  const [paid, setPaid] = useState(order.paid);
   const saved = useRef(order.swapPaymentHash); // the order row's swap_payment_hash
   return (
-    <Checkout
-      reference={order.id}
-      prefix="/openreceive"
-      routeReference={order.id} // the order is in this page's URL
-      resumePaymentHash={order.swapPaymentHash || undefined}
-      onState={(state) => {
-        if (state.rail !== "swap" || !state.payment_hash || state.payment_hash === saved.current) return;
-        saved.current = state.payment_hash;
-        void fetch(`/orders/${order.id}/swap-hash`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ payment_hash: state.payment_hash }),
-        });
-      }}
-    />
+    <main>
+      <h1>{order.title}</h1>
+      <p>Total: {order.total}</p>
+      <p role="status">{paid ? "Paid. Thank you!" : "Waiting for payment."}</p>
+      <Checkout
+        reference={order.id}
+        prefix="/openreceive"
+        routeReference={order.id} // the order is in this page's URL
+        resumePaymentHash={order.swapPaymentHash || undefined}
+        // Only while unpaid: on a paid order the checkout is the receipt.
+        onSettled={order.paid ? undefined : () => setPaid(true)}
+        onState={(state) => {
+          if (state.rail !== "swap" || !state.payment_hash || state.payment_hash === saved.current) return;
+          saved.current = state.payment_hash;
+          void fetch(`/orders/${order.id}/swap-hash`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ payment_hash: state.payment_hash }),
+          });
+        }}
+      />
+    </main>
   );
 }
 ```
@@ -753,9 +782,26 @@ export default async function CheckoutPage({
   const { reference } = await params;
   const order = await orders.findForViewer(reference); // your own lookup, scoped to the session
   if (!order) notFound();
-  return <OrderCheckout order={{ id: order.id, swapPaymentHash: order.swapPaymentHash ?? undefined }} />;
+  return (
+    <OrderCheckout
+      order={{
+        id: order.id,
+        title: order.title,
+        total: order.formattedTotal,
+        paid: order.status === "paid",
+        swapPaymentHash: order.swapPaymentHash ?? undefined,
+      }}
+    />
+  );
 }
 ```
+
+The page names what the payer is buying and the total, and its status line
+turns to paid from `onSettled` (`onPaid` has already marked the order paid on
+the server). A paid order's page offers no way to pay: the same `<Checkout>`,
+with no `onSettled`, opens on its receipt and transaction record. Never read
+`openreceive_payments` to build a receipt yourself: its `swap_data` holds the
+swap provider's credentials.
 
 `routeReference` tells the checkout the order is already in the URL, so a payer
 can bookmark the page. With swaps on, `onState` keeps the swap's payment hash

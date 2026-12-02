@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (Laravel)
 
 ```sh
-# READ THIS FIRST: this file is 49 KB and a summary drops required steps. Download it whole:
+# READ THIS FIRST: this file is 50 KB and a summary drops required steps. Download it whole:
 curl -fsSL https://openreceive.org/agent-directions/laravel/full.md
 # If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md https://openreceive.org/agent-directions/laravel/full.md
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -94,7 +94,7 @@ say which line in which file is missing, and stop.
    through getting it:
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Paste the code here and I will store it.
@@ -125,10 +125,14 @@ say which line in which file is missing, and stop.
    `lightning+swapconnect://`, ask them to copy it again. Otherwise add
    `LSC_URI_PRIMARY=<paste>` to the same `.env` with the file-editing tool,
    never a shell command. Swaps are now on, so build the refund route back (the
-   swap non-negotiable below) as part of this integration. A guest's cookie is
-   encrypted with `APP_KEY`; give it a lifetime of weeks
-   (`cookie('visitor', $id, 60 * 24 * 30)`) and add no other secret. If they
-   chose Bitcoin only, leave `LSC_URI_PRIMARY` unset and skip that route.
+   swap non-negotiable below) as part of this integration. On a guest shop,
+   give the guest cookie a lifetime of weeks
+   (`cookie('visitor', $id, 60 * 24 * 30)`); Laravel encrypts it with
+   `APP_KEY`, so add no other secret. A refund can come hours later, and an
+   expired session or cookie then strands the deposit. If guests own orders
+   through the session or another cookie today, keep reading that too, or
+   existing visitors lose their orders. If they chose Bitcoin only, leave
+   `LSC_URI_PRIMARY` unset and skip that route.
 5. **Make the server load the file — yourself.** Laravel loads
    `.env` itself. If the app runs `php artisan config:cache`, run
    `php artisan config:clear` (or re-cache) after writing the file: a cached
@@ -233,6 +237,9 @@ itself, and they hold for every integration.
   (`docker compose run --rm -v "$PWD":/app web …`, at the image's app
   directory), or copy the new files out with `docker compose cp` before the
   next build, which would lose them.
+- `composer require openreceive/laravel -W` may update or downgrade other
+  locked packages, `laravel/framework` included (the quickstart says why).
+  When it finishes, tell the owner which packages moved.
 - To check that the running app sees the codes, run doctor: it reports each
   one as present or missing and never prints a value. Never print the
   environment (`printenv`, `env`, `docker compose config`), even filtered to
@@ -275,11 +282,12 @@ itself, and they hold for every integration.
 - Show the payer the transaction record, collapsed behind a caret, on the live
   checkout AND on your own receipt page: a payment hash and a deposit txid are
   their only evidence that they paid you. The drop-ins already render it and
-  the `description`, so this costs code only on a custom UI or a receipt page,
-  never a reason to replace the drop-in. Build it with
-  `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with no
-  bundler (the standalone file has no `createTransactionDetails`, and one bad
-  import stops the whole page), and render the caret only when it returns rows.
+  the `description`, so this costs code only on a custom UI, never a reason to
+  replace the drop-in. A receipt page mounts the checkout (below). Build it
+  with `createTransactionDetails(...)`, or `renderTransactionDetailsHtml` with
+  no bundler (the standalone file has no `createTransactionDetails`, and one
+  bad import stops the whole page), and render the caret only when it returns
+  rows.
 - HTTP JSON is snake_case; the browser packages' TypeScript APIs are camelCase.
 - Money is integers or decimal strings — never binary floats.
 
@@ -320,12 +328,16 @@ not replace your orders, users, or products, and you do not join them.
   expired invoice does not cancel the order; a later checkout may mint another
   attempt. The engine refuses a new checkout under a reference that already
   settled (409).
-- **A paid order's page says it is paid and shows no checkout.** Nothing is left
-  to pay, and a checkout cannot start a new payment for a paid order. Mount the
-  checkout only while the order is unpaid. When it settles on the page, update
-  the page's status line from the `openreceive-settled` event on
-  `<openreceive-checkout>`: `onPaid` has already marked the order paid. Keep
-  that checkout mounted, because it is the payer's receipt.
+- **A paid order's page says it is paid and offers no way to pay.** For its
+  receipt, mount the same checkout with no settled handler: for a paid order
+  it opens on its receipt and transaction record, never on the payment
+  methods. Never read `openreceive_payments` for a receipt: `swap_data` holds
+  the swap provider's credentials. Add the settled handler, and any line about
+  coming back to pay or for a refund, only while the order is unpaid. When it
+  settles on the page, update the page's status line from the
+  `openreceive-settled` event on `<openreceive-checkout>`: `onPaid` has
+  already marked the order paid. Keep that checkout mounted: it is the payer's
+  receipt.
 - **Do not model `openreceive_payments`.** No Eloquent model, no `hasMany`, no
   `belongsTo`, no foreign key either direction. `reference` is not unique (many
   attempts per order). Fulfillment is a guarded transition on YOUR order row
@@ -472,9 +484,13 @@ Add the Laravel package:
 composer require openreceive/laravel -W
 ```
 
-`-W` lets Composer move Guzzle to 7.x: the wallet client's WebSocket
-middleware needs Guzzle 7, and a Laravel 13 app can lock Guzzle 8. That is
-the whole install. `openreceive/laravel` depends on
+`-W` (`--with-all-dependencies`) lets Composer update or downgrade any
+locked package the new one touches, `laravel/framework` included. It is
+needed because the wallet client's WebSocket middleware needs Guzzle 7, and a
+Laravel 13 app can lock Guzzle 8. Expect dozens of packages to move, such as
+`laravel/framework` to a newer minor release and `guzzlehttp/*` down to 7.x.
+Composer prints each one; review that list before you commit
+`composer.lock`. That is the whole install. `openreceive/laravel` depends on
 `openreceive/openreceive`, the engine. So the default wallet client works with
 nothing else added. It is built from `NWC_URI`. Package discovery registers the
 service provider. If your app brings its own NWC client, bind
@@ -786,6 +802,11 @@ defineElements();
 {{-- resources/views/orders/pay.blade.php --}}
 <openreceive-checkout reference="{{ $order->id }}" resumable></openreceive-checkout>
 ```
+
+If the layout that renders this view has no `@vite()`, the import above never
+reaches the page. Add `@vite(['resources/js/app.js'])` to that layout's
+`<head>` when the app builds with Vite (`npm run build`), or use the
+standalone files below.
 
 The element creates the checkout for `reference`, then renders and polls
 itself. React, Vue, Svelte, and Angular apps use the matching wrapper package

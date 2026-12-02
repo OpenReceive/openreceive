@@ -70,7 +70,7 @@ do not ask again; say which file is missing, and stop. Never print it.
 1. **First message — the NWC code, and nothing else.**
 
    > To receive payments I need a receive-only wallet code. In Rizful: open
-   > the menu, tap NWC, choose Receive-only NWC code, and tap Copy
+   > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
    > Connection → Read Only. Paste the code here and I will store it.
@@ -323,9 +323,10 @@ the module alone, with its files at the top of the ZIP rather than inside
 [FOSSBilling's extension directory](https://extensions.fossbilling.org/extension/openreceive)
 lists and installs. Its **Install** button unpacks the ZIP into
 `modules/Openreceive`, and activating OpenReceive under **Extensions** then
-writes the payment gateway, as above. Both ZIPs hold the same module. The
-directory gets a new version only when a release matters to FOSSBilling
-sites, so it can list an older version than the latest release.
+writes the payment gateway, as above. Both ZIPs hold the same module. Each
+version in the directory waits for its moderators' review, so the directory
+can trail a release by some days. Check the version it lists against the one
+on this page; if it is older, install the GitHub release ZIP instead.
 
 #### FOSSBilling in Docker
 
