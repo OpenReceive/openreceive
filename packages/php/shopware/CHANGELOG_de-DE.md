@@ -1,3 +1,7 @@
+# 0.6.7
+
+- OpenReceive wird im Checkout nicht angeboten, wenn die Bestellung in einer Währung ist, für die die Kursquellen keinen Kurs liefern; der Doctor nennt solche Shop-Währungen, statt an ihnen zu scheitern.
+
 # 0.6.6
 
 - Keine Änderungen am Plugin selbst. Veröffentlicht mit der vollständigen Paketfamilie 0.6.6.

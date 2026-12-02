@@ -267,7 +267,10 @@ Run from the repo root on a clean, current `master`.
 4. Write the release notes under `## <x.y.z> - Unreleased` in `CHANGELOG.md`,
    in each gem's `CHANGELOG.md` and in `packages/js/vendure/CHANGELOG.md`
    (Vendure entries only; Vendure's plugin directory shows that file). Prepare
-   inserts the empty sections. If one of them already had a bare
+   inserts the empty sections. Prepare does not touch the Shopware plugin's
+   `packages/php/shopware/CHANGELOG.md` and `CHANGELOG_de-DE.md`: add a
+   `# <x.y.z>` entry to each by hand (the Shopware Store shows them, and the
+   ZIP build refuses without them). If one of them already had a bare
    `## Unreleased` section, merge it into the versioned heading. Keep the heading text exact: `release:stamp` and
    `check:release` both match it literally. Then run:
 

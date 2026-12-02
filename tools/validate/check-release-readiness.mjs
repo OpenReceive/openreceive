@@ -531,6 +531,17 @@ for (const { relativePath, manifest } of packages) {
   );
 }
 
+// The Shopware Store reads the plugin's two changelogs, and its ZIP build
+// refuses to run without a "# <version>" entry in each. Catch that here, before
+// the tag, instead of at asset time.
+for (const name of ["CHANGELOG.md", "CHANGELOG_de-DE.md"]) {
+  const shopwareChangelog = `packages/php/shopware/${name}`;
+  expect(
+    new RegExp(`^# ${releaseVersion.replace(/\./g, "\\.")}$`, "m").test(read(shopwareChangelog)),
+    `${shopwareChangelog}: missing a "# ${releaseVersion}" entry (written by hand)`,
+  );
+}
+
 for (const { manifest } of packages) {
   expect(
     releaseDocs.includes(`\`${manifest.name}\``),

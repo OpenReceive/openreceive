@@ -1,3 +1,7 @@
+# 0.6.7
+
+- OpenReceive is not offered at checkout for an order in a currency the price feeds do not quote, and the doctor names such store currencies instead of failing on them.
+
 # 0.6.6
 
 - No changes to the plugin's own code. Released with the complete 0.6.6 package family.
