@@ -3,12 +3,12 @@
   "passed": [
     {
       "trial": "woocommerce",
-      "date": "2026-11-08",
-      "release": "0.4.32",
+      "date": "2026-12-02",
+      "release": "0.6.6",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
+      "agents": ["claude/claude-sonnet-5-5"],
       "mode": "released",
-      "directions": "122616efadff"
+      "directions": "28e04458171a"
     },
     {
       "trial": "node",
@@ -30,12 +30,12 @@
     },
     {
       "trial": "next",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-02",
+      "release": "0.6.6",
       "runs": 3,
-      "agents": ["codex/default"],
+      "agents": ["claude/claude-sonnet-5-5", "cursor/grok-4.7-medium-fast"],
       "mode": "released",
-      "directions": "2f9b2bab7388"
+      "directions": "6fccab339802"
     },
     {
       "trial": "rails",
@@ -66,12 +66,12 @@
     },
     {
       "trial": "django",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-02",
+      "release": "0.6.6",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
+      "agents": ["claude/claude-sonnet-5-5", "cursor/grok-4.7-medium-fast"],
       "mode": "released",
-      "directions": "a175e7a29e41"
+      "directions": "acc3c6d20d4d"
     },
     {
       "trial": "laravel",
@@ -111,12 +111,12 @@
     },
     {
       "trial": "lovable",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-02",
+      "release": "0.6.6",
       "runs": 3,
-      "agents": ["codex/default"],
+      "agents": ["cursor/grok-4.7-medium-fast"],
       "mode": "released",
-      "directions": "882ac51087af"
+      "directions": "ad587cd4c2ca"
     },
     {
       "trial": "bolt",
@@ -129,10 +129,12 @@
     },
     {
       "trial": "replit",
-      "date": "2026-10-08",
-      "release": "0.4.19",
-      "runs": 1,
-      "mode": "builder"
+      "date": "2026-12-02",
+      "release": "0.6.6",
+      "runs": 3,
+      "agents": ["cursor/grok-4.7-medium-fast"],
+      "mode": "released",
+      "directions": "6704659e0250"
     },
     {
       "trial": "supabase",
@@ -244,21 +246,21 @@
     },
     {
       "trial": "paymenter",
-      "date": "2026-10-18",
-      "release": "0.4.28",
+      "date": "2026-12-02",
+      "release": "0.6.6",
       "runs": 3,
-      "agents": ["claude/claude-opus-5-5", "codex/default"],
+      "agents": ["claude/claude-sonnet-5-5", "cursor/grok-4.7-medium-fast"],
       "mode": "released",
-      "directions": "497633f75735"
+      "directions": "dffb3d1de72e"
     },
     {
       "trial": "fossbilling",
-      "date": "2026-11-08",
-      "release": "0.4.32",
+      "date": "2026-12-02",
+      "release": "0.6.6",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
+      "agents": ["claude/claude-sonnet-5-5", "cursor/grok-4.7-medium-fast"],
       "mode": "released",
-      "directions": "8b0db84bcd1c"
+      "directions": "053352929b70"
     },
     {
       "trial": "edd",

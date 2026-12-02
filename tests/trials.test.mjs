@@ -1642,6 +1642,15 @@ test("the default agent pool is Cursor on Grok and Codex, one picked per trial",
   assert.equal(agentPool("cursor", "gpt-5.2")[0]?.model, "gpt-5.2");
   assert.throws(() => agentPool("random", "gpt-5.2"), /single --agent/);
   assert.throws(() => agentPool("gemini"), /Unknown agent/);
+  assert.deepEqual(
+    agentPool("cursor,claude:claude-sonnet-5-5").map((choice) => [choice.agent.name, choice.model]),
+    [
+      ["cursor", "grok-4.7-medium-fast"],
+      ["claude", "claude-sonnet-5-5"],
+    ],
+  );
+  assert.throws(() => agentPool("claude:"), /name the model once/);
+  assert.throws(() => agentPool("claude:sonnet", "opus"), /name the model once/);
 });
 
 // Lovable's agent has no terminal, so its trials skip doctor_clean; every

@@ -53,22 +53,29 @@ export const DEFAULT_MODEL: Readonly<Partial<Record<AgentName, string>>> = {
 /**
  * `--agent cursor` runs every trial with Cursor; `--agent cursor,codex` (and
  * the default, `random`) picks one of them at random for each trial, so a
- * sweep spreads across agents. `--model` applies only to a single agent.
+ * sweep spreads across agents. `--model` applies only to a single agent; in a
+ * list, `name:model` sets one agent's model (`--agent cursor,claude:sonnet`).
  */
 export function agentPool(spec: string, model?: string): AgentChoice[] {
-  const names =
-    spec === "random" ? ["cursor", "codex"] : spec.split(",").map((name) => name.trim());
-  if (model !== undefined && names.length > 1) {
+  const entries =
+    spec === "random" ? ["cursor", "codex"] : spec.split(",").map((entry) => entry.trim());
+  if (model !== undefined && entries.length > 1) {
     throw new Error("--model names one agent's model; pass it with a single --agent.");
   }
-  return names.map((name) => {
+  return entries.map((entry) => {
+    const separator = entry.indexOf(":");
+    const name = separator === -1 ? entry : entry.slice(0, separator);
+    const own = separator === -1 ? undefined : entry.slice(separator + 1).trim();
+    if (own !== undefined && (own.length === 0 || model !== undefined)) {
+      throw new Error(`"${entry}": name the model once, as name:model or with --model.`);
+    }
     const agent = AGENTS[name as AgentName];
     if (agent === undefined) {
       throw new Error(
         `Unknown agent "${name}". Available: ${Object.keys(AGENTS).join(", ")}, random`,
       );
     }
-    return { agent, model: model ?? DEFAULT_MODEL[agent.name] };
+    return { agent, model: own ?? model ?? DEFAULT_MODEL[agent.name] };
   });
 }
 

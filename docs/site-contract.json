@@ -23,7 +23,7 @@
       "slug": "quickstart-node",
       "title": "Express Quickstart (Node)",
       "category": "quickstart",
-      "bytes": 17039
+      "bytes": 17164
     },
     {
       "path": "/guides/quickstart-fastify",
@@ -33,7 +33,7 @@
       "slug": "quickstart-fastify",
       "title": "Fastify Quickstart",
       "category": "quickstart",
-      "bytes": 18014
+      "bytes": 18139
     },
     {
       "path": "/guides/quickstart-nestjs",
@@ -43,7 +43,7 @@
       "slug": "quickstart-nestjs",
       "title": "NestJS Quickstart",
       "category": "quickstart",
-      "bytes": 17916
+      "bytes": 18041
     },
     {
       "path": "/guides/quickstart-fastapi",
@@ -63,7 +63,7 @@
       "slug": "quickstart-django",
       "title": "Django Quickstart",
       "category": "quickstart",
-      "bytes": 21722
+      "bytes": 21812
     },
     {
       "path": "/guides/quickstart-flask",
@@ -83,7 +83,7 @@
       "slug": "quickstart-next",
       "title": "Next.js Quickstart",
       "category": "quickstart",
-      "bytes": 19154
+      "bytes": 20348
     },
     {
       "path": "/guides/vercel",
@@ -93,7 +93,7 @@
       "slug": "vercel",
       "title": "Bitcoin Checkout on Vercel and v0",
       "category": "guide",
-      "bytes": 10658,
+      "bytes": 10666,
       "assets_base": "/assets/"
     },
     {
@@ -114,7 +114,7 @@
       "slug": "replit",
       "title": "Bitcoin Checkout on Replit",
       "category": "guide",
-      "bytes": 7605,
+      "bytes": 7855,
       "assets_base": "/assets/"
     },
     {
@@ -125,7 +125,7 @@
       "slug": "lovable",
       "title": "Bitcoin Checkout on Lovable",
       "category": "guide",
-      "bytes": 6787
+      "bytes": 6830
     },
     {
       "path": "/guides/bolt",
@@ -135,7 +135,7 @@
       "slug": "bolt",
       "title": "Bitcoin Checkout on Bolt",
       "category": "guide",
-      "bytes": 8018
+      "bytes": 8061
     },
     {
       "path": "/guides/supabase",
@@ -215,7 +215,7 @@
       "slug": "quickstart-laravel",
       "title": "Laravel Quickstart",
       "category": "quickstart",
-      "bytes": 22600
+      "bytes": 23161
     },
     {
       "path": "/guides/quickstart-symfony",
@@ -245,7 +245,7 @@
       "slug": "agent-directions-aspnetcore",
       "title": "Agent Directions: ASP.NET Core",
       "category": "agent-directions",
-      "bytes": 52000
+      "bytes": 51990
     },
     {
       "path": "/guides/quickstart-btcpay",
@@ -336,7 +336,7 @@
       "slug": "frontend-checkout",
       "title": "Frontend Checkout",
       "category": "guide",
-      "bytes": 16412
+      "bytes": 17144
     },
     {
       "path": "/guides/checkout-ux",
@@ -356,7 +356,7 @@
       "slug": "headless-checkout",
       "title": "Headless Checkout",
       "category": "guide",
-      "bytes": 22465
+      "bytes": 22487
     },
     {
       "path": "/guides/automated-swaps",
@@ -506,7 +506,7 @@
       "slug": "tanstack-start-recipe",
       "title": "TanStack Start Recipe",
       "category": "recipe",
-      "bytes": 12254
+      "bytes": 12270
     },
     {
       "path": "/guides/supabase-edge-functions-recipe",
@@ -586,7 +586,7 @@
       "slug": "agent-directions-node",
       "title": "Agent Directions: Node.js",
       "category": "agent-directions",
-      "bytes": 44631
+      "bytes": 44960
     },
     {
       "path": "/guides/agent-directions-fastify",
@@ -596,7 +596,7 @@
       "slug": "agent-directions-fastify",
       "title": "Agent Directions: Fastify",
       "category": "agent-directions",
-      "bytes": 45163
+      "bytes": 45550
     },
     {
       "path": "/guides/agent-directions-fastapi",
@@ -606,7 +606,7 @@
       "slug": "agent-directions-fastapi",
       "title": "Agent Directions: FastAPI",
       "category": "agent-directions",
-      "bytes": 46361
+      "bytes": 46623
     },
     {
       "path": "/guides/agent-directions-django",
@@ -616,7 +616,7 @@
       "slug": "agent-directions-django",
       "title": "Agent Directions: Django",
       "category": "agent-directions",
-      "bytes": 50390
+      "bytes": 51060
     },
     {
       "path": "/guides/agent-directions-flask",
@@ -626,7 +626,7 @@
       "slug": "agent-directions-flask",
       "title": "Agent Directions: Flask",
       "category": "agent-directions",
-      "bytes": 48870
+      "bytes": 49134
     },
     {
       "path": "/guides/agent-directions-next",
@@ -636,7 +636,7 @@
       "slug": "agent-directions-next",
       "title": "Agent Directions: Next.js",
       "category": "agent-directions",
-      "bytes": 47722
+      "bytes": 49921
     },
     {
       "path": "/guides/agent-directions-nestjs",
@@ -646,7 +646,7 @@
       "slug": "agent-directions-nestjs",
       "title": "Agent Directions: NestJS",
       "category": "agent-directions",
-      "bytes": 46190
+      "bytes": 46577
     },
     {
       "path": "/guides/agent-directions-rails",
@@ -656,7 +656,7 @@
       "slug": "agent-directions-rails",
       "title": "Agent Directions: Rails",
       "category": "agent-directions",
-      "bytes": 46885
+      "bytes": 47091
     },
     {
       "path": "/guides/agent-directions-php",
@@ -666,7 +666,7 @@
       "slug": "agent-directions-php",
       "title": "Agent Directions: PHP",
       "category": "agent-directions",
-      "bytes": 45755
+      "bytes": 46019
     },
     {
       "path": "/guides/agent-directions-laravel",
@@ -676,7 +676,7 @@
       "slug": "agent-directions-laravel",
       "title": "Agent Directions: Laravel",
       "category": "agent-directions",
-      "bytes": 49116
+      "bytes": 50528
     },
     {
       "path": "/guides/agent-directions-symfony",
@@ -686,7 +686,7 @@
       "slug": "agent-directions-symfony",
       "title": "Agent Directions: Symfony",
       "category": "agent-directions",
-      "bytes": 49355
+      "bytes": 49619
     },
     {
       "path": "/guides/agent-directions-btcpay",
@@ -696,7 +696,7 @@
       "slug": "agent-directions-btcpay",
       "title": "Agent Directions: BTCPay Server",
       "category": "agent-directions",
-      "bytes": 16279
+      "bytes": 16274
     },
     {
       "path": "/guides/agent-directions-lovable",
@@ -706,7 +706,7 @@
       "slug": "agent-directions-lovable",
       "title": "Agent Directions: Lovable",
       "category": "agent-directions",
-      "bytes": 28755
+      "bytes": 29005
     },
     {
       "path": "/guides/agent-directions-bolt",
@@ -716,7 +716,7 @@
       "slug": "agent-directions-bolt",
       "title": "Agent Directions: Bolt",
       "category": "agent-directions",
-      "bytes": 28979
+      "bytes": 29213
     },
     {
       "path": "/guides/agent-directions-vercel-functions",
@@ -726,7 +726,7 @@
       "slug": "agent-directions-vercel-functions",
       "title": "Agent Directions: Vercel Functions",
       "category": "agent-directions",
-      "bytes": 36552
+      "bytes": 36674
     },
     {
       "path": "/guides/agent-directions-sveltekit",
@@ -736,7 +736,7 @@
       "slug": "agent-directions-sveltekit",
       "title": "Agent Directions: SvelteKit",
       "category": "agent-directions",
-      "bytes": 39055
+      "bytes": 39317
     },
     {
       "path": "/guides/agent-directions-nuxt",
@@ -746,7 +746,7 @@
       "slug": "agent-directions-nuxt",
       "title": "Agent Directions: Nuxt",
       "category": "agent-directions",
-      "bytes": 38623
+      "bytes": 38885
     },
     {
       "path": "/guides/agent-directions-astro",
@@ -756,7 +756,7 @@
       "slug": "agent-directions-astro",
       "title": "Agent Directions: Astro",
       "category": "agent-directions",
-      "bytes": 38163
+      "bytes": 38425
     },
     {
       "path": "/guides/agent-directions-react-router",
@@ -766,7 +766,7 @@
       "slug": "agent-directions-react-router",
       "title": "Agent Directions: React Router",
       "category": "agent-directions",
-      "bytes": 37141
+      "bytes": 37403
     },
     {
       "path": "/guides/agent-directions-tanstack-start",
@@ -776,7 +776,7 @@
       "slug": "agent-directions-tanstack-start",
       "title": "Agent Directions: TanStack Start",
       "category": "agent-directions",
-      "bytes": 42475
+      "bytes": 42753
     },
     {
       "path": "/guides/agent-directions-mobile",
@@ -786,7 +786,7 @@
       "slug": "agent-directions-mobile",
       "title": "Agent Directions: Mobile Apps",
       "category": "agent-directions",
-      "bytes": 26281
+      "bytes": 26276
     },
     {
       "path": "/guides/quickstart-woocommerce",
@@ -816,7 +816,7 @@
       "slug": "quickstart-paymenter",
       "title": "Paymenter Quickstart",
       "category": "quickstart",
-      "bytes": 7119
+      "bytes": 8551
     },
     {
       "path": "/guides/quickstart-medusa",
@@ -846,7 +846,7 @@
       "slug": "quickstart-fossbilling",
       "title": "FOSSBilling Quickstart",
       "category": "quickstart",
-      "bytes": 11482
+      "bytes": 11570
     },
     {
       "path": "/guides/quickstart-prestashop",
@@ -936,7 +936,7 @@
       "slug": "agent-directions-woocommerce",
       "title": "Agent directions (WordPress + WooCommerce)",
       "category": "agent-directions",
-      "bytes": 24424
+      "bytes": 24419
     },
     {
       "path": "/guides/agent-directions-edd",
@@ -946,7 +946,7 @@
       "slug": "agent-directions-edd",
       "title": "Agent directions (Easy Digital Downloads)",
       "category": "agent-directions",
-      "bytes": 21684
+      "bytes": 21679
     },
     {
       "path": "/guides/agent-directions-paymenter",
@@ -956,7 +956,7 @@
       "slug": "agent-directions-paymenter",
       "title": "Agent directions (Paymenter)",
       "category": "agent-directions",
-      "bytes": 19690
+      "bytes": 21346
     },
     {
       "path": "/guides/agent-directions-medusa",
@@ -966,7 +966,7 @@
       "slug": "agent-directions-medusa",
       "title": "Agent directions (Medusa)",
       "category": "agent-directions",
-      "bytes": 22507
+      "bytes": 22502
     },
     {
       "path": "/guides/agent-directions-vendure",
@@ -976,7 +976,7 @@
       "slug": "agent-directions-vendure",
       "title": "Agent directions (Vendure)",
       "category": "agent-directions",
-      "bytes": 26082
+      "bytes": 26077
     },
     {
       "path": "/guides/agent-directions-fossbilling",
@@ -986,7 +986,7 @@
       "slug": "agent-directions-fossbilling",
       "title": "Agent directions (FOSSBilling)",
       "category": "agent-directions",
-      "bytes": 25735
+      "bytes": 25818
     },
     {
       "path": "/guides/agent-directions-prestashop",
@@ -996,7 +996,7 @@
       "slug": "agent-directions-prestashop",
       "title": "Agent directions (PrestaShop)",
       "category": "agent-directions",
-      "bytes": 26430
+      "bytes": 26425
     },
     {
       "path": "/guides/agent-directions-hikashop",
@@ -1006,7 +1006,7 @@
       "slug": "agent-directions-hikashop",
       "title": "Agent directions (HikaShop)",
       "category": "agent-directions",
-      "bytes": 26107
+      "bytes": 26102
     },
     {
       "path": "/guides/agent-directions-sylius",
@@ -1016,7 +1016,7 @@
       "slug": "agent-directions-sylius",
       "title": "Agent Directions: Sylius",
       "category": "agent-directions",
-      "bytes": 19760
+      "bytes": 19755
     },
     {
       "path": "/guides/agent-directions-magento",
@@ -1026,7 +1026,7 @@
       "slug": "agent-directions-magento",
       "title": "Agent Directions: Magento",
       "category": "agent-directions",
-      "bytes": 17480
+      "bytes": 17475
     },
     {
       "path": "/guides/agent-directions-shopware",
@@ -1036,7 +1036,7 @@
       "slug": "agent-directions-shopware",
       "title": "Agent Directions: Shopware",
       "category": "agent-directions",
-      "bytes": 18420
+      "bytes": 18415
     },
     {
       "path": "/guides/agent-directions-nopcommerce",
@@ -1046,7 +1046,7 @@
       "slug": "agent-directions-nopcommerce",
       "title": "Agent Directions: nopCommerce",
       "category": "agent-directions",
-      "bytes": 19142
+      "bytes": 19137
     },
     {
       "path": "/guides/agent-directions-odoo",
@@ -1056,7 +1056,7 @@
       "slug": "agent-directions-odoo",
       "title": "Agent directions (Odoo)",
       "category": "agent-directions",
-      "bytes": 23255
+      "bytes": 23250
     },
     {
       "path": "/api_docs",
@@ -1122,7 +1122,7 @@
       "kind": "agent-directions-payload",
       "stack": "woocommerce",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 24424,
+      "bytes": 24419,
       "copy_button": true,
       "self_contained": true
     },
@@ -1143,7 +1143,7 @@
       "kind": "agent-directions-payload",
       "stack": "edd",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 21684,
+      "bytes": 21679,
       "copy_button": true,
       "self_contained": true
     },
@@ -1164,7 +1164,7 @@
       "kind": "agent-directions-payload",
       "stack": "node",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 44631,
+      "bytes": 44960,
       "copy_button": true,
       "self_contained": true
     },
@@ -1185,7 +1185,7 @@
       "kind": "agent-directions-payload",
       "stack": "fastify",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 45163,
+      "bytes": 45550,
       "copy_button": true,
       "self_contained": true
     },
@@ -1206,7 +1206,7 @@
       "kind": "agent-directions-payload",
       "stack": "next",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 47722,
+      "bytes": 49921,
       "copy_button": true,
       "self_contained": true
     },
@@ -1227,7 +1227,7 @@
       "kind": "agent-directions-payload",
       "stack": "nestjs",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 46190,
+      "bytes": 46577,
       "copy_button": true,
       "self_contained": true
     },
@@ -1248,7 +1248,7 @@
       "kind": "agent-directions-payload",
       "stack": "fastapi",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 46361,
+      "bytes": 46623,
       "copy_button": true,
       "self_contained": true
     },
@@ -1269,7 +1269,7 @@
       "kind": "agent-directions-payload",
       "stack": "django",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 50390,
+      "bytes": 51060,
       "copy_button": true,
       "self_contained": true
     },
@@ -1290,7 +1290,7 @@
       "kind": "agent-directions-payload",
       "stack": "flask",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 48870,
+      "bytes": 49134,
       "copy_button": true,
       "self_contained": true
     },
@@ -1311,7 +1311,7 @@
       "kind": "agent-directions-payload",
       "stack": "rails",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 46885,
+      "bytes": 47091,
       "copy_button": true,
       "self_contained": true
     },
@@ -1332,7 +1332,7 @@
       "kind": "agent-directions-payload",
       "stack": "php",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 45755,
+      "bytes": 46019,
       "copy_button": true,
       "self_contained": true
     },
@@ -1353,7 +1353,7 @@
       "kind": "agent-directions-payload",
       "stack": "laravel",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 49116,
+      "bytes": 50528,
       "copy_button": true,
       "self_contained": true
     },
@@ -1374,7 +1374,7 @@
       "kind": "agent-directions-payload",
       "stack": "symfony",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 49355,
+      "bytes": 49619,
       "copy_button": true,
       "self_contained": true
     },
@@ -1395,7 +1395,7 @@
       "kind": "agent-directions-payload",
       "stack": "aspnetcore",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 52000,
+      "bytes": 51990,
       "copy_button": true,
       "self_contained": true
     },
@@ -1416,7 +1416,7 @@
       "kind": "agent-directions-payload",
       "stack": "btcpay",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 16279,
+      "bytes": 16274,
       "copy_button": true,
       "self_contained": true
     },
@@ -1437,7 +1437,7 @@
       "kind": "agent-directions-payload",
       "stack": "paymenter",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 19690,
+      "bytes": 21346,
       "copy_button": true,
       "self_contained": true
     },
@@ -1458,7 +1458,7 @@
       "kind": "agent-directions-payload",
       "stack": "fossbilling",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 25735,
+      "bytes": 25818,
       "copy_button": true,
       "self_contained": true
     },
@@ -1479,7 +1479,7 @@
       "kind": "agent-directions-payload",
       "stack": "prestashop",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 26430,
+      "bytes": 26425,
       "copy_button": true,
       "self_contained": true
     },
@@ -1500,7 +1500,7 @@
       "kind": "agent-directions-payload",
       "stack": "hikashop",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 26107,
+      "bytes": 26102,
       "copy_button": true,
       "self_contained": true
     },
@@ -1521,7 +1521,7 @@
       "kind": "agent-directions-payload",
       "stack": "shopware",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 18420,
+      "bytes": 18415,
       "copy_button": true,
       "self_contained": true
     },
@@ -1542,7 +1542,7 @@
       "kind": "agent-directions-payload",
       "stack": "nopcommerce",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 19142,
+      "bytes": 19137,
       "copy_button": true,
       "self_contained": true
     },
@@ -1563,7 +1563,7 @@
       "kind": "agent-directions-payload",
       "stack": "magento",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 17480,
+      "bytes": 17475,
       "copy_button": true,
       "self_contained": true
     },
@@ -1584,7 +1584,7 @@
       "kind": "agent-directions-payload",
       "stack": "sylius",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 19760,
+      "bytes": 19755,
       "copy_button": true,
       "self_contained": true
     },
@@ -1605,7 +1605,7 @@
       "kind": "agent-directions-payload",
       "stack": "odoo",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 23255,
+      "bytes": 23250,
       "copy_button": true,
       "self_contained": true
     },
@@ -1626,7 +1626,7 @@
       "kind": "agent-directions-payload",
       "stack": "medusa",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 22507,
+      "bytes": 22502,
       "copy_button": true,
       "self_contained": true
     },
@@ -1647,7 +1647,7 @@
       "kind": "agent-directions-payload",
       "stack": "vendure",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 26082,
+      "bytes": 26077,
       "copy_button": true,
       "self_contained": true
     },
@@ -1668,7 +1668,7 @@
       "kind": "agent-directions-payload",
       "stack": "lovable",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 28755,
+      "bytes": 29005,
       "copy_button": true,
       "self_contained": true
     },
@@ -1689,7 +1689,7 @@
       "kind": "agent-directions-payload",
       "stack": "sveltekit",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 39055,
+      "bytes": 39317,
       "copy_button": true,
       "self_contained": true
     },
@@ -1710,7 +1710,7 @@
       "kind": "agent-directions-payload",
       "stack": "nuxt",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 38623,
+      "bytes": 38885,
       "copy_button": true,
       "self_contained": true
     },
@@ -1731,7 +1731,7 @@
       "kind": "agent-directions-payload",
       "stack": "astro",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 38163,
+      "bytes": 38425,
       "copy_button": true,
       "self_contained": true
     },
@@ -1752,7 +1752,7 @@
       "kind": "agent-directions-payload",
       "stack": "react-router",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 37141,
+      "bytes": 37403,
       "copy_button": true,
       "self_contained": true
     },
@@ -1773,7 +1773,7 @@
       "kind": "agent-directions-payload",
       "stack": "tanstack-start",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 42475,
+      "bytes": 42753,
       "copy_button": true,
       "self_contained": true
     },
@@ -1794,7 +1794,7 @@
       "kind": "agent-directions-payload",
       "stack": "mobile",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 26281,
+      "bytes": 26276,
       "copy_button": true,
       "self_contained": true
     },
@@ -1815,7 +1815,7 @@
       "kind": "agent-directions-payload",
       "stack": "bolt",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 28979,
+      "bytes": 29213,
       "copy_button": true,
       "self_contained": true
     },
@@ -1836,7 +1836,7 @@
       "kind": "agent-directions-payload",
       "stack": "vercel-functions",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 36552,
+      "bytes": 36674,
       "copy_button": true,
       "self_contained": true
     }
@@ -1870,11 +1870,10 @@
         "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
       },
       "tested": {
-        "date": "2026-11-08",
-        "release": "0.4.32",
+        "date": "2026-12-02",
+        "release": "0.6.6",
         "agents": [
-          "codex/default",
-          "cursor/grok-4.7-medium-fast"
+          "claude/claude-sonnet-5-5"
         ]
       }
     },
@@ -2012,10 +2011,11 @@
         "mobile": "No app SDK. A mobile app opens your checkout page in a browser tab, which the app stores allow for physical goods and real-world services; digital goods need a link-out program."
       },
       "tested": {
-        "date": "2026-10-14",
-        "release": "0.4.26",
+        "date": "2026-12-02",
+        "release": "0.6.6",
         "agents": [
-          "codex/default"
+          "claude/claude-sonnet-5-5",
+          "cursor/grok-4.7-medium-fast"
         ]
       }
     },
@@ -2139,7 +2139,7 @@
       "agent_payload_path": "/agent-directions/paymenter.md",
       "agent_full_path": "/agent-directions/paymenter/full.md",
       "adapter_package": "openreceive-paymenter",
-      "install": "Unzip openreceive-paymenter-<version>.zip into extensions/Gateways, then php artisan app:extension:install gateway OpenReceive",
+      "install": "Upload openreceive-paymenter-<version>.zip in Admin → Extensions → Upload Extension, or unzip it into extensions/Gateways and run php artisan app:extension:install gateway OpenReceive",
       "requires": "Paymenter ≥ 1.5, PHP ≥ 8.3, GMP and sodium",
       "example_path": "packages/php/paymenter",
       "example_url": "https://github.com/OpenReceive/openreceive/tree/master/packages/php/paymenter",
@@ -2154,11 +2154,11 @@
         "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
       },
       "tested": {
-        "date": "2026-10-18",
-        "release": "0.4.28",
+        "date": "2026-12-02",
+        "release": "0.6.6",
         "agents": [
-          "claude/claude-opus-5-5",
-          "codex/default"
+          "claude/claude-sonnet-5-5",
+          "cursor/grok-4.7-medium-fast"
         ]
       }
     },
@@ -2190,10 +2190,10 @@
         "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
       },
       "tested": {
-        "date": "2026-11-08",
-        "release": "0.4.32",
+        "date": "2026-12-02",
+        "release": "0.6.6",
         "agents": [
-          "codex/default",
+          "claude/claude-sonnet-5-5",
           "cursor/grok-4.7-medium-fast"
         ]
       }
@@ -2521,10 +2521,10 @@
         "mobile": "No app SDK. A mobile app opens your checkout page in a browser tab, which the app stores allow for physical goods and real-world services; digital goods need a link-out program."
       },
       "tested": {
-        "date": "2026-10-14",
-        "release": "0.4.26",
+        "date": "2026-12-02",
+        "release": "0.6.6",
         "agents": [
-          "codex/default",
+          "claude/claude-sonnet-5-5",
           "cursor/grok-4.7-medium-fast"
         ]
       }
@@ -2967,7 +2967,7 @@
       "guide_slug": "vercel",
       "guide_path": "/guides/vercel",
       "guide_source": "docs/guides/vercel.md",
-      "prompt": "Add Bitcoin Lightning checkout to this app with OpenReceive. Download the directions with your terminal and follow them exactly:\n\ncurl -fsSL https://openreceive.org/agent-directions/next/full.md\n\nNWC_URI and LSC_URI_PRIMARY are already set as this project's environment variables, so do not ask me for them. Store payments in the Neon database: a pg Pool on DATABASE_URL for the app, and DATABASE_URL_UNPOOLED to create the tables. Use @openreceive packages 0.4.19 or newer.",
+      "prompt": "Add Bitcoin Lightning checkout to this app with OpenReceive. Download the directions with your terminal and follow them exactly:\n\ncurl -fsSL https://openreceive.org/agent-directions/next/full.md\n\nNWC_URI and LSC_URI_PRIMARY are already set as this project's environment variables, so do not ask me for them. Store payments in the Neon database: a pg Pool on DATABASE_URL for the app, and DATABASE_URL_UNPOOLED to create the tables. Use the latest @openreceive packages.",
       "starter": {
         "label": "Deploy to Vercel",
         "url": "https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FOpenReceive%2Fopenreceive%2Ftree%2Fmaster%2Fexamples%2Fnext-postgres-starter&project-name=openreceive-starter&repository-name=openreceive-starter&env=NWC_URI&envDescription=A%20receive-only%20NWC%20code%20from%20your%20Lightning%20wallet&envLink=https%3A%2F%2Fopenreceive.org%2Fget_a_nwc_code_to_receive_payments&stores=%5B%7B%22type%22%3A%22integration%22%2C%22protocol%22%3A%22storage%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%7D%5D",
@@ -3030,7 +3030,7 @@
       "guide_slug": "replit",
       "guide_path": "/guides/replit",
       "guide_source": "docs/guides/replit.md",
-      "prompt": "Add Bitcoin Lightning checkout to this app with OpenReceive. Download the directions with your terminal and follow them exactly:\n\ncurl -fsSL https://openreceive.org/agent-directions/node/full.md\n\nNWC_URI and LSC_URI_PRIMARY are already set as this app's Secrets, and the server reads them from process.env. Do not ask me for them, and do not look for them, check them or print them. Mount the payment routes on the Express server and store payments in this app's Postgres database, through DATABASE_URL. Create OpenReceive's tables when the server starts (the schema SQL is idempotent), because a published Replit app gets its own production database. Use @openreceive packages 0.4.19 or newer.",
+      "prompt": "Add Bitcoin Lightning checkout to this app with OpenReceive. Download the directions with your terminal and follow them exactly:\n\ncurl -fsSL https://openreceive.org/agent-directions/node/full.md\n\nNWC_URI and LSC_URI_PRIMARY are already set as this app's Secrets, and the server reads them from process.env. Do not ask me for them, and do not look for them, check them or print them. Mount the payment routes on the Express server and store payments in this app's Postgres database, through DATABASE_URL. Create OpenReceive's tables when the server starts (the schema SQL is idempotent), because a published Replit app gets its own production database. Use the latest @openreceive packages.",
       "starter": {
         "label": "Get the starter",
         "url": "https://github.com/OpenReceive/openreceive/tree/master/examples/express-postgres-starter#run-it-on-replit",
@@ -3038,8 +3038,11 @@
       },
       "eval": "replit",
       "tested": {
-        "date": "2026-10-08",
-        "release": "0.4.19"
+        "date": "2026-12-02",
+        "release": "0.6.6",
+        "agents": [
+          "cursor/grok-4.7-medium-fast"
+        ]
       }
     },
     {
@@ -3061,14 +3064,14 @@
       "guide_slug": "lovable",
       "guide_path": "/guides/lovable",
       "guide_source": "docs/guides/lovable.md",
-      "prompt": "Add Bitcoin Lightning checkout to this app with OpenReceive. Fetch https://openreceive.org/agent-directions/lovable/full.md and follow it exactly: it has the migration, the server route and the checkout page. NWC_URI and LSC_URI_PRIMARY are already saved as this project's secrets, so do not ask me for them. Use @openreceive packages 0.4.24 or newer.",
+      "prompt": "Add Bitcoin Lightning checkout to this app with OpenReceive. Fetch https://openreceive.org/agent-directions/lovable/full.md and follow it exactly: it has the migration, the server route and the checkout page. NWC_URI and LSC_URI_PRIMARY are already saved as this project's secrets, so do not ask me for them. Use the latest @openreceive packages.",
       "starter": null,
       "eval": "lovable",
       "tested": {
-        "date": "2026-10-14",
-        "release": "0.4.26",
+        "date": "2026-12-02",
+        "release": "0.6.6",
         "agents": [
-          "codex/default"
+          "cursor/grok-4.7-medium-fast"
         ]
       }
     },
@@ -3091,7 +3094,7 @@
       "guide_slug": "bolt",
       "guide_path": "/guides/bolt",
       "guide_source": "docs/guides/bolt.md",
-      "prompt": "Add Bitcoin Lightning checkout to this app with OpenReceive. Fetch https://openreceive.org/agent-directions/bolt/full.md and follow it exactly: it has the migrations, the server function and the checkout page. NWC_URI and LSC_URI_PRIMARY are already saved as this project's secrets, so do not ask me for them. Use @openreceive packages 0.4.27 or newer.",
+      "prompt": "Add Bitcoin Lightning checkout to this app with OpenReceive. Fetch https://openreceive.org/agent-directions/bolt/full.md and follow it exactly: it has the migrations, the server function and the checkout page. NWC_URI and LSC_URI_PRIMARY are already saved as this project's secrets, so do not ask me for them. Use the latest @openreceive packages.",
       "starter": null,
       "eval": "bolt",
       "tested": {

@@ -51,6 +51,7 @@ one real Supabase project. Only one trial process runs at once.
                      serve them to the shop, wherever it installs from (implies --serve-directions)
 --agent              the coding agent for each trial; a list (or random, the default:
                      cursor,codex) picks one per trial. Claude Code only when named.
+                     name:model sets one agent's model (cursor,claude:claude-sonnet-5-5).
 --model              the model, with a single --agent (Cursor default: grok-4.7-medium-fast;
                      list: agent --list-models; Codex and Claude: their CLI default)
 --deploy             deploy a Vercel trial's shop to Vercel (default: check it where it runs)
