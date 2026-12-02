@@ -345,7 +345,10 @@ test("sequelizeDb over sqlite passes `?` placeholders as replacements and runs t
   db.exec(paymentsSchemaSql("sqlite"));
   const adapter = sequelizeDb(sqliteSequelizeShim(db), "sqlite");
   // The bare statement that used to fail on every parameterized query.
-  await adapter.query(`INSERT INTO openreceive_meta (key, value, rev) VALUES (?, ?, 0)`, ["k", "v"]);
+  await adapter.query(`INSERT INTO openreceive_meta (key, value, rev) VALUES (?, ?, 0)`, [
+    "k",
+    "v",
+  ]);
   assert.deepEqual(await adapter.query(`SELECT value FROM openreceive_meta WHERE key = ?`, ["k"]), [
     { value: "v" },
   ]);

@@ -1176,7 +1176,11 @@ test("an invalid amountFor price is a logged 500 host bug, never a payer 400", a
     assert.match(logged[0], /amountFor returned an invalid price/, label);
   }
   // The valid shapes still mint, including a digit-string sats and a null description.
-  for (const price of [{ sats: "12" }, { currency: "USD", value: "1.00" }, { sats: 3, description: null }]) {
+  for (const price of [
+    { sats: "12" },
+    { currency: "USD", value: "1.00" },
+    { sats: 3, description: null },
+  ]) {
     const host = createHost({
       db: memoryPaymentsDb(),
       clock: () => 1000,
