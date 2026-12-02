@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fbe009b22cd10e59477e2c27bc321216",
+    "content-hash": "3764a9c7175f802b3c190bc6804a02ec",
     "packages": [
         {
             "name": "bitwasp/bech32",
@@ -2727,11 +2727,11 @@
         },
         {
             "name": "openreceive/openreceive",
-            "version": "0.6.7",
+            "version": "0.6.8",
             "dist": {
                 "type": "path",
                 "url": "../openreceive",
-                "reference": "5bdf0359293eca7fcb41ecc2bbc9864422048643"
+                "reference": "0abc8f045b7eadf2c46b0dd74cbce208ebd24ef6"
             },
             "require": {
                 "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",

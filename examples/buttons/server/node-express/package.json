@@ -1,6 +1,6 @@
 {
   "name": "@openreceive/example-buttons-node-express",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,16 +15,16 @@
     "@angular/platform-browser": "^22.2.6",
     "@mantine/core": "^9.8.0",
     "@mantine/hooks": "^9.8.0",
-    "@openreceive/angular": "0.6.7",
-    "@openreceive/browser": "0.6.7",
-    "@openreceive/core": "0.6.7",
-    "@openreceive/express": "0.6.7",
-    "@openreceive/http": "0.6.7",
-    "@openreceive/node": "0.6.7",
-    "@openreceive/provider-data": "0.6.7",
-    "@openreceive/react": "0.6.7",
-    "@openreceive/svelte": "0.6.7",
-    "@openreceive/vue": "0.6.7",
+    "@openreceive/angular": "0.6.8",
+    "@openreceive/browser": "0.6.8",
+    "@openreceive/core": "0.6.8",
+    "@openreceive/express": "0.6.8",
+    "@openreceive/http": "0.6.8",
+    "@openreceive/node": "0.6.8",
+    "@openreceive/provider-data": "0.6.8",
+    "@openreceive/react": "0.6.8",
+    "@openreceive/svelte": "0.6.8",
+    "@openreceive/vue": "0.6.8",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tabler/icons-react": "^3.50.0",
     "@vitejs/plugin-react": "^6.2.1",
@@ -40,7 +40,7 @@
     "vue": "^3.5.22"
   },
   "devDependencies": {
-    "@openreceive/testkit": "0.6.7",
+    "@openreceive/testkit": "0.6.8",
     "typescript": "^6.0.3"
   }
 }

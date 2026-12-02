@@ -1,7 +1,7 @@
 {
   "name": "openreceive/shopware-plugin",
   "description": "Accept Bitcoin Lightning payments in Shopware 6 with your own wallet and existing database. Optional USDT, USDC, SOL and ETH swaps settle as BTC over Lightning.",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "type": "shopware-platform-plugin",
   "license": "MIT",
   "homepage": "https://openreceive.org/integrations/shopware",
@@ -36,7 +36,7 @@
     "php": "^8.2",
     "ext-gmp": "*",
     "ext-sodium": "*",
-    "openreceive/openreceive": "~0.6.7",
+    "openreceive/openreceive": "~0.6.8",
     "shopware/core": "~6.6.5 || ~6.7.0",
     "shopware/storefront": "~6.6.5 || ~6.7.0"
   },
@@ -61,7 +61,7 @@
       "options": {
         "symlink": true,
         "versions": {
-          "openreceive/openreceive": "0.6.7"
+          "openreceive/openreceive": "0.6.8"
         }
       }
     }

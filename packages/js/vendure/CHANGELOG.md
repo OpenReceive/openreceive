@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.8 - 2026-12-02
+
+- No changes to the plugin's own code. Through `@openreceive/node` and
+  `@openreceive/http` it picks up the 0.6.8 server fixes: an unreadable
+  wallet row no longer lets a paid order expire, an invoice for another
+  amount is refused, price-feed and swap-provider reads time out, and a
+  malformed `Host` header is the client's 400.
+
 ## 0.6.7 - 2026-12-02
 
 - Fixed: an order in a channel's second currency (for example AUD in a USD

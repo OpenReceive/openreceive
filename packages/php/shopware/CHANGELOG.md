@@ -1,3 +1,10 @@
+# 0.6.8
+
+- Security: wallet events from the relay are checked against the wallet's signature before they are read, and an invoice for an amount other than the order's is refused.
+- An unreadable wallet row no longer lets a paid order expire, and a settlement whose delivery failed is read again by the next reconcile pass.
+- Price-feed and swap-provider calls time out, a swap provider failure on a quote is a retryable 503, and malformed requests are refused before the database is read.
+- A missing OpenReceive table shows "the OpenReceive tables have not been migrated". New MySQL installs store checkpoints and swap data as MEDIUMTEXT.
+
 # 0.6.7
 
 - OpenReceive is not offered at checkout for an order in a currency the price feeds do not quote, and the doctor names such store currencies instead of failing on them.

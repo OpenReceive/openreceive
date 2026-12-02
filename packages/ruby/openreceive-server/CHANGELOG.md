@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.8 - 2026-12-02
+
+- `Service#reconcile_payments` no longer reports an attempt absent when the
+  wallet history dropped a row that could be that attempt (an unreadable
+  payment hash, or one of the attempts being checked). Rows it read still
+  settle.
+- `create_checkout` refuses a wallet invoice whose amount differs from the
+  one requested (502 `UNSUPPORTED_METHOD`, logged as
+  `checkout.invoice_amount.rejected`).
+- A swap provider failure on a quote answers the retryable 503 instead of a
+  500.
+- Price-feed and swap-provider calls have a total timeout.
+
 ## 0.6.7 - 2026-12-02
 
 - An amount in a currency the built-in price feeds never quote answers 400

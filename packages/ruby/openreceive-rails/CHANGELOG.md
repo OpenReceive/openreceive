@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.8 - 2026-12-02
+
+- An unreadable wallet row that could be a pending attempt no longer lets the
+  gated scan close that attempt as expired.
+- A settlement whose `on_paid` delivery failed or ran past the pass's
+  deadline is read and delivered again by the next scan slice.
+- Malformed requests (`Sec-Fetch-Site`, content type, JSON, declared fields,
+  reference) are refused before the opportunistic reconcile pass reads the
+  database.
+- `openreceive_meta.value` is `MEDIUMTEXT` on MySQL for new installs. Existing
+  MySQL installs run once:
+  `ALTER TABLE openreceive_meta MODIFY value MEDIUMTEXT NOT NULL;`
+- `rake openreceive:doctor` checks that both OpenReceive tables exist and
+  exits 1 when a check fails.
+
 ## 0.6.7 - 2026-12-02
 
 Release with the complete 0.6.7 package family. No Ruby runtime changes

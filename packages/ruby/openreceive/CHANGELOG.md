@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.8 - 2026-12-02
+
+- A `list_transactions` row the normalizer skips keeps its readable
+  `payment_hash`, so a wallet walk can tell whether the skipped row could be
+  one of its attempts.
+- Every price-feed and swap-provider HTTP call has a total timeout (5 s for
+  the primary feed, 10 s for the fallback feed and FixedFloat).
+
 ## 0.6.7 - 2026-12-02
 
 - `OpenReceive::Rates.quoted_fiat_currency?` and

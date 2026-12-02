@@ -1,3 +1,10 @@
+# 0.6.8
+
+- Sicherheit: Wallet-Ereignisse vom Relay werden vor dem Lesen gegen die Signatur der Wallet geprüft, und eine Rechnung über einen anderen Betrag als den der Bestellung wird abgelehnt.
+- Eine unlesbare Wallet-Zeile lässt eine bezahlte Bestellung nicht mehr verfallen, und eine Zahlung, deren Zustellung fehlschlug, wird beim nächsten Abgleich erneut gelesen.
+- Abrufe bei Kursquellen und beim Swap-Anbieter haben ein Zeitlimit, ein Fehler des Swap-Anbieters beim Angebot ist ein wiederholbarer 503, und fehlerhafte Anfragen werden abgelehnt, bevor die Datenbank gelesen wird.
+- Fehlt eine OpenReceive-Tabelle, erscheint „the OpenReceive tables have not been migrated“. Neue MySQL-Installationen speichern Checkpoints und Swap-Daten als MEDIUMTEXT.
+
 # 0.6.7
 
 - OpenReceive wird im Checkout nicht angeboten, wenn die Bestellung in einer Währung ist, für die die Kursquellen keinen Kurs liefern; der Doctor nennt solche Shop-Währungen, statt an ihnen zu scheitern.
