@@ -34,7 +34,7 @@ export function webRequest(parts: NodeRequestParts): Request {
   const host = (Array.isArray(rawHost) ? rawHost[0] : rawHost) ?? "localhost";
   const protocol =
     parts.protocol !== undefined && parts.protocol.length > 0 ? parts.protocol : "http";
-  const url = `${protocol}://${host}${parts.url.length > 0 ? parts.url : "/"}`;
+  const url = `${requestOrigin(protocol, host)}${parts.url.length > 0 ? parts.url : "/"}`;
 
   const headers = new Headers();
   for (const [key, value] of Object.entries(parts.headers)) {
@@ -63,6 +63,33 @@ export function webRequest(parts: NodeRequestParts): Request {
     return new Request(url, { method, headers, body, duplex: "half" } as RequestInit);
   }
   return new Request(url, { method, headers, body });
+}
+
+/**
+ * The origin a client's Host header names. The header is client input: one
+ * that is not a bare host[:port] (a space, a path, credentials) is the
+ * client's malformed request, answered 400, never a 500 from `new Request`.
+ */
+function requestOrigin(protocol: string, host: string): string {
+  let parsed: URL | undefined;
+  try {
+    parsed = new URL(`${protocol}://${host}`);
+  } catch {
+    parsed = undefined;
+  }
+  if (
+    parsed === undefined ||
+    parsed.host.length === 0 ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.pathname !== "/" ||
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    /[/?#@\\\s]/.test(host)
+  ) {
+    throw new HttpError(400, "INVALID_REQUEST", "The request's Host header is not a valid host.");
+  }
+  return parsed.origin;
 }
 
 /**

@@ -503,6 +503,61 @@ test("fastify plugin serves its prefix, honors protocol, and never captures the 
   assert.equal(JSON.parse(served.state.body).checkout.reference, "order-ff");
 });
 
+test("a malformed Host header is the client's 400, never a 500, in Express and Fastify", async () => {
+  const service = await newService();
+  const { host } = testHost();
+  const malformed = ["bad host", "shop.example/openreceive", "user@shop.example", "[::1"];
+
+  const middleware = openReceiveExpress({ service, authorize: () => true, host });
+  const fastify = fakeFastify();
+  openReceiveFastify(fastify, { service, authorize: () => true, host });
+  const route = fastify.routes[0].handler;
+  for (const hostHeader of malformed) {
+    const res = fakeExpressResponse();
+    await middleware(
+      {
+        ...fakeExpressRequest({ url: "/openreceive/checkouts", body: { reference: "order-h" } }),
+        headers: { host: hostHeader, "content-type": "application/json" },
+      },
+      res,
+      (error) => {
+        throw error ?? new Error("must not fall through");
+      },
+    );
+    assert.equal(res.state.statusCode, 400, `express: ${hostHeader}`);
+    assert.equal(JSON.parse(res.state.body).code, "INVALID_REQUEST", `express: ${hostHeader}`);
+
+    const reply = fakeFastifyReply();
+    await route(
+      {
+        method: "POST",
+        headers: { host: hostHeader, "content-type": "application/json" },
+        raw: { url: "/openreceive/checkouts" },
+        body: { reference: "order-h" },
+      },
+      reply,
+    );
+    assert.equal(reply.state.statusCode, 400, `fastify: ${hostHeader}`);
+    assert.equal(JSON.parse(reply.state.body).code, "INVALID_REQUEST", `fastify: ${hostHeader}`);
+  }
+
+  // An ordinary host with a port, and an IPv6 literal, still serve.
+  for (const hostHeader of ["shop.example:8443", "[::1]:3000"]) {
+    const res = fakeExpressResponse();
+    await middleware(
+      {
+        ...fakeExpressRequest({ url: "/openreceive/checkouts", body: { reference: "order-ok" } }),
+        headers: { host: hostHeader, "content-type": "application/json" },
+      },
+      res,
+      () => {
+        throw new Error("must not fall through");
+      },
+    );
+    assert.equal(res.state.statusCode, 201, hostHeader);
+  }
+});
+
 test("fastify plugin serves its default prefix inside a prefixed register scope", async () => {
   const service = await newService();
   const { host } = testHost();
