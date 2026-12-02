@@ -302,38 +302,56 @@ export function createSqlPayments(
   // EXCEPT when the meta table itself does not exist: that is diagnosable as
   // "the migration never ran here", and saying so beats the raw driver error
   // the first payments query would raise a moment later.
+  // Only a completed read is remembered: a refusal (or a read that failed
+  // for another reason) is retried on the next call, so an app started before
+  // its migration ran recovers on the next request instead of needing a restart.
   let schemaVersionChecked: Promise<void> | undefined;
+  const checkSchemaVersion = async (): Promise<boolean> => {
+    let rows: readonly Record<string, unknown>[];
+    try {
+      rows = await adapter.query(
+        statement(`SELECT value FROM ${metaTable} WHERE ${key} = ? LIMIT 1`),
+        [SCHEMA_VERSION_META_KEY],
+      );
+    } catch (error) {
+      // Any other read failure (connection refused, permissions) keeps the
+      // silent pre-versioned behavior; the real query surfaces it.
+      if (!isMissingTableError(error, adapter.dialect)) return false;
+      throw new TypeError(
+        `The ${metaTable} table does not exist — the OpenReceive tables have not been migrated ` +
+          "in this database. Run `npx openreceive scaffold payments --orm <your orm>` and apply " +
+          "the emitted migration through your normal workflow (or execute " +
+          "paymentsSchemaSql(dialect) directly for bare drivers). " +
+          "https://openreceive.org/guides/storage.md",
+      );
+    }
+    const value = rows[0]?.value;
+    const stored =
+      typeof value === "string" || typeof value === "number" || typeof value === "bigint"
+        ? Number(value)
+        : undefined;
+    if (stored === undefined || !Number.isInteger(stored)) return true;
+    if (stored > OPENRECEIVE_PAYMENTS_SCHEMA_VERSION) {
+      throw new TypeError(
+        `${metaTable} reports openreceive schema version ${stored}, newer than this library's ` +
+          `${OPENRECEIVE_PAYMENTS_SCHEMA_VERSION}. Upgrade @openreceive/http before serving this database.`,
+      );
+    }
+    return true;
+  };
   const assertSupportedSchema = (): Promise<void> => {
-    schemaVersionChecked ??= (async () => {
-      let stored: number | undefined;
-      try {
-        const rows = await adapter.query(
-          statement(`SELECT value FROM ${metaTable} WHERE ${key} = ? LIMIT 1`),
-          [SCHEMA_VERSION_META_KEY],
-        );
-        const value = rows[0]?.value;
-        stored = value === undefined ? undefined : Number(asString(value, "value"));
-      } catch (error) {
-        // Any other read failure (connection refused, permissions) keeps the
-        // silent pre-versioned behavior; the real query surfaces it.
-        if (!isMissingTableError(error, adapter.dialect)) return;
-        throw new TypeError(
-          `The ${metaTable} table does not exist — the OpenReceive tables have not been migrated ` +
-            "in this database. Run `npx openreceive scaffold payments --orm <your orm>` and apply " +
-            "the emitted migration through your normal workflow (or execute " +
-            "paymentsSchemaSql(dialect) directly for bare drivers). " +
-            "https://openreceive.org/guides/storage.md",
-        );
-      }
-      if (stored === undefined || !Number.isInteger(stored)) return;
-      if (stored > OPENRECEIVE_PAYMENTS_SCHEMA_VERSION) {
-        throw new TypeError(
-          `${metaTable} reports openreceive schema version ${stored}, newer than this library's ` +
-            `${OPENRECEIVE_PAYMENTS_SCHEMA_VERSION}. Upgrade @openreceive/http before serving this database.`,
-        );
-      }
-    })();
-    return schemaVersionChecked;
+    if (schemaVersionChecked !== undefined) return schemaVersionChecked;
+    const check: Promise<void> = checkSchemaVersion().then(
+      (remember) => {
+        if (!remember && schemaVersionChecked === check) schemaVersionChecked = undefined;
+      },
+      (error: unknown) => {
+        if (schemaVersionChecked === check) schemaVersionChecked = undefined;
+        throw error;
+      },
+    );
+    schemaVersionChecked = check;
+    return check;
   };
 
   // Drivers report affected rows differently, so the gate reads its writes back.
