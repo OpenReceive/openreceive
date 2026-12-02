@@ -12,6 +12,7 @@ use OpenReceive\ConfigurationError;
 use OpenReceive\Host;
 use OpenReceive\Http\HttpTransport;
 use OpenReceive\Http\Psr18Transport;
+use OpenReceive\Http\StreamTransport;
 use OpenReceive\Kernel;
 use OpenReceive\Laravel\Cache\AppSharedCache;
 use OpenReceive\Laravel\Console\DoctorCommand;
@@ -197,12 +198,17 @@ final class OpenReceiveServiceProvider extends ServiceProvider
         return $env;
     }
 
-    /** Guzzle when the app ships it (Laravel does), the engine's stream transport otherwise. */
-    private static function httpTransport(): ?HttpTransport
+    /**
+     * Guzzle when the app ships it (Laravel does), the engine's stream transport otherwise.
+     * Psr18Transport bounds each request with its own timeout; the client's
+     * defaults are the same 10 s, so nothing it sends can wait forever.
+     */
+    public static function httpTransport(): ?HttpTransport
     {
         if (class_exists(\GuzzleHttp\Client::class) && class_exists(\Nyholm\Psr7\Factory\Psr17Factory::class)) {
             $factory = new \Nyholm\Psr7\Factory\Psr17Factory();
-            return new Psr18Transport(new \GuzzleHttp\Client(['http_errors' => false]), $factory, $factory);
+            $seconds = StreamTransport::DEFAULT_TIMEOUT_MS / 1000;
+            return new Psr18Transport(new \GuzzleHttp\Client(['http_errors' => false, 'timeout' => $seconds, 'connect_timeout' => $seconds]), $factory, $factory);
         }
         return null;
     }
