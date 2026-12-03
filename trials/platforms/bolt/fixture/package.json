@@ -12,7 +12,7 @@
     "@supabase/supabase-js": "2.112.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "react-router-dom": "7.18.4"
+    "react-router-dom": "7.18.7"
   },
   "devDependencies": {
     "@types/react": "19.2.14",
