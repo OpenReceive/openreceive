@@ -70,6 +70,6 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@nuxt/schema": "^4.7.0"
+    "@nuxt/schema": "^4.7.1"
   }
 }
