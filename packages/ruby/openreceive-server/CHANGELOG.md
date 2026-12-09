@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.9 - 2026-12-09
+
+Release with the complete 0.6.9 package family. No Ruby runtime changes
+from 0.6.8 in this gem.
+
 ## 0.6.8 - 2026-12-02
 
 - `Service#reconcile_payments` no longer reports an attempt absent when the

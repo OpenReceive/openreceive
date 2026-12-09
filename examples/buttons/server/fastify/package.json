@@ -1,6 +1,6 @@
 {
   "name": "@openreceive/example-buttons-fastify",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,13 +13,13 @@
     "@fastify/static": "^10.1.11",
     "@mantine/core": "^9.8.0",
     "@mantine/hooks": "^9.8.0",
-    "@openreceive/browser": "0.6.8",
-    "@openreceive/core": "0.6.8",
-    "@openreceive/fastify": "0.6.8",
-    "@openreceive/http": "0.6.8",
-    "@openreceive/node": "0.6.8",
-    "@openreceive/provider-data": "0.6.8",
-    "@openreceive/react": "0.6.8",
+    "@openreceive/browser": "0.6.9",
+    "@openreceive/core": "0.6.9",
+    "@openreceive/fastify": "0.6.9",
+    "@openreceive/http": "0.6.9",
+    "@openreceive/node": "0.6.9",
+    "@openreceive/provider-data": "0.6.9",
+    "@openreceive/react": "0.6.9",
     "@tabler/icons-react": "^3.50.0",
     "@vitejs/plugin-react": "^6.2.1",
     "fastify": "^5.12.6",
@@ -31,7 +31,7 @@
     "vite": "^8.3.8"
   },
   "devDependencies": {
-    "@openreceive/testkit": "0.6.8",
+    "@openreceive/testkit": "0.6.9",
     "typescript": "^6.0.3"
   }
 }

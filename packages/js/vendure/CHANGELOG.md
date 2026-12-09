@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.9 - 2026-12-09
+
+- No changes to the plugin's own code. Released with the complete 0.6.9
+  package family.
+
 ## 0.6.8 - 2026-12-02
 
 - No changes to the plugin's own code. Through `@openreceive/node` and

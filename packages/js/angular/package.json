@@ -1,6 +1,6 @@
 {
   "name": "@openreceive/angular",
-  "version": "0.6.8",
+  "version": "0.6.9",
   "description": "Angular component for Bitcoin Lightning checkout and optional USDT, USDC, SOL and ETH swaps.",
   "keywords": [
     "bitcoin",
@@ -26,8 +26,8 @@
   "module": "./dist/fesm2022/openreceive-angular.mjs",
   "types": "./dist/types/openreceive-angular.d.ts",
   "dependencies": {
-    "@openreceive/browser": "0.6.8",
-    "@openreceive/elements": "0.6.8"
+    "@openreceive/browser": "0.6.9",
+    "@openreceive/elements": "0.6.9"
   },
   "peerDependencies": {
     "@angular/core": ">=17.0.0"

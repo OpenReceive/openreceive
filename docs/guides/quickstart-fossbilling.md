@@ -31,9 +31,9 @@ routes, console commands and cron hook), and
 
 ```sh
 cd /var/www/fossbilling
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.8/openreceive-fossbilling-0.6.8.zip
-unzip -oq openreceive-fossbilling-0.6.8.zip
-rm openreceive-fossbilling-0.6.8.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.9/openreceive-fossbilling-0.6.9.zip
+unzip -oq openreceive-fossbilling-0.6.9.zip
+rm openreceive-fossbilling-0.6.9.zip
 chown -R www-data:www-data modules/Openreceive library/Payment/Adapter/OpenReceive
 sudo -u www-data php modules/Openreceive/activate.php
 ```
@@ -89,7 +89,7 @@ Run every command inside the container, in `/var/www/html`, as its web user
 `www-data`. Unpack the release there too:
 
 ```sh
-docker compose exec -T -u www-data fossbilling sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.8/openreceive-fossbilling-0.6.8.zip && unzip -oq openreceive-fossbilling-0.6.8.zip && rm openreceive-fossbilling-0.6.8.zip'
+docker compose exec -T -u www-data fossbilling sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.9/openreceive-fossbilling-0.6.9.zip && unzip -oq openreceive-fossbilling-0.6.9.zip && rm openreceive-fossbilling-0.6.9.zip'
 docker compose exec -T -u www-data fossbilling php modules/Openreceive/activate.php
 ```
 

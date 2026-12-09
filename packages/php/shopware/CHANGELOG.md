@@ -1,3 +1,7 @@
+# 0.6.9
+
+- No changes to the plugin's own code. Released with the complete 0.6.9 package family.
+
 # 0.6.8
 
 - Security: wallet events from the relay are checked against the wallet's signature before they are read, and an invoice for an amount other than the order's is refused.

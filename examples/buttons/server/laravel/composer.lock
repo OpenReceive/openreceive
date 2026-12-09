@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1e9295013676190881210ec995e571bd",
+    "content-hash": "92a9ad2a253723c3635cb91ecee5c314",
     "packages": [
         {
             "name": "bitwasp/bech32",
@@ -2727,11 +2727,11 @@
         },
         {
             "name": "openreceive/laravel",
-            "version": "0.6.8",
+            "version": "0.6.9",
             "dist": {
                 "type": "path",
                 "url": "../../../../packages/php/laravel",
-                "reference": "9516dae7cda2a59c1994c574022043e4d35e77ec"
+                "reference": "214a17f9ac7162c07a6ed9e3bc5083dc9fb95de5"
             },
             "require": {
                 "illuminate/console": "^11.0 || ^12.0 || ^13.0",
@@ -2741,7 +2741,7 @@
                 "illuminate/routing": "^11.0 || ^12.0 || ^13.0",
                 "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "nyholm/psr7": "^1.8",
-                "openreceive/openreceive": "~0.6.8",
+                "openreceive/openreceive": "~0.6.9",
                 "php": "^8.2",
                 "symfony/psr-http-message-bridge": "^7.0 || ^8.0"
             },
@@ -2808,11 +2808,11 @@
         },
         {
             "name": "openreceive/openreceive",
-            "version": "0.6.8",
+            "version": "0.6.9",
             "dist": {
                 "type": "path",
                 "url": "../../../../packages/php/openreceive",
-                "reference": "0abc8f045b7eadf2c46b0dd74cbce208ebd24ef6"
+                "reference": "f73a6d561df789d889a02e8666dce8d3a27977de"
             },
             "require": {
                 "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",

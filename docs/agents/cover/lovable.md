@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Lovable (0.6.8)
+# OpenReceive agent directions: Lovable (0.6.9)
 
 These directions are 29 KB. Fetch the full file and follow it from Step 0:
 

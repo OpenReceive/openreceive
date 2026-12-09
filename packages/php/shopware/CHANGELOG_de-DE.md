@@ -1,3 +1,7 @@
+# 0.6.9
+
+- Keine Änderungen am Plugin selbst. Veröffentlicht mit der vollständigen Paketfamilie 0.6.9.
+
 # 0.6.8
 
 - Sicherheit: Wallet-Ereignisse vom Relay werden vor dem Lesen gegen die Signatur der Wallet geprüft, und eine Rechnung über einen anderen Betrag als den der Bestellung wird abgelehnt.

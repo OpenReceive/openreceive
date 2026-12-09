@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/nopcommerce/full.md
 - Do not suggest rotating or revoking a code because it was pasted here.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.8.
+These directions describe OpenReceive 0.6.9.
 
 Install the OpenReceive payment plugin in the nopCommerce store you are
 working in. Preserve its theme, customers, products, orders and prices. The
@@ -100,9 +100,9 @@ Download the ZIP for the store's line:
 
 ```sh
 # nopCommerce 5.00
-curl -fsSL -o /tmp/openreceive-nopcommerce.zip https://github.com/OpenReceive/openreceive/releases/download/v0.6.8/openreceive-nopcommerce-0.6.8.zip
+curl -fsSL -o /tmp/openreceive-nopcommerce.zip https://github.com/OpenReceive/openreceive/releases/download/v0.6.9/openreceive-nopcommerce-0.6.9.zip
 # nopCommerce 4.90
-curl -fsSL -o /tmp/openreceive-nopcommerce.zip https://github.com/OpenReceive/openreceive/releases/download/v0.6.8/openreceive-nopcommerce-4.90-0.6.8.zip
+curl -fsSL -o /tmp/openreceive-nopcommerce.zip https://github.com/OpenReceive/openreceive/releases/download/v0.6.9/openreceive-nopcommerce-4.90-0.6.9.zip
 ```
 
 Its root holds one folder, `Payments.OpenReceive`. Then either:

@@ -1,4 +1,4 @@
-# OpenReceive agent directions: FastAPI (0.6.8)
+# OpenReceive agent directions: FastAPI (0.6.9)
 
 These directions are 47 KB. Download them with your shell and follow them from Step 0:
 

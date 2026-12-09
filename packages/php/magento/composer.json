@@ -14,7 +14,7 @@
     "ext-sodium": "*",
     "ext-gmp": "*",
     "nyholm/psr7": "^1.8",
-    "openreceive/openreceive": "~0.6.8"
+    "openreceive/openreceive": "~0.6.9"
   },
   "require-dev": {
     "brianhenryie/strauss": "^0.32",
@@ -35,7 +35,7 @@
       "options": {
         "symlink": false,
         "versions": {
-          "openreceive/openreceive": "0.6.8"
+          "openreceive/openreceive": "0.6.9"
         }
       }
     }
