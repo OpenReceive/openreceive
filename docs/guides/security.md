@@ -23,6 +23,14 @@ secret handling, pricing, and any custom repository.
   request carries an order id, never a price. Your
   [`authorize`](api-reference.md#the-authorize-context) policy runs on every
   order-scoped route. See [Authorization](authorization.md).
+- Keep an order's price fixed while it can be paid. An invoice is made for
+  what `amountFor` answered at that moment, and it stays payable in the wallet
+  until it expires, 10 minutes later. `onPaid` runs when that invoice is paid,
+  whatever the order costs by then. If a buyer can change an order after its
+  checkout has started (a cart that can still be edited, an order they can
+  resume), give the changed order a new reference, or refuse the change while
+  the order has a pending attempt. Otherwise a buyer can pay the earlier,
+  cheaper invoice for the changed order.
 - The attempt row is committed before the invoice is shown. Concurrent creates
   for the same order run one at a time. A custom `PaymentRepository` must keep
   that guarantee.

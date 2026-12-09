@@ -59,6 +59,7 @@ final class EddGateway
         if (!wp_verify_nonce($purchase['gateway_nonce'] ?? '', 'edd-gateway')) {
             wp_die(esc_html__('Nonce verification has failed', 'openreceive'), esc_html__('Error', 'openreceive'), ['response' => 403]);
         }
+        $purchase = self::keepInvoicedOrder($purchase);
         $order = edd_insert_payment([
             'price' => $purchase['price'],
             'date' => $purchase['date'],
@@ -80,6 +81,38 @@ final class EddGateway
         edd_empty_cart();
         // The purchase confirmation page shows the checkout for this pending order.
         edd_send_to_success_page();
+    }
+
+    /**
+     * Easy Digital Downloads rebuilds a resumed order ("Complete Purchase" in
+     * the purchase history) from the cart: new items, new total, same order.
+     * An invoice already made for that order stays payable in the wallet for
+     * what the order cost before. So an order that has one is rebuilt only at
+     * the total its invoices were made for; at any other total it is left as
+     * it is, and this purchase becomes a new order.
+     *
+     * @param array<string, mixed> $purchase EDD's purchase data
+     * @return array<string, mixed>
+     */
+    private static function keepInvoicedOrder(array $purchase): array
+    {
+        $resumed = absint(EDD()->session->get('edd_resume_payment'));
+        if ($resumed < 1) { return $purchase; }
+        $price = EddOrderHost::price($purchase['price'] ?? 0, (string) edd_get_currency());
+        try {
+            $rebuild = true;
+            foreach (EddOrderHost::openAttempts($resumed) as $attempt) { $rebuild = $rebuild && PaidPrice::is(PaidPrice::ofCheckout($attempt->checkout), $price); }
+        } catch (\Throwable) {
+            // Its invoices cannot be read, so they cannot be ruled out.
+            $rebuild = false;
+        }
+        if ($rebuild) { return $purchase; }
+        EDD()->session->set('edd_resume_payment', null);
+        // The resumed order's key came with the purchase; a new order takes its own,
+        // and the confirmation page finds the order by the key in the purchase session.
+        $purchase['purchase_key'] = edd_generate_order_payment_key((string) ($purchase['user_email'] ?? ''));
+        edd_set_purchase_session(array_diff_key($purchase, ['gateway_nonce' => true]));
+        return $purchase;
     }
 
     /** EDD's purchase confirmation page, or its receipt page: both show the order's receipt. */
@@ -136,6 +169,11 @@ final class EddGateway
     public static function receipt($order): void
     {
         if (!$order instanceof \EDD\Orders\Order || $order->gateway !== self::ID || $order->status !== 'pending') { return; }
+        if (EddOrderHost::paidAtOtherTotal((int) $order->id)) {
+            // The payment is recorded and the order is not paid: a checkout here would only show "paid".
+            echo '<p class="openreceive-edd-checkout">' . esc_html__('A payment arrived for this order, but for a different total than the order has now. Please contact the shop, which can see the payment.', 'openreceive') . '</p>';
+            return;
+        }
         $reference = EddOrderHost::reference((int) $order->id);
         $hash = '';
         $rail = 'swap';

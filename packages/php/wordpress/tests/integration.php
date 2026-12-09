@@ -213,5 +213,56 @@ $repo->markPaidOnce($checkout['payment_hash'], time(), null, [$host, 'onPaid']);
 $check(wc_get_order($recovery->get_id())->needs_payment(), 'interrupted completion setup');
 OrderHost::repair();
 $check(wc_get_order($recovery->get_id())->is_paid(), 'interrupted completion repaired');
+
+// A merchant, or another plugin, changes a pending order after its invoice was
+// made, and the customer pays that invoice. It was made for another total, so
+// it does not pay the order: the order stays unpaid and a note says what
+// arrived.
+$edited = $makeOrder();
+$editedRef = (string) $edited->get_id();
+$was = $edited->get_total() . ' ' . $edited->get_currency();
+$checkout = Plugin::engine()->service()->createCheckout(['reference' => $editedRef, 'amount' => $host->amountFor($editedRef)]);
+$repo->commitAttempt($editedRef, $checkout['payment_hash'], $checkout);
+$edited->add_product(wc_get_product($productId), 3);
+$edited->calculate_totals();
+$edited->save();
+$now = wc_get_order($edited->get_id())->get_total() . ' ' . $edited->get_currency();
+$check($now !== $was, 'the edit changed the order total');
+$editedStock = wc_get_product($productId)->get_stock_quantity();
+$wallet->settleInvoice($checkout['payment_hash']);
+$scan(); OrderHost::repair(); $scan(); OrderHost::repair();
+$unpaid = wc_get_order($edited->get_id());
+$check($unpaid->needs_payment() && !$unpaid->is_paid(), 'an invoice made for another total does not pay the order: ' . $unpaid->get_status());
+$check($repo->findByPaymentHash($checkout['payment_hash'])->status === 'settled', 'the payment itself is recorded');
+$check($unpaid->get_meta('_openreceive_paid_price') === $was, 'the order carries what the paid invoice was made for: ' . $unpaid->get_meta('_openreceive_paid_price'));
+$check($unpaid->get_meta('_openreceive_completion_pending') === '', 'no completion marker is left on the order');
+$check($unpaid->get_transaction_id() === '', 'the order has no transaction id');
+$check(wc_get_product($productId)->get_stock_quantity() === $editedStock, 'stock is not reduced');
+$told = array_filter(wc_get_order_notes(['order_id' => $unpaid->get_id()]), static fn ($note): bool => str_contains((string) $note->content, "its invoice was made for {$was} and the order now costs {$now}"));
+$check(count($told) === 1, 'the merchant is told once what arrived and what the order costs');
+ob_start(); $gateway->receipt_page($unpaid->get_id()); $notice = ob_get_clean();
+$check(str_contains($notice, 'for a different total') && !str_contains($notice, '<openreceive-checkout'), 'the pay page says so and shows no checkout');
+
+// An order whose payment settled before the price was written on it (an earlier
+// plugin version, completion still pending): the attempt's own price is read.
+$earlier = $makeOrder();
+$earlierRef = (string) $earlier->get_id();
+$checkout = Plugin::engine()->service()->createCheckout(['reference' => $earlierRef, 'amount' => $host->amountFor($earlierRef)]);
+$repo->commitAttempt($earlierRef, $checkout['payment_hash'], $checkout);
+$repo->markPaidOnce($checkout['payment_hash'], time(), null, [$host, 'onPaid']);
+$earlier = wc_get_order($earlier->get_id());
+$earlier->delete_meta_data('_openreceive_paid_price');
+$earlier->save_meta_data();
+OrderHost::repair();
+$check(wc_get_order($earlier->get_id())->is_paid(), 'an order with no recorded price is completed by its attempt\'s price');
+
+// A swap's invoice is made for the order's price as well, so a swap pays the order.
+$swapped = $makeOrder();
+$swappedRef = (string) $swapped->get_id();
+$swapAttempt = Plugin::engine()->service()->createSwap(['reference' => $swappedRef, 'amount' => $host->amountFor($swappedRef), 'pay_in_asset' => 'USDT_TRON']);
+$repo->commitAttempt($swappedRef, $swapAttempt['checkout']['payment_hash'], $swapAttempt['checkout'], $swapAttempt['swap_data']);
+$wallet->settleInvoice($swapAttempt['checkout']['payment_hash']);
+$scan();
+$check(wc_get_order($swapped->get_id())->is_paid(), 'an order paid through a swap is completed');
 $check(is_wp_error($gateway->process_refund($order->get_id())), 'merchant refunds are manual');
 echo "WordPress integration: {$checks} checks passed.\n";

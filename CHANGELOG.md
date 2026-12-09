@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **WordPress: an order is completed only by a payment made for what it costs
+  now.** Easy Digital Downloads rebuilds a pending order that a customer
+  resumes from their purchase history ("Complete Purchase") from the cart they
+  then check out: new items, new total, same order. The invoice made for the
+  first cart stayed payable, and the plugin completed the order when any of
+  its invoices was paid, so a signed-in customer could check out a cheap
+  download, resume the order with expensive ones and pay the first invoice.
+  The plugin now writes the price each paid invoice was made for on the order
+  and completes the order only if it still costs that. Otherwise the payment
+  is recorded, the order stays unpaid, and an order note tells the merchant
+  what arrived and what the order costs. An Easy Digital Downloads order that
+  has an invoice is also no longer rebuilt at another total: the changed cart
+  becomes a new order. WooCommerce starts a new order when the cart changes,
+  so no customer could do this there, but the same check now covers a pending
+  WooCommerce order that a merchant or another plugin changes while its
+  invoice is open. Affects Easy Digital Downloads shops on 0.4.28 through
+  0.6.8. To review past orders: an affected order has the Easy Digital
+  Downloads note "Payment recovery processed" and a wallet payment, found by
+  the payment hash in the order's transaction id, for less than the order's
+  total.
+
+### Documentation
+
+- The [Security](docs/guides/security.md) guide states the rule for every
+  host: keep an order's price fixed while it can be paid, and give a changed
+  order a new reference.
+
 ## 0.6.8 - 2026-12-02
 
 ### Security

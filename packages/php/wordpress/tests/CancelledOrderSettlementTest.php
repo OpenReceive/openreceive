@@ -89,6 +89,56 @@ final class CancelledOrderSettlementTest extends TestCase
         self::assertStringContainsString('Settlement order is missing.', (string) $result['warning']);
     }
 
+    public function testAWooCommerceOrderIsCompletedByTheInvoiceMadeForItsTotal(): void
+    {
+        $result = self::$results['wooPaid'];
+        self::assertSame('processing', $result['order_status']);
+        self::assertSame(1, $result['payment_complete_calls']);
+        self::assertSame('7.00 USD', $result['paid_price'], 'the price the invoice was made for is written on the order');
+        self::assertSame([], $result['notes']);
+    }
+
+    public function testAWooCommerceOrderWhoseTotalChangedIsNotCompletedByItsEarlierInvoice(): void
+    {
+        $result = self::$results['wooTotalChanged'];
+        self::assertSame('settled', $result['row'], 'the wallet truth is recorded');
+        self::assertSame('pending', $result['order_status'], 'a 7.00 invoice does not pay a 507.00 order');
+        self::assertSame(0, $result['payment_complete_calls']);
+        self::assertNull($result['marker'], 'no marker is left for repair to complete the order with later');
+        self::assertSame('yes', $result['flag']);
+        self::assertSame('7.00 USD', $result['paid_price']);
+        self::assertCount(1, $result['notes'], 'the merchant is told once, across two passes');
+        self::assertStringContainsString('its invoice was made for 7.00 USD and the order now costs 507.00 USD', $result['notes'][0]);
+    }
+
+    public function testAnOrderWhosePaidPriceCannotBeReadIsNotCompletedOnTrust(): void
+    {
+        $result = self::$results['wooNoReadablePaidPrice'];
+        self::assertSame('pending', $result['order_status']);
+        self::assertSame(0, $result['payment_complete_calls']);
+        self::assertStringContainsString('its invoice was made for an unknown amount', $result['notes'][0] ?? '');
+    }
+
+    public function testAnEddOrderIsCompletedByTheInvoiceMadeForItsTotal(): void
+    {
+        $result = self::$results['eddPaid'];
+        self::assertSame('complete', $result['order_status']);
+        self::assertSame('7.00 USD', $result['paid_price']);
+        self::assertCount(1, $result['notes']);
+        self::assertStringStartsWith('OpenReceive Lightning payment ', $result['notes'][0]);
+    }
+
+    public function testAnEddOrderRebuiltAtAnotherTotalIsNotCompletedByItsEarlierInvoice(): void
+    {
+        $result = self::$results['eddTotalChanged'];
+        self::assertSame('settled', $result['row']);
+        self::assertSame('pending', $result['order_status'], 'a 7.00 invoice does not pay a 507.00 order');
+        self::assertNull($result['marker']);
+        self::assertSame('yes', $result['flag']);
+        self::assertCount(1, $result['notes'], 'the merchant is told once, across two passes');
+        self::assertStringContainsString('its invoice was made for 7.00 USD and the order now costs 507.00 USD', $result['notes'][0]);
+    }
+
     public function testAnEddRepairStillReachesARecoverableOrderBehindFiftyStuckMarkers(): void
     {
         $result = self::$results['eddStuckMarkersAheadOfARecoverableOrder'];

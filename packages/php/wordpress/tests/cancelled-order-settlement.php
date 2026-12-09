@@ -126,6 +126,7 @@ namespace EDD\Orders {
 
 namespace {
     use Nyholm\Psr7\Factory\Psr17Factory;
+    use OpenReceive\Rates\StaticPriceProvider;
     use OpenReceive\Server\Engine;
     use OpenReceive\Server\Service;
     use OpenReceive\Storage\PaymentsSchema;
@@ -155,9 +156,10 @@ namespace {
             $clock = fn (): int => $this->now;
             $this->wallet = new FakeWallet($clock);
             $db = new PdoConnection(new \PDO('sqlite::memory:'));
-            PaymentsSchema::migrate($db);
-            $this->repository = new SqlPaymentRepository($db, $clock);
-            $service = new Service($this->wallet, false, [], ['USD'], $clock);
+            // The plugin's own table names: the hosts read the paid attempt by them.
+            PaymentsSchema::migrate($db, 'wp_openreceive_payments', 'wp_openreceive_meta');
+            $this->repository = new SqlPaymentRepository($db, $clock, 'wp_openreceive_payments', 'wp_openreceive_meta');
+            $service = new Service($this->wallet, new StaticPriceProvider(), [], ['USD'], $clock);
             $logs = &$this->logs;
             $logger = new class ($logs) extends AbstractLogger {
                 /** @param list<string> $lines */
@@ -167,10 +169,12 @@ namespace {
             $this->engine = new Engine(new StoreHost(), $this->repository, $service, true, false, null, null, $logger, '/openreceive/v1', new Psr17Factory());
         }
 
-        /** @return array<string, mixed> the committed checkout */
+        /** @return array<string, mixed> the committed checkout, for what the store says the order costs */
         public function mint(string $reference): array
         {
-            $checkout = $this->engine->service()->createCheckout(['reference' => $reference, 'amount' => ['sats' => 100]]);
+            $price = (new StoreHost())->amountFor($reference);
+            unset($price['description']);
+            $checkout = $this->engine->service()->createCheckout(['reference' => $reference, 'amount' => $price]);
             $this->repository->commitAttempt($reference, $checkout['payment_hash'], $checkout);
             return $checkout;
         }
@@ -320,7 +324,89 @@ namespace {
         return ['stuck_markers' => count(array_filter(Store::$eddMeta, static fn (array $meta): bool => ($meta['_openreceive_completion_pending'] ?? '') === 'yes')), 'recoverable_status' => $order->status];
     }
 
-    $scenarios = ['wooCancelled', 'wooCancelledThenReopened', 'wooDeleted', 'eddRevoked', 'eddDeleted', 'eddStuckMarkersAheadOfARecoverableOrder'];
+    /** A WooCommerce order paid by the invoice made for its total. */
+    function wooPaid(): array
+    {
+        $shop = new Shop();
+        $order = Store::$wc[1] = new WC_Order(1, 'pending');
+        $invoice = $shop->mint('1');
+        $shop->pay($invoice['payment_hash']);
+        $shop->pass();
+        return ['order_status' => $order->status, 'payment_complete_calls' => count($order->completions), 'paid_price' => $order->meta['_openreceive_paid_price'] ?? null, 'notes' => $order->notes];
+    }
+
+    /** A WooCommerce order's total changes after its invoice is made, then the invoice settles. */
+    function wooTotalChanged(): array
+    {
+        $shop = new Shop();
+        $order = Store::$wc[1] = new WC_Order(1, 'pending');
+        $invoice = $shop->mint('1');
+        $order->total = '507.00';
+        $shop->pay($invoice['payment_hash']);
+        $shop->pass();
+        $shop->pass();
+        return [
+            'row' => $shop->status($invoice['payment_hash']),
+            'order_status' => $order->status,
+            'payment_complete_calls' => count($order->completions),
+            'marker' => $order->meta['_openreceive_completion_pending'] ?? null,
+            'flag' => $order->meta['_openreceive_paid_other_total'] ?? null,
+            'paid_price' => $order->meta['_openreceive_paid_price'] ?? null,
+            'notes' => $order->notes,
+        ];
+    }
+
+    /**
+     * The order carries no paid price, and here its attempt cannot be read
+     * either (this wpdb stand-in answers no payments query): the order is not
+     * completed on trust. integration.php runs the readable case on real tables.
+     */
+    function wooNoReadablePaidPrice(): array
+    {
+        $shop = new Shop();
+        $order = Store::$wc[1] = new WC_Order(1, 'pending');
+        $invoice = $shop->mint('1');
+        $shop->repository->markPaidOnce($invoice['payment_hash'], $shop->now, null, [new StoreHost(), 'onPaid']);
+        unset($order->meta['_openreceive_paid_price']);
+        StoreHost::repair();
+        return ['order_status' => $order->status, 'payment_complete_calls' => count($order->completions), 'notes' => $order->notes];
+    }
+
+    /** An Easy Digital Downloads order paid by the invoice made for its total. */
+    function eddPaid(): array
+    {
+        $shop = new Shop();
+        $order = Store::$edd[1] = new \EDD\Orders\Order(1, 'pending');
+        $invoice = $shop->mint(EddOrderHost::reference(1));
+        $shop->pay($invoice['payment_hash']);
+        $shop->pass();
+        return ['order_status' => $order->status, 'paid_price' => Store::$eddMeta[1]['_openreceive_paid_price'] ?? null, 'notes' => Store::$eddNotes[1] ?? []];
+    }
+
+    /**
+     * Easy Digital Downloads rebuilds a resumed order at a higher total after
+     * its invoice is made, then the first invoice settles.
+     */
+    function eddTotalChanged(): array
+    {
+        $shop = new Shop();
+        $order = Store::$edd[1] = new \EDD\Orders\Order(1, 'pending');
+        $invoice = $shop->mint(EddOrderHost::reference(1));
+        $order->total = '507.000000000';
+        $shop->pay($invoice['payment_hash']);
+        $shop->pass();
+        $shop->pass();
+        return [
+            'row' => $shop->status($invoice['payment_hash']),
+            'order_status' => $order->status,
+            'marker' => Store::$eddMeta[1]['_openreceive_completion_pending'] ?? null,
+            'flag' => Store::$eddMeta[1]['_openreceive_paid_other_total'] ?? null,
+            'paid_price' => Store::$eddMeta[1]['_openreceive_paid_price'] ?? null,
+            'notes' => Store::$eddNotes[1] ?? [],
+        ];
+    }
+
+    $scenarios = ['wooCancelled', 'wooCancelledThenReopened', 'wooDeleted', 'eddRevoked', 'eddDeleted', 'eddStuckMarkersAheadOfARecoverableOrder', 'wooPaid', 'wooTotalChanged', 'wooNoReadablePaidPrice', 'eddPaid', 'eddTotalChanged'];
     $results = [];
     foreach ($scenarios as $scenario) { $results[$scenario] = $scenario(); }
     echo json_encode($results, JSON_THROW_ON_ERROR), "\n";

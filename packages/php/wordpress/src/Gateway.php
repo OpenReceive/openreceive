@@ -134,6 +134,11 @@ final class Gateway extends \WC_Payment_Gateway
     {
         $order = OrderHost::order((string) $order_id);
         if (!$order) { return; }
+        if (OrderHost::paidAtOtherTotal($order)) {
+            // The payment is recorded and the order is not paid: a checkout here would only show "paid".
+            echo '<p>' . esc_html__('A payment arrived for this order, but for a different total than the order has now. Please contact the shop, which can see the payment.', 'openreceive') . '</p>';
+            return;
+        }
         $hash = '';
         $rail = 'swap';
         try {

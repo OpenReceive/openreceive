@@ -456,7 +456,7 @@
       "slug": "security",
       "title": "Security",
       "category": "security",
-      "bytes": 4408
+      "bytes": 4986
     },
     {
       "path": "/guides/provider-registry",
@@ -1087,7 +1087,7 @@
       "slug": "wordpress",
       "title": "OpenReceive for WordPress + WooCommerce",
       "category": "woocommerce",
-      "bytes": 3846,
+      "bytes": 4509,
       "assets_base": "/assets/"
     },
     {

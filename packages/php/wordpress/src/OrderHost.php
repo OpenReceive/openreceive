@@ -8,8 +8,17 @@ use OpenReceive\Hosts\AfterPaid;
 use OpenReceive\PaymentSettlement;
 use OpenReceive\Server\AuthorizeContext;
 
+/**
+ * WooCommerce orders; the reference is the order's id. A completion marker
+ * commits with the settled row, then WooCommerce completes the payment once
+ * that has committed, and only when the paid invoice was made for what the
+ * order costs then.
+ */
 final class OrderHost implements Host, AfterPaid
 {
+    /** Order meta: a payment arrived whose invoice was made for another total than the order then had. */
+    public const OTHER_TOTAL = '_openreceive_paid_other_total';
+
     public static function order(string $reference): ?\WC_Order
     {
         if (!preg_match('/\A[1-9][0-9]*\z/', $reference) || (string) (int) $reference !== $reference) { return null; }
@@ -53,6 +62,7 @@ final class OrderHost implements Host, AfterPaid
         if (!$order) { throw new \RuntimeException('Settlement order is missing.'); }
         $order->update_meta_data('_openreceive_payment_hash', $settlement->paymentHash);
         $order->update_meta_data('_openreceive_settled_at', $settlement->paidAt);
+        $order->update_meta_data(PaidPrice::META, PaidPrice::of($settlement));
         // This marker commits in the same wpdb transaction as the settled row.
         $order->update_meta_data('_openreceive_completion_pending', 'yes');
         $order->save_meta_data();
@@ -75,6 +85,13 @@ final class OrderHost implements Host, AfterPaid
             if (!$order || $order->get_meta('_openreceive_completion_pending') !== 'yes') { return; }
             $hash = (string) $order->get_meta('_openreceive_payment_hash');
             if ($order->needs_payment()) {
+                // A merchant or another plugin can change a pending order after its invoice was made.
+                $paid = (string) $order->get_meta(PaidPrice::META);
+                if ($paid === '') { $paid = PaidPrice::ofAttempt($hash); }
+                if (!PaidPrice::is($paid, (new self())->amountFor((string) $id))) {
+                    self::noteOtherTotal($order, $hash, PaidPrice::label($paid));
+                    return;
+                }
                 $order->payment_complete($hash);
             }
             // A cancelled/refunded order is an operator decision: never reopen it.
@@ -95,6 +112,26 @@ final class OrderHost implements Host, AfterPaid
         $order->add_order_note(sprintf(__('A Lightning payment arrived while this order was %1$s. OpenReceive left the order as it is. The money is in your wallet: reinstate the order or refund the customer. Payment %2$s', 'openreceive'), $order->get_status(), $hash));
         $order->update_meta_data('_openreceive_unclaimed_noted', 'yes');
         $order->save_meta_data();
+    }
+
+    /**
+     * The invoice that was paid was made for another total than the order has
+     * now. The order stays unpaid and keeps no completion marker, so nothing
+     * completes it later; the note is what tells the merchant. Once per order.
+     */
+    private static function noteOtherTotal(\WC_Order $order, string $hash, string $paid): void
+    {
+        /* translators: 1: what the paid invoice was made for, 2: what the order costs now, 3: the Lightning payment hash */
+        $order->add_order_note(sprintf(__('A Lightning payment arrived for this order, but its invoice was made for %1$s and the order now costs %2$s. OpenReceive left the order unpaid. The money is in your wallet: settle the difference with the customer and complete the order, or refund the payment. Payment %3$s', 'openreceive'), $paid, $order->get_total() . ' ' . $order->get_currency(), $hash));
+        $order->update_meta_data(self::OTHER_TOTAL, 'yes');
+        $order->delete_meta_data('_openreceive_completion_pending');
+        $order->save_meta_data();
+    }
+
+    /** Whether a payment arrived for the order that was made for another total (see noteOtherTotal). */
+    public static function paidAtOtherTotal(\WC_Order $order): bool
+    {
+        return $order->get_meta(self::OTHER_TOTAL) === 'yes';
     }
 
     public static function repair(): void

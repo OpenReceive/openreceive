@@ -7,16 +7,20 @@ use OpenReceive\Host;
 use OpenReceive\Hosts\AfterPaid;
 use OpenReceive\PaymentSettlement;
 use OpenReceive\Server\AuthorizeContext;
+use OpenReceive\Storage\PaymentRecord;
 
 /**
  * Easy Digital Downloads orders. Their references carry a prefix, edd-<order
  * id>, so they never meet a WooCommerce order id on a site that runs both.
  * Settlement follows the WooCommerce host: a completion marker commits with
- * the settled row, then EDD completes the order once that has committed.
+ * the settled row, then EDD completes the order once that has committed, and
+ * only when the paid invoice was made for what the order costs then.
  */
 final class EddOrderHost implements Host, AfterPaid
 {
     public const PREFIX = 'edd-';
+    /** Order meta: a payment arrived whose invoice was made for another total than the order then had. */
+    public const OTHER_TOTAL = '_openreceive_paid_other_total';
 
     public static function reference(int $orderId): string { return self::PREFIX . $orderId; }
 
@@ -49,10 +53,35 @@ final class EddOrderHost implements Host, AfterPaid
     {
         $order = self::order($reference);
         if (!$order || $order->status !== 'pending' || (float) $order->total <= 0) { return null; }
-        $decimals = function_exists('edd_currency_decimal_filter') ? (int) edd_currency_decimal_filter(2, $order->currency) : 2;
         // translators: %s is the store's order number.
         $description = sprintf(__('Order #%s', 'openreceive'), $order->get_number());
-        return ['currency' => strtoupper((string) $order->currency), 'value' => number_format((float) $order->total, $decimals, '.', ''), 'description' => $description];
+        return [...self::price($order->total, (string) $order->currency), 'description' => $description];
+    }
+
+    /**
+     * A total as the checkout is asked for it, in the currency's own decimals.
+     *
+     * @return array{currency: string, value: string}
+     */
+    public static function price(mixed $total, string $currency): array
+    {
+        $decimals = function_exists('edd_currency_decimal_filter') ? (int) edd_currency_decimal_filter(2, $currency) : 2;
+        return ['currency' => strtoupper($currency), 'value' => number_format((float) $total, $decimals, '.', '')];
+    }
+
+    /**
+     * The order's attempts that are neither expired nor failed: a payment for
+     * one may still arrive, or already has. Each invoice was made for what the
+     * order cost then.
+     *
+     * @return list<PaymentRecord>
+     */
+    public static function openAttempts(int $orderId): array
+    {
+        return array_values(array_filter(
+            Plugin::repository()->listForReference(self::reference($orderId)),
+            static fn (PaymentRecord $attempt): bool => !in_array($attempt->status, ['expired', 'failed'], true)
+        ));
     }
 
     public function onPaid(PaymentSettlement $settlement): void
@@ -62,6 +91,7 @@ final class EddOrderHost implements Host, AfterPaid
         $id = (int) $order->id;
         edd_update_order_meta($id, '_openreceive_payment_hash', $settlement->paymentHash);
         edd_update_order_meta($id, '_openreceive_settled_at', $settlement->paidAt);
+        edd_update_order_meta($id, PaidPrice::META, PaidPrice::of($settlement));
         // This marker commits in the same wpdb transaction as the settled row.
         edd_update_order_meta($id, '_openreceive_completion_pending', 'yes');
     }
@@ -84,6 +114,14 @@ final class EddOrderHost implements Host, AfterPaid
             if (!$order || edd_get_order_meta($id, '_openreceive_completion_pending', true) !== 'yes') { return; }
             $hash = (string) edd_get_order_meta($id, '_openreceive_payment_hash', true);
             if ($order->status === 'pending') {
+                // Easy Digital Downloads rebuilds a resumed order from the cart, so the
+                // order may cost more now than when this invoice was made.
+                $paid = (string) edd_get_order_meta($id, PaidPrice::META, true);
+                if ($paid === '') { $paid = PaidPrice::ofAttempt($hash); }
+                if (!PaidPrice::is($paid, (new self())->amountFor(self::reference($id)))) {
+                    self::noteOtherTotal($order, $hash, PaidPrice::label($paid));
+                    return;
+                }
                 // Completing the order sends EDD's receipt and opens the downloads.
                 edd_update_order_status($id, 'complete');
                 edd_set_payment_transaction_id($id, $hash);
@@ -106,6 +144,27 @@ final class EddOrderHost implements Host, AfterPaid
         /* translators: 1: the order's status, 2: the Lightning payment hash */
         edd_insert_payment_note($id, sprintf(__('A Lightning payment arrived while this order was %1$s. OpenReceive left the order as it is. The money is in your wallet: reinstate the order or refund the customer. Payment %2$s', 'openreceive'), $status, $hash));
         edd_update_order_meta($id, '_openreceive_unclaimed_noted', 'yes');
+    }
+
+    /**
+     * The invoice that was paid was made for another total than the order has
+     * now. The order stays unpaid and keeps no completion marker, so nothing
+     * completes it later; the note is what tells the merchant. Once per order.
+     */
+    private static function noteOtherTotal(\EDD\Orders\Order $order, string $hash, string $paid): void
+    {
+        $id = (int) $order->id;
+        $now = self::price($order->total, (string) $order->currency);
+        /* translators: 1: what the paid invoice was made for, 2: what the order costs now, 3: the Lightning payment hash */
+        edd_insert_payment_note($id, sprintf(__('A Lightning payment arrived for this order, but its invoice was made for %1$s and the order now costs %2$s. OpenReceive left the order unpaid. The money is in your wallet: settle the difference with the customer and complete the order, or refund the payment. Payment %3$s', 'openreceive'), $paid, $now['value'] . ' ' . $now['currency'], $hash));
+        edd_update_order_meta($id, self::OTHER_TOTAL, 'yes');
+        edd_delete_order_meta($id, '_openreceive_completion_pending');
+    }
+
+    /** Whether a payment arrived for the order that was made for another total (see noteOtherTotal). */
+    public static function paidAtOtherTotal(int $orderId): bool
+    {
+        return edd_get_order_meta($orderId, self::OTHER_TOTAL, true) === 'yes';
     }
 
     public static function repair(): void

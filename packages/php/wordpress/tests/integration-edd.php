@@ -143,5 +143,86 @@ $check(edd_get_order($revokedId)->status === 'revoked', 'a revoked order is neve
 $revokedNotes = array_map(static fn ($note): string => (string) $note->content, edd_get_notes(['object_id' => $revokedId, 'object_type' => 'order']));
 $check(count(array_filter($revokedNotes, static fn (string $note): bool => str_contains($note, 'refund the customer'))) === 1, 'the merchant is told once that money arrived on a revoked order');
 
+// Easy Digital Downloads rebuilds a resumed order from the cart: new items, new
+// total, same order. The invoice made before stays payable in the wallet, and it
+// was made for the earlier total, so it does not complete the rebuilt order.
+$mint = static function (string $reference) use ($host, $repo): string {
+    $checkout = Plugin::engine()->service()->createCheckout(['reference' => $reference, 'amount' => $host->amountFor($reference)]);
+    $repo->commitAttempt($reference, $checkout['payment_hash'], $checkout);
+    return $checkout['payment_hash'];
+};
+$notes = static fn (int $id): array => array_map(static fn ($note): string => (string) $note->content, edd_get_notes(['object_id' => $id, 'object_type' => 'order', 'number' => 100]));
+$rebuiltId = $makeOrder();
+$rebuiltRef = EddOrderHost::reference($rebuiltId);
+$firstInvoice = $mint($rebuiltRef);
+edd_update_order($rebuiltId, ['subtotal' => 507.0, 'total' => 507.0]);
+$check($host->amountFor($rebuiltRef)['value'] === '507.00', 'the order costs 507.00 after it is rebuilt');
+Plugin::engine()->service()->nwcClient()->settleInvoice($firstInvoice);
+$scan(); StoreHost::repair(); $scan(); StoreHost::repair();
+$rebuilt = edd_get_order($rebuiltId);
+$check($rebuilt->status === 'pending', 'an invoice made for 7.00 does not complete a 507.00 order: ' . $rebuilt->status);
+$check($repo->findByPaymentHash($firstInvoice)->status === 'settled', 'the payment itself is recorded');
+$check(edd_get_order_meta($rebuiltId, '_openreceive_paid_price', true) === '7.00 USD', 'the order carries what the paid invoice was made for');
+$check(edd_get_order_meta($rebuiltId, '_openreceive_completion_pending', true) === '', 'no completion marker is left on the order');
+$check(empty(edd_get_payment_transaction_id($rebuiltId)), 'the order has no transaction id');
+$check(count(array_filter($notes($rebuiltId), static fn (string $note): bool => str_contains($note, 'its invoice was made for 7.00 USD and the order now costs 507.00 USD'))) === 1, 'the merchant is told once what arrived and what the order costs');
+ob_start(); EddGateway::receipt($rebuilt); $notice = ob_get_clean();
+$check(str_contains($notice, 'for a different total') && !str_contains($notice, '<openreceive-checkout'), 'the receipt says so and shows no checkout');
+
+// "Complete Purchase" resumes a pending order. A cart at another total, while
+// the order has an invoice, becomes a new order and leaves that one alone.
+final class OpenReceiveTestRedirect extends RuntimeException {}
+$stop = static function (): never { throw new OpenReceiveTestRedirect(); };
+// Ahead of WP-CLI's own handler, which prints a backtrace for every redirect.
+add_filter('wp_redirect', $stop, 1);
+$purchase = static function (float $price, string $key) use ($download): array {
+    $email = 'edd-' . wp_generate_uuid4() . '@example.test';
+    $item = ['id' => $download->ID, 'quantity' => 1, 'options' => []];
+    return [
+        'price' => $price, 'date' => gmdate('Y-m-d H:i:s'), 'user_email' => $email, 'purchase_key' => $key, 'downloads' => [$item],
+        'user_info' => ['id' => 0, 'email' => $email, 'first_name' => 'Demo', 'last_name' => 'Payer', 'discount' => 'none'],
+        'cart_details' => [['name' => $download->post_title, 'id' => $download->ID, 'item_number' => $item, 'item_price' => $price, 'quantity' => 1, 'discount' => 0, 'subtotal' => $price, 'tax' => 0, 'fees' => [], 'price' => $price]],
+        'gateway_nonce' => wp_create_nonce('edd-gateway'),
+    ];
+};
+$process = static function (array $data) use ($check): void {
+    try { EddGateway::process($data); $sent = false; } catch (OpenReceiveTestRedirect) { $sent = true; }
+    $check($sent, 'the purchase was sent on to its confirmation page');
+};
+try {
+    $resumedId = $makeOrder();
+    $resumedKey = (string) edd_get_order($resumedId)->payment_key;
+    $resumedInvoice = $mint(EddOrderHost::reference($resumedId));
+    EDD()->session->set('edd_resume_payment', $resumedId);
+    $process($purchase(507.0, $resumedKey));
+    $kept = edd_get_order($resumedId);
+    $check((float) $kept->total === 7.0 && $kept->payment_key === $resumedKey, 'the order that has an invoice keeps its total: ' . $kept->total);
+    $check(!in_array('Payment recovery processed', $notes($resumedId), true), 'Easy Digital Downloads did not rebuild it');
+    $newKey = (string) (edd_get_purchase_session()['purchase_key'] ?? '');
+    $newOrder = $newKey !== '' && $newKey !== $resumedKey ? edd_get_order_by('payment_key', $newKey) : null;
+    $check($newOrder && (int) $newOrder->id !== $resumedId && (float) $newOrder->total === 507.0, 'the bigger cart is a new order, which the confirmation page finds');
+    $check($repo->listForReference(EddOrderHost::reference((int) $newOrder->id)) === [], 'the new order starts with no invoice');
+
+    // At the same total the order is rebuilt in place, as Easy Digital Downloads means it to be, and its invoice pays it.
+    EDD()->session->set('edd_resume_payment', $resumedId);
+    $process($purchase(7.0, $resumedKey));
+    $check(in_array('Payment recovery processed', $notes($resumedId), true), 'at the same total the order is rebuilt in place');
+    Plugin::engine()->service()->nwcClient()->settleInvoice($resumedInvoice);
+    $scan();
+    $check(edd_get_order($resumedId)->status === 'complete', 'its invoice completes it');
+    $check(edd_get_order((int) $newOrder->id)->status === 'pending', 'the new order is still unpaid');
+
+    // An order whose every invoice has closed unpaid can be rebuilt at any total.
+    $closedId = $makeOrder();
+    $closedInvoice = $mint(EddOrderHost::reference($closedId));
+    $repo->recordReconciliation($closedInvoice, 'expired', time(), 'expired_unpaid');
+    EDD()->session->set('edd_resume_payment', $closedId);
+    $process($purchase(507.0, (string) edd_get_order($closedId)->payment_key));
+    $check((float) edd_get_order($closedId)->total === 507.0, 'an order with no open invoice is rebuilt in place at the new total');
+} finally {
+    remove_filter('wp_redirect', $stop, 1);
+    EDD()->session->set('edd_resume_payment', null);
+}
+
 foreach ([$otherId, $owned] as $id) { edd_destroy_order($id); }
 echo "Easy Digital Downloads integration: {$checks} checks passed.\n";

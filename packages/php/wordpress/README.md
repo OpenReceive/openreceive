@@ -66,6 +66,16 @@ to repair interrupted completion; a database lock serializes completion per
 order. WooCommerce handles stock, emails and its payment note. Cancelled or
 refunded orders require merchant review and are never reopened automatically.
 
+An order is completed only by a payment whose invoice was made for what the
+order costs at that moment. The price each paid invoice was made for is
+written on the order (`_openreceive_paid_price`). If the total changed after
+the invoice was made (a merchant edited the order, another plugin added a
+fee), the payment is recorded, the order stays unpaid, and an order note says
+what arrived and what the order costs. Easy Digital Downloads rebuilds an
+order a customer resumes ("Complete Purchase") from their cart; when that
+order already has an invoice and the cart comes to another total, the plugin
+leaves the order as it is and the cart becomes a new order.
+
 Merchant refunds are manual because the wallet is receive-only. Payer swap
 refunds remain available through the authorized order-pay link. Deactivation
 retains attempts. Uninstall removes them only when explicitly configured.
