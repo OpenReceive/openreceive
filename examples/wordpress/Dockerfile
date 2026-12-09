@@ -17,7 +17,7 @@ COPY tools ./tools
 COPY spec ./spec
 RUN npm ci --no-audit && npm run build:packages
 
-FROM wordpress:7.1-php8.2-apache AS php-base
+FROM wordpress:7.2-php8.2-apache AS php-base
 RUN apt-get update && apt-get install -y --no-install-recommends libgmp-dev unzip zip git default-mysql-client \
     && docker-php-ext-install gmp \
     && rm -rf /var/lib/apt/lists/*

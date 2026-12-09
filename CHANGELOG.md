@@ -25,6 +25,11 @@
   the payment hash in the order's transaction id, for less than the order's
   total.
 
+### Changed
+
+- **WordPress: tested with WordPress 7.2.** The plugin's integration and
+  browser tests now run on WordPress 7.2, and its readme says so.
+
 ### Documentation
 
 - The [Security](docs/guides/security.md) guide states the rule for every
