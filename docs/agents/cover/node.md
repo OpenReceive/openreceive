@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Node.js (0.6.9)
+# OpenReceive agent directions: Node.js (0.6.10)
 
 These directions are 45 KB. Download them with your shell and follow them from Step 0:
 

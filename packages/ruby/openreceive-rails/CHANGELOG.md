@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.10 - 2026-12-10
+
+- A payment made more than a minute after its invoice was made is found on
+  Alby Hub. The scan window of a wallet-timed attempt ended 60 seconds after
+  the invoice was made. Alby Hub lists a paid invoice by the time it was
+  paid, so a later payment was in no answer and the paid attempt was closed
+  `expired`, reason `not_found_after_expiry`. The window now ends at the
+  invoice's expiry plus the 15-minute grace
+  ([#210](https://github.com/OpenReceive/openreceive/issues/210)).
+- The first gated reconcile pass after the upgrade sets the attempts the old
+  window closed (`not_found_after_expiry`, wallet-timed, last 90 days, the
+  newest 100) back to `pending`, once per database, and asks the wallet
+  about them again. A paid one settles and runs `on_paid`; an unpaid one
+  closes again.
+
 ## 0.6.9 - 2026-12-09
 
 Release with the complete 0.6.9 package family. No Ruby runtime changes

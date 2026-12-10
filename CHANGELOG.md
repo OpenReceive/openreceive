@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.6.10 - 2026-12-10
+
+### Fixed
+
+- **A payment made more than a minute after its invoice was made is found on
+  Alby Hub.** The scan that looks for a payment asked the wallet for
+  transactions in a time window that ended 60 seconds after the invoice was
+  made. Alby Hub applies that window to the time a transaction last changed,
+  so it lists a paid invoice at the time it was paid. A payment made later
+  than those 60 seconds was in no answer: the checkout kept showing "Waiting
+  for payment", the order stayed unpaid, and 15 minutes after the invoice
+  expired the paid attempt was closed `expired` with the reason
+  `not_found_after_expiry`, with the money in the wallet. A payer who paid
+  within the first minute was not affected. A swap, where the provider pays
+  the invoice minutes after it is made, was missed the same way. The window
+  now ends at the invoice's expiry plus the 15-minute grace, the moment the
+  attempt may be closed. Affects every engine (Node, PHP, Ruby, Python, .NET)
+  and every store plugin built on them, in all versions from 0.4.11 through
+  0.6.9, when the wallet is Alby Hub v1.15.0 (March 2025) or later: that Hub
+  release changed its transaction list to filter by update time. Wallets that
+  filter by the time the invoice was made were not affected. Reported in
+  [#210](https://github.com/OpenReceive/openreceive/issues/210).
+- **Attempts the old window closed are checked against the wallet again,
+  once.** The first reconciliation pass after the upgrade takes the attempts
+  closed as `not_found_after_expiry` in the last 90 days (wallet-timed ones,
+  the newest 100), sets them back to `pending` and asks the wallet about them
+  with the new window. A paid attempt settles and is fulfilled the normal way;
+  an unpaid one closes again. In the WordPress plugin a WooCommerce or Easy
+  Digital Downloads order that is still pending is completed, an order that
+  is already paid is left as it is, and a cancelled order gets a note about
+  the payment. The check needs no step from you and runs once per database.
+  The Odoo module's scheduled pass no longer skips a database with nothing
+  pending until this check has run there. See
+  [Attempts closed as not found before 0.6.10](docs/guides/payment-safety-upgrade.md#attempts-closed-as-not-found-before-0610).
+- **.NET: a `ScanMemo` walk that starts over after a failed first page ends at
+  the new refresh, not the old one.** The walk for a payment hash of unknown
+  age keeps the upper bound it started with. One whose first page failed
+  started again on a later refresh with the old bound, so on Alby Hub a
+  payment made in between was left out of a walk that then counted as proof
+  the hash was absent. `ScanMemo` is what the BTCPay Server plugin scans
+  with; the plugin itself is released separately.
+
+### Changed
+
+- **Examples: Laravel 12.77.0 in the Laravel example's lockfile**, for a
+  framework advisory published since 0.6.9. No released package changes.
+
 ## 0.6.9 - 2026-12-09
 
 ### Security

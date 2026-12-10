@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5af1fe52f1801e4b161d02369210c522",
+    "content-hash": "ba3bae01a7db964b94361e75ba87abe7",
     "packages": [
         {
             "name": "bitwasp/bech32",
@@ -1638,11 +1638,11 @@
         },
         {
             "name": "openreceive/openreceive",
-            "version": "0.6.9",
+            "version": "0.6.10",
             "dist": {
                 "type": "path",
                 "url": "../openreceive",
-                "reference": "f73a6d561df789d889a02e8666dce8d3a27977de"
+                "reference": "5340f399f1fc34834788e6d43e7ea682913d981e"
             },
             "require": {
                 "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",
@@ -8073,15 +8073,15 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": [],
+    "stability-flags": {},
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
         "php": "^8.2"
     },
-    "platform-dev": [],
+    "platform-dev": {},
     "platform-overrides": {
         "php": "8.2.0"
     },
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.9.0"
 }

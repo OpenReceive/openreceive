@@ -33,7 +33,7 @@ use OpenReceive\Storage\SqlPaymentRepository;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.9';
+    public const VERSION = '0.6.10';
 
     /** The plugin's element: plugins/hikashoppayment/openreceive, and HikaShop's payment_type. */
     public const PLUGIN = 'openreceive';

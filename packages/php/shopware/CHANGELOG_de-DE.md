@@ -1,3 +1,8 @@
+# 0.6.10
+
+- Eine Zahlung, die mehr als eine Minute nach dem Erstellen der Rechnung eingeht, wird jetzt auch gefunden, wenn die Wallet Alby Hub ist. Bisher blieb die Bestellung unbezahlt, und der bezahlte Versuch wurde als nicht gefunden geschlossen, obwohl das Geld in der Wallet war.
+- So geschlossene Versuche der letzten 90 Tage werden beim ersten Abgleich nach dem Update einmalig erneut gegen die Wallet geprüft. Ein bezahlter Versuch markiert seine Bestellung als bezahlt.
+
 # 0.6.9
 
 - Keine Änderungen am Plugin selbst. Veröffentlicht mit der vollständigen Paketfamilie 0.6.9.

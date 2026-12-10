@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.10 - 2026-12-10
+
+- No changes to the plugin's own code. Through `@openreceive/node` and
+  `@openreceive/http` it picks up the 0.6.10 fix: a payment made more than a
+  minute after its invoice was made is found on Alby Hub, and payments the
+  earlier scan closed as not found are checked against the wallet again,
+  once.
+
 ## 0.6.9 - 2026-12-09
 
 - No changes to the plugin's own code. Released with the complete 0.6.9

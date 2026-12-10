@@ -1,3 +1,8 @@
+# 0.6.10
+
+- A payment made more than a minute after its invoice was made is now found when the wallet is Alby Hub. Before, the order stayed unpaid and the paid attempt was closed as not found, with the money in the wallet.
+- Attempts closed that way in the last 90 days are checked against the wallet again once, on the first reconcile pass after the update. A paid one marks its order as paid.
+
 # 0.6.9
 
 - No changes to the plugin's own code. Released with the complete 0.6.9 package family.

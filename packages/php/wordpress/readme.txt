@@ -4,7 +4,7 @@ Tags: bitcoin, lightning, usdt, accept-bitcoin, crypto-payments
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.6.9
+Stable tag: 0.6.10
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 

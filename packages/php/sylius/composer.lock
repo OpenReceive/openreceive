@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ca00ffaf8bcdf4a7fb5f2faecd98ee0d",
+    "content-hash": "ac2c411bdf22641d76c79a829b32399c",
     "packages": [
         {
             "name": "alcohol/iso4217",
@@ -5317,11 +5317,11 @@
         },
         {
             "name": "openreceive/openreceive",
-            "version": "0.6.9",
+            "version": "0.6.10",
             "dist": {
                 "type": "path",
                 "url": "../openreceive",
-                "reference": "f73a6d561df789d889a02e8666dce8d3a27977de"
+                "reference": "5340f399f1fc34834788e6d43e7ea682913d981e"
             },
             "require": {
                 "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",
@@ -5400,18 +5400,18 @@
         },
         {
             "name": "openreceive/symfony-bundle",
-            "version": "0.6.9",
+            "version": "0.6.10",
             "dist": {
                 "type": "path",
                 "url": "../symfony",
-                "reference": "aa7071cd49b6f8e32d6cecfafa0f43ac9660fb74"
+                "reference": "c4aaab0310cb9c8628dbaf500dbd72615b792b2c"
             },
             "require": {
                 "doctrine/dbal": "^3.6 || ^4.0",
                 "doctrine/doctrine-bundle": "^2.11 || ^3.0",
                 "doctrine/orm": "^2.16 || ^3.0",
                 "nyholm/psr7": "^1.8",
-                "openreceive/openreceive": "~0.6.9",
+                "openreceive/openreceive": "~0.6.10",
                 "php": "^8.2",
                 "psr/cache": "^2.0 || ^3.0",
                 "symfony/config": "^6.4 || ^7.0 || ^8.0",
@@ -18941,10 +18941,10 @@
     "platform": {
         "php": "^8.2"
     },
-    "platform-dev": [],
+    "platform-dev": {},
     "platform-overrides": {
         "php": "8.2.0",
         "ext-gd": "8.2.0"
     },
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.9.0"
 }
