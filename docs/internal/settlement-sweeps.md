@@ -59,6 +59,14 @@ Rules for this progress:
 - Creation times that come from the wallet allow bounded windows and splits. Legacy rows and
   rows timed by the host clock use the wide fallback: the whole wallet history, from 0. They
   get their own cohort, so that walk never widens the window of wallet-timed attempts.
+- A wallet-timed window starts 60 seconds before its oldest attempt was made. It ends at the
+  latest wallet expiry among its attempts plus the 900-second grace, the moment the last of
+  them may be closed. It must not end sooner. Alby Hub (v1.15.0 and later) applies `from` and
+  `until` to the time a row last changed, so it lists a paid invoice at the time it was paid,
+  not the time it was made. Until 0.6.9 the window ended 60 seconds after the newest attempt
+  was made: a later payment was in no answer, and the paid attempt was closed
+  `not_found_after_expiry` (issue #210). The `reconcile-progress` vector "a wallet that lists
+  a paid invoice by its payment time" holds every engine to this.
 - The cursor moves only past attempts already queued or admitted to a cohort. An attempt whose
   clock source has no free cohort slot is read again by the next selection, never skipped.
 - Resumed offsets never prove that a payment is absent, because wallet history is mutable.
@@ -69,6 +77,13 @@ Rules for this progress:
   clock.
 - Positive finality can be committed before a later page fails. Fulfillment still uses the
   ordinary lock per `reference`.
+
+Once per database, before its first gated pass, an engine puts attempts that the narrower
+window closed back to `pending`: wallet-timed, `expired` with reason `not_found_after_expiry`,
+made in the last 90 days, the newest 100. The meta key `absence_closures_requeued` records
+that it ran. The pass that follows asks the wallet about them with the window above. A paid
+attempt settles through the normal settlement transaction, and an unpaid one closes again.
+A custom repository without the two repair operations is skipped.
 
 The BTCPay plugin stores each invoice's connection identity and recovery eligibility in its
 own tables in the host database. Historical BTC-LN and BTC-LNURL rows are resolved through

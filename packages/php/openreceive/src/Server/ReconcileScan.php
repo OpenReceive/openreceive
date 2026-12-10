@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenReceive\Server;
 
 use OpenReceive\Nwc\WalletUnavailableError;
+use OpenReceive\Payments\Reconciliation;
 use OpenReceive\Server\Errors\WalletFailureError;
 use OpenReceive\Settlement\Settlement;
 
@@ -19,14 +20,37 @@ final class ReconcileScan
         $trusted = count(array_filter($attempts, static fn (array $attempt): bool => ($attempt['created_at_source'] ?? 'host') !== 'wallet')) === 0;
         return ['attempts' => $attempts,
             'from' => $trusted ? max(0, min($timestamps) - $overlap) : 0,
-            'until' => $trusted ? max($timestamps) + $overlap : null,
+            'until' => self::until($attempts),
             'view' => 'default', 'offset' => 0, 'anchor_offset' => null, 'fingerprint' => null,
             'started_at' => $now, 'absence_safe' => true, 'observations' => []];
+    }
+
+    /**
+     * Where a window ends, from its attempts alone. A wallet-timed window ends
+     * where its last attempt may be closed: the wallet's own expiry plus the
+     * grace. A wallet may list a paid invoice by the time it was paid, not the
+     * time it was made (Alby Hub applies `from`/`until` to the row's last
+     * update), and the engine promises nothing for a payment that lands after
+     * the attempt may be closed. An end 60 seconds after creation left out
+     * every later payment (issue #210). A host-timed attempt, or one without
+     * an expiry, leaves the window open-ended.
+     */
+    public static function until(array $attempts): ?int
+    {
+        $expiries = [];
+        foreach ($attempts as $attempt) {
+            if (($attempt['created_at_source'] ?? 'host') !== 'wallet' || !is_int($attempt['expires_at'] ?? null)) return null;
+            $expiries[] = $attempt['expires_at'];
+        }
+        return $expiries === [] ? null : max($expiries) + Reconciliation::EXPIRY_GRACE_SECONDS;
     }
 
     /** @return array{checks: list<array<string, mixed>>, complete: bool, stalled: bool} */
     public static function slice(Service $service, array &$window, int $maxPages, float $deadline, ?callable $onPositive = null): array
     {
+        // The end is never read from a saved window: one queued by 0.6.9 or
+        // earlier still carries the end 60 seconds after creation.
+        $window['until'] = self::until($window['attempts']);
         $results = [];
         /** @var array<string, true> $finalSeen hashes this slice read as settled, expired or failed */
         $finalSeen = [];

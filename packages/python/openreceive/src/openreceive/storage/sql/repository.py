@@ -28,11 +28,26 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import Connection, Engine, and_, event, func, inspect, or_, select, text
+from sqlalchemy import (
+    Connection,
+    Engine,
+    Text,
+    and_,
+    event,
+    func,
+    inspect,
+    or_,
+    select,
+    text,
+    type_coerce,
+)
 from sqlalchemy.exc import IntegrityError
 
 from openreceive.storage.reconcile_state import checkpoint_state, claim_state, parse_gate
 from openreceive.storage.repository import (
+    ABSENCE_REQUEUE_KEY,
+    ABSENCE_REQUEUE_LIMIT,
+    ABSENCE_REQUEUE_LOOKBACK_SECONDS,
     ADVISORY_LOCK_SEED,
     ATTEMPT_STATUSES,
     PAYMENTS_SCHEMA_VERSION,
@@ -468,6 +483,83 @@ class SqlPaymentRepository:
                 )
             )
         return True
+
+    def absence_closures_requeued(self) -> bool:
+        """Whether the one-time AbsenceClosureRepair has run on this database."""
+        self.assert_supported_schema()
+        meta = self.tables.meta
+        with self.engine.connect() as connection:
+            marker = connection.execute(
+                select(meta.c.key).where(meta.c.key == ABSENCE_REQUEUE_KEY)
+            ).first()
+        return marker is not None
+
+    def requeue_absence_closures(self, *, now: int) -> int:
+        """The AbsenceClosureRepair (issue #210): the newest wallet-timed
+        attempts closed as not found go back to pending, once per database.
+        Returns how many; never grants credit."""
+        if self.absence_closures_requeued():
+            return 0
+        payments, meta = self.tables.payments, self.tables.meta
+        query = (
+            select(
+                payments.c.payment_hash,
+                payments.c.reference,
+                # Read as stored and parsed row by row below: the JSON type
+                # would fail the whole read on one unreadable value.
+                type_coerce(payments.c.checkout_data, Text).label("checkout_data"),
+            )
+            .where(
+                payments.c.status == "expired",
+                payments.c.status_reason == "not_found_after_expiry",
+                payments.c.created_at >= to_datetime(now - ABSENCE_REQUEUE_LOOKBACK_SECONDS),
+            )
+            .order_by(payments.c.created_at.desc(), payments.c.payment_hash.desc())
+            .limit(ABSENCE_REQUEUE_LIMIT)
+        )
+        with self.engine.connect() as connection:
+            rows = list(connection.execute(query))
+        requeued = 0
+        for row in rows:
+            try:
+                checkout = _json_column(row.checkout_data, "checkout_data", str(row.payment_hash))
+            except ValueError:
+                # An unreadable row stays closed and must not keep the repair from finishing.
+                continue
+            # A host-timed attempt was always scanned without an upper bound: its closure stands.
+            if checkout.get("created_at_source", "host") != "wallet":
+                continue
+            # Settlement, repair and automated closure serialize on the same
+            # lock. A database error here ends the repair before it is marked
+            # done, so a later pass runs it again.
+            with self._reference_transaction(str(row.reference)) as connection:
+                updated = connection.execute(
+                    payments.update()
+                    .where(
+                        payments.c.payment_hash == row.payment_hash,
+                        payments.c.status == "expired",
+                        payments.c.status_reason == "not_found_after_expiry",
+                    )
+                    .values(
+                        status="pending",
+                        status_reason="requeued_for_rescan",
+                        updated_at=to_datetime(now),
+                    )
+                ).rowcount
+            requeued += updated
+        try:
+            with self.engine.begin() as connection:
+                connection.execute(
+                    meta.insert().values(
+                        key=ABSENCE_REQUEUE_KEY,
+                        value=json.dumps({"requeued_at": now, "requeued": requeued}),
+                        rev=0,
+                    )
+                )
+        except IntegrityError:
+            # Another worker wrote the marker first: it is left as it is.
+            pass
+        return requeued
 
     # ------------------------------------------------------------ schema
 

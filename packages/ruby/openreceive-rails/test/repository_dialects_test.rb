@@ -121,6 +121,34 @@ class RepositoryDialectsTest < Minitest::Test
         newer = OpenReceiveMeta.claim_reconcile_gate(now: now + 11, interval_seconds: 2)
         refute_nil newer
         refute OpenReceiveMeta.checkpoint_reconcile_gate(won.first, won.first.fetch("scheduler"), now: now + 11)
+        # The one-time repair (issue #210): workers that run it at the same time
+        # put a wallet-timed attempt closed as not found back to pending once.
+        closed = { "wallet" => "2" * 64, "host" => "3" * 64 }
+        closed.each do |source, closed_hash|
+          OpenReceivePayment.commit_attempt!(reference: "closed-#{source}", payment_hash: closed_hash,
+            checkout: checkout.merge("reference" => "closed-#{source}", "payment_hash" => closed_hash,
+              "created_at" => now - 3600, "expires_at" => now - 3000, "created_at_source" => source))
+          OpenReceivePayment.record_reconciliation!(payment_hash: closed_hash, status: "expired", observed_at: now - 2000, reason: "not_found_after_expiry")
+        end
+        refute OpenReceivePayment.absence_closures_requeued?
+        requeued = Queue.new
+        workers = 4.times.map do
+          Thread.new do
+            ActiveRecord::Base.connection_pool.with_connection do
+              requeued << OpenReceivePayment.requeue_absence_closures!(now: now)
+            rescue StandardError => e
+              errors << e
+            end
+          end
+        end
+        workers.each(&:join)
+        raise errors.pop unless errors.empty?
+        assert_equal 1, requeued.size.times.sum { requeued.pop }
+        assert OpenReceivePayment.absence_closures_requeued?
+        assert_equal %w[pending requeued_for_rescan], OpenReceivePayment.find_by!(payment_hash: closed.fetch("wallet")).attributes.values_at("status", "status_reason")
+        assert_equal %w[expired not_found_after_expiry], OpenReceivePayment.find_by!(payment_hash: closed.fetch("host")).attributes.values_at("status", "status_reason")
+        assert_equal 0, OpenReceivePayment.requeue_absence_closures!(now: now)
+        assert_equal 1, OpenReceiveMeta.where(key: OpenReceivePayment::ABSENCE_REQUEUE_KEY).count
       ensure
         ActiveRecord::Base.establish_connection(options.merge(database: parsed.path.delete_prefix("/"), schema_search_path: "public"))
         ActiveRecord::Base.connection.execute(dialect == "PGSQL" ? "DROP SCHEMA #{name} CASCADE" : "DROP DATABASE #{name}")

@@ -6,7 +6,13 @@ from odoo.tests import tagged
 
 from openreceive.nwc.errors import WalletError
 from openreceive.server import HookContext, Service
-from openreceive.storage import AttemptConflict, PaymentInsert, SettlementRecord
+from openreceive.storage import (
+    AbsenceClosureRepair,
+    AttemptConflict,
+    PaymentInsert,
+    ReconciliationTransition,
+    SettlementRecord,
+)
 from openreceive.testing import FakeWallet, StaticPriceProvider
 
 from .. import const, operations, runtime
@@ -17,7 +23,7 @@ HASH_A = "a" * 64
 HASH_B = "b" * 64
 
 
-def checkout(reference, payment_hash, now, expires_in=600):
+def checkout(reference, payment_hash, now, expires_in=600, **extra):
     return PaymentInsert(
         reference=reference,
         payment_hash=payment_hash,
@@ -26,7 +32,17 @@ def checkout(reference, payment_hash, now, expires_in=600):
             "payment_hash": payment_hash,
             "created_at": now,
             "expires_at": now + expires_in,
+            **extra,
         },
+    )
+
+
+def closed_as_not_found(payment_hash, observed_at):
+    return ReconciliationTransition(
+        payment_hash=payment_hash,
+        status="expired",
+        observed_at=observed_at,
+        reason="not_found_after_expiry",
     )
 
 
@@ -183,6 +199,44 @@ class TestOpenReceive(OpenReceiveCommon):
                 claim, claim["scheduler"], now=1_800_000_001, release=True
             )
         )
+
+    def test_attempts_closed_as_not_found_are_checked_against_the_wallet_again_once(self):
+        now = 1_800_000_000
+        repository = OdooPaymentRepository(self.database(), clock=lambda: now)
+        self.assertIsInstance(
+            repository, AbsenceClosureRepair, "The engine runs the recheck on this repository."
+        )
+        self.assertFalse(repository.absence_closures_requeued())
+        repository.commit_attempt(checkout("ORDER-W", HASH_A, now, created_at_source="wallet"))
+        repository.commit_attempt(checkout("ORDER-H", HASH_B, now))
+        repository.record_reconciliation(closed_as_not_found(HASH_A, now + 1_600))
+        repository.record_reconciliation(closed_as_not_found(HASH_B, now + 1_600))
+
+        self.assertEqual(repository.requeue_absence_closures(now=now + 2_000), 1)
+        self.assertTrue(repository.absence_closures_requeued())
+        wallet_timed = repository.find_by_payment_hash(HASH_A)
+        self.assertEqual(
+            (wallet_timed.status, wallet_timed.status_reason), ("pending", "requeued_for_rescan")
+        )
+        host_timed = repository.find_by_payment_hash(HASH_B)
+        self.assertEqual(
+            (host_timed.status, host_timed.status_reason),
+            ("expired", "not_found_after_expiry"),
+            "A host-timed attempt was always scanned without an end: its closure stands.",
+        )
+
+        repository.record_reconciliation(closed_as_not_found(HASH_A, now + 2_100))
+        self.assertEqual(
+            repository.requeue_absence_closures(now=now + 2_200), 0, "Once per database."
+        )
+        self.assertEqual(repository.find_by_payment_hash(HASH_A).status, "expired")
+
+    def test_a_pass_with_nothing_pending_marks_the_recheck_done(self):
+        app = self.app()
+        repository = OdooPaymentRepository(self.database())
+        self.assertFalse(repository.absence_closures_requeued())
+        self.assertEqual(app.reconcile(now=1_800_000_000), [])
+        self.assertTrue(repository.absence_closures_requeued())
 
     def test_the_wallet_code_is_saved_only_when_receive_only(self):
         runtime.write_code(self.env.cr, const.NWC_KEY, None)

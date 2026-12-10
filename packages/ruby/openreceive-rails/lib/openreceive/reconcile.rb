@@ -20,6 +20,8 @@ module OpenReceive
   # expires; this only covers the scan that has not caught up with it yet.
   # Mirrors the JS handler's EARLIER_ATTEMPT_LOOKBACK_SECONDS.
   EARLIER_ATTEMPT_LOOKBACK_SECONDS = 10 * 60
+  # How long one process waits before it tries a failed one-time repair again.
+  ABSENCE_REPAIR_RETRY_SECONDS = 60
   # Cap on the `openreceive:notifications` worker's resubscribe backoff, and
   # the subscription lifetime past which the ramp resets to 1s.
   NOTIFICATIONS_MAX_BACKOFF_SECONDS = 60
@@ -70,10 +72,11 @@ module OpenReceive
     end
 
     def gated_reconcile!(overlap_seconds: 60, now: nil)
+      observed_at = Integer(now || Time.now.to_i)
+      requeue_absence_closures_once(observed_at)
       attempts = OpenReceivePayment.reconcilable_attempts
       return { "reason" => "no_pending" } if attempts.empty?
 
-      observed_at = Integer(now || Time.now.to_i)
       interval = reconcile_gate_interval_seconds(attempts, observed_at, config.opportunistic_reconcile)
       claim = OpenReceiveMeta.claim_reconcile_gate(now: observed_at, interval_seconds: interval)
       return { "reason" => "gate_busy" } if claim.nil?
@@ -280,6 +283,36 @@ module OpenReceive
       return nil unless defined?(::Rails) && ::Rails.respond_to?(:logger)
 
       ::Rails.logger
+    end
+
+    # The one-time repair of attempts an earlier version's narrower scan window
+    # closed unseen (issue #210, OpenReceivePayment.requeue_absence_closures!),
+    # before this process's first gated pass on a database that has not had it:
+    # they go back to pending, and the pass that follows asks the wallet about
+    # them again. It runs without the gate, so a ledger with nothing pending is
+    # repaired too. A failure is logged, never stops the pass, and is tried
+    # again after ABSENCE_REPAIR_RETRY_SECONDS.
+    def requeue_absence_closures_once(now)
+      # @absence_repair_done is set once this process has seen the repair done;
+      # @absence_repair_retry_at is the time before which, after a failed
+      # repair, this process does not try it again.
+      return if @absence_repair_done || now < @absence_repair_retry_at.to_i
+
+      unless OpenReceivePayment.absence_closures_requeued?
+        requeued = OpenReceivePayment.requeue_absence_closures!(now: now)
+        if requeued.positive?
+          openreceive_logger&.info(
+            "[openreceive] payment.reconcile.requeued: #{requeued} attempts closed as not found " \
+            "are checked against the wallet again"
+          )
+        end
+      end
+      @absence_repair_done = true
+    rescue StandardError => e
+      @absence_repair_retry_at = now + ABSENCE_REPAIR_RETRY_SECONDS
+      openreceive_logger&.warn(
+        "[openreceive] requeueing attempts closed as not found failed (will retry): #{sanitize_failure_message(e)}"
+      )
     end
 
     # One failing settlement (a raising on_paid, a host data problem)

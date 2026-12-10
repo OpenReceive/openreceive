@@ -89,6 +89,7 @@ public sealed class ScanMemo
     /// An unbounded walk in progress: the hashes it walks for, its pinned upper bound (so
     /// newer rows cannot shift the offsets under it), and the view and page it reached.
     /// It survives a failed page; the next refresh resumes at that page instead of offset 0.
+    /// One that failed before a second page answered starts over, with that refresh's bound.
     /// </summary>
     private sealed class DeepCursor
     {
@@ -404,7 +405,15 @@ public sealed class ScanMemo
             // A cursor whose hashes all turned up since (or left the set) is spent; one with
             // work left resumes, and hashes that joined after it started wait for their own.
             if (_deep is { } saved && !saved.Hashes.Overlaps(missing)) _deep = null;
-            if (_deep is { } resumed && (resumed.Offset > 0 || resumed.Unpaid)) resumed.Resumed = true;
+            if (_deep is { } carried)
+            {
+                if (carried.Offset > 0 || carried.Unpaid) carried.Resumed = true;
+                // Still on its first page, the walk starts over: no offset depends on the old
+                // upper bound, so it takes this refresh's. A wallet may list a paid invoice by
+                // the time it was paid (issue #210); a bound pinned before that payment would
+                // leave it out of a walk that then counts as proof the hash is absent.
+                else carried.Until = until;
+            }
             if (_deep is null && deep.Count > 0) _deep = new DeepCursor { Hashes = new HashSet<string>(deep, StringComparer.Ordinal), Until = until };
             cursor = _deep;
         }

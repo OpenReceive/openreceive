@@ -13,11 +13,15 @@ import {
   type PaymentRecord,
   type PaymentRepository,
   paymentInsert,
+  type ReconcilableAttempt,
   type ReconcileCursor,
   type ReconciliationTransition,
   type SettlementRecord,
 } from "./payment-repository.ts";
 import {
+  ABSENCE_REQUEUE_LIMIT,
+  ABSENCE_REQUEUE_LOOKBACK_SECONDS,
+  ABSENCE_REQUEUE_META_KEY,
   asInteger,
   OPENRECEIVE_RECONCILE_BATCH_SIZE,
   reconcilableFromRow,
@@ -36,7 +40,9 @@ import {
 // function (from `openreceive scaffold payments --supabase`) takes the same
 // per-reference lock, checks the snapshot still holds, and writes. If another
 // writer got there first it raises SQLSTATE PT409, and JS reads and decides
-// again. Every write to openreceive_payments goes through such a function.
+// again. Every write to openreceive_payments goes through such a function,
+// except the one-time repair of attempts closed as not found
+// (`requeueAbsenceClosures`), which is a guarded table update.
 //
 // Fulfillment is SQL too: the settlement function calls the host's
 // `public.openreceive_on_paid` inside its transaction for the reference's first
@@ -68,6 +74,14 @@ export interface SupabasePaymentRepository extends PaymentRepository<never> {
    * transaction, and the call returns true. A failure there records nothing.
    */
   recordSettlement(settlement: SettlementRecord): Promise<boolean>;
+  /** Whether the one-time repair of attempts closed as not found has run on this database. */
+  absenceClosuresRequeued(): Promise<boolean>;
+  /**
+   * The one-time repair for issue #210 (see `PaymentRepository`): the newest
+   * wallet-timed attempts closed `expired` / `not_found_after_expiry` go back
+   * to `pending`, and a meta row records that it ran. Returns how many did.
+   */
+  requeueAbsenceClosures(now: number): Promise<number>;
 }
 
 /** Bounded re-reads when another writer changed the reference first. */
@@ -79,9 +93,13 @@ const SUPABASE_REPOSITORY = Symbol.for("openreceive.supabase-payments");
 const PAYMENTS = "openreceive_payments";
 const META = "openreceive_meta";
 const RECONCILE_COLUMNS = "payment_hash,created_at,checkout_data";
+/** Attempts per repair update: their hashes go in the request's URL, which must stay short. */
+const ABSENCE_REQUEUE_CHUNK = 50;
 
 /** Checks that passed, by project URL and key, so a Worker's per-request stack skips them. */
 const verifiedStorage = new Map<string, number>();
+/** Projects whose one-time repair is recorded as run, kept the same way: that never changes back. */
+const absenceRepairsRecorded = new Set<string>();
 
 /** True for a repository from `createSupabasePayments`. */
 export function isSupabasePayments(value: unknown): value is SupabasePaymentRepository {
@@ -242,6 +260,14 @@ export function createSupabasePayments(
     },
   };
 
+  const absenceClosuresRequeued = async (): Promise<boolean> => {
+    if (absenceRepairsRecorded.has(cacheKey)) return true;
+    await verify();
+    if ((await metaStore.read(ABSENCE_REQUEUE_META_KEY)) === undefined) return false;
+    absenceRepairsRecorded.add(cacheKey);
+    return true;
+  };
+
   const repository: SupabasePaymentRepository = {
     async listForReference(reference) {
       await verify();
@@ -284,6 +310,67 @@ export function createSupabasePayments(
     async checkpointReconcileGate(input) {
       await verify();
       return checkpointMetaGate(metaStore, input);
+    },
+
+    absenceClosuresRequeued,
+
+    async requeueAbsenceClosures(now) {
+      if (await absenceClosuresRequeued()) return 0;
+      const since = asInteger(now, "now") - ABSENCE_REQUEUE_LOOKBACK_SECONDS;
+      const rows = await select(PAYMENTS, {
+        select: RECONCILE_COLUMNS,
+        status: "eq.expired",
+        status_reason: "eq.not_found_after_expiry",
+        created_at: `gte.${since}`,
+        order: "created_at.desc,payment_hash.desc",
+        limit: String(ABSENCE_REQUEUE_LIMIT),
+      });
+      const hashes: string[] = [];
+      for (const row of rows) {
+        let attempt: ReconcilableAttempt;
+        try {
+          // Read as the pending list reads it: a row that list could not read
+          // back would fail every later pass.
+          attempt = reconcilableFromRow(row);
+        } catch {
+          // An unreadable row stays closed and must not keep the repair from finishing.
+          continue;
+        }
+        // A host-timed attempt was always scanned without an upper bound: its
+        // closure stands. A hash is checked before it enters the filter below.
+        if (attempt.createdAtSource !== "wallet" || !/^[0-9a-f]{64}$/.test(attempt.paymentHash))
+          continue;
+        hashes.push(attempt.paymentHash);
+      }
+      // No write function moves a closed attempt back to pending, and this
+      // repair must not need a new one, so it is a table update. It takes no
+      // reference lock. Each update is one statement that changes only rows
+      // still closed as not found; the write functions change only pending
+      // rows and compare the reference's snapshot under their lock, so one
+      // that read before this update either sees the change and reads again,
+      // or commits as if it had run first. A failed update ends the repair
+      // before it is marked done, so a later pass runs it again.
+      let requeued = 0;
+      for (let start = 0; start < hashes.length; start += ABSENCE_REQUEUE_CHUNK) {
+        const response = await call("PATCH", PAYMENTS, {
+          query: {
+            payment_hash: `in.(${hashes.slice(start, start + ABSENCE_REQUEUE_CHUNK).join(",")})`,
+            status: "eq.expired",
+            status_reason: "eq.not_found_after_expiry",
+            select: "payment_hash",
+          },
+          body: { status: "pending", status_reason: "requeued_for_rescan", updated_at: now },
+          prefer: "return=representation",
+        });
+        const changed: unknown = await response.json();
+        if (Array.isArray(changed)) requeued += changed.length;
+      }
+      await metaStore.insertIfAbsent(
+        ABSENCE_REQUEUE_META_KEY,
+        JSON.stringify({ requeued_at: now, requeued }),
+      );
+      absenceRepairsRecorded.add(cacheKey);
+      return requeued;
     },
 
     async countAttemptsFromIp(clientIp, sinceUnixSeconds) {

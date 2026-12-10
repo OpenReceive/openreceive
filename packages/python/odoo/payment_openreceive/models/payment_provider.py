@@ -140,7 +140,11 @@ class PaymentProvider(models.Model):
         from ..repository import OdooPaymentRepository
 
         try:
-            if OdooPaymentRepository(database).pending_count() == 0:
+            repository = OdooPaymentRepository(database)
+            # The pass also holds the engine's one-time recheck of attempts an
+            # earlier version closed as not found, so a database that has not
+            # had it is not skipped for having nothing pending.
+            if repository.pending_count() == 0 and repository.absence_closures_requeued():
                 return
             checks = runtime.get_app(self.env).reconcile()
         except Exception as error:

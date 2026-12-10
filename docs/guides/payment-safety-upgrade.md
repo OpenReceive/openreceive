@@ -51,9 +51,10 @@ seconds.
 
 The library takes turns through pending attempts in key order, and saves how far
 it got through wallet pages. So later attempts and deep history still get
-checked across process restarts. The scan window is narrowed by creation time
-only when the saved timestamp came from the wallet. Legacy or host-clock
-timestamps use the wider fallback window.
+checked across process restarts. The scan window is narrowed only when the
+saved timestamp came from the wallet: it then runs from 60 seconds before the
+attempt was made to its wallet expiry plus the 900-second grace. Legacy or
+host-clock timestamps use the wider fallback window.
 
 How batches move through the queue:
 
@@ -170,3 +171,35 @@ explicit account-binding procedure. Never guess from the current wallet or
 checkout prompt. Rolling back binaries requires stopping all workers and a
 coordinated restore or forward repair. Do not remove recovery columns or
 discard history.
+
+## Attempts closed as not found before 0.6.10
+
+Through 0.6.9 the scan window for a wallet-timed attempt ended 60 seconds
+after the invoice was made. Alby Hub (v1.15.0 and later) lists a paid invoice
+by the time it was paid, so a payment made later than that was never in the
+wallet's answer. The checkout kept waiting, and 15 minutes after the invoice
+expired the paid attempt was closed `expired` with the reason
+`not_found_after_expiry`. Other wallets that filter their transaction list by
+payment time behave the same way.
+
+From 0.6.10 the window ends at the invoice's expiry plus the grace. The first
+reconciliation pass after the upgrade also repairs what the old window closed,
+once per database and with no step from you:
+
+- It takes attempts that are `expired` with reason `not_found_after_expiry`,
+  were made in the last 90 days and were timed by the wallet. If there are more
+  than 100, it takes the newest 100.
+- It sets them back to `pending` with the reason `requeued_for_rescan`, and
+  the same pass asks the wallet about them.
+- A paid attempt settles the normal way, and your `onPaid` runs for the
+  reference's first settled attempt, as for any payment. An unpaid attempt
+  closes again as `not_found_after_expiry`.
+- The metadata table keeps the key `absence_closures_requeued`, so the repair
+  never runs twice.
+
+Your fulfillment may therefore run for an order that is days or weeks old.
+Make sure it is still correct for an order you already handled by hand: the
+store plugins leave an order that is already paid as it is, and only add a
+note to a cancelled one. A custom payments repository that does not implement
+the repair is skipped. Check its `not_found_after_expiry` rows against the
+wallet's history yourself.

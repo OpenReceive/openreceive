@@ -19,7 +19,7 @@ use OpenReceive\Support\Records;
  * settled row; live means status pending and unexpired. Hosts never see the
  * live/supersede/conflict vocabulary — they see an order as unpaid or paid.
  */
-final class SqlPaymentRepository implements PaymentRepository
+final class SqlPaymentRepository implements PaymentRepository, AbsenceClosureRepair
 {
     public const REUSE_BUFFER_SECONDS = 60;
     /**
@@ -34,6 +34,12 @@ final class SqlPaymentRepository implements PaymentRepository
      */
     public const ADVISORY_LOCK_SEED = 8_210_223;
     public const MYSQL_LOCK_TIMEOUT_SECONDS = 10;
+    /** Meta row that records the one-time AbsenceClosureRepair ran on this database. */
+    public const ABSENCE_REQUEUE_KEY = 'absence_closures_requeued';
+    /** How far back, on created_at, the one-time repair looks for attempts to requeue. */
+    public const ABSENCE_REQUEUE_LOOKBACK_SECONDS = 90 * 86_400;
+    /** The repair takes the newest attempts, at most this many: half a scan batch, so live attempts share its window. */
+    public const ABSENCE_REQUEUE_LIMIT = 100;
 
     private const ALREADY_PAID = 'This reference is already paid.';
     private const LIVE_CONFLICT = 'An unpaid checkout for this payment method is already in progress for this reference.';
@@ -284,6 +290,41 @@ final class SqlPaymentRepository implements PaymentRepository
             ]);
             return true;
         });
+    }
+
+    public function absenceClosuresRequeued(): bool
+    {
+        $this->meta->assertSupportedSchema();
+        return $this->meta->has(self::ABSENCE_REQUEUE_KEY);
+    }
+
+    public function requeueAbsenceClosures(int $now): int
+    {
+        if ($this->absenceClosuresRequeued()) return 0;
+        $rows = $this->db->query(
+            "SELECT payment_hash, reference, checkout_data FROM {$this->table} WHERE status = 'expired' AND status_reason = 'not_found_after_expiry' AND created_at >= ? ORDER BY created_at DESC, payment_hash DESC LIMIT ?",
+            [Timestamps::toDb($now - self::ABSENCE_REQUEUE_LOOKBACK_SECONDS), self::ABSENCE_REQUEUE_LIMIT]
+        );
+        $requeued = 0;
+        foreach ($rows as $row) {
+            try {
+                $checkout = self::parseRowJson((string) $row['checkout_data'], 'checkout_data', (string) $row['payment_hash']);
+            } catch (\Throwable) {
+                // An unreadable row stays closed and must not keep the repair from finishing.
+                continue;
+            }
+            // A host-timed attempt was always scanned without an upper bound: its closure stands.
+            if (($checkout['created_at_source'] ?? 'host') !== 'wallet') continue;
+            // Settlement, repair and automated closure serialize on the same lock. A
+            // database error here ends the repair before it is marked done, so a later
+            // pass runs it again.
+            $requeued += $this->withReferenceLock((string) $row['reference'], fn (DatabaseConnection $tx): int => $tx->execute(
+                "UPDATE {$this->table} SET status = 'pending', status_reason = 'requeued_for_rescan', updated_at = ? WHERE payment_hash = ? AND status = 'expired' AND status_reason = 'not_found_after_expiry'",
+                [Timestamps::toDb($now), (string) $row['payment_hash']]
+            ));
+        }
+        $this->meta->putIfAbsent(self::ABSENCE_REQUEUE_KEY, json_encode(['requeued_at' => $now, 'requeued' => $requeued], JSON_THROW_ON_ERROR));
+        return $requeued;
     }
 
     /** @return array<string, mixed>|null */

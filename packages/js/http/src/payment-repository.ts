@@ -200,6 +200,33 @@ export interface PaymentRepository<Transaction = unknown> {
     readonly now: number;
     readonly release?: boolean;
   }): boolean | Promise<boolean>;
+  /**
+   * Whether the one-time repair below has already run on this database.
+   *
+   * The repair is for attempts a scan closed without being able to see their
+   * payment (issue #210). Through 0.6.9 a wallet-timed scan window ended 60
+   * seconds after the invoice was made. A wallet that lists a paid invoice by
+   * the time it was paid (Alby Hub) left a later payment out of every answer,
+   * and the attempt was closed `expired`, reason `not_found_after_expiry`,
+   * with the money in the wallet.
+   *
+   * The library repositories implement both operations. A custom repository
+   * may; the gated reconcile pass skips the repair for one that does not.
+   */
+  absenceClosuresRequeued?(): boolean | Promise<boolean>;
+  /**
+   * Run the repair and record that it ran: the newest of those attempts go
+   * back to `pending`, once per database. Returns how many did; 0 when it had
+   * run before. The next pass asks the wallet again with the corrected window:
+   * a paid attempt settles and fulfills, an unpaid one closes again.
+   * Requeueing grants nothing by itself. Workers may call it at the same
+   * time: each attempt goes back to pending once.
+   *
+   * An attempt whose saved checkout cannot be read stays closed. Any other
+   * failure must throw before the repair is recorded: the pass logs it, goes
+   * on, and runs the repair again a minute later.
+   */
+  requeueAbsenceClosures?(now: number): number | Promise<number>;
 }
 
 /** True when an unpaid attempt still has more than the reuse buffer remaining. */

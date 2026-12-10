@@ -13,13 +13,33 @@ module OpenReceive
       {
         "attempts" => attempts,
         "from" => trusted ? [attempts.map { |a| a.fetch("created_at") }.min - overlap, 0].max : 0,
-        "until" => trusted ? attempts.map { |a| a.fetch("created_at") }.max + overlap : nil,
+        "until" => window_until(attempts),
         "view" => "default", "offset" => 0, "anchor_offset" => nil, "fingerprint" => nil,
         "started_at" => now, "absence_safe" => true, "observations" => {}
       }
     end
 
+    # Where a window ends, from its attempts alone. A wallet-timed window ends
+    # where its last attempt may be closed: the wallet's own expiry plus the
+    # grace. A wallet may list a paid invoice by the time it was paid, not the
+    # time it was made (Alby Hub applies `from`/`until` to the row's last
+    # update), and the engine promises nothing for a payment that lands after
+    # the attempt may be closed. An end 60 seconds after creation left out
+    # every later payment (issue #210). A host-timed attempt, or one without
+    # an expiry, leaves the window open-ended.
+    def window_until(attempts)
+      expiries = attempts.map do |attempt|
+        return nil unless attempt["created_at_source"] == "wallet" && attempt["expires_at"].is_a?(Integer)
+
+        attempt["expires_at"]
+      end
+      expiries.empty? ? nil : expiries.max + OpenReceive::Server::Reconciliation::EXPIRY_GRACE_SECONDS
+    end
+
     def slice(service, window, max_pages:, deadline:, on_finality: nil)
+      # The end is never read from a saved window: one queued by 0.6.9 or
+      # earlier still carries the end 60 seconds after creation.
+      window["until"] = window_until(window.fetch("attempts"))
       results = {}
       expected = window.fetch("attempts").map { |a| a.fetch("payment_hash") }
       resumed = window.fetch("offset").positive? || window.fetch("view") != "default"

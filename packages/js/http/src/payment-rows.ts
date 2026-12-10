@@ -12,6 +12,16 @@ import type { AttemptStatus, PaymentRecord, ReconcilableAttempt } from "./paymen
  */
 export const OPENRECEIVE_RECONCILE_BATCH_SIZE = 200 as const;
 
+// The one-time repair of attempts closed as not found (issue #210; see
+// `requeueAbsenceClosures` on PaymentRepository), the same in every library
+// repository.
+/** Meta row that records the repair ran on this database. */
+export const ABSENCE_REQUEUE_META_KEY = "absence_closures_requeued";
+/** How far back, on created_at, the repair looks for attempts to requeue. */
+export const ABSENCE_REQUEUE_LOOKBACK_SECONDS = 90 * 86_400;
+/** The repair takes the newest attempts, at most this many: half a scan batch, so live attempts share its window. */
+export const ABSENCE_REQUEUE_LIMIT = 100;
+
 export function recordFromRow(row: Record<string, unknown>): PaymentRecord {
   const swapData = row.swap_data;
   const paymentHash = asString(row.payment_hash, "payment_hash");

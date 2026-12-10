@@ -151,9 +151,12 @@ function runPass(state, mode, failFulfillment) {
   const limit = failAfterCalls(mode);
   const expected = new Map(pending.map((attempt) => [attempt.id, attempt]));
   const created = pending.map((attempt) => attempt.createdAt);
+  // The window ends where its last attempt may be closed: wallet expiry plus
+  // grace. A wallet may list a paid invoice by the time it was paid, and an
+  // invoice cannot be paid after it expires.
   const window = {
     from: Math.max(0, Math.min(...created) - SCAN_OVERLAP_SECONDS),
-    until: Math.max(...created) + SCAN_OVERLAP_SECONDS,
+    until: Math.max(...pending.map((attempt) => attempt.walletExpiresAt)) + GRACE_SECONDS,
   };
   const seen = new Set();
   const observations = new Map();

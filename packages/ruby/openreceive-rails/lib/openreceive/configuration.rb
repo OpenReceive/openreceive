@@ -775,6 +775,10 @@ module OpenReceive
     def reset_config!
       @config = nil
       @configured = false
+      # A fresh configuration stands for a fresh process: the reconciler asks
+      # again whether this database has had its one-time repair.
+      @absence_repair_done = false
+      @absence_repair_retry_at = 0
     end
   end
 end

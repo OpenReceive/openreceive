@@ -29,6 +29,9 @@ import psycopg2
 
 from openreceive.storage.reconcile_state import checkpoint_state, claim_state, parse_gate
 from openreceive.storage.repository import (
+    ABSENCE_REQUEUE_KEY,
+    ABSENCE_REQUEUE_LIMIT,
+    ABSENCE_REQUEUE_LOOKBACK_SECONDS,
     ADVISORY_LOCK_SEED,
     ATTEMPT_STATUSES,
     PAYMENTS_SCHEMA_VERSION,
@@ -217,6 +220,58 @@ class OdooPaymentRepository:
                     transition.payment_hash.lower(),
                 ],
             )
+
+    def absence_closures_requeued(self) -> bool:
+        """Whether the one-time AbsenceClosureRepair has run on this database."""
+        self.assert_supported_schema()
+        with self.database.transaction() as cr:
+            cr.execute(f"SELECT 1 FROM {META_TABLE} WHERE key = %s", [ABSENCE_REQUEUE_KEY])
+            return cr.fetchone() is not None
+
+    def requeue_absence_closures(self, *, now: int) -> int:
+        """The library's AbsenceClosureRepair (issue #210): the newest
+        wallet-timed attempts closed as not found go back to pending, once per
+        database. Returns how many; never grants credit."""
+        if self.absence_closures_requeued():
+            return 0
+        with self.database.transaction() as cr:
+            cr.execute(
+                f"SELECT payment_hash, reference, checkout_data FROM {PAYMENTS_TABLE} "
+                "WHERE status = 'expired' AND status_reason = 'not_found_after_expiry' "
+                "AND created_at >= %s ORDER BY created_at DESC, payment_hash DESC LIMIT %s",
+                [to_datetime(now - ABSENCE_REQUEUE_LOOKBACK_SECONDS), ABSENCE_REQUEUE_LIMIT],
+            )
+            rows = cr.fetchall()
+        requeued = 0
+        for payment_hash, reference, checkout_data in rows:
+            try:
+                checkout = _json_column(checkout_data, "checkout_data", str(payment_hash))
+            except ValueError:
+                # An unreadable row stays closed and must not keep the repair from finishing.
+                continue
+            # A host-timed attempt was always scanned without an upper bound: its closure stands.
+            if checkout.get("created_at_source", "host") != "wallet":
+                continue
+            # Settlement, repair and automated closure serialize on the same
+            # lock. A database error here ends the repair before it is marked
+            # done, so a later pass runs it again.
+            with self._reference_transaction(str(reference)) as cr:
+                cr.execute(
+                    f"UPDATE {PAYMENTS_TABLE} SET status = 'pending', "
+                    "status_reason = 'requeued_for_rescan', updated_at = %s "
+                    "WHERE payment_hash = %s AND status = 'expired' "
+                    "AND status_reason = 'not_found_after_expiry'",
+                    [to_datetime(now), payment_hash],
+                )
+                requeued += cr.rowcount
+        with self.database.transaction() as cr:
+            # A marker another worker wrote first is left as it is.
+            cr.execute(
+                f"INSERT INTO {META_TABLE} (key, value, rev) VALUES (%s, %s, 0) "
+                "ON CONFLICT (key) DO NOTHING",
+                [ABSENCE_REQUEUE_KEY, json.dumps({"requeued_at": now, "requeued": requeued})],
+            )
+        return requeued
 
     def record_settlement(
         self,

@@ -16,9 +16,13 @@ import {
   type PaymentRecord,
   type PaymentRepository,
   paymentInsert,
+  type ReconcilableAttempt,
   type ReconciliationTransition,
 } from "./payment-repository.ts";
 import {
+  ABSENCE_REQUEUE_LIMIT,
+  ABSENCE_REQUEUE_LOOKBACK_SECONDS,
+  ABSENCE_REQUEUE_META_KEY,
   asInteger,
   asString,
   OPENRECEIVE_RECONCILE_BATCH_SIZE,
@@ -158,6 +162,14 @@ export interface SqlPaymentRepository extends PaymentRepository<SqlClient> {
     expectedUpdatedAt: number;
     reason: string;
   }): Promise<boolean>;
+  /** Whether the one-time repair of attempts closed as not found has run on this database. */
+  absenceClosuresRequeued(): Promise<boolean>;
+  /**
+   * The one-time repair for issue #210 (see `PaymentRepository`): the newest
+   * wallet-timed attempts closed `expired` / `not_found_after_expiry` go back
+   * to `pending`, and a meta row records that it ran. Returns how many did.
+   */
+  requeueAbsenceClosures(now: number): Promise<number>;
   /**
    * Replay-safe settlement transaction: set the attempt's `paid_at`/`settled`
    * status once, and run `fulfill` inside the same transaction only for the
@@ -381,6 +393,11 @@ export function createSqlPayments(
     },
   };
 
+  const absenceClosuresRequeued = async (): Promise<boolean> => {
+    await assertSupportedSchema();
+    return (await metaStore.read(ABSENCE_REQUEUE_META_KEY)) !== undefined;
+  };
+
   return {
     async listForReference(reference) {
       await assertSupportedSchema();
@@ -499,6 +516,61 @@ export function createSqlPayments(
         );
         return true;
       });
+    },
+
+    absenceClosuresRequeued,
+
+    async requeueAbsenceClosures(now) {
+      if (await absenceClosuresRequeued()) return 0;
+      const rows = await adapter.query(
+        statement(
+          `SELECT payment_hash, created_at, checkout_data FROM ${table} WHERE status = 'expired' AND status_reason = 'not_found_after_expiry' AND created_at >= ? ORDER BY created_at DESC, payment_hash DESC LIMIT ?`,
+        ),
+        [now - ABSENCE_REQUEUE_LOOKBACK_SECONDS, ABSENCE_REQUEUE_LIMIT],
+      );
+      let requeued = 0;
+      for (const row of rows) {
+        let attempt: ReconcilableAttempt;
+        try {
+          // Read as the pending list reads it: a row that list could not read
+          // back would fail every later pass.
+          attempt = reconcilableFromRow(row);
+        } catch {
+          // An unreadable row stays closed and must not keep the repair from finishing.
+          continue;
+        }
+        // A host-timed attempt was always scanned without an upper bound: its closure stands.
+        if (attempt.createdAtSource !== "wallet") continue;
+        const paymentHash = attempt.paymentHash;
+        // Settlement, repair and automated closure serialize on the same lock.
+        // A database error here ends the repair before it is marked done, so a
+        // later pass runs it again.
+        requeued += await withAttemptLock(paymentHash, 0, async (tx) => {
+          // Drivers report affected rows differently, so the row is read
+          // under the lock to count it; the update keeps its own guard.
+          const current = await tx.query(
+            statement(`SELECT status, status_reason FROM ${table} WHERE payment_hash = ?`),
+            [paymentHash],
+          );
+          if (
+            current[0]?.status !== "expired" ||
+            current[0].status_reason !== "not_found_after_expiry"
+          )
+            return 0;
+          await tx.query(
+            statement(
+              `UPDATE ${table} SET status = 'pending', status_reason = 'requeued_for_rescan', updated_at = ? WHERE payment_hash = ? AND status = 'expired' AND status_reason = 'not_found_after_expiry'`,
+            ),
+            [now, paymentHash],
+          );
+          return 1;
+        });
+      }
+      await metaStore.insertIfAbsent(
+        ABSENCE_REQUEUE_META_KEY,
+        JSON.stringify({ requeued_at: now, requeued }),
+      );
+      return requeued;
     },
 
     async commitAttempt(input: CheckoutCreatedInput) {

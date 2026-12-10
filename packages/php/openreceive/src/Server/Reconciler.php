@@ -7,6 +7,7 @@ namespace OpenReceive\Server;
 use OpenReceive\Nwc\Requests;
 use OpenReceive\Payments\Reconciliation;
 use OpenReceive\Settlement\Settlement;
+use OpenReceive\Storage\AbsenceClosureRepair;
 use OpenReceive\Storage\PaymentRepository;
 use OpenReceive\Storage\SqlPaymentRepository;
 use OpenReceive\Support\Records;
@@ -27,6 +28,8 @@ final class Reconciler
     /** Wall-clock bound on an awaited request-path pass, enforced as a deadline checked between page fetches. */
     public const RECONCILE_SCAN_TIMEOUT_SECONDS = 9;
     public const RECONCILE_SCAN_MAX_PAGES = 50;
+    /** How long one process waits before it tries a failed one-time repair again. */
+    public const ABSENCE_REPAIR_RETRY_SECONDS = 60;
     /** Cap on the notifications worker's resubscribe backoff, and the subscription lifetime past which the ramp resets. */
     public const NOTIFICATIONS_MAX_BACKOFF_SECONDS = 60;
 
@@ -34,6 +37,10 @@ final class Reconciler
     private $settlementHook;
     /** @var callable(): int */
     private $clock;
+    /** Set once this process has seen the repository's one-time repair done. */
+    private bool $absenceRepairDone = false;
+    /** After a failed repair, the time before which this process does not try it again. */
+    private int $absenceRepairRetryAt = 0;
 
     /**
      * @param callable(array{payment_hash: string, paid_at: int, details: ?array<string, mixed>}): mixed $settlementHook write-once settlement + onPaid
@@ -79,6 +86,31 @@ final class Reconciler
         return $this->gatedReconcile($now);
     }
 
+    /**
+     * The repository's one-time AbsenceClosureRepair, before the first pass on a
+     * database that has not had it: attempts an earlier version's narrower scan
+     * window closed unseen go back to pending, and the pass that follows asks the
+     * wallet about them again. It runs without the lease, so a ledger with
+     * nothing pending is repaired too. A failure is logged, never stops the
+     * pass, and is tried again after ABSENCE_REPAIR_RETRY_SECONDS.
+     */
+    private function requeueAbsenceClosuresOnce(int $now): void
+    {
+        if ($this->absenceRepairDone || !$this->repository instanceof AbsenceClosureRepair || $now < $this->absenceRepairRetryAt) return;
+        try {
+            if (!$this->repository->absenceClosuresRequeued()) {
+                $requeued = $this->repository->requeueAbsenceClosures($now);
+                if ($requeued > 0) {
+                    $this->logger?->info("[openreceive] payment.reconcile.requeued: {$requeued} attempts closed as not found are checked against the wallet again");
+                }
+            }
+            $this->absenceRepairDone = true;
+        } catch (\Throwable $e) {
+            $this->absenceRepairRetryAt = $now + self::ABSENCE_REPAIR_RETRY_SECONDS;
+            $this->logger?->warning('[openreceive] requeueing attempts closed as not found failed (will retry): ' . self::sanitizeFailureMessage($e));
+        }
+    }
+
     /** @return list<array<string, mixed>> */
     public function reconcile(int $overlapSeconds = 60, ?int $now = null): array
     {
@@ -90,9 +122,10 @@ final class Reconciler
     {
         $committed = [];
         try {
+            $observedAt = $now ?? ($this->clock)();
+            $this->requeueAbsenceClosuresOnce($observedAt);
             $attempts = $this->repository->reconcilableAttempts();
             if ($attempts === []) return ['reason' => 'no_pending'];
-            $observedAt = $now ?? ($this->clock)();
             $claim = $this->repository->claimReconcileGate($observedAt, $this->gateIntervalSeconds($attempts, $observedAt));
             if ($claim === null) return ['reason' => 'gate_busy'];
             $scheduler = $claim['scheduler'];

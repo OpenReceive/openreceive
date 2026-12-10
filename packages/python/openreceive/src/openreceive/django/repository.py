@@ -38,6 +38,9 @@ from django.db.models import Q
 from openreceive.django.models import OpenReceiveMeta, OpenReceivePayment
 from openreceive.storage.reconcile_state import checkpoint_state, claim_state, parse_gate
 from openreceive.storage.repository import (
+    ABSENCE_REQUEUE_KEY,
+    ABSENCE_REQUEUE_LIMIT,
+    ABSENCE_REQUEUE_LOOKBACK_SECONDS,
     ADVISORY_LOCK_SEED,
     ATTEMPT_STATUSES,
     PAYMENTS_SCHEMA_VERSION,
@@ -382,6 +385,67 @@ class DjangoPaymentRepository:
                 status="pending", status_reason="operator_requeued", updated_at=to_datetime(now)
             )
         return True
+
+    def absence_closures_requeued(self) -> bool:
+        """Whether the one-time AbsenceClosureRepair has run on this database."""
+        self.assert_supported_schema()
+        return bool(self._meta().filter(key=ABSENCE_REQUEUE_KEY).exists())
+
+    def requeue_absence_closures(self, *, now: int) -> int:
+        """The AbsenceClosureRepair (issue #210): the newest wallet-timed
+        attempts closed as not found go back to pending, once per database.
+        Returns how many; never grants credit."""
+        if self.absence_closures_requeued():
+            return 0
+        rows = list(
+            self._payments()
+            .filter(
+                status="expired",
+                status_reason="not_found_after_expiry",
+                created_at__gte=to_datetime(now - ABSENCE_REQUEUE_LOOKBACK_SECONDS),
+            )
+            .order_by("-created_at", "-payment_hash")
+            .values_list("payment_hash", "reference", "checkout_data")[:ABSENCE_REQUEUE_LIMIT]
+        )
+        requeued = 0
+        for payment_hash, reference, checkout_data in rows:
+            try:
+                checkout = _json_column(checkout_data, "checkout_data", str(payment_hash))
+            except ValueError:
+                # An unreadable row stays closed and must not keep the repair from finishing.
+                continue
+            # A host-timed attempt was always scanned without an upper bound: its closure stands.
+            if checkout.get("created_at_source", "host") != "wallet":
+                continue
+            # Settlement, repair and automated closure serialize on the same
+            # lock. A database error here ends the repair before it is marked
+            # done, so a later pass runs it again.
+            with self._reference_transaction(str(reference)):
+                updated = int(
+                    self._payments()
+                    .filter(
+                        payment_hash=payment_hash,
+                        status="expired",
+                        status_reason="not_found_after_expiry",
+                    )
+                    .update(
+                        status="pending",
+                        status_reason="requeued_for_rescan",
+                        updated_at=to_datetime(now),
+                    )
+                )
+            requeued += updated
+        try:
+            with transaction.atomic(using=self.using):
+                self._meta().create(
+                    key=ABSENCE_REQUEUE_KEY,
+                    value=json.dumps({"requeued_at": now, "requeued": requeued}),
+                    rev=0,
+                )
+        except IntegrityError:
+            # Another worker wrote the marker first: it is left as it is.
+            pass
+        return requeued
 
     # ------------------------------------------------------------ schema
 

@@ -120,6 +120,16 @@ class OpenReceiveMeta < ActiveRecord::Base
     cas(RECONCILE_GATE_KEY, encoded, row.rev)
   end
 
+  # Whether a row with this key exists: a marker for work that runs once per database.
+  def self.has?(key)
+    where(key: key).exists?
+  end
+
+  # Write a marker row; a row already there is left as it is.
+  def self.put_if_absent(key, value)
+    cas(key, value, nil)
+  end
+
   def self.parse_gate(value)
     gate = value.nil? ? {} : JSON.parse(value.to_s)
     gate = {} unless gate.is_a?(Hash)

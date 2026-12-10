@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from openreceive.values import LOWER_HEX_64_PATTERN, compact, to_int
 
@@ -31,6 +31,13 @@ RECONCILE_BATCH_SIZE = 200
 # The one durable reconcile-gate row every worker shares.
 RECONCILE_GATE_KEY = "transaction_scan_gate"
 SCHEMA_VERSION_KEY = "schema_version"
+# Meta row that records the one-time AbsenceClosureRepair ran on this database.
+ABSENCE_REQUEUE_KEY = "absence_closures_requeued"
+# How far back, on created_at, the one-time repair looks for attempts to requeue.
+ABSENCE_REQUEUE_LOOKBACK_SECONDS = 90 * 86_400
+# The repair takes the newest attempts, at most this many: half a scan batch,
+# so live attempts share its window.
+ABSENCE_REQUEUE_LIMIT = 100
 # Tolerance when reading a timestamp another worker wrote: beyond it a claim
 # stamped in the future is a backwards clock step, not a fresh claim.
 META_CLOCK_SKEW_SECONDS = 60
@@ -200,6 +207,33 @@ class PaymentRepository(Protocol):
         self, claim: dict[str, Any], scheduler: dict[str, Any], *, now: int, release: bool = False
     ) -> bool:
         """Ownership/lease/revision guarded progress write; stale passes cannot publish."""
+
+
+@runtime_checkable
+class AbsenceClosureRepair(Protocol):
+    """The one-time repair for attempts a scan closed without being able to see
+    their payment (issue #210). Before 0.6.10 a wallet-timed scan window ended
+    60 seconds after the invoice was made. A wallet that lists a paid invoice
+    by the time it was paid (Alby Hub) left a later payment out of every
+    answer, and the attempt was closed `expired`, reason
+    `not_found_after_expiry`, with the money in the wallet.
+
+    The repair puts the newest of those attempts back to `pending` once per
+    database. The next pass asks the wallet again with the corrected window: a
+    paid attempt settles and fulfills, an unpaid one closes again. Requeueing
+    grants nothing by itself.
+
+    Optional, and not part of `PaymentRepository`: the two library
+    repositories provide both operations. A custom repository may; the
+    reconciler skips the repair for one that does not."""
+
+    def absence_closures_requeued(self) -> bool:
+        """Whether the repair has already run on this database."""
+
+    def requeue_absence_closures(self, *, now: int) -> int:
+        """Run the repair and record that it ran. Returns how many attempts
+        went back to pending; 0 when it had run before. Workers may call it at
+        the same time: each attempt goes back to pending once."""
 
 
 # ---------------------------------------------------------------- decisions

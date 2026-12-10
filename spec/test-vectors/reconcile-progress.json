@@ -73,10 +73,12 @@
     },
     {
       "name": "host-clock attempt cannot widen a wallet-timed cohort",
-      "rule": "A legacy host-clock attempt (created_at_source missing or host) and a paid wallet-timed attempt are pending together. The wallet-timed attempt gets its own bounded window [wallet_created_at - overlap, wallet_created_at + overlap], scanned first, and settles in the first pass; the host-clock attempt keeps its full-history window (from 0, no until) and is walked on the next pass.",
+      "rule": "A legacy host-clock attempt (created_at_source missing or host) and a paid wallet-timed attempt are pending together. The wallet-timed attempt gets its own bounded window [wallet_created_at - overlap, wallet_expires_at + grace], scanned first, and settles in the first pass; the host-clock attempt keeps its full-history window (from 0, no until) and is walked on the next pass.",
       "host_created_at": 1000,
       "wallet_created_at": 5000,
+      "wallet_expires_at": 5600,
       "overlap": 60,
+      "grace": 900,
       "max_passes": 2
     },
     {
@@ -111,6 +113,17 @@
       "last_scan_at": 2501,
       "calls_per_pass": 2,
       "status_after_grace": "attention"
+    },
+    {
+      "name": "a wallet that lists a paid invoice by its payment time",
+      "rule": "Some wallets apply the list_transactions from/until filter to the time a row last changed, not the time it was made (Alby Hub since v1.15.0), so a paid invoice is listed at paid_at. A wallet-timed attempt's window therefore runs from created_at - overlap to expires_at + grace, the moment the attempt may be closed. The fake wallet lists a row only when from <= (settled_at or created_at) <= until. For each paid_at, one pass at scan_at settles the attempt and fulfills once; the same attempt left unpaid and unlisted is closed expired, not_found_after_expiry, by that pass. A window that ended overlap seconds after creation saw none of these payments and closed each paid attempt as not found.",
+      "listed_by": "updated_at",
+      "created_at": 5000,
+      "expires_at": 5600,
+      "paid_at": [5061, 5075, 5600],
+      "scan_at": 6500,
+      "overlap": 60,
+      "grace": 900
     }
   ]
 }

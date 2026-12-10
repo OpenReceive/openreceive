@@ -10,6 +10,7 @@ from typing import Any
 
 from openreceive import settlement
 from openreceive.nwc.requests import normalize_list_transactions_response, skipped_row_may_match
+from openreceive.payments.reconciliation import ATTEMPT_EXPIRY_GRACE_SECONDS
 from openreceive.server.errors import WalletFailureError
 
 
@@ -18,7 +19,7 @@ def new_window(attempts: list[dict[str, Any]], now: int, overlap: int) -> dict[s
     return {
         "attempts": attempts,
         "from": max(0, min(a["created_at"] for a in attempts) - overlap) if trusted else 0,
-        "until": max(a["created_at"] for a in attempts) + overlap if trusted else None,
+        "until": window_until(attempts),
         "view": "default",
         "offset": 0,
         "anchor_offset": None,
@@ -27,6 +28,28 @@ def new_window(attempts: list[dict[str, Any]], now: int, overlap: int) -> dict[s
         "absence_safe": True,
         "observations": {},
     }
+
+
+def window_until(attempts: list[dict[str, Any]]) -> int | None:
+    """Where a window ends, from its attempts alone. A wallet-timed window ends
+    where its last attempt may be closed: the wallet's own expiry plus the
+    grace. A wallet may list a paid invoice by the time it was paid, not the
+    time it was made (Alby Hub applies `from`/`until` to the row's last
+    update), and the engine promises nothing for a payment that lands after
+    the attempt may be closed. An end 60 seconds after creation left out every
+    later payment (issue #210). A host-timed attempt, or one without an
+    expiry, leaves the window open-ended."""
+    expiries: list[int] = []
+    for attempt in attempts:
+        expires_at = attempt.get("expires_at")
+        if (
+            attempt.get("created_at_source") != "wallet"
+            or not isinstance(expires_at, int)
+            or isinstance(expires_at, bool)
+        ):
+            return None
+        expiries.append(expires_at)
+    return max(expiries) + ATTEMPT_EXPIRY_GRACE_SECONDS if expiries else None
 
 
 def scan_slice(
@@ -42,6 +65,9 @@ def scan_slice(
     `on_finality` delivers a settlement the moment the slice reads it and
     returns whether it was delivered. Only a delivered settlement is recorded
     in the window: an undelivered one is read and retried by a later pass."""
+    # The end is never read from a saved window: one queued by 0.6.9 or
+    # earlier still carries the end 60 seconds after creation.
+    window["until"] = window_until(window["attempts"])
     results: dict[str, dict[str, Any]] = {}
     expected = {a["payment_hash"] for a in window["attempts"]}
     used = 0

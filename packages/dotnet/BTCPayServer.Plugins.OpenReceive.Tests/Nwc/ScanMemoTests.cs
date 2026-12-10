@@ -32,7 +32,8 @@ public sealed class ScanMemoTests
     /// A scripted wallet: <c>Rows</c> (newest first, as NWC-05 orders) is what every page
     /// request answers, honouring <c>from</c>/<c>until</c>; each call is remembered.
     /// <c>DropOffset</c> simulates a wallet that serves page 0 forever; <c>LookupScript</c>
-    /// answers lookup_invoice.
+    /// answers lookup_invoice. <c>ListByUpdateTime</c> places a paid row at the time it was
+    /// paid instead of the time it was made, as Alby Hub does (issue #210).
     /// </summary>
     private sealed class ScriptedWallet
     {
@@ -40,6 +41,7 @@ public sealed class ScanMemoTests
         public List<ListTransactionsRequest> Requests { get; } = new();
         public List<string> Lookups { get; } = new();
         public bool DropOffset { get; set; }
+        public bool ListByUpdateTime { get; set; }
         /// <summary>Fails the matching page requests, as a relay that drops mid-walk does.</summary>
         public Func<ListTransactionsRequest, bool>? FailWhen { get; set; }
         public Func<string, LookupResult>? LookupScript { get; set; }
@@ -51,8 +53,9 @@ public sealed class ScanMemoTests
             if (FailWhen?.Invoke(request) is true) throw new NwcTransportException("relay down");
             IEnumerable<NwcTransaction> rows = Rows;
             if (request.Unpaid is not true) rows = rows.Where(Settlement.IsSettled);
-            if (request.From is { } from) rows = rows.Where(r => r.CreatedAt is null || r.CreatedAt >= from);
-            if (request.Until is { } until) rows = rows.Where(r => r.CreatedAt is null || r.CreatedAt <= until);
+            long? ListedAt(NwcTransaction row) => ListByUpdateTime ? row.SettledAt ?? row.CreatedAt : row.CreatedAt;
+            if (request.From is { } from) rows = rows.Where(r => ListedAt(r) is null || ListedAt(r) >= from);
+            if (request.Until is { } until) rows = rows.Where(r => ListedAt(r) is null || ListedAt(r) <= until);
             var offset = DropOffset ? 0 : request.Offset ?? 0;
             var page = rows.Skip(offset).Take(request.Limit ?? OpenReceiveTables.TransactionPageLimit).ToList();
             return Task.FromResult(new ListTransactionsResult { Transactions = page });
@@ -585,6 +588,41 @@ public sealed class ScanMemoTests
 
         Assert.True(Settlement.IsSettled(memo.Lookup(Hash(1))!)); // the failed walk did not spend the hash's one unbounded walk
         Assert.Equal(Hash(1), Assert.Single(memo.DrainNewlySettled()).PaymentHash);
+    }
+
+    [Fact]
+    public async Task An_unbounded_walk_started_over_after_a_failure_covers_a_payment_made_since()
+    {
+        // Issue #210: the wallet lists a paid invoice by the time it was paid.
+        var now = T0;
+        var (memo, wallet) = NewMemo(() => now);
+        wallet.ListByUpdateTime = true;
+        var old = T0 - 3 * 86_400; // far outside the fallback window
+        wallet.Rows.Add(Pending(Hash(1), createdAt: old) with { ExpiresAt = T0 + 3_600 });
+        memo.Watch(Hash(1)); // unknown age, and no lookup_invoice
+
+        // The relay drops on the first page of the unbounded walk, whose upper bound is T0 + 60.
+        wallet.FailWhen = request => request.From is null;
+        await Assert.ThrowsAsync<NwcTransportException>(() => memo.RefreshAsync(force: true, CancellationToken.None));
+
+        // While it is down the invoice is paid, and a newer invoice then holds the window after the payment.
+        wallet.FailWhen = null;
+        wallet.Rows.Clear();
+        wallet.Rows.Add(Pending(Hash(2), createdAt: T0 + 450));
+        wallet.Rows.Add(Settled(Hash(1), settledAt: T0 + 200, createdAt: old) with { ExpiresAt = T0 + 3_600 });
+        now = T0 + 500;
+        Mint(memo, Pending(Hash(2), createdAt: T0 + 450));
+        wallet.Requests.Clear();
+        await memo.RefreshAsync(force: true, CancellationToken.None);
+
+        // Started over from its first page, the walk ends at this refresh, not at the one that
+        // failed: it finds the payment instead of proving the hash absent.
+        Assert.NotNull(memo.Lookup(Hash(1)));
+        Assert.True(Settlement.IsSettled(memo.Lookup(Hash(1))!));
+        Assert.Equal(Hash(1), Assert.Single(memo.DrainNewlySettled()).PaymentHash);
+        var unbounded = wallet.Requests.Where(r => r.From is null).ToList();
+        Assert.NotEmpty(unbounded);
+        Assert.All(unbounded, r => Assert.Equal(T0 + 500 + ScanMemo.OverlapSeconds, r.Until));
     }
 
     [Fact]

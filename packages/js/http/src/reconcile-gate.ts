@@ -6,7 +6,11 @@ import {
 } from "@openreceive/core";
 import type { OpenReceive, PaymentCheck } from "@openreceive/node";
 import { type Host, warnFailure } from "./host-payments.ts";
-import type { ReconcilableAttempt, ReconcileScheduler } from "./payment-repository.ts";
+import type {
+  PaymentRepository,
+  ReconcilableAttempt,
+  ReconcileScheduler,
+} from "./payment-repository.ts";
 import { reconcileHostPayments } from "./reconcile-loop.ts";
 import { OPENRECEIVE_RECONCILE_BATCH_SIZE } from "./sql-payments.ts";
 
@@ -88,6 +92,65 @@ function intervalForInvoiceAge(elapsedSeconds: number): number {
   return LATE_INVOICE_INTERVAL_SECONDS;
 }
 
+/** How long one process waits before it tries a failed one-time repair again. */
+export const ABSENCE_REPAIR_RETRY_SECONDS = 60;
+
+interface AbsenceRepairState {
+  /** Set once this process has seen the repository's one-time repair done. */
+  done: boolean;
+  /** After a failed repair, the time before which this process does not try it again. */
+  retryAt: number;
+  /** The try in flight: passes that arrive together share it. */
+  running?: Promise<void>;
+}
+const absenceRepairs = new WeakMap<PaymentRepository, AbsenceRepairState>();
+
+/**
+ * The repository's one-time repair, before the first pass on a database that
+ * has not had it: attempts an earlier version's narrower scan window closed
+ * unseen (issue #210) go back to pending, and the pass that follows asks the
+ * wallet about them again. It runs without the lease, so a ledger with
+ * nothing pending is repaired too. A repository without the two operations is
+ * skipped. A failure is logged, never stops the pass, and is tried again
+ * after ABSENCE_REPAIR_RETRY_SECONDS.
+ */
+async function requeueAbsenceClosuresOnce(payments: PaymentRepository, now: number): Promise<void> {
+  const alreadyRan = payments.absenceClosuresRequeued;
+  const run = payments.requeueAbsenceClosures;
+  if (typeof alreadyRan !== "function" || typeof run !== "function") return;
+  let state = absenceRepairs.get(payments);
+  if (state === undefined) {
+    state = { done: false, retryAt: 0 };
+    absenceRepairs.set(payments, state);
+  }
+  if (state.done || now < state.retryAt) return;
+  const repair = state;
+  repair.running ??= (async () => {
+    try {
+      if (!(await alreadyRan.call(payments))) {
+        const requeued = await run.call(payments, now);
+        if (requeued > 0)
+          console.info(
+            `[openreceive] payment.reconcile.requeued: ${requeued} attempts closed as not found are checked against the wallet again`,
+          );
+      }
+      repair.done = true;
+    } catch (error) {
+      repair.retryAt = now + ABSENCE_REPAIR_RETRY_SECONDS;
+      warnFailure(
+        "payment.reconcile.requeue.failed",
+        "requeueing attempts closed as not found failed (will retry)",
+        error,
+      );
+    }
+    // Cleared in a later step than the one that stores the try: a repository
+    // that throws where it is called would otherwise leave a finished try here.
+  })().finally(() => {
+    repair.running = undefined;
+  });
+  await repair.running;
+}
+
 /**
  * Opportunistic settlement discovery, piggybacked on any later OpenReceive
  * call: skip without a wallet call when nothing is pending, try the durable
@@ -142,6 +205,7 @@ export async function maybeReconcilePayments(
       OPENRECEIVE_RECONCILE_SCAN_TIMEOUT_MS,
       input.scanTimeoutMs ?? OPENRECEIVE_RECONCILE_SCAN_TIMEOUT_MS,
     );
+    await requeueAbsenceClosuresOnce(input.host.payments, now);
     // The pace comes from what is pending now. A pass that ran just before a
     // new invoice's row existed must not hold it to the older invoices' pace.
     const pending = await input.host.payments.listReconcilableAttempts(null);

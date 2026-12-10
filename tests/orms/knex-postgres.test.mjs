@@ -92,6 +92,47 @@ test("PostgreSQL Knex preserves native SQL and atomic custom-repository fulfillm
     assert.ok((await payments.claimReconcileGate({ now: 1000, intervalSeconds: 2 }))?.token);
     assert.equal(await payments.claimReconcileGate({ now: 1001, intervalSeconds: 2 }), null);
 
+    // The one-time rescan repair (issue #210): two workers run it at once, and
+    // the wallet-timed attempt closed as not found goes back to pending once.
+    const closed = { unseen: "d".repeat(64), hostTimed: "e".repeat(64) };
+    for (const [name, paymentHash] of Object.entries(closed)) {
+      const unseen = { ...attempt(paymentHash[0]), reference: `closed-${name}` };
+      unseen.checkout = {
+        ...unseen.checkout,
+        reference: unseen.reference,
+        createdAtSource: name === "unseen" ? "wallet" : "host",
+      };
+      await payments.commitAttempt(unseen);
+      await payments.recordReconciliation({
+        paymentHash,
+        status: "expired",
+        observedAt: 2700,
+        reason: "not_found_after_expiry",
+      });
+    }
+    assert.equal(await payments.absenceClosuresRequeued(), false);
+    assert.deepEqual(
+      (
+        await Promise.all([
+          payments.requeueAbsenceClosures(3000),
+          payments.requeueAbsenceClosures(3000),
+        ])
+      ).sort(),
+      [0, 1],
+    );
+    assert.equal(await payments.absenceClosuresRequeued(), true);
+    assert.equal(await payments.requeueAbsenceClosures(3000), 0);
+    const requeued = await payments.findByPaymentHash(closed.unseen);
+    assert.deepEqual([requeued.status, requeued.statusReason], ["pending", "requeued_for_rescan"]);
+    assert.equal((await payments.findByPaymentHash(closed.hostTimed)).status, "expired");
+    // Closed again, as the next pass would: the scenario below starts without it.
+    await payments.recordReconciliation({
+      paymentHash: closed.unseen,
+      status: "expired",
+      observedAt: 3000,
+      reason: "not_found_after_expiry",
+    });
+
     // Restart workers over real PostgreSQL with >200 unresolved attempts,
     // continuous arrivals, two failed scans and a rolled-back fulfillment.
     let now = 100_000;

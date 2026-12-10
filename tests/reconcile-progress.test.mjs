@@ -367,7 +367,9 @@ test(spec.vectors[9].name, async () => {
   const clock = () => now;
   const repository = createSqlPayments(db, { clock });
   await repository.commitAttempt(snapshot(1, scenario.host_created_at, "host"));
-  await repository.commitAttempt(snapshot(2, scenario.wallet_created_at));
+  const walletTimed = snapshot(2, scenario.wallet_created_at);
+  walletTimed.checkout.expiresAt = scenario.wallet_expires_at;
+  await repository.commitAttempt(walletTimed);
   const client = wallet([
     {
       payment_hash: hash(2),
@@ -395,7 +397,7 @@ test(spec.vectors[9].name, async () => {
         [client.calls[0].from, client.calls[0].until],
         [
           scenario.wallet_created_at - scenario.overlap,
-          scenario.wallet_created_at + scenario.overlap,
+          scenario.wallet_expires_at + scenario.grace,
         ],
       );
       assert.deepEqual(paid, ["order-2"]);
@@ -528,3 +530,196 @@ test(spec.vectors[9].name, async () => {
     db.close();
   });
 }
+
+{
+  // Issue #210: Alby Hub applies from/until to the time a row last changed, so
+  // it lists a paid invoice at the time it was paid.
+  const scenario = spec.vectors.find((vector) => vector.listed_by);
+  for (const paidAt of [...scenario.paid_at, null])
+    test(`${scenario.name}: ${paidAt ?? "unpaid"}`, async () => {
+      const db = memoryPaymentsDb();
+      const clock = () => scenario.scan_at;
+      const fulfilled = [];
+      const host = createHost({
+        db,
+        clock,
+        amountFor: () => ({ sats: 1 }),
+        onPaid: (event) => fulfilled.push(event.reference),
+      });
+      const attempt = snapshot(210, scenario.created_at);
+      attempt.checkout.expiresAt = scenario.expires_at;
+      await host.payments.commitAttempt(attempt);
+      const row =
+        paidAt === null
+          ? undefined
+          : { payment_hash: hash(210), created_at: scenario.created_at, settled_at: paidAt };
+      const calls = [];
+      const client = {
+        async listTransactions(request) {
+          calls.push(request);
+          const listedAt = row?.settled_at;
+          const inside =
+            listedAt !== undefined &&
+            request.from <= listedAt &&
+            listedAt <= (request.until ?? Number.MAX_SAFE_INTEGER);
+          return {
+            transactions: (inside ? [row] : []).slice(request.offset, request.offset + 20),
+          };
+        },
+      };
+      const result = await maybeReconcilePayments({
+        host,
+        service: service(client, clock),
+        clock,
+        overlapSeconds: scenario.overlap,
+      });
+      assert.equal(result.reason, "ran");
+      assert.deepEqual(
+        [calls[0].from, calls[0].until],
+        [scenario.created_at - scenario.overlap, scenario.expires_at + scenario.grace],
+      );
+      const stored = await host.payments.findByPaymentHash(hash(210));
+      if (paidAt === null)
+        assert.deepEqual(
+          [stored.status, stored.statusReason, fulfilled],
+          ["expired", "not_found_after_expiry", []],
+        );
+      else
+        assert.deepEqual(
+          [stored.status, stored.paidAt, fulfilled],
+          ["settled", paidAt, ["order-210"]],
+        );
+      db.close();
+    });
+}
+
+test("a window saved with the old end is scanned to the end its attempts give", async () => {
+  // The gate checkpoint of 0.6.9 can hold a window it queued but had not
+  // started. It ends 60 seconds after creation and may still prove absence.
+  const scenario = spec.vectors.find((vector) => vector.listed_by);
+  const db = memoryPaymentsDb();
+  let now = scenario.scan_at;
+  const clock = () => now;
+  const fulfilled = [];
+  const host = createHost({
+    db,
+    clock,
+    amountFor: () => ({ sats: 1 }),
+    onPaid: (event) => fulfilled.push(event.reference),
+  });
+  const attempt = snapshot(210, scenario.created_at);
+  attempt.checkout.expiresAt = scenario.expires_at;
+  await host.payments.commitAttempt(attempt);
+  const claim = await host.payments.claimReconcileGate({ now, intervalSeconds: 3 });
+  assert.equal(
+    await host.payments.checkpointReconcileGate({
+      claim,
+      scheduler: {
+        cursor: null,
+        windows: [
+          {
+            attempts: [
+              {
+                payment_hash: hash(210),
+                created_at: scenario.created_at,
+                expires_at: scenario.expires_at,
+                created_at_source: "wallet",
+              },
+            ],
+            from: scenario.created_at - scenario.overlap,
+            until: scenario.created_at + scenario.overlap,
+            view: "default",
+            offset: 0,
+            started_at: now,
+            absence_safe: true,
+            observations: {},
+          },
+        ],
+      },
+      now,
+      release: true,
+    }),
+    true,
+  );
+  // Paid 75 seconds after it was made; the wallet lists it by that time.
+  const row = {
+    payment_hash: hash(210),
+    created_at: scenario.created_at,
+    settled_at: scenario.created_at + 75,
+  };
+  const calls = [];
+  const client = {
+    async listTransactions(request) {
+      calls.push(request);
+      const inside =
+        request.from <= row.settled_at &&
+        row.settled_at <= (request.until ?? Number.MAX_SAFE_INTEGER);
+      return { transactions: (inside ? [row] : []).slice(request.offset, request.offset + 20) };
+    },
+  };
+  now += 60;
+  const result = await maybeReconcilePayments({
+    host,
+    service: service(client, clock),
+    clock,
+    overlapSeconds: scenario.overlap,
+  });
+  assert.equal(result.reason, "ran");
+  assert.equal(calls[0].until, scenario.expires_at + scenario.grace);
+  const stored = await host.payments.findByPaymentHash(hash(210));
+  assert.deepEqual(
+    [stored.status, stored.paidAt, fulfilled],
+    ["settled", row.settled_at, ["order-210"]],
+  );
+  db.close();
+});
+
+test("a slice takes its end from the window's attempts, never from the window", async () => {
+  const requests = [];
+  const client = {
+    async listTransactions(request) {
+      requests.push(request);
+      return { transactions: [] };
+    },
+  };
+  const attempt = {
+    payment_hash: hash(1),
+    created_at: 5000,
+    expires_at: 5600,
+    created_at_source: "wallet",
+  };
+  const scan = async (window) => {
+    requests.length = 0;
+    const slice = await scanPaymentSlice({ client, window, clock: () => 7000 });
+    return [requests[0].until, slice.window.until];
+  };
+  const built = createPaymentScanWindow([attempt], 7000);
+  assert.equal(built.until, 6500);
+  // A saved window with the old end, with none, and with one too late.
+  assert.deepEqual(await scan({ ...built, until: 5060 }), [6500, 6500]);
+  const { until: _until, ...withoutEnd } = built;
+  assert.deepEqual(await scan(withoutEnd), [6500, 6500]);
+  assert.deepEqual(await scan({ ...built, until: 9_999_999 }), [6500, 6500]);
+  // A host-timed attempt, or one without an expiry, leaves the window open-ended.
+  const hostTimed = [attempt, { ...attempt, payment_hash: hash(2), created_at_source: "host" }];
+  assert.equal("until" in createPaymentScanWindow(hostTimed, 7000), false);
+  assert.deepEqual(await scan({ ...createPaymentScanWindow(hostTimed, 7000), until: 5060 }), [
+    undefined,
+    undefined,
+  ]);
+  const { expires_at: _expiry, ...withoutExpiry } = attempt;
+  assert.equal("until" in createPaymentScanWindow([attempt, withoutExpiry], 7000), false);
+  assert.deepEqual(await scan({ ...built, attempts: [attempt, withoutExpiry] }), [
+    undefined,
+    undefined,
+  ]);
+  // The latest expiry of a cohort decides.
+  const later = { ...attempt, payment_hash: hash(3), created_at: 5200, expires_at: 8800 };
+  assert.deepEqual(
+    [
+      createPaymentScanWindow([attempt, later], 7000).from,
+      ...(await scan({ ...built, attempts: [attempt, later] })),
+    ],
+    [4940, 9700, 9700],
+  );
+});

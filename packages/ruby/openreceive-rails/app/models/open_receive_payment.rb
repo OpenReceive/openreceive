@@ -50,6 +50,12 @@ class OpenReceivePayment < ActiveRecord::Base
   # MySQL's GET_LOCK names are capped at 64 bytes and an order id is arbitrary
   # host text, so the name is a digest rather than the id itself.
   MYSQL_LOCK_TIMEOUT_SECONDS = 10
+  # Meta row that records the one-time absence-closure repair ran on this database.
+  ABSENCE_REQUEUE_KEY = "absence_closures_requeued"
+  # How far back, on created_at, the one-time repair looks for attempts to requeue.
+  ABSENCE_REQUEUE_LOOKBACK_SECONDS = 90 * 86_400
+  # The repair takes the newest attempts, at most this many: half a scan batch, so live attempts share its window.
+  ABSENCE_REQUEUE_LIMIT = 100
 
   class LockTimeout < StandardError; end
 
@@ -355,6 +361,54 @@ class OpenReceivePayment < ActiveRecord::Base
       payment.update!(status: "pending", status_reason: "operator_requeued")
       true
     end
+  end
+
+  # The one-time repair for attempts a scan closed without being able to see
+  # their payment (issue #210). Before 0.6.10 a wallet-timed scan window ended
+  # 60 seconds after the invoice was made. A wallet that lists a paid invoice by
+  # the time it was paid (Alby Hub) left a later payment out of every answer,
+  # and the attempt was closed `expired`, reason `not_found_after_expiry`, with
+  # the money in the wallet.
+  #
+  # The repair puts the newest of those attempts back to `pending` once per
+  # database. The next pass asks the wallet again with the corrected window: a
+  # paid attempt settles and fulfills, an unpaid one closes again. Requeueing
+  # grants nothing by itself.
+
+  # Whether the repair has already run on this database.
+  def self.absence_closures_requeued?
+    OpenReceiveMeta.assert_supported_schema!
+    OpenReceiveMeta.has?(ABSENCE_REQUEUE_KEY)
+  end
+
+  # Run the repair and record that it ran. Returns how many attempts went back
+  # to pending; 0 when it had run before. Workers may call it at the same time:
+  # each attempt goes back to pending once.
+  def self.requeue_absence_closures!(now:)
+    return 0 if absence_closures_requeued?
+
+    now = Integer(now)
+    rows = where(status: "expired", status_reason: "not_found_after_expiry")
+           .where("created_at >= ?", Time.at(now - ABSENCE_REQUEUE_LOOKBACK_SECONDS).utc)
+           .newest_first.limit(ABSENCE_REQUEUE_LIMIT)
+           .pluck(:payment_hash, :reference, :checkout_data)
+    requeued = 0
+    rows.each do |hash, reference, checkout|
+      # An unreadable row stays closed and must not keep the repair from finishing.
+      next unless checkout.is_a?(Hash)
+      # A host-timed attempt was always scanned without an upper bound: its closure stands.
+      next unless (checkout["created_at_source"] || checkout[:created_at_source]) == "wallet"
+
+      # Settlement, repair and automated closure serialize on the same lock. A
+      # database error here ends the repair before it is marked done, so a later
+      # pass runs it again.
+      requeued += with_reference_lock(reference) do
+        where(payment_hash: hash, status: "expired", status_reason: "not_found_after_expiry")
+          .update_all(status: "pending", status_reason: "requeued_for_rescan", updated_at: Time.at(now).utc)
+      end
+    end
+    OpenReceiveMeta.put_if_absent(ABSENCE_REQUEUE_KEY, JSON.generate("requeued_at" => now, "requeued" => requeued))
+    requeued
   end
 
   def self.repair_candidate(row)

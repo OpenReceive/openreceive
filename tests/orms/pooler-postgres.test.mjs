@@ -143,6 +143,31 @@ async function exercise(adapter) {
     );
     assert.equal(claims.filter((claim) => claim?.token).length, 1);
     assert.equal(await payments.claimReconcileGate({ now: 2_001, intervalSeconds: 3 }), null);
+
+    // The one-time rescan repair (issue #210) takes the same transaction-scoped
+    // lock: five workers run it at once through the pooler, and the
+    // wallet-timed attempt closed as not found goes back to pending once.
+    const closed = attempt("closed-unseen");
+    closed.checkout.createdAtSource = "wallet";
+    await payments.commitAttempt(closed);
+    await payments.recordReconciliation({
+      paymentHash: closed.paymentHash,
+      status: "expired",
+      observedAt: 2_700,
+      reason: "not_found_after_expiry",
+    });
+    assert.equal(await payments.absenceClosuresRequeued(), false);
+    const requeues = await Promise.all(
+      Array.from({ length: 5 }, () => payments.requeueAbsenceClosures(3_000)),
+    );
+    assert.equal(
+      requeues.reduce((sum, count) => sum + count, 0),
+      1,
+    );
+    assert.equal(await payments.absenceClosuresRequeued(), true);
+    assert.equal(await payments.requeueAbsenceClosures(3_000), 0);
+    const requeued = await payments.findByPaymentHash(closed.paymentHash);
+    assert.deepEqual([requeued.status, requeued.statusReason], ["pending", "requeued_for_rescan"]);
   } finally {
     await setup(`DROP TABLE IF EXISTS ${orders}, ${tableName}, ${metaTableName}`);
   }

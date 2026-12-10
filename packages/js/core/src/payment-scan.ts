@@ -1,4 +1,7 @@
-import { OPENRECEIVE_TRANSACTION_PAGE_LIMIT } from "./generated/contracts.ts";
+import {
+  OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS,
+  OPENRECEIVE_TRANSACTION_PAGE_LIMIT,
+} from "./generated/contracts.ts";
 import type { ReceiveNwcClient } from "./nwc/client.ts";
 import { paymentCheckFromTransaction, type PaymentCheck, skippedRowsMayHide } from "./payments.ts";
 import { unixSeconds } from "./values.ts";
@@ -34,14 +37,13 @@ export function createPaymentScanWindow(
   overlap = 60,
 ): PaymentScanWindow {
   const authoritative = attempts.every((attempt) => attempt.created_at_source === "wallet");
+  const until = scanWindowUntil(attempts);
   return {
     attempts: [...attempts],
     from: authoritative
       ? Math.max(0, Math.min(...attempts.map((attempt) => attempt.created_at)) - overlap)
       : 0,
-    ...(authoritative
-      ? { until: Math.max(...attempts.map((attempt) => attempt.created_at)) + overlap }
-      : {}),
+    ...(until === undefined ? {} : { until }),
     view: "default",
     offset: 0,
     started_at: now,
@@ -51,9 +53,32 @@ export function createPaymentScanWindow(
 }
 
 /**
- * One budgeted slice, with fixed creation-time bounds across restarts. Resuming
- * can discover finality but cannot certify absence: offset history is not a
- * snapshot. Only a fresh complete covering sweep supplies clock-closure proof.
+ * Where a window ends, from its attempts alone. A wallet-timed window ends
+ * where its last attempt may be closed: the wallet's own expiry plus the
+ * grace. A wallet may list a paid invoice by the time it was paid, not the
+ * time it was made (Alby Hub applies `from`/`until` to the row's last
+ * update), and the engine promises nothing for a payment that lands after the
+ * attempt may be closed. An end 60 seconds after creation left out every
+ * later payment (issue #210). A host-timed attempt, or one without an expiry,
+ * leaves the window open-ended.
+ */
+function scanWindowUntil(attempts: readonly ScanAttempt[]): number | undefined {
+  const expiries: number[] = [];
+  for (const attempt of attempts) {
+    if (attempt.created_at_source !== "wallet" || !Number.isSafeInteger(attempt.expires_at))
+      return undefined;
+    expiries.push(attempt.expires_at);
+  }
+  return expiries.length === 0
+    ? undefined
+    : Math.max(...expiries) + OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS;
+}
+
+/**
+ * One budgeted slice. The window's start is fixed across restarts; its end is
+ * computed from its attempts at every slice. Resuming can discover finality
+ * but cannot certify absence: offset history is not a snapshot. Only a fresh
+ * complete covering sweep supplies clock-closure proof.
  */
 export async function scanPaymentSlice(input: {
   readonly client: ReceiveNwcClient;
@@ -66,6 +91,11 @@ export async function scanPaymentSlice(input: {
   readonly onFinality?: (check: PaymentCheck) => Promise<void>;
 }): Promise<PaymentScanSlice> {
   const window = structuredClone(input.window);
+  // The end is never read from a saved window: one queued by 0.6.9 or earlier
+  // still carries the end 60 seconds after creation.
+  const until = scanWindowUntil(window.attempts);
+  if (until === undefined) delete window.until;
+  else window.until = until;
   const clock = input.clock ?? unixSeconds;
   const maxPages = input.maxPages ?? 50;
   if (!Number.isSafeInteger(maxPages) || maxPages < 1 || maxPages > 50)

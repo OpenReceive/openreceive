@@ -54,14 +54,14 @@ public static class ReconcileScan
     public static JsonObject NewWindow(IReadOnlyList<PendingAttempt> attempts, long now, long overlap)
     {
         if (attempts.Count == 0) throw new ArgumentException("A reconciliation window requires pending attempts.");
-        // Wallet-timed attempts bound the walk by their own creation times; one host-clock attempt makes it the whole history.
+        // Wallet-timed attempts start the walk at their own creation times; one host-clock attempt makes it the whole history.
         var trusted = attempts.All(a => a.CreatedAtSource == "wallet");
         var timestamps = attempts.Select(a => a.CreatedAt).ToArray();
         return new JsonObject
         {
             ["attempts"] = new JsonArray(attempts.Select(a => (JsonNode?)a.ToJson()).ToArray()),
             ["from"] = trusted ? Math.Max(0, timestamps.Min() - overlap) : 0,
-            ["until"] = trusted ? timestamps.Max() + overlap : null,
+            ["until"] = Until(attempts),
             ["view"] = "default",
             ["offset"] = 0,
             ["anchor_offset"] = null,
@@ -72,13 +72,33 @@ public static class ReconcileScan
         };
     }
 
+    /// <summary>
+    /// Where a window ends, from its attempts alone. A wallet-timed window ends where its last
+    /// attempt may be closed: the wallet's own expiry plus the grace. A wallet may list a paid
+    /// invoice by the time it was paid, not the time it was made (Alby Hub applies
+    /// <c>from</c>/<c>until</c> to the row's last update), and the engine promises nothing for a
+    /// payment that lands after the attempt may be closed. An end 60 seconds after creation
+    /// left out every later payment (issue #210). A host-timed attempt, or one without an
+    /// expiry, leaves the window open-ended.
+    /// </summary>
+    public static long? Until(IReadOnlyList<PendingAttempt> attempts)
+    {
+        // An attempt read back from a saved window without its expiry carries 0.
+        if (attempts.Count == 0 || attempts.Any(a => a.CreatedAtSource != "wallet" || a.ExpiresAt <= 0)) return null;
+        return attempts.Max(a => a.ExpiresAt) + Reconciliation.ExpiryGraceSeconds;
+    }
+
     public static IReadOnlyList<PendingAttempt> Attempts(JsonObject window) =>
         (window["attempts"] as JsonArray ?? new JsonArray()).Select(PendingAttempt.FromJson).ToList();
 
     public static async Task<ScanSlice> SliceAsync(Service service, JsonObject window, int maxPages, double deadline, Func<JsonObject, Task<bool>>? onPositive, CancellationToken cancellationToken = default)
     {
+        var attempts = Attempts(window);
+        // The end is never read from a saved window: one queued by 0.6.9 or earlier still
+        // carries the end 60 seconds after creation.
+        window["until"] = Until(attempts);
         var results = new OrderedDictionary<string, JsonObject>(StringComparer.Ordinal);
-        var expected = Attempts(window).Select(a => a.PaymentHash).ToHashSet(StringComparer.Ordinal);
+        var expected = attempts.Select(a => a.PaymentHash).ToHashSet(StringComparer.Ordinal);
         var observations = window["observations"] as JsonObject;
         if (observations is null)
         {

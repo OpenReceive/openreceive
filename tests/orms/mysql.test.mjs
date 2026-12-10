@@ -230,6 +230,40 @@ async function exerciseContract(db, pool, names, { concurrent }) {
   // The durable reconcile gate's compare-and-set.
   assert.ok((await payments.claimReconcileGate({ now: 1_000, intervalSeconds: 60 }))?.token);
   assert.equal(await payments.claimReconcileGate({ now: 1_010, intervalSeconds: 60 }), null);
+
+  // The one-time rescan repair (issue #210): the wallet-timed attempt closed
+  // as not found goes back to pending once, even when two workers run it at
+  // once, and its marker is a row in the meta table.
+  for (const [character, createdAtSource] of [
+    ["0", "wallet"],
+    ["1", "host"],
+  ]) {
+    const closed = attempt(`closed-${createdAtSource}`, character);
+    closed.checkout.createdAtSource = createdAtSource;
+    await payments.commitAttempt(closed);
+    await payments.recordReconciliation({
+      paymentHash: hashOf(character),
+      status: "expired",
+      reason: "not_found_after_expiry",
+      observedAt: 2_700,
+    });
+  }
+  assert.equal(await payments.absenceClosuresRequeued(), false);
+  const requeues = concurrent
+    ? await Promise.all([
+        payments.requeueAbsenceClosures(3_000),
+        payments.requeueAbsenceClosures(3_000),
+      ])
+    : [await payments.requeueAbsenceClosures(3_000)];
+  assert.equal(
+    requeues.reduce((sum, count) => sum + count, 0),
+    1,
+  );
+  assert.equal(await payments.absenceClosuresRequeued(), true);
+  assert.equal(await payments.requeueAbsenceClosures(3_000), 0);
+  const requeued = await payments.findByPaymentHash(hashOf("0"));
+  assert.deepEqual([requeued.status, requeued.statusReason], ["pending", "requeued_for_rescan"]);
+  assert.equal((await payments.findByPaymentHash(hashOf("1"))).status, "expired");
 }
 
 for (const [label, url] of SERVERS) {

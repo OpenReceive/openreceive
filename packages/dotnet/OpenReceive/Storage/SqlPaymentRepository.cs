@@ -65,7 +65,7 @@ public interface IPaymentRepository
 /// commits serialize on an OpenReceive-owned per-reference lock; settlement is write-once;
 /// "already paid" means any settled row; live means pending and unexpired.
 /// </summary>
-public sealed partial class SqlPaymentRepository : IPaymentRepository
+public sealed partial class SqlPaymentRepository : IPaymentRepository, IAbsenceClosureRepair
 {
     public const int ReuseBufferSeconds = 60;
     /// <summary>Oldest-first page size for one reconciliation pass.</summary>
@@ -73,6 +73,12 @@ public sealed partial class SqlPaymentRepository : IPaymentRepository
     /// <summary>Namespacing seed for the postgres per-reference advisory lock, shared with every engine.</summary>
     public const long AdvisoryLockSeed = 8_210_223;
     public const int LockTimeoutSeconds = 10;
+    /// <summary>Meta row that records the one-time <see cref="IAbsenceClosureRepair"/> ran on this database.</summary>
+    public const string AbsenceRequeueKey = "absence_closures_requeued";
+    /// <summary>How far back, on created_at, the one-time repair looks for attempts to requeue.</summary>
+    public const int AbsenceRequeueLookbackSeconds = 90 * 86_400;
+    /// <summary>The repair takes the newest attempts, at most this many: half a scan batch, so live attempts share its window.</summary>
+    public const int AbsenceRequeueLimit = 100;
 
     internal const string AlreadyPaid = "This reference is already paid.";
     internal const string LiveConflict = "An unpaid checkout for this payment method is already in progress for this reference.";
@@ -329,6 +335,43 @@ public sealed partial class SqlPaymentRepository : IPaymentRepository
             }), cancellationToken).ConfigureAwait(false);
             return true;
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> AbsenceClosuresRequeuedAsync(CancellationToken cancellationToken = default)
+    {
+        await Meta.AssertSupportedSchemaAsync(cancellationToken).ConfigureAwait(false);
+        return await Meta.HasAsync(AbsenceRequeueKey, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<int> RequeueAbsenceClosuresAsync(long now, CancellationToken cancellationToken = default)
+    {
+        if (await AbsenceClosuresRequeuedAsync(cancellationToken).ConfigureAwait(false)) return 0;
+        var sql = Limit($"payment_hash, reference, checkout_data FROM {_table} WHERE status = 'expired' AND status_reason = 'not_found_after_expiry' AND created_at >= ? ORDER BY created_at DESC, payment_hash DESC", AbsenceRequeueLimit);
+        var rows = await WithSession(session => session.QueryAsync(sql, new object?[] { new DbTimestamp(now - AbsenceRequeueLookbackSeconds) }, cancellationToken), cancellationToken).ConfigureAwait(false);
+        var requeued = 0;
+        foreach (var row in rows)
+        {
+            var hash = (string)row["payment_hash"]!;
+            JsonObject checkout;
+            try
+            {
+                checkout = ParseRowJson(row["checkout_data"] as string, "checkout_data", hash);
+            }
+            catch (InvalidOperationException)
+            {
+                // An unreadable row stays closed and must not keep the repair from finishing.
+                continue;
+            }
+            // A host-timed attempt was always scanned without an upper bound: its closure stands.
+            if ((Json.String(checkout["created_at_source"]) ?? "host") != "wallet") continue;
+            // Settlement, repair and automated closure serialize on the same lock. A database
+            // error here ends the repair before it is marked done, so a later pass runs it again.
+            requeued += await WithReferenceLockAsync((string)row["reference"]!, tx => tx.ExecuteAsync(
+                $"UPDATE {_table} SET status = 'pending', status_reason = 'requeued_for_rescan', updated_at = ? WHERE payment_hash = ? AND status = 'expired' AND status_reason = 'not_found_after_expiry'",
+                new object?[] { new DbTimestamp(now), hash }, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        await Meta.PutIfAbsentAsync(AbsenceRequeueKey, Json.Encode(new JsonObject { ["requeued_at"] = now, ["requeued"] = requeued }), cancellationToken).ConfigureAwait(false);
+        return requeued;
     }
 
     private JsonObject? RepairCandidate(IReadOnlyDictionary<string, object?> row)

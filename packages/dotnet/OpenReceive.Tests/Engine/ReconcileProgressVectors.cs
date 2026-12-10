@@ -82,8 +82,8 @@ public sealed class ReconcileProgressVectors
         var family = Family.Value;
         foreach (var vector in family["vectors"]!.AsArray().Select(v => v!.AsObject()))
         {
-            // Dedicated tests below drive the deadline-cut, host-clock, mixed and seen-pending rules.
-            if (vector.ContainsKey("pages_before_deadline") || vector.ContainsKey("host_created_at") || vector.ContainsKey("mixed_clock_sources") || vector.ContainsKey("seen_pending")) continue;
+            // Dedicated tests below drive the deadline-cut, host-clock, mixed, seen-pending and listed-by rules.
+            if (vector.ContainsKey("pages_before_deadline") || vector.ContainsKey("host_created_at") || vector.ContainsKey("mixed_clock_sources") || vector.ContainsKey("seen_pending") || vector.ContainsKey("listed_by")) continue;
             var name = vector["name"]!.GetValue<string>();
             _now = 5000;
             _fulfilled = 0;
@@ -339,6 +339,7 @@ public sealed class ReconcileProgressVectors
     {
         var vector = ProgressVector("host_created_at");
         var walletCreatedAt = vector["wallet_created_at"]!.GetValue<long>();
+        var walletExpiresAt = vector["wallet_expires_at"]!.GetValue<long>();
         var overlap = vector["overlap"]!.GetValue<int>();
         _now = walletCreatedAt;
         await using var db = await TestDb.CreateAsync(dialect);
@@ -347,7 +348,7 @@ public sealed class ReconcileProgressVectors
         var wallet = TestDb.Hash("wallet-clock");
         // A legacy row predates created_at_source, so the key is absent.
         await repo.CommitAttemptAsync("host-clock", host, TestDb.Checkout("host-clock", host, vector["host_created_at"]!.GetValue<long>(), 100000));
-        await repo.CommitAttemptAsync("wallet-clock", wallet, TestDb.Checkout("wallet-clock", wallet, walletCreatedAt, 100000, "wallet"));
+        await repo.CommitAttemptAsync("wallet-clock", wallet, TestDb.Checkout("wallet-clock", wallet, walletCreatedAt, walletExpiresAt, "wallet"));
         var row = Paid(wallet, walletCreatedAt);
         var requests = new List<JsonObject>();
         JsonNode? List(JsonObject request)
@@ -362,13 +363,299 @@ public sealed class ReconcileProgressVectors
             if (pass == 0)
             {
                 Assert.Equal(walletCreatedAt - overlap, Json.Long(requests[0]["from"]));
-                Assert.Equal(walletCreatedAt + overlap, Json.Long(requests[0]["until"]));
+                Assert.Equal(walletExpiresAt + vector["grace"]!.GetValue<long>(), Json.Long(requests[0]["until"]));
                 Assert.Equal("settled", (await repo.FindByPaymentHashAsync(wallet))!.Status);
             }
             _now += 12;
         }
         Assert.Contains(requests, r => Json.Long(r["from"]) == 0 && r["until"] is null);
         Assert.Equal(1, _fulfilled);
+    }
+
+    /// <summary>
+    /// Issue #210: Alby Hub applies from/until to the time a row last changed, so it lists a
+    /// paid invoice at the time it was paid.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task AWalletThatListsAPaidInvoiceByItsPaymentTimeStillSettles(string dialect)
+    {
+        var vector = ProgressVector("listed_by");
+        var createdAt = vector["created_at"]!.GetValue<long>();
+        var expiresAt = vector["expires_at"]!.GetValue<long>();
+        var overlap = vector["overlap"]!.GetValue<int>();
+        foreach (var paidAt in vector["paid_at"]!.AsArray().Select(p => (long?)p!.GetValue<long>()).Append(null))
+        {
+            var label = $"{vector["name"]!.GetValue<string>()}: {(paidAt is { } at ? Json.Invariant(at) : "unpaid")}";
+            _now = vector["scan_at"]!.GetValue<long>();
+            _fulfilled = 0;
+            await using var db = await TestDb.CreateAsync(dialect);
+            var repo = db.Repository(() => _now);
+            var hash = TestDb.Hash("listed-by-payment-time-" + (paidAt is { } seed ? Json.Invariant(seed) : "unpaid"));
+            await repo.CommitAttemptAsync("order-210", hash, TestDb.Checkout("order-210", hash, createdAt, expiresAt, "wallet"));
+            var row = Paid(hash, createdAt);
+            row["settled_at"] = paidAt;
+            var requests = new List<JsonObject>();
+            JsonNode? List(JsonObject request)
+            {
+                requests.Add(request);
+                // Unpaid, the wallet lists nothing; paid, it lists the row at its payment time.
+                var inside = paidAt is { } listedAt && (Json.Long(request["from"]) ?? 0) <= listedAt && listedAt <= (Json.Long(request["until"]) ?? long.MaxValue);
+                return Page(inside ? new[] { row } : Array.Empty<JsonObject>(), request);
+            }
+            await (await ReconcilerAsync(repo, List)).Reconciler.ReconcileAsync(overlap);
+            Assert.True(createdAt - overlap == Json.Long(requests[0]["from"]), label);
+            Assert.True(expiresAt + vector["grace"]!.GetValue<long>() == Json.Long(requests[0]["until"]), label);
+            var stored = (await repo.FindByPaymentHashAsync(hash))!;
+            if (paidAt is null)
+            {
+                Assert.True(("expired", "not_found_after_expiry", 0) == (stored.Status, stored.StatusReason, _fulfilled), $"{label}: {stored.Status} {stored.StatusReason}");
+            }
+            else
+            {
+                Assert.True(("settled", paidAt, 1) == (stored.Status, stored.PaidAt, _fulfilled), $"{label}: {stored.Status} {stored.PaidAt}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Issue #210: a window an earlier version queued carries the end 60 seconds after
+    /// creation. It is scanned with the end its attempts give it now.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task AWindowSavedByAnEarlierVersionIsScannedWithTheNewEnd(string dialect)
+    {
+        const long created = 5_000;
+        const long expires = 5_600;
+        _now = expires + Reconciliation.ExpiryGraceSeconds + 100;
+        await using var db = await TestDb.CreateAsync(dialect);
+        var repo = db.Repository(() => _now);
+        var hash = TestDb.Hash("saved-window");
+        await repo.CommitAttemptAsync("order-saved", hash, TestDb.Checkout("order-saved", hash, created, expires, "wallet"));
+        // Fresh (offset 0, default view, absence_safe), so a complete walk may prove absence.
+        var saved = ReconcileScan.NewWindow(await repo.ReconcilableAttemptsAsync(), _now - 30, 60);
+        saved["until"] = created + 60;
+        var claim = await repo.ClaimReconcileGateAsync(_now - 30, 3);
+        Assert.NotNull(claim);
+        Assert.True(await repo.CheckpointReconcileGateAsync(claim!, new JsonObject { ["cursor"] = null, ["windows"] = new JsonArray(saved) }, _now - 30, true));
+
+        const long settledAt = created + 75;
+        var row = Paid(hash, created);
+        row["settled_at"] = settledAt;
+        var requests = new List<JsonObject>();
+        JsonNode? List(JsonObject request)
+        {
+            requests.Add(request);
+            var inside = (Json.Long(request["from"]) ?? 0) <= settledAt && settledAt <= (Json.Long(request["until"]) ?? long.MaxValue);
+            return Page(inside ? new[] { row } : Array.Empty<JsonObject>(), request);
+        }
+        await (await ReconcilerAsync(repo, List)).Reconciler.ReconcileAsync();
+
+        Assert.Equal(expires + Reconciliation.ExpiryGraceSeconds, Json.Long(requests[0]["until"]));
+        var stored = (await repo.FindByPaymentHashAsync(hash))!;
+        Assert.Equal(("settled", (long?)settledAt, 1), (stored.Status, stored.PaidAt, _fulfilled));
+    }
+
+    /// <summary>Closes an attempt the way a pre-0.6.10 pass did when its window left the payment out.</summary>
+    private static async Task<string> CloseAsNotFound(SqlPaymentRepository repo, string name, long createdAt, string source = "wallet", string reason = "not_found_after_expiry")
+    {
+        var hash = TestDb.Hash(name);
+        await repo.CommitAttemptAsync(name, hash, TestDb.Checkout(name, hash, createdAt, createdAt + 600, source));
+        await repo.RecordReconciliationAsync(hash, "expired", createdAt + 1_600, reason);
+        return hash;
+    }
+
+    /// <summary>
+    /// Issue #210: an attempt closed as not found while its payment sat in the wallet is asked
+    /// about again, once per database, when the engine upgrades.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task AttemptsClosedAsNotFoundAreRescannedOnce(string dialect)
+    {
+        _now = 10_000_000;
+        var recent = _now - 86_400;
+        await using var db = await TestDb.CreateAsync(dialect);
+        var repo = db.Repository(() => _now);
+        var paid = await CloseAsNotFound(repo, "paid-late", recent);
+        var unpaid = await CloseAsNotFound(repo, "never-paid", recent + 5);
+        var hostTimed = await CloseAsNotFound(repo, "host-timed", recent + 10, "host");
+        var walletSaidExpired = await CloseAsNotFound(repo, "wallet-said-expired", recent + 15, "wallet", "wallet_reported_expired");
+        var tooOld = await CloseAsNotFound(repo, "too-old", _now - SqlPaymentRepository.AbsenceRequeueLookbackSeconds - 1);
+        Assert.False(await repo.AbsenceClosuresRequeuedAsync());
+
+        var calls = 0;
+        // The payment landed 75 seconds after the invoice was made; the wallet lists it by that time.
+        var settledAt = recent + 75;
+        var row = Paid(paid, recent);
+        row["settled_at"] = settledAt;
+        Task<JsonNode?> List(JsonObject request, CancellationToken _)
+        {
+            calls++;
+            var inside = !Json.IsTrue(request["unpaid"]) && (Json.Long(request["from"]) ?? 0) <= settledAt && settledAt <= (Json.Long(request["until"]) ?? long.MaxValue);
+            return Task.FromResult<JsonNode?>(Page(inside ? new[] { row } : Array.Empty<JsonObject>(), request));
+        }
+        var logger = new CapturingLogger();
+        await (await ReconcilerAsync(repo, List, logger: logger)).Reconciler.ReconcileAsync();
+
+        Assert.True(await repo.AbsenceClosuresRequeuedAsync());
+        Assert.Equal(1, _fulfilled); // the late payment is fulfilled once
+        var settled = (await repo.FindByPaymentHashAsync(paid))!;
+        Assert.Equal(("settled", (long?)settledAt), (settled.Status, settled.PaidAt));
+        var closedAgain = (await repo.FindByPaymentHashAsync(unpaid))!;
+        Assert.Equal(("expired", "not_found_after_expiry"), (closedAgain.Status, closedAgain.StatusReason)); // an unpaid attempt closes again
+        foreach (var (hash, reason) in new[] { (hostTimed, "not_found_after_expiry"), (walletSaidExpired, "wallet_reported_expired"), (tooOld, "not_found_after_expiry") })
+        {
+            var stored = (await repo.FindByPaymentHashAsync(hash))!;
+            Assert.Equal(("expired", reason), (stored.Status, stored.StatusReason)); // left as it was
+        }
+        Assert.Single(logger.Lines, line => line.Contains("payment.reconcile.requeued: 2 attempts closed as not found are checked against the wallet again"));
+        Assert.Empty(logger.Warnings);
+
+        // Once per database: nothing is pending, so later passes ask the wallet nothing.
+        var before = calls;
+        _now += 60;
+        Assert.Equal("no_pending", (await (await ReconcilerAsync(repo, List)).Reconciler.GatedReconcileAsync()).Reason);
+        Assert.Equal(0, await repo.RequeueAbsenceClosuresAsync(_now));
+        Assert.Equal(before, calls);
+        Assert.Equal("expired", (await repo.FindByPaymentHashAsync(unpaid))!.Status);
+        Assert.Equal(1, _fulfilled);
+        var key = dialect switch { "mysql" => "`key`", "sqlserver" => "[key]", _ => "key" };
+        var marker = await db.QueryAsync($"SELECT value FROM {db.MetaTable} WHERE {key} = ?", SqlPaymentRepository.AbsenceRequeueKey);
+        Assert.Equal("{\"requeued_at\":10000000,\"requeued\":2}", (string)Assert.Single(marker)["value"]!);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task RescanRepairTakesTheNewestAttemptsAndMarksAnEmptyLedgerDone(string dialect)
+    {
+        _now = 10_000_000;
+        await using var emptyDb = await TestDb.CreateAsync(dialect);
+        var empty = emptyDb.Repository(() => _now);
+        var asked = 0;
+        JsonNode? Silent(JsonObject _)
+        {
+            asked++;
+            return ScriptedWallet.Page(Array.Empty<JsonObject>());
+        }
+        Assert.Equal("no_pending", (await (await ReconcilerAsync(empty, Silent)).Reconciler.GatedReconcileAsync()).Reason);
+        Assert.True(await empty.AbsenceClosuresRequeuedAsync()); // a ledger with nothing to repair is marked done by its first pass
+        Assert.Equal(0, asked);
+        Assert.NotNull(await empty.ClaimReconcileGateAsync(_now, 60)); // the repair leaves the scan gate alone
+
+        await using var db = await TestDb.CreateAsync(dialect);
+        var repo = db.Repository(() => _now);
+        const int limit = SqlPaymentRepository.AbsenceRequeueLimit;
+        var hashes = new List<string>();
+        for (var i = 0; i < limit + 2; i++) hashes.Add(await CloseAsNotFound(repo, $"closed-{i}", _now - 86_400 + i));
+        Assert.Equal(limit, await repo.RequeueAbsenceClosuresAsync(_now));
+        var statuses = new List<string>();
+        foreach (var hash in hashes) statuses.Add((await repo.FindByPaymentHashAsync(hash))!.Status);
+        Assert.Equal(new[] { "expired", "expired" }.Concat(Enumerable.Repeat("pending", limit)), statuses); // the newest are taken
+        Assert.Equal("requeued_for_rescan", (await repo.FindByPaymentHashAsync(hashes[2]))!.StatusReason);
+        Assert.Equal(0, await repo.RequeueAbsenceClosuresAsync(_now)); // never twice
+    }
+
+    /// <summary>A repository whose repair run fails once: the wrapper a custom repository could be.</summary>
+    private sealed class FlakyRepair(SqlPaymentRepository inner) : IPaymentRepository, IAbsenceClosureRepair
+    {
+        public int Checks { get; private set; }
+        public int Runs { get; private set; }
+
+        public Task<bool> AbsenceClosuresRequeuedAsync(CancellationToken cancellationToken = default)
+        {
+            Checks++;
+            return inner.AbsenceClosuresRequeuedAsync(cancellationToken);
+        }
+
+        public Task<int> RequeueAbsenceClosuresAsync(long now, CancellationToken cancellationToken = default) =>
+            ++Runs == 1 ? throw new InvalidOperationException("the database went away") : inner.RequeueAbsenceClosuresAsync(now, cancellationToken);
+
+        public Task<IReadOnlyList<PaymentRecord>> ListForReferenceAsync(string reference, CancellationToken cancellationToken = default) => inner.ListForReferenceAsync(reference, cancellationToken);
+
+        public Task<PaymentRecord?> FindByPaymentHashAsync(string paymentHash, CancellationToken cancellationToken = default) => inner.FindByPaymentHashAsync(paymentHash, cancellationToken);
+
+        public Task<PaymentRecord?> SelectedForAsync(string reference, string action, string? paymentHash = null, string? payInAsset = null, long? now = null, CancellationToken cancellationToken = default) =>
+            inner.SelectedForAsync(reference, action, paymentHash, payInAsset, now, cancellationToken);
+
+        public Task<PaymentRecord> CommitAttemptAsync(string reference, string paymentHash, JsonObject checkout, JsonObject? swapData = null, string? clientIp = null, CancellationToken cancellationToken = default) =>
+            inner.CommitAttemptAsync(reference, paymentHash, checkout, swapData, clientIp, cancellationToken);
+
+        public Task<long> CountAttemptsFromIpAsync(string clientIp, long since, CancellationToken cancellationToken = default) => inner.CountAttemptsFromIpAsync(clientIp, since, cancellationToken);
+
+        public Task<bool> MarkPaidOnceAsync(string paymentHash, long paidAt, JsonObject? details, Func<PaymentSettlement, Task> fulfill, CancellationToken cancellationToken = default) =>
+            inner.MarkPaidOnceAsync(paymentHash, paidAt, details, fulfill, cancellationToken);
+
+        public Task RecordReconciliationAsync(string paymentHash, string status, long observedAt, string reason, CancellationToken cancellationToken = default) =>
+            inner.RecordReconciliationAsync(paymentHash, status, observedAt, reason, cancellationToken);
+
+        public Task<IReadOnlyList<PendingAttempt>> ReconcilableAttemptsAsync(JsonObject? after = null, int limit = SqlPaymentRepository.ReconcileBatchSize, CancellationToken cancellationToken = default) =>
+            inner.ReconcilableAttemptsAsync(after, limit, cancellationToken);
+
+        public Task<PendingAttempt?> FindPendingAttemptAsync(string paymentHash, CancellationToken cancellationToken = default) => inner.FindPendingAttemptAsync(paymentHash, cancellationToken);
+
+        public Task<ReconcileGateClaim?> ClaimReconcileGateAsync(long now, int intervalSeconds, int leaseSeconds = 10, CancellationToken cancellationToken = default) =>
+            inner.ClaimReconcileGateAsync(now, intervalSeconds, leaseSeconds, cancellationToken);
+
+        public Task<bool> CheckpointReconcileGateAsync(ReconcileGateClaim claim, JsonObject scheduler, long now, bool release = false, CancellationToken cancellationToken = default) =>
+            inner.CheckpointReconcileGateAsync(claim, scheduler, now, release, cancellationToken);
+    }
+
+    [Fact]
+    public async Task AFailedRescanRepairNeverStopsThePassAndIsTriedAgain()
+    {
+        _now = 10_000_000;
+        await using var db = await TestDb.CreateAsync("sqlite");
+        var sql = db.Repository(() => _now);
+        var closed = await CloseAsNotFound(sql, "closed-unseen", _now - 86_400);
+        var live = TestDb.Hash("live");
+        var liveCreatedAt = _now - 30;
+        await sql.CommitAttemptAsync("live", live, TestDb.Checkout("live", live, liveCreatedAt, liveCreatedAt + 600, "wallet"));
+        var repo = new FlakyRepair(sql);
+        var logger = new CapturingLogger();
+        var service = await Service.CreateAsync(new ScriptedWallet(request => Page(new[] { Paid(live, liveCreatedAt) }, request)),
+            new ServiceOptions { DisablePrices = true, SwapProviders = Array.Empty<ISwapProvider>(), Clock = () => _now });
+        var reconciler = new Reconciler(service, repo, (e, ct) => sql.MarkPaidOnceAsync(e.PaymentHash, e.PaidAt, e.Details, _ => Task.CompletedTask, ct), OpportunisticReconcileOptions.Disabled, logger, () => _now);
+
+        // The repair fails; the pass goes on and settles the live attempt.
+        Assert.Equal("ran", (await reconciler.GatedReconcileAsync()).Reason);
+        Assert.Equal("settled", (await sql.FindByPaymentHashAsync(live))!.Status);
+        Assert.Equal(1, repo.Runs);
+        Assert.Contains("requeueing attempts closed as not found failed (will retry)", Assert.Single(logger.Warnings));
+        Assert.False(await sql.AbsenceClosuresRequeuedAsync());
+        Assert.Equal("expired", (await sql.FindByPaymentHashAsync(closed))!.Status);
+
+        _now += Reconciler.AbsenceRepairRetrySeconds - 1;
+        await reconciler.GatedReconcileAsync();
+        Assert.Equal((1, 1), (repo.Checks, repo.Runs)); // not on every pass
+        _now += 1;
+        await reconciler.GatedReconcileAsync();
+        Assert.Equal((2, 2), (repo.Checks, repo.Runs)); // tried again
+        Assert.True(await sql.AbsenceClosuresRequeuedAsync());
+        Assert.Single(logger.Lines, line => line.Contains("payment.reconcile.requeued: 1 attempts"));
+        _now += 3_600;
+        await reconciler.GatedReconcileAsync();
+        Assert.Equal((2, 2), (repo.Checks, repo.Runs)); // done for this process: not even the marker is read
+        Assert.Single(logger.Warnings);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task RescanRepairLeavesAnUnreadableRowClosedAndFinishes(string dialect)
+    {
+        _now = 10_000_000;
+        await using var db = await TestDb.CreateAsync(dialect);
+        var repo = db.Repository(() => _now);
+        var readable = await CloseAsNotFound(repo, "readable", _now - 86_400);
+        var unreadable = await CloseAsNotFound(repo, "unreadable", _now - 86_300);
+        await db.ExecuteAsync($"UPDATE {db.Table} SET checkout_data = ? WHERE payment_hash = ?", "{not json", unreadable);
+
+        Assert.Equal(1, await repo.RequeueAbsenceClosuresAsync(_now));
+        Assert.True(await repo.AbsenceClosuresRequeuedAsync());
+        Assert.Equal("pending", (await repo.FindByPaymentHashAsync(readable))!.Status);
+        var closed = Assert.Single(await db.QueryAsync($"SELECT status, status_reason FROM {db.Table} WHERE payment_hash = ?", unreadable));
+        Assert.Equal(("expired", "not_found_after_expiry"), ((string?)closed["status"], (string?)closed["status_reason"]));
     }
 
     [Theory]

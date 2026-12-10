@@ -35,6 +35,8 @@ public sealed class Reconciler
     /// <summary>Wall-clock bound on an awaited request-path pass, a deadline checked between page fetches.</summary>
     public const double ReconcileScanTimeoutSeconds = 9;
     public const int ReconcileScanMaxPages = 50;
+    /// <summary>How long one process waits before it tries a failed one-time repair again.</summary>
+    public const int AbsenceRepairRetrySeconds = 60;
     /// <summary>Cap on the notifications worker's resubscribe backoff.</summary>
     public const int NotificationsMaxBackoffSeconds = 60;
 
@@ -45,6 +47,12 @@ public sealed class Reconciler
     private readonly ILogger? _logger;
     private readonly Func<long> _clock;
     private readonly double _scanTimeoutSeconds;
+    /// <summary>Set once this process has seen the repository's one-time repair done.</summary>
+    private volatile bool _absenceRepairDone;
+    /// <summary>After a failed repair, the time before which this process does not try it again.</summary>
+    private long _absenceRepairRetryAt;
+    /// <summary>1 while one pass of this process runs the repair; a pass that arrives meanwhile goes on without it.</summary>
+    private int _absenceRepairRunning;
 
     public Reconciler(
         Service service,
@@ -81,9 +89,10 @@ public sealed class Reconciler
         var committed = new OrderedDictionary<string, JsonObject>(StringComparer.Ordinal);
         try
         {
+            var observedAt = now ?? _clock();
+            await RequeueAbsenceClosuresOnceAsync(observedAt, cancellationToken).ConfigureAwait(false);
             var attempts = await _repository.ReconcilableAttemptsAsync(null, SqlPaymentRepository.ReconcileBatchSize, cancellationToken).ConfigureAwait(false);
             if (attempts.Count == 0) return ReconcilePass.Of("no_pending");
-            var observedAt = now ?? _clock();
             var claim = await _repository.ClaimReconcileGateAsync(observedAt, GateIntervalSeconds(attempts, observedAt), 10, cancellationToken).ConfigureAwait(false);
             if (claim is null) return ReconcilePass.Of("gate_busy");
             var scheduler = claim.Scheduler;
@@ -208,6 +217,42 @@ public sealed class Reconciler
         {
             _logger?.LogWarning("[openreceive] opportunistic reconcile failed (will retry): {Error}", SanitizeFailureMessage(e));
             return new ReconcilePass("scan_failed", committed.Values.ToList());
+        }
+    }
+
+    /// <summary>
+    /// The repository's one-time <see cref="IAbsenceClosureRepair"/>, before the first pass on a
+    /// database that has not had it: attempts an earlier version's narrower scan window closed
+    /// unseen go back to pending, and the pass that follows asks the wallet about them again
+    /// (issue #210). It runs without the lease, so a ledger with nothing pending is repaired
+    /// too. A failure is logged, never stops the pass, and is tried again after
+    /// <see cref="AbsenceRepairRetrySeconds"/>. A request cancelled part-way is no failure:
+    /// the next pass runs the repair.
+    /// </summary>
+    private async Task RequeueAbsenceClosuresOnceAsync(long now, CancellationToken cancellationToken)
+    {
+        if (_absenceRepairDone || _repository is not IAbsenceClosureRepair repair || now < Interlocked.Read(ref _absenceRepairRetryAt)) return;
+        if (Interlocked.Exchange(ref _absenceRepairRunning, 1) != 0) return;
+        try
+        {
+            if (!await repair.AbsenceClosuresRequeuedAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var requeued = await repair.RequeueAbsenceClosuresAsync(now, cancellationToken).ConfigureAwait(false);
+                if (requeued > 0)
+                {
+                    _logger?.LogInformation("[openreceive] payment.reconcile.requeued: {Requeued} attempts closed as not found are checked against the wallet again", requeued);
+                }
+            }
+            _absenceRepairDone = true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            Interlocked.Exchange(ref _absenceRepairRetryAt, now + AbsenceRepairRetrySeconds);
+            _logger?.LogWarning("[openreceive] requeueing attempts closed as not found failed (will retry): {Error}", SanitizeFailureMessage(e));
+        }
+        finally
+        {
+            Volatile.Write(ref _absenceRepairRunning, 0);
         }
     }
 

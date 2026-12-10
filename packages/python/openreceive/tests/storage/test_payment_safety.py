@@ -1,17 +1,21 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 
 import pytest
 
 from openreceive.nwc.errors import WalletError, redact_secrets
+from openreceive.payments.reconciliation import ATTEMPT_EXPIRY_GRACE_SECONDS
 from openreceive.server import Service
-from openreceive.server.reconcile import Reconciler
+from openreceive.server.reconcile import ABSENCE_REPAIR_RETRY_SECONDS, Reconciler
+from openreceive.server.reconcile_scan import new_window
 from openreceive.storage import PaymentInsert
+from openreceive.storage.repository import ABSENCE_REQUEUE_LOOKBACK_SECONDS
 from openreceive.testing import FakeWallet
 from tests.conftest import load_vector
-from tests.storage.test_sql_repository import H1, H2, checkout
+from tests.storage.test_sql_repository import H1, H2, checkout, close_as_not_found
 
 
 class HistoryWallet(FakeWallet):
@@ -46,11 +50,18 @@ DEADLINE_CASES = [
     if "pages_before_deadline" in case
     for source in case.get("created_at_sources", ["wallet"])
 ]
+# The wallet that lists a paid invoice by its payment time (issue #210) has its
+# own test below.
+LISTED_BY_PAYMENT_TIME = next(case for case in PROGRESS["vectors"] if "listed_by" in case)
 
 
 @pytest.mark.parametrize(
     "case",
-    [case for case in PROGRESS["vectors"] if "pages_before_deadline" not in case],
+    [
+        case
+        for case in PROGRESS["vectors"]
+        if "pages_before_deadline" not in case and "listed_by" not in case
+    ],
     ids=lambda row: row["name"],
 )
 def test_durable_progress_vectors(case, repository, clock):
@@ -239,7 +250,7 @@ def host_clock_attempt_gets_its_own_window(case, repository, clock):
     repository.commit_attempt(
         PaymentInsert("host-clock", host, checkout("host-clock", host, host_at, host_at + 600))
     )
-    saved = checkout("wallet-timed", timed, timed_at, timed_at + 600)
+    saved = checkout("wallet-timed", timed, timed_at, case["wallet_expires_at"])
     saved["created_at_source"] = "wallet"
     repository.commit_attempt(PaymentInsert("wallet-timed", timed, saved))
     wallet = HistoryWallet(
@@ -252,11 +263,251 @@ def host_clock_attempt_gets_its_own_window(case, repository, clock):
         reconciler(repository, clock, wallet, paid).reconcile()
         if pass_index == 0:
             first = wallet.calls[before]
-            assert (first["from"], first.get("until")) == (timed_at - overlap, timed_at + overlap)
+            assert (first["from"], first.get("until")) == (
+                timed_at - overlap,
+                case["wallet_expires_at"] + case["grace"],
+            )
             assert repository.find_by_payment_hash(timed).status == "settled"
         clock["now"] += 12
     assert len(paid) == 1
     assert any(call["from"] == 0 and "until" not in call for call in wallet.calls)
+
+
+@pytest.mark.parametrize(
+    "paid_at",
+    [*LISTED_BY_PAYMENT_TIME["paid_at"], None],
+    ids=lambda value: "unpaid" if value is None else f"paid at {value}",
+)
+def test_wallet_that_lists_a_paid_invoice_by_its_payment_time_still_settles(
+    paid_at, repository, clock
+):
+    """Issue #210: Alby Hub applies from/until to the time a row last changed,
+    so it lists a paid invoice at the time it was paid."""
+    case = LISTED_BY_PAYMENT_TIME
+    clock["now"] = case["scan_at"]
+    saved = checkout("order-210", H1, case["created_at"], case["expires_at"])
+    saved["created_at_source"] = "wallet"
+    repository.commit_attempt(PaymentInsert("order-210", H1, saved))
+    rows = (
+        []
+        if paid_at is None
+        else [{"payment_hash": H1, "created_at": case["created_at"], "settled_at": paid_at}]
+    )
+    wallet = HistoryWallet(rows)
+
+    def lists_by_payment_time(request):
+        wallet.calls.append(dict(request))
+        listed = [
+            row
+            for row in rows
+            if request["from"] <= row["settled_at"]
+            and (request.get("until") is None or row["settled_at"] <= request["until"])
+        ]
+        offset = request.get("offset", 0)
+        return {"transactions": listed[offset : offset + 20]}
+
+    wallet.list_transactions = lists_by_payment_time
+    paid = []
+    reconciler(repository, clock, wallet, paid).reconcile(overlap_seconds=case["overlap"])
+    first = wallet.calls[0]
+    assert (first["from"], first.get("until")) == (
+        case["created_at"] - case["overlap"],
+        case["expires_at"] + case["grace"],
+    )
+    stored = repository.find_by_payment_hash(H1)
+    if paid_at is None:
+        assert (stored.status, stored.status_reason) == ("expired", "not_found_after_expiry")
+        assert paid == []
+    else:
+        assert (stored.status, stored.paid_at) == ("settled", paid_at)
+        assert len(paid) == 1
+
+
+def test_a_saved_window_is_scanned_to_the_end_its_attempts_give(repository, clock):
+    """Issue #210: a window 0.6.9 queued but had not started carries the end 60
+    seconds after creation and may still prove absence. Its saved end is never
+    trusted."""
+    created_at, expires_at = 5000, 5600
+    clock["now"] = expires_at + ATTEMPT_EXPIRY_GRACE_SECONDS + 100
+    saved = checkout("saved-window", H1, created_at, expires_at)
+    saved["created_at_source"] = "wallet"
+    repository.commit_attempt(PaymentInsert("saved-window", H1, saved))
+    # The checkpoint an earlier pass left: one fresh window, not started yet.
+    queued_at = clock["now"] - 60
+    window = new_window([repository.find_pending_attempt(H1).as_dict()], queued_at, 60)
+    window["until"] = created_at + 60
+    assert (window["offset"], window["view"], window["absence_safe"]) == (0, "default", True)
+    claim = repository.claim_reconcile_gate(now=queued_at, interval_seconds=3)
+    assert repository.checkpoint_reconcile_gate(
+        claim, {"cursor": None, "windows": [window]}, now=queued_at, release=True
+    )
+    # The wallet lists the paid invoice by the time it was paid.
+    row = {"payment_hash": H1, "created_at": created_at, "settled_at": created_at + 75}
+    wallet = HistoryWallet([])
+
+    def lists_by_payment_time(request):
+        wallet.calls.append(dict(request))
+        inside = request["from"] <= row["settled_at"] and (
+            request.get("until") is None or row["settled_at"] <= request["until"]
+        )
+        offset = request.get("offset", 0)
+        return {"transactions": ([row] if inside else [])[offset : offset + 20]}
+
+    wallet.list_transactions = lists_by_payment_time
+    paid = []
+    assert reconciler(repository, clock, wallet, paid).gated_reconcile()["reason"] == "ran"
+    assert wallet.calls[0]["until"] == expires_at + ATTEMPT_EXPIRY_GRACE_SECONDS
+    stored = repository.find_by_payment_hash(H1)
+    assert (stored.status, stored.paid_at) == ("settled", created_at + 75)
+    assert len(paid) == 1
+
+
+def test_attempts_closed_as_not_found_are_rescanned_once(repository, clock, caplog):
+    """Issue #210: an attempt closed as not found while its payment sat in the
+    wallet is asked about again, once per database, when the engine upgrades."""
+    now = clock["now"]
+    recent = now - 86_400
+    paid_late = close_as_not_found(repository, "paid-late", recent)
+    never_paid = close_as_not_found(repository, "never-paid", recent + 5)
+    host_timed = close_as_not_found(repository, "host-timed", recent + 10, source="host")
+    wallet_said_expired = close_as_not_found(
+        repository, "wallet-said-expired", recent + 15, reason="wallet_reported_expired"
+    )
+    too_old = close_as_not_found(repository, "too-old", now - ABSENCE_REQUEUE_LOOKBACK_SECONDS - 1)
+    assert repository.absence_closures_requeued() is False
+
+    # The payment landed 75 seconds after the invoice was made; the wallet lists it by that time.
+    row = {"payment_hash": paid_late, "created_at": recent, "settled_at": recent + 75}
+    wallet = HistoryWallet([])
+
+    def lists_by_payment_time(request):
+        wallet.calls.append(dict(request))
+        inside = (
+            not request.get("unpaid")
+            and request["from"] <= row["settled_at"]
+            and (request.get("until") is None or row["settled_at"] <= request["until"])
+        )
+        offset = request.get("offset", 0)
+        return {"transactions": ([row] if inside else [])[offset : offset + 20]}
+
+    wallet.list_transactions = lists_by_payment_time
+    paid = []
+    with caplog.at_level(logging.INFO, logger="openreceive"):
+        reconciler(repository, clock, wallet, paid).reconcile()
+
+    assert repository.absence_closures_requeued() is True
+    # The late payment is fulfilled once.
+    assert [event.payment_hash for event in paid] == [paid_late]
+    stored = repository.find_by_payment_hash(paid_late)
+    assert (stored.status, stored.paid_at) == ("settled", recent + 75)
+    # An unpaid attempt closes again.
+    stored = repository.find_by_payment_hash(never_paid)
+    assert (stored.status, stored.status_reason) == ("expired", "not_found_after_expiry")
+    for payment_hash, reason in (
+        (host_timed, "not_found_after_expiry"),
+        (wallet_said_expired, "wallet_reported_expired"),
+        (too_old, "not_found_after_expiry"),
+    ):
+        # Left as it was.
+        stored = repository.find_by_payment_hash(payment_hash)
+        assert (stored.status, stored.status_reason) == ("expired", reason)
+    requeue_lines = [
+        record.getMessage()
+        for record in caplog.records
+        if "payment.reconcile.requeued" in record.getMessage()
+    ]
+    assert requeue_lines == [
+        "[openreceive] payment.reconcile.requeued: 2 attempts closed as not found "
+        "are checked against the wallet again"
+    ]
+
+    # Once per database: nothing is pending, so later passes ask the wallet nothing.
+    before = len(wallet.calls)
+    clock["now"] += 60
+    assert reconciler(repository, clock, wallet, paid).gated_reconcile() == {"reason": "no_pending"}
+    assert repository.requeue_absence_closures(now=clock["now"]) == 0
+    assert len(wallet.calls) == before
+    assert repository.find_by_payment_hash(never_paid).status == "expired"
+    assert len(paid) == 1
+
+
+def test_first_pass_marks_an_empty_ledger_repaired_and_leaves_the_gate_alone(repository, clock):
+    wallet = HistoryWallet([])
+    assert reconciler(repository, clock, wallet, []).gated_reconcile() == {"reason": "no_pending"}
+    # A ledger with nothing to repair is marked done by its first pass.
+    assert repository.absence_closures_requeued() is True
+    assert wallet.calls == []
+    # The repair leaves the scan gate alone.
+    assert repository.claim_reconcile_gate(now=clock["now"], interval_seconds=60) is not None
+
+
+def _one_paid_wallet_timed_attempt(repository, clock):
+    now = clock["now"]
+    saved = checkout("order", H1, now, now + 600)
+    saved["created_at_source"] = "wallet"
+    repository.commit_attempt(PaymentInsert("order", H1, saved))
+    return HistoryWallet([{"payment_hash": H1, "created_at": now, "settled_at": now + 1}])
+
+
+def test_a_failed_rescan_repair_is_tried_again_after_the_retry_wait(
+    repository, clock, caplog, monkeypatch
+):
+    wallet = _one_paid_wallet_timed_attempt(repository, clock)
+    repair = repository.requeue_absence_closures
+    tried_at = []
+
+    def fails_once(*, now):
+        tried_at.append(now)
+        if len(tried_at) == 1:
+            raise RuntimeError("meta table unavailable")
+        return repair(now=now)
+
+    monkeypatch.setattr(repository, "requeue_absence_closures", fails_once)
+    paid = []
+    # One reconciler, as one process has: the retry time is its own.
+    engine = reconciler(repository, clock, wallet, paid)
+    started = clock["now"]
+    with caplog.at_level(logging.WARNING, logger="openreceive"):
+        # The pass still runs.
+        assert engine.gated_reconcile()["reason"] == "ran"
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if "requeueing attempts closed as not found failed" in record.getMessage()
+    ]
+    assert len(warnings) == 1 and "meta table unavailable" in warnings[0]
+    assert repository.find_by_payment_hash(H1).status == "settled" and len(paid) == 1
+    assert repository.absence_closures_requeued() is False
+
+    # A pass inside the wait does not try the repair; the first pass after it does.
+    clock["now"] = started + ABSENCE_REPAIR_RETRY_SECONDS - 1
+    assert engine.gated_reconcile() == {"reason": "no_pending"}
+    assert tried_at == [started]
+    clock["now"] = started + ABSENCE_REPAIR_RETRY_SECONDS
+    assert engine.gated_reconcile() == {"reason": "no_pending"}
+    assert tried_at == [started, started + ABSENCE_REPAIR_RETRY_SECONDS]
+    assert repository.absence_closures_requeued() is True
+
+    # After one success it is never called again.
+    clock["now"] += 10 * ABSENCE_REPAIR_RETRY_SECONDS
+    assert engine.gated_reconcile() == {"reason": "no_pending"}
+    assert len(tried_at) == 2
+
+
+def test_a_repository_without_the_rescan_repair_is_skipped(repository, clock):
+    class CustomRepository:
+        """The required operations only, as a custom repository may have."""
+
+        def __getattr__(self, name):
+            if name in ("absence_closures_requeued", "requeue_absence_closures"):
+                raise AttributeError(name)
+            return getattr(repository, name)
+
+    wallet = _one_paid_wallet_timed_attempt(repository, clock)
+    paid = []
+    assert reconciler(CustomRepository(), clock, wallet, paid).gated_reconcile()["reason"] == "ran"
+    assert repository.find_by_payment_hash(H1).status == "settled" and len(paid) == 1
+    assert repository.absence_closures_requeued() is False
 
 
 def mixed_batches_cannot_skip_a_host_timed_attempt(case, repository, clock):

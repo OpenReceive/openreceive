@@ -416,7 +416,7 @@
       "slug": "payment-safety-upgrade",
       "title": "Payment Safety Upgrade and Repair",
       "category": "guide",
-      "bytes": 9087
+      "bytes": 10916
     },
     {
       "path": "/guides/deploying",
@@ -446,7 +446,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 141865
+      "bytes": 142071
     },
     {
       "path": "/guides/security",
@@ -1066,7 +1066,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 141865,
+      "bytes": 142071,
       "alias_of": "/guides/api-reference"
     },
     {

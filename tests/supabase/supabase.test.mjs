@@ -4,6 +4,7 @@ import {
   OPENRECEIVE_ON_PAID_STUB_MARKER,
   supabasePaymentsMigrationSql,
 } from "../../packages/js/core/src/index.ts";
+import { scanPaymentSlice } from "../../packages/js/core/src/payment-scan.ts";
 import { createOpenReceive } from "../../packages/js/node/src/index.ts";
 import {
   createHost,
@@ -12,6 +13,10 @@ import {
   createSupabasePayments,
   maybeReconcilePayments,
 } from "../../packages/js/http/src/index.ts";
+import {
+  ABSENCE_REQUEUE_LIMIT,
+  ABSENCE_REQUEUE_LOOKBACK_SECONDS,
+} from "../../packages/js/http/src/payment-rows.ts";
 import { createTestkitReceiveClient } from "../../packages/js/testkit/src/index.ts";
 import {
   emptyTables,
@@ -29,7 +34,8 @@ import {
 // through a stand-in for Supabase's API gateway: the path a Lovable app on
 // Cloudflare Workers takes to its database. Each write goes through one of the
 // scaffold migration's SQL functions, so these tests run the real locking,
-// snapshot checks and the host's openreceive_on_paid.
+// snapshot checks and the host's openreceive_on_paid. The one exception is the
+// one-time rescan repair (issue #210), a guarded update of the table.
 
 const hash = (character) => character.repeat(64);
 const NOW = 1_000;
@@ -226,6 +232,253 @@ test("reconciliation applies only while pending and never settles", { skip }, as
     /cannot set status settled/,
   );
   assert.equal((await payments.findByPaymentHash(hash("d"))).status, "pending");
+});
+
+/** Closes an attempt the way a pass of 0.6.9 did when its window left the payment out. */
+async function closeAsNotFound(
+  payments,
+  reference,
+  paymentHash,
+  createdAt,
+  createdAtSource = "wallet",
+  reason = "not_found_after_expiry",
+) {
+  await payments.commitAttempt({
+    reference,
+    paymentHash,
+    checkout: {
+      reference,
+      paymentHash,
+      bolt11: `lnbc-${reference}`,
+      amountMsats: 1_000,
+      createdAt,
+      createdAtSource,
+      expiresAt: createdAt + 600,
+      fiatQuote: null,
+    },
+  });
+  await payments.recordReconciliation({
+    paymentHash,
+    status: "expired",
+    observedAt: createdAt + 1_600,
+    reason,
+  });
+  return paymentHash;
+}
+
+async function statusOf(paymentHash) {
+  const { rows } = await sql(
+    "select status, status_reason from openreceive_payments where payment_hash = $1",
+    [paymentHash],
+  );
+  return [rows[0].status, rows[0].status_reason];
+}
+
+// Issue #210: an attempt closed as not found while its payment sat in the
+// wallet is asked about again, once per database, when the engine upgrades.
+test("attempts closed as not found are rescanned once", { skip }, async (t) => {
+  let now = 10_000_000;
+  const clock = () => now;
+  const recent = now - 86_400;
+  const payments = repository({ clock });
+  for (const reference of ["paid-late", "never-paid", "host-timed", "wallet-said-expired"])
+    await order(reference);
+  const paid = await closeAsNotFound(payments, "paid-late", hash("a"), recent);
+  const unpaid = await closeAsNotFound(payments, "never-paid", hash("b"), recent + 5);
+  const hostTimed = await closeAsNotFound(payments, "host-timed", hash("c"), recent + 10, "host");
+  const walletSaidExpired = await closeAsNotFound(
+    payments,
+    "wallet-said-expired",
+    hash("d"),
+    recent + 15,
+    "wallet",
+    "wallet_reported_expired",
+  );
+  const tooOld = await closeAsNotFound(
+    payments,
+    "too-old",
+    hash("e"),
+    now - ABSENCE_REQUEUE_LOOKBACK_SECONDS - 1,
+  );
+  const unreadable = await closeAsNotFound(payments, "unreadable", hash("f"), recent + 20);
+  await sql("update openreceive_payments set checkout_data = '{' where payment_hash = $1", [
+    unreadable,
+  ]);
+  assert.equal(await payments.absenceClosuresRequeued(), false);
+
+  // The payment landed 75 seconds after the invoice was made; the wallet lists it by that time.
+  const row = { payment_hash: paid, created_at: recent, settled_at: recent + 75 };
+  let calls = 0;
+  const client = {
+    async listTransactions(request) {
+      calls++;
+      const inside =
+        request.unpaid !== true &&
+        request.from <= row.settled_at &&
+        row.settled_at <= (request.until ?? Number.MAX_SAFE_INTEGER);
+      return { transactions: (inside ? [row] : []).slice(request.offset, request.offset + 20) };
+    },
+  };
+  const service = { scanPaymentSlice: (args) => scanPaymentSlice({ ...args, clock, client }) };
+  // A host per pass with a key of its own, as a new process has: only the
+  // database says the repair ran.
+  const pass = () =>
+    maybeReconcilePayments({
+      host: createHost({
+        supabase: { url: gateway.url, key: jwt("service_role") },
+        amountFor: () => ({ sats: 21 }),
+        clock,
+      }),
+      clock,
+      service,
+    });
+  const info = t.mock.method(console, "info", () => {});
+  const seen = gateway.requests.length;
+  assert.equal((await pass()).reason, "ran");
+
+  // The table update: one request, guarded by the status it replaces.
+  const updates = gateway.requests
+    .slice(seen)
+    .filter((request) => request.method === "PATCH" && request.url.includes("openreceive_payments"))
+    .map((request) => new URL(request.url, gateway.url).searchParams);
+  assert.equal(updates.length, 1);
+  assert.deepEqual(
+    [updates[0].get("payment_hash"), updates[0].get("status"), updates[0].get("status_reason")],
+    [`in.(${unpaid},${paid})`, "eq.expired", "eq.not_found_after_expiry"],
+  );
+  assert.equal(await payments.absenceClosuresRequeued(), true);
+  assert.deepEqual(await fulfillments("paid-late"), [{ payment_hash: paid }]);
+  assert.equal(await orderState("paid-late"), "paid");
+  const settled = await payments.findByPaymentHash(paid);
+  assert.deepEqual([settled.status, settled.paidAt], ["settled", recent + 75]);
+  assert.deepEqual(
+    await statusOf(unpaid),
+    ["expired", "not_found_after_expiry"],
+    "an unpaid attempt closes again",
+  );
+  for (const [paymentHash, reason] of [
+    [hostTimed, "not_found_after_expiry"],
+    [walletSaidExpired, "wallet_reported_expired"],
+    [tooOld, "not_found_after_expiry"],
+    [unreadable, "not_found_after_expiry"],
+  ])
+    assert.deepEqual(await statusOf(paymentHash), ["expired", reason], "left as it was");
+  assert.deepEqual(
+    info.mock.calls.map((call) => call.arguments[0]),
+    [
+      "[openreceive] payment.reconcile.requeued: 2 attempts closed as not found are checked against the wallet again",
+    ],
+  );
+  const marker = await sql(
+    "select value from openreceive_meta where key = 'absence_closures_requeued'",
+  );
+  assert.deepEqual(JSON.parse(marker.rows[0].value), { requeued_at: now, requeued: 2 });
+
+  // Once per database: nothing is pending, so later passes ask the wallet nothing.
+  const before = calls;
+  now += 60;
+  assert.deepEqual(await pass(), { reason: "no_pending" });
+  assert.equal(await payments.requeueAbsenceClosures(now), 0);
+  assert.equal(calls, before);
+  assert.deepEqual(await statusOf(unpaid), ["expired", "not_found_after_expiry"]);
+  assert.equal((await fulfillments("paid-late")).length, 1);
+  assert.equal(info.mock.callCount(), 1);
+});
+
+test("the rescan repair takes the newest attempts and marks an empty ledger done", {
+  skip,
+}, async () => {
+  const now = 10_000_000;
+  const clock = () => now;
+  const empty = createHost({
+    supabase: { url: gateway.url, key: jwt("service_role") },
+    amountFor: () => ({ sats: 21 }),
+    clock,
+  });
+  const service = { scanPaymentSlice: () => assert.fail("nothing is pending") };
+  assert.deepEqual(await maybeReconcilePayments({ host: empty, clock, service }), {
+    reason: "no_pending",
+  });
+  assert.equal(
+    await repository({ clock }).absenceClosuresRequeued(),
+    true,
+    "a ledger with nothing to repair is marked done by its first pass",
+  );
+  assert.notEqual(
+    await empty.payments.claimReconcileGate({ now, intervalSeconds: 60 }),
+    null,
+    "the repair leaves the scan gate alone",
+  );
+
+  await emptyTables();
+  const payments = repository({ clock });
+  const orderedHash = (n) => n.toString(16).padStart(64, "0");
+  const hashes = Array.from({ length: ABSENCE_REQUEUE_LIMIT + 2 }, (_, n) => orderedHash(n));
+  // Seeded in one statement: the attempts are closed already, as an upgraded ledger holds them.
+  await sql(
+    `insert into openreceive_payments
+       (reference, payment_hash, status, status_reason, expires_at, created_at, updated_at, inserted_at, checkout_data)
+     select 'closed-' || n, lpad(to_hex(n), 64, '0'), 'expired', 'not_found_after_expiry',
+            $1 + n + 600, $1 + n, $1 + n + 1600, $1 + n,
+            json_build_object('createdAt', $1 + n, 'createdAtSource', 'wallet', 'expiresAt', $1 + n + 600)::text
+       from generate_series(0, $2::int - 1) as n`,
+    [now - 86_400, hashes.length],
+  );
+  const seen = gateway.requests.length;
+  assert.equal(await payments.requeueAbsenceClosures(now), ABSENCE_REQUEUE_LIMIT);
+  assert.equal(
+    gateway.requests.slice(seen).filter((request) => request.method === "PATCH").length,
+    2,
+    "the attempts go back in two updates, so no request line grows long",
+  );
+  const statuses = [];
+  for (const paymentHash of hashes) statuses.push((await statusOf(paymentHash))[0]);
+  assert.deepEqual(
+    statuses,
+    ["expired", "expired", ...Array.from({ length: ABSENCE_REQUEUE_LIMIT }, () => "pending")],
+    "the newest are taken",
+  );
+  assert.deepEqual(await statusOf(hashes[2]), ["pending", "requeued_for_rescan"]);
+  assert.equal(await payments.requeueAbsenceClosures(now), 0, "never twice");
+  assert.equal(
+    (await payments.listReconcilableAttempts()).length,
+    ABSENCE_REQUEUE_LIMIT,
+    "every requeued attempt reads back as a scan candidate",
+  );
+});
+
+test("a failed rescan update ends the repair before it is marked done", { skip }, async () => {
+  const now = 10_000_000;
+  const clock = () => now;
+  let failing = true;
+  const payments = repository({
+    clock,
+    fetch: async (url, init) => {
+      if (
+        failing &&
+        init.method === "PATCH" &&
+        new URL(url).pathname.endsWith("/openreceive_payments")
+      )
+        return new Response(JSON.stringify({ message: "upstream is away" }), {
+          status: 502,
+          headers: { "content-type": "application/json" },
+        });
+      return fetch(url, init);
+    },
+  });
+  const closed = await closeAsNotFound(payments, "closed-unseen", hash("a"), now - 86_400);
+  await rejectsWith(payments.requeueAbsenceClosures(now), /upstream is away/);
+  assert.equal(await payments.absenceClosuresRequeued(), false);
+  assert.deepEqual(await statusOf(closed), ["expired", "not_found_after_expiry"]);
+  failing = false;
+  // Two workers at once: the attempt goes back to pending once.
+  const requeues = await Promise.all([
+    payments.requeueAbsenceClosures(now),
+    repository({ clock }).requeueAbsenceClosures(now),
+  ]);
+  assert.deepEqual(requeues.sort(), [0, 1]);
+  assert.equal(await payments.absenceClosuresRequeued(), true);
+  assert.deepEqual(await statusOf(closed), ["pending", "requeued_for_rescan"]);
 });
 
 test("pending attempts page oldest first, by keyset", { skip }, async () => {

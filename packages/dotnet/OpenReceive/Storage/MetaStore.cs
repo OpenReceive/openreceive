@@ -201,6 +201,14 @@ public sealed class MetaStore
         return rows.Count == 0 ? null : (string?)rows[0]["value"];
     }, cancellationToken);
 
+    /// <summary>Whether a row with this key exists: a marker for work that runs once per database.</summary>
+    public Task<bool> HasAsync(string key, CancellationToken cancellationToken = default) =>
+        WithSession(session => MetaKeyExists(session, key, cancellationToken), cancellationToken);
+
+    /// <summary>Write a marker row; a row already there is left as it is.</summary>
+    public Task PutIfAbsentAsync(string key, string value, CancellationToken cancellationToken = default) =>
+        WithSession(session => InsertIfAbsent(session, key, value, cancellationToken), cancellationToken);
+
     internal async Task<bool> MetaKeyExists(DbSession session, string key, CancellationToken cancellationToken)
     {
         var rows = await session.QueryAsync(SelectOne("value", $"{Key} = ?"), new object?[] { key }, cancellationToken).ConfigureAwait(false);

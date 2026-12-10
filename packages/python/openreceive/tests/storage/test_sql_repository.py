@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 from typing import Any
@@ -9,6 +10,7 @@ from sqlalchemy import Engine, text
 
 from openreceive.storage import (
     AttemptConflict,
+    LockTimeout,
     PaymentInsert,
     PaymentSettlement,
     ReconciliationTransition,
@@ -16,6 +18,7 @@ from openreceive.storage import (
     SettlementRecord,
     selected_for,
 )
+from openreceive.storage.repository import ABSENCE_REQUEUE_LIMIT
 from openreceive.storage.sql import SqlPaymentRepository, payments_schema_sql
 from tests.conftest import load_vector
 
@@ -47,6 +50,26 @@ def swap_data(asset: str, expires_at: int) -> dict[str, Any]:
 
 
 H1, H2, H3 = "1" * 64, "2" * 64, "3" * 64
+
+
+def close_as_not_found(
+    repository: Any,
+    name: str,
+    created_at: int,
+    *,
+    source: str = "wallet",
+    reason: str = "not_found_after_expiry",
+) -> str:
+    """Closes an attempt the way a pre-0.6.10 pass did when its window left the
+    payment out. Returns its payment hash."""
+    payment_hash = hashlib.sha256(name.encode()).hexdigest()
+    saved = checkout(name, payment_hash, created_at, created_at + 600)
+    saved["created_at_source"] = source
+    repository.commit_attempt(PaymentInsert(name, payment_hash, saved))
+    repository.record_reconciliation(
+        ReconciliationTransition(payment_hash, "expired", created_at + 1_600, reason)
+    )
+    return payment_hash
 
 
 def test_commit_then_read_back(repository: SqlPaymentRepository, clock: dict[str, int]) -> None:
@@ -546,3 +569,63 @@ def test_terminal_transition_uses_settlement_reference_lock(repository, clock):
     assert repository.find_by_payment_hash(H1).status == "attention"
     assert repository.record_settlement(SettlementRecord(H1, now + 1)) is False
     assert repository.find_by_payment_hash(H1).status == "attention"
+
+
+def test_rescan_repair_takes_the_newest_attempts_once(repository, clock):
+    now = clock["now"]
+    hashes = [
+        close_as_not_found(repository, f"closed-{index}", now - 86_400 + index)
+        for index in range(ABSENCE_REQUEUE_LIMIT + 2)
+    ]
+    assert repository.absence_closures_requeued() is False
+    assert repository.requeue_absence_closures(now=now) == ABSENCE_REQUEUE_LIMIT
+    assert repository.absence_closures_requeued() is True
+    statuses = [repository.find_by_payment_hash(payment_hash).status for payment_hash in hashes]
+    # The newest are taken.
+    assert statuses == ["expired", "expired"] + ["pending"] * ABSENCE_REQUEUE_LIMIT
+    assert repository.find_by_payment_hash(hashes[2]).status_reason == "requeued_for_rescan"
+    # Never twice.
+    assert repository.requeue_absence_closures(now=now) == 0
+
+
+def test_rescan_repair_that_cannot_take_a_lock_is_not_marked_done(repository, clock, monkeypatch):
+    now = clock["now"]
+    closed = close_as_not_found(repository, "lock-timeout", now - 86_400)
+
+    def lock_timeout(_reference):
+        raise LockTimeout("Timed out taking the OpenReceive lock for this reference.")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(repository, "_reference_transaction", lock_timeout)
+        with pytest.raises(LockTimeout):
+            repository.requeue_absence_closures(now=now)
+    # The run ended before the marker was written: a later run repairs the attempt.
+    assert repository.absence_closures_requeued() is False
+    assert repository.find_by_payment_hash(closed).status == "expired"
+    assert repository.requeue_absence_closures(now=now) == 1
+    assert repository.find_by_payment_hash(closed).status == "pending"
+    assert repository.absence_closures_requeued() is True
+
+
+def test_rescan_repair_skips_an_unreadable_attempt(
+    repository: SqlPaymentRepository, clock: dict[str, int]
+) -> None:
+    now = clock["now"]
+    readable = close_as_not_found(repository, "readable", now - 86_400)
+    unreadable = close_as_not_found(repository, "unreadable", now - 86_400 + 5)
+    payments = repository.tables.payments.name
+    # SQLite takes any text; the JSON columns elsewhere take JSON that is no checkout.
+    corrupt = "not json" if repository.dialect == "sqlite" else "[]"
+    with repository.engine.begin() as connection:
+        connection.execute(
+            text(f"UPDATE {payments} SET checkout_data = :corrupt WHERE payment_hash = :hash"),
+            {"corrupt": corrupt, "hash": unreadable},
+        )
+    assert repository.requeue_absence_closures(now=now) == 1
+    assert repository.find_by_payment_hash(readable).status == "pending"  # type: ignore[union-attr]
+    with repository.engine.connect() as connection:
+        status = connection.execute(
+            text(f"SELECT status FROM {payments} WHERE payment_hash = :hash"), {"hash": unreadable}
+        ).scalar()
+    assert status == "expired"
+    assert repository.absence_closures_requeued() is True

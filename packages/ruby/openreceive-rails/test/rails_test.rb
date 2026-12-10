@@ -2325,6 +2325,13 @@ class PaymentSafetyProgressTest < Minitest::Test
     reset_tables!
     @wallet = FakeWallet.new
     @paid = []
+    configure_engine!
+  end
+
+  # Also a new process over the same database and wallet: reset_config! drops
+  # what a process remembers.
+  def configure_engine!
+    OpenReceive.reset_config!
     paid = @paid
     OpenReceive.configure do |config|
       config.authorize = ->(_) { true }
@@ -2345,10 +2352,56 @@ class PaymentSafetyProgressTest < Minitest::Test
   end
 
   # A wallet-timed attempt unless source is nil (a legacy row) or "host".
-  def store_timed(hash, reference, created_at, source)
-    checkout = build_checkout(reference: reference, hash: hash, created_at: created_at, expires_at: created_at + 600)
+  def store_timed(hash, reference, created_at, source, expires_at: created_at + 600)
+    checkout = build_checkout(reference: reference, hash: hash, created_at: created_at, expires_at: expires_at)
     checkout["created_at_source"] = source unless source.nil?
     OpenReceivePayment.commit_attempt!(reference: reference, payment_hash: hash, checkout: checkout)
+  end
+
+  # A fresh repository: empty tables, and a process that has not looked at them yet.
+  def fresh_repository!
+    OpenReceivePayment.delete_all
+    OpenReceiveMeta.delete_all
+    @paid.clear
+    configure_engine!
+  end
+
+  # Runs the block with the engine's log captured; returns the lines.
+  def capture_log
+    previous = ::Rails.logger
+    log = StringIO.new
+    ::Rails.logger = Logger.new(log)
+    yield
+    log.string.lines
+  ensure
+    ::Rails.logger = previous
+  end
+
+  # Closes an attempt the way a pre-0.6.10 pass did when its window left the payment out.
+  def close_as_not_found(name, created_at, source: "wallet", reason: "not_found_after_expiry")
+    hash = Digest::SHA256.hexdigest(name)
+    store_timed(hash, name, created_at, source)
+    OpenReceivePayment.record_reconciliation!(payment_hash: hash, status: "expired", observed_at: created_at + 1_600, reason: reason)
+    hash
+  end
+
+  def status_and_reason(hash)
+    OpenReceivePayment.find_by!(payment_hash: hash).attributes.values_at("status", "status_reason")
+  end
+
+  # Replaces class methods of OpenReceivePayment for the block. A replacement
+  # is called with the original method, then the call's own arguments.
+  def with_payment_methods(replacements)
+    originals = replacements.to_h { |name, _| [name, OpenReceivePayment.method(name)] }
+    replacements.each do |name, replacement|
+      original = originals.fetch(name)
+      OpenReceivePayment.define_singleton_method(name) do |*args, **options, &block|
+        replacement.call(original, *args, **options, &block)
+      end
+    end
+    yield
+  ensure
+    originals&.each { |name, original| OpenReceivePayment.define_singleton_method(name, original) }
   end
 
   # A short scan deadline, so a page cut by it costs the test a fraction of a second.
@@ -2400,7 +2453,7 @@ class PaymentSafetyProgressTest < Minitest::Test
     paid_hash = format("%064x", 2)
     wallet_created_at = vector.fetch("wallet_created_at")
     store_timed(host_hash, "legacy", vector.fetch("host_created_at"), nil)
-    store_timed(paid_hash, "recent", wallet_created_at, "wallet")
+    store_timed(paid_hash, "recent", wallet_created_at, "wallet", expires_at: vector.fetch("wallet_expires_at"))
     rows = [{ "payment_hash" => paid_hash, "created_at" => wallet_created_at, "settled_at" => wallet_created_at + 1 }]
     calls = []
     @wallet.define_singleton_method(:list_transactions) do |request|
@@ -2416,13 +2469,44 @@ class PaymentSafetyProgressTest < Minitest::Test
     vector.fetch("max_passes").times do |pass|
       OpenReceive.reconcile!(now: observed, overlap_seconds: overlap)
       if pass.zero?
-        assert_equal [wallet_created_at - overlap, wallet_created_at + overlap], calls.first.values_at("from", "until")
+        assert_equal [wallet_created_at - overlap, vector.fetch("wallet_expires_at") + vector.fetch("grace")],
+          calls.first.values_at("from", "until")
         assert_equal "settled", OpenReceivePayment.find_by!(payment_hash: paid_hash).status
       end
       observed += 12
     end
     assert(calls.any? { |call| call.fetch("from").zero? && !call.key?("until") }, "the host-clock attempt still walks full history")
     assert_equal 1, @paid.length
+  end
+
+  # Issue #210: Alby Hub applies from/until to the time a row last changed, so
+  # it lists a paid invoice at the time it was paid.
+  def run_listed_by_vector(vector)
+    created_at = vector.fetch("created_at")
+    expires_at = vector.fetch("expires_at")
+    overlap = vector.fetch("overlap")
+    (vector.fetch("paid_at") + [nil]).each_with_index do |paid_at, index|
+      label = "#{vector.fetch('name')}: #{paid_at || 'unpaid'}"
+      fresh_repository!
+      hash = format("%064x", index + 1)
+      store_timed(hash, "order-210", created_at, "wallet", expires_at: expires_at)
+      row = paid_at.nil? ? nil : { "payment_hash" => hash, "created_at" => created_at, "settled_at" => paid_at }
+      requests = []
+      @wallet.define_singleton_method(:list_transactions) do |request|
+        requests << request
+        inside = !row.nil? && request.fetch("from") <= paid_at && (request["until"].nil? || paid_at <= request["until"])
+        { "transactions" => (inside ? [row] : []).slice(request.fetch("offset", 0), 20) || [] }
+      end
+      result = OpenReceive.gated_reconcile!(now: vector.fetch("scan_at"), overlap_seconds: overlap)
+      assert_equal "ran", result.fetch("reason"), label
+      assert_equal [created_at - overlap, expires_at + vector.fetch("grace")], requests.first.values_at("from", "until"), label
+      stored = OpenReceivePayment.find_by!(payment_hash: hash)
+      if paid_at.nil?
+        assert_equal ["expired", "not_found_after_expiry", 0], [stored.status, stored.status_reason, @paid.length], label
+      else
+        assert_equal ["settled", paid_at, 1], [stored.status, stored.paid_at.to_i, @paid.length], label
+      end
+    end
   end
 
   def run_mixed_clock_sources_vector(vector)
@@ -2513,6 +2597,7 @@ class PaymentSafetyProgressTest < Minitest::Test
       next run_host_clock_cohort_vector(vector) if vector.key?("host_created_at")
       next run_mixed_clock_sources_vector(vector) if vector.key?("mixed_clock_sources")
       next run_seen_pending_vector(vector) if vector.key?("seen_pending")
+      next run_listed_by_vector(vector) if vector.key?("listed_by")
 
       now = Time.now.to_i
       if vector.key?("lease_seconds")
@@ -2581,6 +2666,183 @@ class PaymentSafetyProgressTest < Minitest::Test
       assert_equal 1, @paid.length unless vector.key?("expected_closed")
       assert_operator OpenReceiveMeta.find_by!(key: OpenReceiveMeta::RECONCILE_GATE_KEY).value.bytesize, :<=, PROGRESS.fetch("max_checkpoint_bytes")
     end
+  end
+
+  # Issue #210: an attempt closed as not found while its payment sat in the
+  # wallet is asked about again, once per database, when the engine upgrades.
+  def test_attempts_closed_as_not_found_are_rescanned_once
+    now = 10_000_000
+    recent = now - 86_400
+    paid = close_as_not_found("paid-late", recent)
+    unpaid = close_as_not_found("never-paid", recent + 5)
+    host_timed = close_as_not_found("host-timed", recent + 10, source: "host")
+    wallet_said_expired = close_as_not_found("wallet-said-expired", recent + 15, reason: "wallet_reported_expired")
+    too_old_at = now - OpenReceivePayment::ABSENCE_REQUEUE_LOOKBACK_SECONDS - 1
+    too_old = close_as_not_found("too-old", too_old_at)
+    refute OpenReceivePayment.absence_closures_requeued?
+
+    calls = 0
+    # The payment landed 75 seconds after the invoice was made; the wallet lists it by that time.
+    row = { "payment_hash" => paid, "created_at" => recent, "settled_at" => recent + 75 }
+    @wallet.define_singleton_method(:list_transactions) do |request|
+      calls += 1
+      inside = !request["unpaid"] && request.fetch("from") <= row.fetch("settled_at") &&
+        (request["until"].nil? || row.fetch("settled_at") <= request["until"])
+      { "transactions" => (inside ? [row] : []).slice(request.fetch("offset", 0), 20) || [] }
+    end
+    lines = capture_log { OpenReceive.reconcile!(now: now) }
+
+    assert OpenReceivePayment.absence_closures_requeued?
+    assert_equal 1, @paid.length, "the late payment is fulfilled once"
+    stored = OpenReceivePayment.find_by!(payment_hash: paid)
+    assert_equal ["settled", recent + 75], [stored.status, stored.paid_at.to_i]
+    assert_equal %w[expired not_found_after_expiry], status_and_reason(unpaid), "an unpaid attempt closes again"
+    {
+      host_timed => ["not_found_after_expiry", recent + 10],
+      wallet_said_expired => ["wallet_reported_expired", recent + 15],
+      too_old => ["not_found_after_expiry", too_old_at]
+    }.each do |hash, (reason, created_at)|
+      assert_equal ["expired", reason], status_and_reason(hash), "left as it was"
+      assert_equal created_at + 1_600, OpenReceivePayment.find_by!(payment_hash: hash).updated_at.to_i, "never requeued"
+    end
+    assert_equal 1, lines.count { |line| line.include?("payment.reconcile.requeued: 2 attempts") }, lines.join
+
+    # Once per database: nothing is pending, so later passes ask the wallet nothing.
+    before = calls
+    now += 60
+    configure_engine!
+    assert_equal({ "reason" => "no_pending" }, OpenReceive.gated_reconcile!(now: now))
+    assert_equal 0, OpenReceivePayment.requeue_absence_closures!(now: now)
+    assert_equal before, calls
+    assert_equal "expired", OpenReceivePayment.find_by!(payment_hash: unpaid).status
+    assert_equal 1, @paid.length
+  end
+
+  def test_rescan_repair_takes_the_newest_attempts_and_marks_an_empty_ledger_done
+    now = 10_000_000
+    asked = 0
+    @wallet.define_singleton_method(:list_transactions) do |_request|
+      asked += 1
+      { "transactions" => [] }
+    end
+    assert_equal({ "reason" => "no_pending" }, OpenReceive.gated_reconcile!(now: now))
+    assert OpenReceivePayment.absence_closures_requeued?, "a ledger with nothing to repair is marked done by its first pass"
+    assert_equal 0, asked
+    refute_nil OpenReceiveMeta.claim_reconcile_gate(now: now, interval_seconds: 60), "the repair leaves the scan gate alone"
+
+    fresh_repository!
+    limit = OpenReceivePayment::ABSENCE_REQUEUE_LIMIT
+    hashes = Array.new(limit + 2) { |i| close_as_not_found("closed-#{i}", now - 86_400 + i) }
+    assert_equal limit, OpenReceivePayment.requeue_absence_closures!(now: now)
+    statuses = hashes.map { |hash| OpenReceivePayment.find_by!(payment_hash: hash).status }
+    assert_equal %w[expired expired] + ["pending"] * limit, statuses, "the newest are taken"
+    assert_equal %w[pending requeued_for_rescan], status_and_reason(hashes[2])
+    assert_equal 0, OpenReceivePayment.requeue_absence_closures!(now: now), "never twice"
+  end
+
+  # Only a row whose checkout data cannot be read is passed over. Any other
+  # error ends the run before it is marked done, so a later pass runs it again.
+  def test_rescan_repair_skips_only_an_unreadable_row
+    now = 10_000_000
+    recent = now - 86_400
+    unreadable = close_as_not_found("unreadable", recent + 5)
+    readable = close_as_not_found("readable", recent)
+    OpenReceivePayment.where(payment_hash: unreadable).update_all("checkout_data = 'not json'")
+    assert_equal 1, OpenReceivePayment.requeue_absence_closures!(now: now)
+    assert OpenReceivePayment.absence_closures_requeued?
+    assert_equal %w[expired not_found_after_expiry], status_and_reason(unreadable)
+    assert_equal %w[pending requeued_for_rescan], status_and_reason(readable)
+
+    fresh_repository!
+    newer = close_as_not_found("newer", recent + 5)
+    older = close_as_not_found("older", recent)
+    busy = lambda do |original, reference, &block|
+      raise OpenReceivePayment::LockTimeout, "Timed out taking the OpenReceive lock for this reference." if reference == "older"
+
+      original.call(reference, &block)
+    end
+    with_payment_methods(with_reference_lock: busy) do
+      assert_raises(OpenReceivePayment::LockTimeout) { OpenReceivePayment.requeue_absence_closures!(now: now) }
+    end
+    refute OpenReceivePayment.absence_closures_requeued?, "a run that failed is not marked done"
+    assert_equal %w[pending requeued_for_rescan], status_and_reason(newer)
+    assert_equal %w[expired not_found_after_expiry], status_and_reason(older)
+    assert_equal 1, OpenReceivePayment.requeue_absence_closures!(now: now), "the next run takes what the failed one left"
+    assert OpenReceivePayment.absence_closures_requeued?
+    assert_equal %w[pending requeued_for_rescan], status_and_reason(older)
+  end
+
+  # A repair that fails is logged and leaves the pass to run. This process tries
+  # it again after ABSENCE_REPAIR_RETRY_SECONDS, and never after it succeeded.
+  def test_a_failed_rescan_repair_is_tried_again_after_the_retry_delay
+    now = 10_000_000
+    hash = "3" * 64
+    store_timed(hash, "live", now, "wallet")
+    @wallet.add_transaction(hash, state: "settled", settled_at: now + 5)
+    runs = 0
+    probes = 0
+    failing_once = lambda do |original, now:|
+      runs += 1
+      raise "database went away" if runs == 1
+
+      original.call(now: now)
+    end
+    counted = lambda do |original|
+      probes += 1
+      original.call
+    end
+    marker = -> { OpenReceiveMeta.has?(OpenReceivePayment::ABSENCE_REQUEUE_KEY) }
+    lines = with_payment_methods(requeue_absence_closures!: failing_once, absence_closures_requeued?: counted) do
+      capture_log do
+        assert_equal "ran", OpenReceive.gated_reconcile!(now: now + 10).fetch("reason")
+        assert_equal "settled", OpenReceivePayment.find_by!(payment_hash: hash).status, "the pass still runs"
+        assert_equal [1, false], [runs, marker.call]
+
+        calls = [runs, probes]
+        inside = now + 10 + OpenReceive::ABSENCE_REPAIR_RETRY_SECONDS - 1
+        assert_equal({ "reason" => "no_pending" }, OpenReceive.gated_reconcile!(now: inside))
+        assert_equal calls, [runs, probes], "not tried again inside the delay"
+
+        assert_equal({ "reason" => "no_pending" }, OpenReceive.gated_reconcile!(now: inside + 1))
+        assert_equal [2, true], [runs, marker.call]
+
+        calls = [runs, probes]
+        assert_equal({ "reason" => "no_pending" }, OpenReceive.gated_reconcile!(now: inside + 1_000))
+        assert_equal calls, [runs, probes], "never called again after one success"
+      end
+    end
+    assert_equal 1, lines.count { |line| line.include?("requeueing attempts closed as not found failed (will retry)") }, lines.join
+  end
+
+  # A window 0.6.9 queued but had not started is still in the gate checkpoint
+  # after the upgrade, with the end 60 seconds after creation and still allowed
+  # to prove absence. Its end is worked out from its attempts, never read back.
+  def test_a_saved_window_is_scanned_to_its_attempts_expiry_plus_grace
+    created_at = 5000
+    expires_at = 5600
+    grace = OpenReceive::Server::Reconciliation::EXPIRY_GRACE_SECONDS
+    saved_at = expires_at + grace
+    hash = "4" * 64
+    store_timed(hash, "saved-window", created_at, "wallet", expires_at: expires_at)
+    saved = OpenReceive::ReconcileScan.new_window(OpenReceivePayment.reconcilable_attempts, saved_at, 60)
+      .merge("until" => created_at + 60)
+    assert_equal [0, "default", true], saved.values_at("offset", "view", "absence_safe")
+    claim = OpenReceiveMeta.claim_reconcile_gate(now: saved_at, interval_seconds: 3)
+    assert OpenReceiveMeta.checkpoint_reconcile_gate(claim, { "cursor" => nil, "windows" => [saved] }, now: saved_at, release: true)
+
+    # The payment landed 75 seconds after the invoice was made; the wallet lists it by that time.
+    row = { "payment_hash" => hash, "created_at" => created_at, "settled_at" => created_at + 75 }
+    requests = []
+    @wallet.define_singleton_method(:list_transactions) do |request|
+      requests << request
+      inside = request.fetch("from") <= row.fetch("settled_at") &&
+        (request["until"].nil? || row.fetch("settled_at") <= request["until"])
+      { "transactions" => (inside ? [row] : []).slice(request.fetch("offset", 0), 20) || [] }
+    end
+    assert_equal "ran", OpenReceive.gated_reconcile!(now: saved_at + 100).fetch("reason")
+    assert_equal [created_at - 60, expires_at + grace], requests.first.values_at("from", "until")
+    stored = OpenReceivePayment.find_by!(payment_hash: hash)
+    assert_equal ["settled", created_at + 75, 1], [stored.status, stored.paid_at.to_i, @paid.length]
   end
 
   def test_snapshot_deadline_vectors_read_persisted_checkout

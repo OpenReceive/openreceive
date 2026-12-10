@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **An unbounded walk that starts over after a failed first page ends at the
+  new refresh, not the old one.** The walk for a hash of unknown age pins its
+  upper bound when it starts, so newer rows cannot shift its offsets. A walk
+  whose relay failed before a second page answered starts again from the first
+  page on a later refresh, and it kept the old bound. A wallet that lists a
+  paid invoice by the time it was paid (Alby Hub, issue #210) has a payment
+  made in between after that bound: the walk ran to its end without it and
+  counted as proof that the hash was absent. The walk now takes the bound of
+  the refresh it starts over in. The bounded walk of every refresh already
+  ends 60 seconds after the current time and was not affected.
 - The BTCPay-independent NWC and swap kernel moved into the `OpenReceive`
   class library (`packages/dotnet/OpenReceive`), which the plugin references
   and ships as `OpenReceive.dll` in its bundle. No behavior change.

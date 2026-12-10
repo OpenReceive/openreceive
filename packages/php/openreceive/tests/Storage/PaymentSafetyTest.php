@@ -8,8 +8,11 @@ use OpenReceive\Nwc\Errors;
 use OpenReceive\Nwc\ReceiveNwcClient;
 use OpenReceive\Nwc\WalletUnavailableError;
 use OpenReceive\Server\Reconciler;
+use OpenReceive\Server\ReconcileScan;
 use OpenReceive\Server\Notifications;
 use OpenReceive\Server\Service;
+use OpenReceive\Storage\AbsenceClosureRepair;
+use OpenReceive\Storage\PaymentRepository;
 use OpenReceive\Storage\SqlPaymentRepository;
 use OpenReceive\Tests\VectorSupport;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -24,7 +27,7 @@ final class PaymentSafetyTest extends DatabaseCase
     private int $fulfilled = 0;
     private Service $service;
 
-    private function reconciler(SqlPaymentRepository $repo, callable $list, ?callable $fulfill = null, float $scanTimeout = Reconciler::RECONCILE_SCAN_TIMEOUT_SECONDS, ?LoggerInterface $logger = null): Reconciler
+    private function reconciler(PaymentRepository $repo, callable $list, ?callable $fulfill = null, float $scanTimeout = Reconciler::RECONCILE_SCAN_TIMEOUT_SECONDS, ?LoggerInterface $logger = null): Reconciler
     {
         $wallet = new class ($list) implements ReceiveNwcClient {
             public function __construct(private readonly mixed $list) {}
@@ -87,7 +90,7 @@ final class PaymentSafetyTest extends DatabaseCase
         $family = self::vector('reconcile-progress');
         foreach ($family['vectors'] as $vector) {
             // Dedicated tests below drive the deadline-cut and host-clock rules.
-            if (isset($vector['pages_before_deadline']) || isset($vector['host_created_at']) || isset($vector['mixed_clock_sources']) || isset($vector['seen_pending'])) continue;
+            if (isset($vector['pages_before_deadline']) || isset($vector['host_created_at']) || isset($vector['mixed_clock_sources']) || isset($vector['seen_pending']) || isset($vector['listed_by'])) continue;
             $this->now = 5000;
             $repo = new SqlPaymentRepository(self::freshDatabase($dialect), fn (): int => $this->now);
             if (isset($vector['lease_seconds'])) {
@@ -307,7 +310,7 @@ final class PaymentSafetyTest extends DatabaseCase
         $host = self::hash('host-clock'); $wallet = self::hash('wallet-clock');
         // A legacy row predates created_at_source, so the key is absent.
         $repo->commitAttempt('host-clock', $host, self::checkout('host-clock', $host, $vector['host_created_at'], 100000));
-        $repo->commitAttempt('wallet-clock', $wallet, [...self::checkout('wallet-clock', $wallet, $vector['wallet_created_at'], 100000), 'created_at_source' => 'wallet']);
+        $repo->commitAttempt('wallet-clock', $wallet, [...self::checkout('wallet-clock', $wallet, $vector['wallet_created_at'], $vector['wallet_expires_at']), 'created_at_source' => 'wallet']);
         $row = [...self::paid($wallet), 'created_at' => $vector['wallet_created_at']];
         $requests = [];
         $list = static function (array $request) use ($row, &$requests): array {
@@ -319,7 +322,7 @@ final class PaymentSafetyTest extends DatabaseCase
             $this->reconciler($repo, $list)->reconcile($vector['overlap']);
             if ($pass === 0) {
                 self::assertSame($vector['wallet_created_at'] - $vector['overlap'], $requests[0]['from'], $vector['name']);
-                self::assertSame($vector['wallet_created_at'] + $vector['overlap'], $requests[0]['until'] ?? null, $vector['name']);
+                self::assertSame($vector['wallet_expires_at'] + $vector['grace'], $requests[0]['until'] ?? null, $vector['name']);
                 self::assertSame('settled', $repo->findByPaymentHash($wallet)->status, $vector['name']);
             }
             $this->now += 12;
@@ -327,6 +330,207 @@ final class PaymentSafetyTest extends DatabaseCase
         self::assertNotSame([], array_filter($requests, static fn (array $request): bool => $request['from'] === 0 && !isset($request['until'])),
             'the host-clock attempt keeps its full-history walk');
         self::assertSame(1, $this->fulfilled);
+    }
+
+    /**
+     * Issue #210: Alby Hub applies from/until to the time a row last changed,
+     * so it lists a paid invoice at the time it was paid.
+     */
+    #[DataProvider('dialects')]
+    public function testWalletThatListsAPaidInvoiceByItsPaymentTimeStillSettles(string $dialect): void
+    {
+        $vector = self::progressVector('listed_by');
+        foreach ([...$vector['paid_at'], null] as $paidAt) {
+            $case = $vector['name'] . ': ' . ($paidAt ?? 'unpaid');
+            $this->now = $vector['scan_at'];
+            $this->fulfilled = 0;
+            $repo = new SqlPaymentRepository(self::freshDatabase($dialect), fn (): int => $this->now);
+            $hash = self::hash('listed-by-payment-time-' . ($paidAt ?? 'unpaid'));
+            $repo->commitAttempt('order-210', $hash, [...self::checkout('order-210', $hash, $vector['created_at'], $vector['expires_at']), 'created_at_source' => 'wallet']);
+            $row = $paidAt === null ? null : [...self::paid($hash), 'created_at' => $vector['created_at'], 'settled_at' => $paidAt];
+            $requests = [];
+            $list = static function (array $request) use ($row, &$requests): array {
+                $requests[] = $request;
+                $listedAt = $row['settled_at'] ?? null;
+                $inside = $listedAt !== null && $request['from'] <= $listedAt && $listedAt <= ($request['until'] ?? PHP_INT_MAX);
+                return ['transactions' => array_slice($inside ? [$row] : [], $request['offset'], 20)];
+            };
+            $this->reconciler($repo, $list)->reconcile($vector['overlap']);
+            self::assertSame($vector['created_at'] - $vector['overlap'], $requests[0]['from'], $case);
+            self::assertSame($vector['expires_at'] + $vector['grace'], $requests[0]['until'] ?? null, $case);
+            $stored = $repo->findByPaymentHash($hash);
+            if ($paidAt === null) {
+                self::assertSame(['expired', 'not_found_after_expiry', 0], [$stored->status, $stored->statusReason, $this->fulfilled], $case);
+            } else {
+                self::assertSame(['settled', $paidAt, 1], [$stored->status, $stored->paidAt, $this->fulfilled], $case);
+            }
+        }
+    }
+
+    /**
+     * Issue #210: the gate checkpoint can hold a window 0.6.9 queued but had not
+     * started. It carries the end 60 seconds after creation and may still prove
+     * absence, so its saved end is never used.
+     */
+    #[DataProvider('dialects')]
+    public function testAWindowSavedByAnEarlierVersionIsScannedWithTheNewEnd(string $dialect): void
+    {
+        $created = 5_000;
+        $expires = 5_600;
+        $this->now = $expires + 900 + 100;
+        $repo = new SqlPaymentRepository(self::freshDatabase($dialect), fn (): int => $this->now);
+        $hash = self::hash('saved-window');
+        $repo->commitAttempt('order-saved', $hash, [...self::checkout('order-saved', $hash, $created, $expires), 'created_at_source' => 'wallet']);
+        $saved = [...ReconcileScan::newWindow($repo->reconcilableAttempts(), $this->now - 30, 60), 'until' => $created + 60];
+        $claim = $repo->claimReconcileGate($this->now - 30, 3);
+        self::assertNotNull($claim);
+        self::assertTrue($repo->checkpointReconcileGate($claim, ['cursor' => null, 'windows' => [$saved]], $this->now - 30, true));
+
+        $row = [...self::paid($hash), 'created_at' => $created, 'settled_at' => $created + 75];
+        $requests = [];
+        $list = static function (array $request) use ($row, &$requests): array {
+            $requests[] = $request;
+            $inside = $request['from'] <= $row['settled_at'] && $row['settled_at'] <= ($request['until'] ?? PHP_INT_MAX);
+            return ['transactions' => array_slice($inside ? [$row] : [], $request['offset'], 20)];
+        };
+        $this->reconciler($repo, $list)->reconcile();
+
+        self::assertSame($expires + 900, $requests[0]['until'] ?? null);
+        self::assertSame(['settled', $created + 75, 1], [$repo->findByPaymentHash($hash)->status, $repo->findByPaymentHash($hash)->paidAt, $this->fulfilled]);
+    }
+
+    public function testAFailedRescanRepairNeverStopsThePassAndIsTriedAgain(): void
+    {
+        $this->now = 1_000;
+        $runs = 0;
+        $repo = $this->createMockForIntersectionOfInterfaces([PaymentRepository::class, AbsenceClosureRepair::class]);
+        $repo->method('reconcilableAttempts')->willReturn([]);
+        $repo->method('absenceClosuresRequeued')->willReturn(false);
+        $repo->method('requeueAbsenceClosures')->willReturnCallback(static function () use (&$runs): int {
+            if (++$runs === 1) throw new \RuntimeException('the database went away');
+            return 0;
+        });
+        $logger = new class () extends AbstractLogger {
+            /** @var list<string> */
+            public array $lines = [];
+            public function log($level, string|\Stringable $message, array $context = []): void { $this->lines[] = "{$level}: {$message}"; }
+        };
+        $reconciler = $this->reconciler($repo, static fn (): array => ['transactions' => []], null, Reconciler::RECONCILE_SCAN_TIMEOUT_SECONDS, $logger);
+
+        self::assertSame(['reason' => 'no_pending'], $reconciler->gatedReconcile(), 'the pass goes on');
+        self::assertSame(1, $runs);
+        self::assertCount(1, array_filter($logger->lines, static fn (string $line): bool => str_starts_with($line, 'warning: ') && str_contains($line, 'requeueing attempts closed as not found failed (will retry)')));
+        $this->now += Reconciler::ABSENCE_REPAIR_RETRY_SECONDS - 1;
+        $reconciler->gatedReconcile();
+        self::assertSame(1, $runs, 'not on every pass');
+        $this->now += 1;
+        $reconciler->gatedReconcile();
+        self::assertSame(2, $runs, 'tried again');
+        $this->now += 3_600;
+        $reconciler->gatedReconcile();
+        self::assertSame(2, $runs, 'done for this process');
+    }
+
+    #[DataProvider('dialects')]
+    public function testRescanRepairLeavesAnUnreadableRowClosedAndFinishes(string $dialect): void
+    {
+        $this->now = 10_000_000;
+        $repo = new SqlPaymentRepository(self::freshDatabase($dialect), fn (): int => $this->now);
+        $readable = $this->closeAsNotFound($repo, 'readable', $this->now - 86_400);
+        $unreadable = $this->closeAsNotFound($repo, 'unreadable', $this->now - 86_300);
+        $repo->connection()->execute('UPDATE openreceive_payments SET checkout_data = ? WHERE payment_hash = ?', ['{not json', $unreadable]);
+
+        self::assertSame(1, $repo->requeueAbsenceClosures($this->now));
+        self::assertTrue($repo->absenceClosuresRequeued());
+        self::assertSame('pending', $repo->findByPaymentHash($readable)->status);
+        self::assertSame([['status' => 'expired', 'status_reason' => 'not_found_after_expiry']],
+            $repo->connection()->query('SELECT status, status_reason FROM openreceive_payments WHERE payment_hash = ?', [$unreadable]));
+    }
+
+    /** Closes an attempt the way a pre-0.6.10 pass did when its window left the payment out. */
+    private function closeAsNotFound(SqlPaymentRepository $repo, string $name, int $createdAt, string $source = 'wallet', string $reason = 'not_found_after_expiry'): string
+    {
+        $hash = self::hash($name);
+        $repo->commitAttempt($name, $hash, [...self::checkout($name, $hash, $createdAt, $createdAt + 600), 'created_at_source' => $source]);
+        $repo->recordReconciliation($hash, 'expired', $createdAt + 1_600, $reason);
+        return $hash;
+    }
+
+    /**
+     * Issue #210: an attempt closed as not found while its payment sat in the
+     * wallet is asked about again, once per database, when the engine upgrades.
+     */
+    #[DataProvider('dialects')]
+    public function testAttemptsClosedAsNotFoundAreRescannedOnce(string $dialect): void
+    {
+        $this->now = 10_000_000;
+        $recent = $this->now - 86_400;
+        $repo = new SqlPaymentRepository(self::freshDatabase($dialect), fn (): int => $this->now);
+        $paid = $this->closeAsNotFound($repo, 'paid-late', $recent);
+        $unpaid = $this->closeAsNotFound($repo, 'never-paid', $recent + 5);
+        $hostTimed = $this->closeAsNotFound($repo, 'host-timed', $recent + 10, 'host');
+        $walletSaidExpired = $this->closeAsNotFound($repo, 'wallet-said-expired', $recent + 15, 'wallet', 'wallet_reported_expired');
+        $tooOld = $this->closeAsNotFound($repo, 'too-old', $this->now - SqlPaymentRepository::ABSENCE_REQUEUE_LOOKBACK_SECONDS - 1);
+        self::assertFalse($repo->absenceClosuresRequeued());
+
+        $calls = 0;
+        // The payment landed 75 seconds after the invoice was made; the wallet lists it by that time.
+        $row = [...self::paid($paid), 'created_at' => $recent, 'settled_at' => $recent + 75];
+        $list = static function (array $request) use ($row, &$calls): array {
+            $calls++;
+            $inside = !isset($request['unpaid']) && $request['from'] <= $row['settled_at'] && $row['settled_at'] <= ($request['until'] ?? PHP_INT_MAX);
+            return ['transactions' => array_slice($inside ? [$row] : [], $request['offset'], 20)];
+        };
+        $logger = new class () extends AbstractLogger {
+            /** @var list<string> */
+            public array $lines = [];
+            public function log($level, string|\Stringable $message, array $context = []): void { $this->lines[] = (string) $message; }
+        };
+        $this->reconciler($repo, $list, null, Reconciler::RECONCILE_SCAN_TIMEOUT_SECONDS, $logger)->reconcile();
+
+        self::assertTrue($repo->absenceClosuresRequeued());
+        self::assertSame(1, $this->fulfilled, 'the late payment is fulfilled once');
+        self::assertSame(['settled', $recent + 75], [$repo->findByPaymentHash($paid)->status, $repo->findByPaymentHash($paid)->paidAt]);
+        self::assertSame(['expired', 'not_found_after_expiry'], [$repo->findByPaymentHash($unpaid)->status, $repo->findByPaymentHash($unpaid)->statusReason], 'an unpaid attempt closes again');
+        foreach ([$hostTimed => 'not_found_after_expiry', $walletSaidExpired => 'wallet_reported_expired', $tooOld => 'not_found_after_expiry'] as $hash => $reason) {
+            $stored = $repo->findByPaymentHash($hash);
+            self::assertSame(['expired', $reason], [$stored->status, $stored->statusReason], 'left as it was');
+        }
+        self::assertCount(1, array_filter($logger->lines, static fn (string $line): bool => str_contains($line, 'payment.reconcile.requeued: 2 attempts')));
+
+        // Once per database: nothing is pending, so later passes ask the wallet nothing.
+        $before = $calls;
+        $this->now += 60;
+        self::assertSame(['reason' => 'no_pending'], $this->reconciler($repo, $list)->gatedReconcile());
+        self::assertSame(0, $repo->requeueAbsenceClosures($this->now));
+        self::assertSame($before, $calls);
+        self::assertSame('expired', $repo->findByPaymentHash($unpaid)->status);
+        self::assertSame(1, $this->fulfilled);
+    }
+
+    #[DataProvider('dialects')]
+    public function testRescanRepairTakesTheNewestAttemptsAndMarksAnEmptyLedgerDone(string $dialect): void
+    {
+        $this->now = 10_000_000;
+        $empty = new SqlPaymentRepository(self::freshDatabase($dialect), fn (): int => $this->now);
+        $asked = 0;
+        $silent = static function () use (&$asked): array { $asked++; return ['transactions' => []]; };
+        self::assertSame(['reason' => 'no_pending'], $this->reconciler($empty, $silent)->gatedReconcile());
+        self::assertTrue($empty->absenceClosuresRequeued(), 'a ledger with nothing to repair is marked done by its first pass');
+        self::assertSame(0, $asked);
+        self::assertNotNull($empty->claimReconcileGate($this->now, 60), 'the repair leaves the scan gate alone');
+
+        $repo = new SqlPaymentRepository(self::freshDatabase($dialect), fn (): int => $this->now);
+        $limit = SqlPaymentRepository::ABSENCE_REQUEUE_LIMIT;
+        $hashes = [];
+        for ($i = 0; $i < $limit + 2; $i++) {
+            $hashes[] = $this->closeAsNotFound($repo, "closed-{$i}", $this->now - 86_400 + $i);
+        }
+        self::assertSame($limit, $repo->requeueAbsenceClosures($this->now));
+        $statuses = array_map(static fn (string $hash): string => $repo->findByPaymentHash($hash)->status, $hashes);
+        self::assertSame(['expired', 'expired', ...array_fill(0, $limit, 'pending')], $statuses, 'the newest are taken');
+        self::assertSame('requeued_for_rescan', $repo->findByPaymentHash($hashes[2])->statusReason);
+        self::assertSame(0, $repo->requeueAbsenceClosures($this->now), 'never twice');
     }
 
     #[DataProvider('dialects')]

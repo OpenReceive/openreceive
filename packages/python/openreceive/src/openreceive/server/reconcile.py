@@ -20,6 +20,7 @@ from openreceive.server.reconcile_scan import new_window, scan_slice
 from openreceive.server.service import Service, sanitize_failure_message
 from openreceive.storage.repository import (
     RECONCILE_BATCH_SIZE,
+    AbsenceClosureRepair,
     PaymentRepository,
     PaymentSettlement,
     ReconcilableAttempt,
@@ -38,6 +39,8 @@ MIN_RECONCILE_INTERVAL_SECONDS = 3
 RECONCILE_SCAN_TIMEOUT_SECONDS = 9
 # Wallet-history pages a request-path pass may walk.
 RECONCILE_SCAN_MAX_PAGES = 50
+# How long one process waits before it tries a failed one-time repair again.
+ABSENCE_REPAIR_RETRY_SECONDS = 60
 # Cap on the notifications worker's resubscribe backoff, and the subscription
 # lifetime past which the ramp resets to 1s.
 NOTIFICATIONS_MAX_BACKOFF_SECONDS = 60
@@ -74,6 +77,10 @@ class Reconciler:
         self._after_paid = after_paid
         self.opportunistic_reconcile = opportunistic_reconcile
         self._clock: Callable[[], int] = clock or (lambda: int(time.time()))
+        # Set once this process has seen the repository's one-time repair done.
+        self._absence_repair_done = False
+        # After a failed repair, the time before which this process does not try it again.
+        self._absence_repair_retry_at = 0
 
     # ---------------------------------------------------------- settlement
 
@@ -140,10 +147,11 @@ class Reconciler:
             )
         claim = None
         try:
+            observed_at = int(now if now is not None else self._clock())
+            self._requeue_absence_closures_once(observed_at)
             attempts = self.repository.list_reconcilable_attempts()
             if not attempts:
                 return {"reason": "no_pending"}
-            observed_at = int(now if now is not None else self._clock())
             interval = reconcile_gate_interval_seconds(
                 attempts, observed_at, self.opportunistic_reconcile
             )
@@ -414,6 +422,38 @@ class Reconciler:
             return False
 
     # ------------------------------------------------------------ internals
+
+    def _requeue_absence_closures_once(self, now: int) -> None:
+        """The repository's one-time AbsenceClosureRepair (issue #210), before
+        the first gated pass on a database that has not had it: attempts an
+        earlier version's narrower scan window closed unseen go back to
+        pending, and the pass that follows asks the wallet about them again. It
+        runs without the lease, so a ledger with nothing pending is repaired
+        too. A repository without the repair is skipped. A failure is logged,
+        never stops the pass, and is tried again after
+        ABSENCE_REPAIR_RETRY_SECONDS."""
+        if (
+            self._absence_repair_done
+            or not isinstance(self.repository, AbsenceClosureRepair)
+            or now < self._absence_repair_retry_at
+        ):
+            return
+        try:
+            if not self.repository.absence_closures_requeued():
+                requeued = self.repository.requeue_absence_closures(now=now)
+                if requeued > 0:
+                    log.info(
+                        "[openreceive] payment.reconcile.requeued: %d attempts closed as not "
+                        "found are checked against the wallet again",
+                        requeued,
+                    )
+            self._absence_repair_done = True
+        except Exception as error:
+            self._absence_repair_retry_at = now + ABSENCE_REPAIR_RETRY_SECONDS
+            log.warning(
+                "[openreceive] requeueing attempts closed as not found failed (will retry): %s",
+                sanitize_failure_message(error),
+            )
 
     def _settle_attempt(self, checked: dict[str, Any]) -> bool:
         """One failing settlement must not abort the rest of the pass."""

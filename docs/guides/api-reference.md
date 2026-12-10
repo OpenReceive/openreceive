@@ -1383,7 +1383,9 @@ order's attempts in an admin tool.
 It reaches Supabase over its HTTPS API. Each write goes through one of the
 SQL functions from `openreceive scaffold payments --supabase`, which takes the
 order's lock, checks that the rows it decided on have not changed, and
-writes, or makes the repository read again. Before its first call, and then
+writes, or makes the repository read again. The one exception is the
+[one-time recheck of attempts closed as not found before 0.6.10](payment-safety-upgrade.md#attempts-closed-as-not-found-before-0610),
+which is a guarded update on the table itself. Before its first call, and then
 once a minute, it checks the database and refuses to serve (503) if the
 functions are missing or from another version, `openreceive_on_paid` is
 missing or the placeholder, row level security is off, or `anon` or

@@ -18,6 +18,7 @@ from openreceive.storage import (
 )
 from openreceive.storage.repository import SCHEMA_VERSION_KEY
 from tests.django.conftest import DjangoPaymentRepository
+from tests.storage import test_payment_safety as safety
 from tests.storage import test_sql_repository as contract
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -162,6 +163,39 @@ def test_mysql_rejects_nested_reference_operation_before_acquiring_lock(reposito
 test_terminal_transition_uses_settlement_reference_lock = (
     contract.test_terminal_transition_uses_settlement_reference_lock
 )
+
+# Issue #210: the one-time repair of attempts closed as not found, and the
+# reconcile passes that run it (tests/storage/test_payment_safety.py).
+test_rescan_repair_takes_the_newest_attempts_once = (
+    contract.test_rescan_repair_takes_the_newest_attempts_once
+)
+test_rescan_repair_that_cannot_take_a_lock_is_not_marked_done = (
+    contract.test_rescan_repair_that_cannot_take_a_lock_is_not_marked_done
+)
+test_attempts_closed_as_not_found_are_rescanned_once = (
+    safety.test_attempts_closed_as_not_found_are_rescanned_once
+)
+test_first_pass_marks_an_empty_ledger_repaired_and_leaves_the_gate_alone = (
+    safety.test_first_pass_marks_an_empty_ledger_repaired_and_leaves_the_gate_alone
+)
+
+
+def test_rescan_repair_skips_an_unreadable_attempt(
+    repository: DjangoPaymentRepository, clock: dict[str, int]
+) -> None:
+    from openreceive.django.models import OpenReceivePayment
+
+    now = clock["now"]
+    readable = contract.close_as_not_found(repository, "readable", now - 86_400)
+    unreadable = contract.close_as_not_found(repository, "unreadable", now - 86_400 + 5)
+    # JSON that is no checkout: every backend stores it.
+    OpenReceivePayment.objects.filter(payment_hash=unreadable).update(
+        checkout_data=["not", "a", "checkout"]
+    )
+    assert repository.requeue_absence_closures(now=now) == 1
+    assert repository.find_by_payment_hash(readable).status == "pending"  # type: ignore[union-attr]
+    assert OpenReceivePayment.objects.get(payment_hash=unreadable).status == "expired"
+    assert repository.absence_closures_requeued() is True
 
 
 def test_after_commit_uses_configured_alias(repository, clock, django_db_blocker):

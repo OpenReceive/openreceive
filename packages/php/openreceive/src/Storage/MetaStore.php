@@ -162,6 +162,18 @@ final class MetaStore
         return false;
     }
 
+    /** Whether a row with this key exists: a marker for work that runs once per database. */
+    public function has(string $key): bool
+    {
+        return $this->db->query("SELECT value FROM {$this->table} WHERE {$this->key()} = ? LIMIT 1", [$key]) !== [];
+    }
+
+    /** Write a marker row; a row already there is left as it is. */
+    public function putIfAbsent(string $key, string $value): void
+    {
+        $this->db->execute($this->insertIfAbsentSql(), [$key, $value]);
+    }
+
     private static function parseGate(mixed $value): array
     {
         $state = json_decode((string) $value, true);
