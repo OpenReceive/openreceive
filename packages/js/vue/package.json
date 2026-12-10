@@ -29,7 +29,7 @@
     "@openreceive/elements": "0.6.10"
   },
   "peerDependencies": {
-    "vue": ">=3.4.0"
+    "vue": "^3.5.47"
   },
   "exports": {
     ".": {
