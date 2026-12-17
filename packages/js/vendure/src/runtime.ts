@@ -492,6 +492,23 @@ async function adminContext(order: Order): Promise<RequestContext> {
 }
 
 /**
+ * The order is no longer in the currency its invoice was priced in. The
+ * reference's amount is a number of that currency's minor units, and Vendure
+ * credits a payment's amount in the order's current currency, whatever it is.
+ * On a channel that sells in two currencies a buyer could make the invoice
+ * while the order was in the cheaper one, move the order back to AddingItems,
+ * switch it to the dearer one and fill the cart to the same number (Vendure
+ * keeps two decimals for every currency by default, so ¥1,500 and US$1,500.00
+ * are both 150000), and pay the first invoice. Such a payment is never added
+ * to the order.
+ */
+class OrderCurrencyChanged extends Error {
+  constructor(code: string, paidIn: string, now: string) {
+    super(`order ${code} was priced in ${paidIn} when its invoice was made and is in ${now} now`);
+  }
+}
+
+/**
  * The settled payment, added to its order as a settled Vendure payment with
  * the Lightning payment hash as its transaction id. Vendure then places an
  * order its payments cover. The order row is locked for the check and the
@@ -526,6 +543,10 @@ async function placeOrder(reference: string): Promise<void> {
           `order ${named.code} is no longer open (it reads ${order?.state ?? "missing"})`,
         );
       }
+      // Read under the lock, before the order is moved or anything is added to it.
+      if (order.currencyCode.toUpperCase() !== named.currency) {
+        throw new OrderCurrencyChanged(named.code, named.currency, order.currencyCode);
+      }
       if (order.state !== "ArrangingPayment") {
         const moved = await orders.transitionToState(txCtx, order.id, "ArrangingPayment");
         if (isErrorResult(moved)) throw new Error(moved.transitionError ?? moved.message);
@@ -549,6 +570,15 @@ async function placeOrder(reference: string): Promise<void> {
       );
     }
   } catch (error) {
+    if (error instanceof OrderCurrencyChanged) {
+      // Trying again cannot help: the invoice's currency is fixed. Said once.
+      state.failures.set(reference, MAX_PLACE_ATTEMPTS);
+      Logger.error(
+        `OpenReceive: payment ${paid.paymentHash} is paid in the wallet, but ${error.message}. Nothing was added to the order, because the amount paid is not an amount in the order's currency. It needs attention: refund the payment, or settle the order by hand for what arrived.`,
+        LOG,
+      );
+      return;
+    }
     state.failures.set(reference, tries + 1);
     const reason = error instanceof Error ? error.message : String(error);
     Logger.error(
@@ -616,6 +646,11 @@ export async function settledPayment(
     record.status !== "settled"
   ) {
     throw new Error(`OpenReceive has no settled payment ${paymentHash} for order ${order.code}.`);
+  }
+  // The amount returned below is in the reference's currency. placeOrder
+  // refuses this before it gets here; the handler refuses it for any caller.
+  if (order.currencyCode.toUpperCase() !== named.currency) {
+    throw new OrderCurrencyChanged(order.code, named.currency, order.currencyCode);
   }
   return {
     amount: named.due,

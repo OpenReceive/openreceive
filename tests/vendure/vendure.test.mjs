@@ -277,6 +277,67 @@ test("an order in Australian dollars is quoted in AUD at the AUD price", { skip 
   ]);
 });
 
+// A payment's amount is a number of the invoice's currency's minor units, and
+// Vendure credits a payment in the order's current currency. A buyer who made
+// the invoice in one currency, then moved the order back and switched it to
+// another, had the first currency's number credited in the second: on a shop
+// selling in yen and dollars, ¥1,500 (150000) paid for a US$1,500.00 order
+// (150000 too). Here the same move, in the two currencies this shop has.
+test("an invoice made in one currency never pays the order after it moved to another", {
+  skip,
+}, async () => {
+  const guest = new Guest("AUD");
+  const code = await guest.cart("bezel");
+  const started = await guest.route("/order", {});
+  assert.equal(started.body.reference, `${code}:AUD:2000`, JSON.stringify(started.body));
+  const { reference } = started.body;
+  const created = await guest.route("/checkouts", { reference });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const hash = created.body.checkout.payment_hash;
+
+  // The buyer's own Shop API calls: back to the cart, into the other currency.
+  await guest.gql('mutation { transitionOrderToState(state: "AddingItems") { __typename } }');
+  const switched = await guest.gql(
+    "mutation { setCurrencyCodeForOrder(currencyCode: USD) { ... on Order { currencyCode totalWithTax } } }",
+  );
+  assert.equal(
+    switched.data?.setCurrencyCodeForOrder?.currencyCode,
+    "USD",
+    JSON.stringify(switched),
+  );
+  const usdTotal = switched.data.setCurrencyCodeForOrder.totalWithTax;
+  assert.ok(usdTotal < 2000, "the dollar total is the smaller number, so 2000 would cover it");
+  // The old reference no longer prices: no new invoice for it.
+  assert.equal((await guest.route("/checkouts", { reference: `${code}:AUD:2001` })).status, 404);
+
+  relay.wallet.settle(hash);
+  const settled = await until(async () => {
+    const check = await guest.route("/payments/check", { reference, payment_hash: hash });
+    return check.body.status === "settled" ? check : undefined;
+  }, 60_000);
+  assert.ok(settled, "the wallet's payment is recorded as settled");
+  // Whichever comes first: the order placed (the hole), or the plugin's refusal in the log.
+  const refused = () => /priced in AUD .* is in USD now/.test(output.join(""));
+  await until(
+    async () => (refused() || (await guest.placed(code)) !== undefined ? true : undefined),
+    60_000,
+  );
+  assert.equal(await guest.placed(code), undefined, "the order was not placed");
+  const { data } = await guest.gql(
+    "query { activeOrder { code state currencyCode totalWithTax payments { amount } } }",
+  );
+  assert.deepEqual(
+    data.activeOrder,
+    { code, state: "AddingItems", currencyCode: "USD", totalWithTax: usdTotal, payments: [] },
+    "it is still an unpaid cart in dollars: nothing was credited to it",
+  );
+  assert.match(
+    output.join(""),
+    new RegExp(`payment ${hash} is paid in the wallet, but order ${code} was priced in AUD`),
+    "the shop's log says what arrived and why it was not added",
+  );
+});
+
 test("an order in a currency the price feeds never quote is not offered OpenReceive", {
   skip,
 }, async () => {
