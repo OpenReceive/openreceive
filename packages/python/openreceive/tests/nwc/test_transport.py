@@ -112,6 +112,26 @@ def test_error_reply_passes_through_verbatim() -> None:
         }
 
 
+def test_the_scripted_wallet_refuses_params_that_are_not_an_object(
+    relay: FakeRelay, wallet: FakeWallet
+) -> None:
+    # The PHP engine sent "params":[] from 0.6.8 through 0.6.10 and no test wallet refused
+    # it. This one does, and the refusal (labelled "error", not the method) comes back at once.
+    transport = _transport(relay, encryption="nip44_v2")
+    for bad in ([], [1], "x", 5):
+        started = time.monotonic()
+        reply = transport.request("get_info", bad, deadline_seconds=5.0)  # type: ignore[arg-type]
+        assert reply == {
+            "result_type": "error",
+            "error": {"code": "INVALID_REQUEST", "message": "Invalid request format"},
+            "result": None,
+        }
+        assert time.monotonic() - started < 2.0
+    assert wallet.requests == []
+    assert transport.request("get_info", {})["result_type"] == "get_info"
+    assert wallet.requests == [("get_info", {})]
+
+
 def test_silent_relay_raises_deadline_in_time() -> None:
     with FakeRelay(FakeWallet(WALLET_SECRET), silent=True) as relay:
         transport = _transport(relay, encryption="nip44_v2")

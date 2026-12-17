@@ -78,7 +78,12 @@ public sealed class FakeRelayWallet : INostrClient
         reply.SetReferencedEvent(nostrEvent.Id);
         reply.SetTag(NIP47.EncryptionTag, NIP47.EncryptionSchemeNip44V2);
         var recipient = EncryptWithWrongKey ? NostrExtensions.ParseKey(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32))).CreateXOnlyPubKey() : sender;
-        reply.Content = NIP44.Encrypt(_walletKey, recipient, Reply(method, request["params"] as JsonObject ?? new JsonObject()));
+        // A wallet that checks the request shape, as Rizful did until 2026-12-16: params is an
+        // object (or absent), and anything else is refused before the method runs.
+        var plaintext = request["params"] is null or JsonObject
+            ? Reply(method, request["params"] as JsonObject ?? new JsonObject())
+            : """{"result_type":"error","error":{"code":"INVALID_REQUEST","message":"Invalid request format"},"result":null}""";
+        reply.Content = NIP44.Encrypt(_walletKey, recipient, plaintext);
         var signed = Sign(reply);
         foreach (var (id, filters) in _subscriptions)
         {

@@ -19,6 +19,19 @@ public static class Nip47Json
         ["error"] = new JsonObject { ["code"] = code, ["message"] = message },
     };
 
+    /// <summary>
+    /// The reply to a request this wallet will not read: content that is not a JSON object with a
+    /// method, or a <c>params</c> that is not a JSON object. It is the reply Rizful sent until
+    /// 2026-12-16: the label is "error", not the method, because the request was refused before any
+    /// method ran. A PHP client writes an empty array as <c>[]</c>, and this is the answer it gets.
+    /// </summary>
+    public static JsonObject InvalidRequest() => new()
+    {
+        ["result_type"] = "error",
+        ["error"] = new JsonObject { ["code"] = ErrorCodes.InvalidRequest, ["message"] = "Invalid request format" },
+        ["result"] = null,
+    };
+
     /// <summary>Transaction JSON; preimage and settled_at appear only once the invoice is settled.</summary>
     public static JsonObject Transaction(WalletInvoice invoice, JsonObject? metadata = null, bool uppercaseHash = false)
     {
@@ -60,5 +73,7 @@ public static class Nip47Json
         public const string Internal = "INTERNAL";
         public const string UnsupportedEncryption = "UNSUPPORTED_ENCRYPTION";
         public const string Other = "OTHER";
+        /// <summary>Not in NIP-47's list; Rizful's code for a request it will not read.</summary>
+        public const string InvalidRequest = "INVALID_REQUEST";
     }
 }

@@ -50,6 +50,15 @@ CLIENT_SECRET = "22" * 32
 STRANGER_SECRET = "33" * 32
 
 
+#: The refusal of a request whose shape the wallet will not read. The label is
+#: "error", not the method: no method ran.
+INVALID_REQUEST: dict[str, Any] = {
+    "result_type": "error",
+    "error": {"code": "INVALID_REQUEST", "message": "Invalid request format"},
+    "result": None,
+}
+
+
 def echo_handler(method: str, params: dict[str, Any]) -> dict[str, Any]:
     return {"result_type": method, "result": {"echo": params}}
 
@@ -105,9 +114,15 @@ class FakeWallet:
         mode = tag_value(request, "encryption") or "nip04"
         client_pubkey = str(request["pubkey"])
         body = self.decrypt(str(request["content"]), client_pubkey, mode)
-        method, params = str(body["method"]), dict(body.get("params") or {})
-        self.requests.append((method, params))
-        reply = self.handler(method, params)
+        raw_params = body.get("params")
+        if not isinstance(body.get("method"), str) or not isinstance(raw_params, dict | None):
+            # A wallet that checks the request shape, as Rizful did until 2026-12-16: params
+            # is an object (or absent), and anything else is refused before the method runs.
+            reply = INVALID_REQUEST
+        else:
+            method, params = str(body["method"]), dict(raw_params or {})
+            self.requests.append((method, params))
+            reply = self.handler(method, params)
         tags = [["p", client_pubkey], ["e", str(request["id"])]]
         if mode == "nip44_v2":
             tags.append(["encryption", mode])

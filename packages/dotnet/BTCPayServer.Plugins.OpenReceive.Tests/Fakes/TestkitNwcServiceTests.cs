@@ -246,6 +246,63 @@ public class TestkitNwcServiceTests
         Assert.Equal("nip44_v2", service.LastUsedScheme); // unchanged default, the stranger never counts
     }
 
+    // ---- request shape: what a strict wallet refuses, this wallet refuses --------------------------
+
+    private const string InvalidRequestReply =
+        """{"result_type":"error","error":{"code":"INVALID_REQUEST","message":"Invalid request format"},"result":null}""";
+
+    [Theory]
+    [InlineData("""{"method":"get_info","params":{}}""")]
+    [InlineData("""{"method":"get_info","params":null}""")]
+    [InlineData("""{"method":"get_info"}""")]
+    [InlineData("""{"method":"list_transactions","params":{}}""")]
+    public async Task A_request_with_an_object_null_or_no_params_runs(string json)
+    {
+        var (service, _) = NewService();
+        var request = JsonNode.Parse(json)!.AsObject();
+        var response = await service.HandleRequestAsync(request, None);
+        Assert.Equal(request["method"]!.GetValue<string>(), response["result_type"]!.GetValue<string>());
+        ResultOf(response);
+    }
+
+    // PHP writes an empty array as []. From 0.6.8 through 0.6.10 the PHP engine sent get_info that
+    // way; this wallet read it as no params, so every trial passed, and Rizful refused it until it
+    // chose on 2026-12-16 to read an empty [] as no params. This wallet stays strict.
+    [Theory]
+    [InlineData("""{"method":"get_info","params":[]}""")]
+    [InlineData("""{"method":"list_transactions","params":[]}""")]
+    [InlineData("""{"method":"make_invoice","params":[21000]}""")]
+    [InlineData("""{"method":"get_info","params":"x"}""")]
+    [InlineData("""{"method":"get_info","params":5}""")]
+    public async Task A_request_whose_params_is_not_an_object_is_refused_before_any_method_runs(string json)
+    {
+        var (service, backend) = NewService();
+        var response = await service.HandleRequestAsync(JsonNode.Parse(json)!.AsObject(), None);
+        Assert.Equal(InvalidRequestReply, response.ToJsonString());
+        Assert.Empty(await backend.ListIncomingAsync(null, null, true, None)); // refused before any method ran
+    }
+
+    [Theory]
+    [InlineData("""{"method":"get_info","params":[]}""", InvalidRequestReply)]
+    [InlineData("not json", InvalidRequestReply)]
+    [InlineData("""["get_info"]""", InvalidRequestReply)]
+    [InlineData("""{"params":{}}""", InvalidRequestReply)]
+    public async Task A_refused_request_event_is_answered_with_the_error_label_not_dropped(string plaintext, string expected)
+    {
+        var (service, _) = NewService();
+        var secret = Secret(service);
+        NIP47.INIP47Request getInfo = new NIP47.GetInfoRequest();
+        var request = NIP47.CreateRequestEvent(getInfo.ToNip47Request(), WalletPub(service));
+        request.SetTag(NIP47.EncryptionTag, NIP47.EncryptionSchemeNip44V2);
+        request.Content = NIP44.Encrypt(secret, WalletPub(service), plaintext);
+        request = await request.ComputeIdAndSignAsync(secret, false);
+
+        var reply = await service.HandleRequestEventAsync(request, None);
+        Assert.True(reply.Verify());
+        Assert.Equal([request.Id], reply.GetTaggedData("e"));
+        Assert.Equal(expected, NIP44.Decrypt(secret, WalletPub(service), reply.Content!));
+    }
+
     // ---- notifications ---------------------------------------------------------------------------
 
     [Theory]

@@ -101,9 +101,25 @@ public sealed class TestkitWalletService
 
     // ---- request dispatch -------------------------------------------------------------------
 
+    /// <summary>
+    /// Runs one decrypted request. The shape is checked first, the way Rizful checked it until
+    /// 2026-12-16: an absent or null <c>params</c> is "no params", an object is the params, and
+    /// anything else (a PHP client's <c>[]</c> above all) is refused before the method runs. This
+    /// wallet used to read every non-object as empty params, so a shop that sent
+    /// <c>"params":[]</c> passed every trial here and failed against the real wallet. Rizful now
+    /// reads an empty <c>[]</c> as no params; this wallet stays strict on purpose, because NIP-47's
+    /// params is an object and another wallet may check it the same way.
+    /// </summary>
     public async Task<JsonObject> HandleRequestAsync(JsonObject request, CancellationToken cancellationToken)
     {
-        var method = Str(request["method"]) ?? "";
+        var method = Str(request["method"]);
+        if (method is null)
+            return Nip47Json.InvalidRequest();
+        if (request["params"] is not (null or JsonObject))
+        {
+            Logger?.LogInformation("NWC {Method} refused: params is not a JSON object", method);
+            return Nip47Json.InvalidRequest();
+        }
         var parameters = request["params"] as JsonObject ?? new JsonObject();
         var response = await DispatchAsync(method, parameters, cancellationToken);
         Logger?.LogInformation("NWC {Method} payment_hash={PaymentHash} -> {Outcome}", method,
@@ -217,16 +233,23 @@ public sealed class TestkitWalletService
             var plaintext = scheme == EncryptionScheme.Nip44V2
                 ? NIP44.Decrypt(_walletKey, sender, requestEvent.Content!)
                 : await requestEvent.DecryptNip04EventAsync(_walletKey, null, true);
-            var request = JsonNode.Parse(plaintext) as JsonObject ?? new JsonObject();
-            if (authorized)
+            // Content that is not JSON is answered, not dropped, as Rizful answers it.
+            JsonObject? request;
+            try { request = JsonNode.Parse(plaintext) as JsonObject; }
+            catch (System.Text.Json.JsonException) { request = null; }
+            if (!authorized)
             {
-                _lastScheme = scheme;
-                response = await HandleRequestAsync(request, cancellationToken);
+                response = Nip47Json.Error(Str(request?["method"]) ?? "",
+                    Nip47Json.ErrorCodes.Unauthorized, "this public key has no wallet connected");
+            }
+            else if (request is null)
+            {
+                response = Nip47Json.InvalidRequest();
             }
             else
             {
-                response = Nip47Json.Error(Str(request["method"]) ?? "",
-                    Nip47Json.ErrorCodes.Unauthorized, "this public key has no wallet connected");
+                _lastScheme = scheme;
+                response = await HandleRequestAsync(request, cancellationToken);
             }
         }
 
