@@ -14,6 +14,18 @@
   Updating the plugin is the whole fix on those six. A Laravel, Symfony,
   Sylius, Shopware or plain PHP site resolves Guzzle in its own
   `composer.lock`: run `composer update guzzlehttp/guzzle guzzlehttp/psr7`.
+- **Vendure: an invoice made in one currency never pays the order after it
+  moved to another.** This held only on a channel that sells in more than one
+  currency. A buyer could make the invoice while the order was in one
+  currency, move the order back to the cart, switch it to another currency,
+  and then pay the first invoice. The plugin added the payment as the first
+  currency's number of minor units, and Vendure counted that number in the
+  order's new currency: an invoice for 1,500.00 of a cheap currency settled
+  an order of 1,500.00 of a dear one. The plugin now adds no payment when the
+  order's currency is no longer the invoice's. It writes one error to the
+  shop's log with the payment and both currencies, because the money is in
+  the wallet and needs a refund or settling by hand. A channel with one
+  currency was not affected. Update `@openreceive/vendure`.
 
 ### Fixed
 
@@ -27,6 +39,29 @@
   ASP.NET Core and nopCommerce. A Lightning Swap code was not affected, and
   neither were the Node, Ruby and Python engines, whose HTTP clients add the
   header themselves. Every engine now sends `Accept: application/json`.
+- **Python: the wallet check asks the wallet what this connection may do.**
+  The Python engine (Django, FastAPI, Flask, Odoo) read only the wallet
+  service's public info event and never sent a request under the code's own
+  secret. Two things followed. A hub that serves many apps lists spend
+  methods in that event for all of them, so a receive-only code from such a
+  hub was refused as able to spend. And a code with a wrong secret passed the
+  check and the doctor, then failed at the first checkout. The check now
+  sends `get_info`, as the Node, PHP, Ruby and .NET engines do, and reads
+  the method list from its answer. The event still chooses the encryption,
+  and stands in for the list only when the wallet has no `get_info`.
+- **.NET: a wallet history page with an unreadable row no longer counts as
+  proof that an invoice is unpaid.** When a page of the wallet's history
+  held a row the engine could not read, the scan that feeds the BTCPay Server
+  plugin still counted the walk as complete. A watched invoice past its
+  expiry was then dropped from the watch, and the plugin's recovery pass
+  closed it as unpaid for good, though the unreadable row could have been
+  that invoice, paid. Such a walk now proves nothing, and the invoice stays
+  watched. The check that answers a checkout already worked this way.
+- **.NET: only the wallet's own info event is read.** The engine took the
+  newest event a relay returned for its info request without checking who
+  signed it, so a relay could choose the encryption for the connection. It
+  now takes only a kind 13194 event signed by the wallet, as the PHP engine
+  does. No reply or payment could be forged this way.
 - **Magento: `openreceive:doctor` on a new install says when the first cron
   run is due.** Seconds after `bin/magento cron:install` it printed "Last cron
   run: never, so set up Magento's cron", which read as a failure. It now says
@@ -39,6 +74,25 @@
 
 ### Changed
 
+- **The checkout has the same size on every theme.** The checkout's
+  stylesheet was written in `rem`, and `rem` is the font size of the page's
+  root element, which a component cannot change. Magento's Luma theme sets
+  that to 62.5%, so the whole checkout was drawn at 62.5% there: text,
+  spacing, buttons and the QR code. The build now writes every length in
+  pixels, at the browser's default of 16 pixels per `rem`. A page at the
+  default looks as it did. The browser's zoom still scales the checkout; a
+  larger default font size set in the browser no longer does.
+- **"Payment received" stays for two seconds on every platform, then the
+  platform's own page takes over.** WooCommerce and Easy Digital Downloads,
+  Magento, Shopware, PrestaShop, Sylius, HikaShop, Paymenter, FOSSBilling and
+  Odoo left the screen at once, nopCommerce after a second and a half. On
+  Shopware the customer now goes on to Shopware's own page for a finished
+  order in place of the same pay page loaded again. On PrestaShop the page
+  that follows opens at its top.
+- **Odoo: the payment page shows the amount once.** The page had a heading
+  with the order's total and its reference above the checkout, which shows
+  both itself. On a swap screen that put the shop's total beside the amount
+  to send in the chosen coin. The heading is gone.
 - **Agent directions: the download is saved to a file.** The first block of
   each directions file told the agent to print the file with `curl`, and a
   shell tool cuts output that long. It now saves the file as
@@ -82,6 +136,14 @@
   job installs the plugin ZIP on a brand-new WordPress and saves a code from
   the strict test wallet, the wallet that refuses a malformed request. Until
   now that ran only on the release machine.
+- **The new-shop test installs the ZIP itself.** It ran the plugin from the
+  build folder. It now installs the built ZIP with `wp plugin install`, so a
+  file the packaging leaves out, or one it should have left out, fails the
+  test.
+- **Vendure's tests switch an order's currency after its invoice is made**,
+  against a real Vendure server, and check that nothing is added to the
+  order.
+- **A test fails if a `rem` length is left in a built stylesheet.**
 - **CI audits what the ZIPs carry.** A new `php-bundled-audit` job runs
   `composer audit` over the seven PHP packages whose dependencies ship inside
   a ZIP, without their development dependencies, and fails on any advisory.

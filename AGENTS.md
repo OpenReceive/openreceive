@@ -183,6 +183,24 @@ The test swap provider (`OpenReceive.FakeLsc`) follows the same rule: it turns a
 with no `Accept` header with a 403 HTML page, as FixedFloat's own host does. The PHP and .NET
 clients sent none until 0.6.12, and no test saw it, because the provider answered anyway.
 
+A fix to how one engine talks to a wallet, a relay or a swap provider is checked in every
+engine before it is done: Node, PHP, Python, Ruby, .NET, and the BTCPay plugin's own client.
+The PHP and .NET clients were moved from the service-wide info event to `get_info` for the
+method list, and the Python client was left reading the event until 0.6.12: it refused
+receive-only codes from a hub and never sent a request under the code's own secret. The same
+holds for a check: where one engine verifies what the wallet returned (the invoice's amount,
+who signed an event, whether a history page could be read in full), the others do too.
+
+A walk through the wallet's history that could not read a row, or was cut short, proves
+nothing about a payment it did not show. Every caller treats both the same way. The .NET scan
+memo read only "cut short" until 0.6.12 and closed a watched invoice as unpaid after a page
+with an unreadable row.
+
+An amount is never taken apart from its currency. A reference that carries minor units also
+carries the currency, and the code that adds the payment to the order compares both with the
+order as it is then, under the same lock as the write. Vendure's plugin compared them only
+when the invoice was made, until 0.6.12.
+
 Ruby is a second settlement engine and must match the shared money, settlement,
 swap-data, and HTTP vectors:
 
