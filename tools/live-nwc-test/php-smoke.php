@@ -14,7 +14,13 @@ declare(strict_types=1);
 
 $root = dirname(__DIR__, 2);
 $autoload = "{$root}/packages/php/openreceive/vendor/autoload.php";
+// The release gate (npm run test:live:gate) must not pass by skipping.
+$required = getenv('OPENRECEIVE_LIVE_REQUIRED') === '1';
 if (!is_file($autoload)) {
+    if ($required) {
+        fwrite(STDERR, "PHP engine dependencies are not installed (composer install in packages/php/openreceive), and OPENRECEIVE_LIVE_REQUIRED=1: the PHP live NWC smoke test did not run.\n");
+        exit(1);
+    }
     echo "PHP engine dependencies are not installed (composer install in packages/php/openreceive); skipping PHP live NWC smoke test.\n";
     exit(0);
 }
@@ -46,6 +52,10 @@ if (is_file($dotenv)) {
 
 $nwc = trim((string) getenv('NWC_URI'));
 if ($nwc === '') {
+    if ($required) {
+        fwrite(STDERR, "NWC_URI is not set, and OPENRECEIVE_LIVE_REQUIRED=1: the PHP live NWC smoke test did not run.\n");
+        exit(1);
+    }
     echo "NWC_URI is not set; skipping PHP live NWC smoke test.\n";
     exit(0);
 }

@@ -76,6 +76,14 @@ def main() -> int:
     load_root_dotenv()
     nwc = (os.environ.get("NWC_URI") or "").strip()
     if not nwc:
+        if os.environ.get("OPENRECEIVE_LIVE_REQUIRED") == "1":
+            # The release gate (npm run test:live:gate) must not pass by skipping.
+            print(
+                "NWC_URI is not set, and OPENRECEIVE_LIVE_REQUIRED=1: "
+                "the Python live NWC smoke test did not run.",
+                file=sys.stderr,
+            )
+            return 1
         print("NWC_URI is not set; skipping Python live NWC smoke test.")
         return 0
     parsed = parse_uri(nwc)

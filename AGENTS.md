@@ -104,6 +104,12 @@ version is independent of the npm/gem release version. A source version bump
 does not authorize submitting a Plugin Builder build or publishing the plugin;
 do either only when the user explicitly requests a BTCPay release.
 
+Before `npm run release:stamp`, run `npm run test:live:gate`: every engine's
+live smoke and a brand-new WordPress shop against the real wallet in `NWC_URI`.
+`release:stamp` refuses without its record for this version and this source.
+Do not pass `--skip-live-gate` to get a release out; it is for a wallet or
+relay that is down, with the reason written in the release notes.
+
 ALWAYS GIVE THE MAINTAINER THE APPROVAL LINKS. Pushing a release tag starts
 `Publish npm`, `Publish Gems`, `Publish PyPI`, `Publish Composer` and
 `Publish NuGet`, and each waits for a maintainer's click in the browser. npm,
@@ -157,7 +163,15 @@ npm run test:ci
 ```
 
 Wallet behavior also requires `npm run test:live:nwc`; it must skip clearly when `nwc` is not
-configured. Ruby is a second settlement engine and must match the shared money, settlement,
+configured.
+
+A test wallet refuses what a strict wallet refuses. The scripted wallets in the engine suites
+(PHP `StrictWallet`, Python `fake_relay`, .NET `FakeRelayWallet`) and the testkit wallet service
+the trials use (`OpenReceive.TestkitNwc`) answer a request whose `params` is not a JSON object
+with `INVALID_REQUEST` under `result_type: "error"`, before any method runs. Never loosen one of
+them to make a test pass: a wallet that answered whatever it was sent is how `"params":[]`
+shipped in the PHP engine from 0.6.8 through 0.6.10. A change to what an engine puts on the wire
+gets a test that reads the request as the wallet decrypts it. Ruby is a second settlement engine and must match the shared money, settlement,
 swap-data, and HTTP vectors:
 
 ```sh

@@ -1,0 +1,9 @@
+# A brand-new shop with no wallet code anywhere: none in wp-config.php and none
+# in the environment. tools/live-nwc-test/wordpress-fresh-site.sh saves one the
+# way a merchant does, then checks that the shop can take a payment.
+services:
+  wordpress:
+    env_file: !reset []
+    environment:
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ENVIRONMENT_TYPE', 'local');

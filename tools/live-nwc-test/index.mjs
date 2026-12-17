@@ -119,6 +119,13 @@ async function renderTerminalQr(invoice) {
 }
 
 if (!nwc) {
+  if (process.env.OPENRECEIVE_LIVE_REQUIRED === "1") {
+    // The release gate (npm run test:live:gate) must not pass by skipping.
+    console.error(
+      "NWC_URI is not set, and OPENRECEIVE_LIVE_REQUIRED=1: the live NWC smoke test did not run.",
+    );
+    process.exit(1);
+  }
   console.log("NWC_URI is not set; skipping live NWC smoke test.");
   process.exit(0);
 }

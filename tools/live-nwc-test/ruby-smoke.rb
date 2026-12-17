@@ -43,6 +43,8 @@ end
 load_root_dotenv
 nwc = ENV["NWC_URI"]&.strip
 if nwc.nil? || nwc.empty?
+  # The release gate (npm run test:live:gate) must not pass by skipping.
+  abort "NWC_URI is not set, and OPENRECEIVE_LIVE_REQUIRED=1: the Ruby live NWC smoke test did not run." if ENV["OPENRECEIVE_LIVE_REQUIRED"] == "1"
   puts "NWC_URI is not set; skipping Ruby live NWC smoke test."
   exit 0
 end

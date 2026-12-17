@@ -587,7 +587,7 @@ for (const phrase of [
   ".github/workflows/publish-gems.yml",
   ".github/workflows/publish-pypi.yml",
   ".github/workflows/publish-nuget.yml",
-  "Live wallet smoke passes when a trusted `NWC_URI` is available in the environment.",
+  "The live wallet gate passes through `npm run test:live:gate`, and `release:stamp` found its record.",
   "Do not publish",
 ]) {
   expect(releaseDocs.includes(phrase), `${releaseDocsPath}: missing ${phrase}`);

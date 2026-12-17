@@ -33,6 +33,7 @@ import {
   updatePhpVersions,
 } from "./composer-release.mjs";
 import { GEM_NAMES, gemDir, gemVersionFilePath } from "./gem-release.mjs";
+import { LIVE_GATE_COMMAND, liveGateProblem } from "./live-gate.mjs";
 import {
   NOPCOMMERCE_PLUGIN_CSPROJ,
   NOPCOMMERCE_PLUGIN_JSON,
@@ -99,6 +100,8 @@ function usage() {
     "  --skip-tests                        Skip npm run test:ci during publish (automatic when CI",
     "                                      and Release Dry Run are green on HEAD).",
     "  --otp <code>                        npm one-time password for publish.",
+    "  --skip-live-gate <reason>           Stamp without the live wallet gate (npm run test:live:gate),",
+    "                                      for a stated reason that goes in the release notes.",
     "  --root <dir>                        Repository root, useful for tests.",
   ].join("\n");
 }
@@ -772,6 +775,27 @@ async function main() {
   if (command === "stamp") {
     // Date the current version's changelog headings just before tagging a
     // release; prepare opens a fresh "- Unreleased" section on the next bump.
+    // Stamping is the last step before the tag, so it is where the live wallet
+    // gate is enforced: no date goes on a release whose source has not talked
+    // to a real wallet.
+    const skipReason = args["skip-live-gate"];
+    if (typeof skipReason === "string" && skipReason.trim().length >= 10) {
+      console.warn(
+        `WARNING: stamping ${targetVersion} WITHOUT the live wallet gate. Reason given: ${skipReason.trim()}`,
+      );
+      console.warn("Say so in the release notes, with the reason.");
+    } else {
+      assert(
+        skipReason === undefined,
+        "--skip-live-gate needs the reason in words (at least 10 characters); it goes in the release notes.",
+      );
+      const problem = liveGateProblem(root, targetVersion);
+      assert(
+        problem === null,
+        `Cannot stamp ${targetVersion}: ${problem} Run \`${LIVE_GATE_COMMAND}\` (it needs NWC_URI and Docker), then stamp again.`,
+      );
+      console.log(`Live wallet gate: passed for ${targetVersion} on this source.`);
+    }
     const stampDate = new Date().toISOString().slice(0, 10);
     const changelogPaths = [
       path.join(root, "CHANGELOG.md"),

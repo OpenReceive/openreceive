@@ -283,10 +283,11 @@ Run from the repo root on a clean, current `master`.
    once. If a fix changes the commit, run the gate again on the corrected commit
    before tagging. A red gate stops publication.
 
-6. Date the headings and commit. Run the full gate on that exact commit. Then
-   create the new tag and push:
+6. Run the live wallet gate, then date the headings and commit. Run the full
+   gate on that exact commit. Then create the new tag and push:
 
    ```sh
+   npm run test:live:gate                       # needs NWC_URI and Docker; about 5 minutes
    npm run release:stamp -- --version <x.y.z>   # must report 5 changelogs
    git add -A && git commit -m "release: v<x.y.z>"
    npm run test:ci
@@ -294,6 +295,21 @@ Run from the repo root on a clean, current `master`.
    git tag -a v<x.y.z> -m "OpenReceive v<x.y.z>"
    git push origin master && git push origin v<x.y.z>
    ```
+
+   `test:live:gate` runs every engine's live smoke against the wallet in
+   `NWC_URI` (the environment or the root `.env`), each making an invoice and
+   looking for it through the production reconcile path, and then sets up a
+   brand-new WordPress shop from this checkout's plugin ZIP and saves the same
+   code the way a merchant does (`tools/live-nwc-test/wordpress-fresh-site.sh`).
+   Nothing in it may skip. It records the version and a hash of `packages/` in
+   `.release/live-gate.json`, and `release:stamp` refuses to date a release
+   without a record for this version and this source. Every other suite runs
+   against test wallets written in this repository; this is the one run
+   against a wallet that was not. 0.6.8 through 0.6.10 shipped a PHP client
+   that no Rizful wallet accepted, because the live smoke was optional and was
+   not run. If the wallet or its relay is down, wait; stamping without the
+   gate takes `--skip-live-gate "<the reason>"`, and the release notes then say
+   so.
 
    The push starts seven workflows: `CI` on master, and `Release Dry Run`,
    `Publish npm`, `Publish Gems`, `Publish PyPI`, `Publish Composer` and
@@ -729,7 +745,7 @@ The release owner checks, before tagging:
 - Package artifact dry run passes through `npm run build:packages`.
 - Local package artifact smoke passes.
 - Demo build passes.
-- Live wallet smoke passes when a trusted `NWC_URI` is available in the environment.
+- The live wallet gate passes through `npm run test:live:gate`, and `release:stamp` found its record.
 
 ## Faster local verification
 
@@ -857,8 +873,8 @@ contract is stable enough that they will not confuse SDK consumers.
 ## Notes
 
 Release notes should name which examples were rebuilt and which package
-versions they run. They should also say whether the live wallet smoke was
-skipped or paid manually.
+versions they run. They also say that the live wallet gate passed, or why it
+was skipped.
 
 Do not publish npm tarballs from automation. npm publishing stays on the
 maintainer's machine. RubyGems, PyPI and Composer publishing use their

@@ -100,6 +100,8 @@
     "test:model": "node --import tsx tools/attempt-model/cli.mjs",
     "test:live": "npm run test:live:nwc && npm run test:live:ruby:nwc && npm run test:live:python:nwc && npm run test:live:php:nwc",
     "test:live:nwc": "node tools/live-nwc-test/index.mjs",
+    "test:live:wordpress": "bash tools/live-nwc-test/wordpress-fresh-site.sh",
+    "test:live:gate": "node tools/live-nwc-test/gate.mjs",
     "test:live:supabase": "OPENRECEIVE_LIVE_SUPABASE=1 node --import tsx --test --test-concurrency=1 tests/supabase/live.test.mjs",
     "test:browsers": "npm run pretest:js && OPENRECEIVE_BROWSER_TESTS=require node --import tsx --test tests/real-browser-*.test.mjs",
     "release:wordpress:plan": "node tools/release/wordpress-plugin.mjs plan",
