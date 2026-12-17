@@ -70,6 +70,9 @@ def test_history_deadline_cancels_socket_and_does_not_start_an_expired_request(p
         client = client_for(relay, wallet)
         if preflight:
             client.preflight()
+            # The wallet check asks the wallet itself; start the count after it.
+            assert wallet.requests == [("get_info", {})]
+            wallet.requests.clear()
         relay.silent = True
         started = time.monotonic()
         with pytest.raises(WalletError) as raised:
@@ -121,6 +124,82 @@ def test_receive_client_normalizes_requests_replies_and_errors() -> None:
             ]["status"]
             == "settled"
         )
+        client.close()
+
+
+def info_handler(result: dict[str, Any] | None, error: str | None = None) -> Any:
+    """A wallet that answers get_info with `result`, or refuses it with `error`."""
+
+    def handler(method: str, params: dict[str, Any]) -> dict[str, Any]:
+        if method != "get_info":
+            return wallet_handler(method, params)
+        if error is not None:
+            return {"result_type": method, "error": {"code": error, "message": "refused"}}
+        return {"result_type": method, "result": result}
+
+    return handler
+
+
+HUB_EVENT_METHODS = ("get_info", "make_invoice", "list_transactions", "pay_invoice", "pay_keysend")
+RECEIVE_ONLY = ["get_info", "make_invoice", "lookup_invoice", "list_transactions"]
+
+
+def test_receive_only_is_read_from_the_connections_own_get_info_not_the_hubs_event() -> None:
+    # A hub that serves many apps publishes one info event for all of them, and
+    # it lists pay_invoice. This connection may only receive, and get_info says
+    # so. Reading the event alone, the engine refused this code on every Python
+    # host; the Node, PHP, Ruby and .NET engines took it.
+    wallet = FakeWallet(
+        WALLET_SECRET,
+        methods=HUB_EVENT_METHODS,
+        handler=info_handler({"alias": "hub", "methods": RECEIVE_ONLY}),
+    )
+    with FakeRelay(wallet) as relay:
+        client = client_for(relay, wallet)
+        info = client.preflight()
+        assert info["methods"] == RECEIVE_ONLY
+        # The event still chooses the encryption and names the notifications.
+        assert info["encryption"] == ["nip44_v2", "nip04"]
+        assert info["notifications"] == ["payment_received"]
+        assert wallet.requests == [("get_info", {})], "the request was made under the code's secret"
+        Service(client, price_provider=False, swap_providers=[], clock=lambda: 1000)
+        client.close()
+
+
+def test_a_connection_whose_own_get_info_lists_a_spend_method_is_refused() -> None:
+    wallet = FakeWallet(
+        WALLET_SECRET,
+        handler=info_handler({"methods": [*RECEIVE_ONLY, "pay_invoice"]}),
+    )
+    with FakeRelay(wallet) as relay:
+        client = client_for(relay, wallet)
+        assert "pay_invoice" in client.preflight()["methods"]
+        with pytest.raises(Exception, match="pay_invoice"):
+            Service(client, price_provider=False, swap_providers=[], clock=lambda: 1000)
+        client.close()
+
+
+@pytest.mark.parametrize("answer", [None, {"alias": "no list"}, {"methods": "make_invoice"}])
+def test_the_event_stands_in_only_when_the_wallet_has_no_get_info_or_no_list(answer) -> None:
+    handler = (
+        info_handler(None, error="NOT_IMPLEMENTED") if answer is None else info_handler(answer)
+    )
+    wallet = FakeWallet(WALLET_SECRET, methods=HUB_EVENT_METHODS, handler=handler)
+    with FakeRelay(wallet) as relay:
+        client = client_for(relay, wallet)
+        assert client.preflight()["methods"] == list(HUB_EVENT_METHODS)
+        client.close()
+
+
+def test_a_wallet_that_refuses_this_connections_get_info_fails_the_check() -> None:
+    # A code whose secret the wallet does not know: the event is public and
+    # reads fine, and only a request under the secret shows the code is bad.
+    wallet = FakeWallet(WALLET_SECRET, handler=info_handler(None, error="UNAUTHORIZED"))
+    with FakeRelay(wallet) as relay:
+        client = client_for(relay, wallet)
+        with pytest.raises(WalletError) as raised:
+            client.preflight()
+        assert raised.value.code == "UNAUTHORIZED"
         client.close()
 
 

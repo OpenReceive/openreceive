@@ -64,8 +64,36 @@ class NwcReceiveClient:
         return contextlib.nullcontext() if reuse is None else reuse()
 
     def preflight(self) -> dict[str, Any]:
-        info = self._guard(lambda: self.transport.info())
-        return dict(info) if isinstance(info, dict) else {}
+        """What THIS connection may call, asked of the wallet itself.
+
+        The kind 13194 info event describes the wallet service at large, and
+        its encryption modes. A hub that serves many apps lists spend methods
+        there even for a receive-only connection, so the method list (and with
+        it "receive-only") comes from `get_info`, as in the Node, PHP, Ruby and
+        .NET engines; the event supplies the encryption and the notification
+        types. Reading the event alone, this engine refused every receive-only
+        code from such a hub, and never sent a request under the code's secret:
+        a mistyped secret passed the check and failed at the first checkout.
+
+        The event stands in for the method list only when the wallet has no
+        `get_info`, or answers it without one.
+        """
+        event = self._guard(lambda: self.transport.info())
+        service = dict(event) if isinstance(event, dict) else {}
+        try:
+            answer = self._request("get_info", {})
+        except WalletError as error:
+            if error.code != "NOT_IMPLEMENTED":
+                raise
+            return service
+        info = dict(answer) if isinstance(answer, dict) else {}
+        if not isinstance(info.get("methods"), list):
+            return service
+        # Encryption is negotiated service-wide: the event's modes win.
+        for key in ("encryption", "notifications"):
+            if service.get(key):
+                info[key] = service[key]
+        return info
 
     def make_invoice(self, params: dict[str, Any]) -> dict[str, Any]:
         nip47 = requests.make_invoice_request(params)
