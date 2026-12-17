@@ -91,6 +91,10 @@ final class FixedFloatProviderTest extends TestCase
         self::assertSame('POST', $this->calls[0]['method']);
         self::assertSame('key-1', $this->calls[0]['headers']['X-API-KEY']);
         self::assertSame(hash_hmac('sha256', '{}', 'secret-1'), $this->calls[0]['headers']['X-API-SIGN']);
+        // FixedFloat's own host answers 403 with an HTML page to a signed
+        // request that carries no Accept header. The PHP client sent none from
+        // its first release until 0.6.12, and its tests' own transport took it.
+        self::assertSame('application/json', $this->calls[0]['headers']['Accept']);
     }
 
     public function testCreateStatusAndRefundNormalizeOrdersThroughTheDecisionTable(): void

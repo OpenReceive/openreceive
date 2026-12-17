@@ -435,7 +435,11 @@ class FixedFloatProvider:
             response = self._http(
                 method="POST",
                 url=f"{self._base_url}/api/v2/{path}",
+                # Accept is sent by name: FixedFloat's own host answers 403
+                # with an HTML page to a request that carries none. httpx adds
+                # one, but a host's own transport need not.
                 headers={
+                    "Accept": "application/json",
                     "Content-Type": "application/json; charset=UTF-8",
                     "X-API-KEY": self._key,
                     "X-API-SIGN": hmac.new(

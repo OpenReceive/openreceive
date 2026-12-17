@@ -118,6 +118,9 @@ public sealed class FixedFloatTransport
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}/api/v2/{path}");
             request.Content = new ByteArrayContent(bodyBytes);
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "UTF-8" };
+            // Accept is required: FixedFloat's own host answers 403 with an HTML
+            // page to a request that carries none, and HttpClient adds none of its own.
+            request.Headers.Accept.ParseAdd("application/json");
             request.Headers.TryAddWithoutValidation("X-API-KEY", _key);
             request.Headers.TryAddWithoutValidation("X-API-SIGN", Sign(bodyBytes));
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

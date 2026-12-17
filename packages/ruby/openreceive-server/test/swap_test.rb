@@ -516,6 +516,9 @@ class FixedFloatProviderTest < Minitest::Test
     assert_equal({ "id" => "ORDER1", "token" => "TOKEN1" }, calls[0][:body])
     assert_equal OpenSSL::HMAC.hexdigest("SHA256", API_SECRET, calls[0][:raw_body]),
                  calls[0][:headers].fetch("X-API-SIGN")
+    # Sent by name: FixedFloat's own host answers 403 with an HTML page to a
+    # signed request that carries no Accept header.
+    assert_equal "application/json", calls[0][:headers].fetch("Accept")
   end
 
   def test_get_status_labels_unrecognized_statuses

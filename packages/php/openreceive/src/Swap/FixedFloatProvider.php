@@ -304,7 +304,11 @@ final class FixedFloatProvider implements SwapProvider, SwapProviderRuntime, Gua
         $bodyString = $body === [] ? '{}' : json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $this->logApiRequest($path, $body);
         try {
+            // Accept is required: FixedFloat's own host answers 403 with an
+            // HTML page to a request that carries none, and PHP's HTTP stream
+            // wrapper adds none of its own.
             $response = $this->http->request('POST', "{$this->baseUrl}/api/v2/{$path}", [
+                'Accept' => 'application/json',
                 'Content-Type' => 'application/json; charset=UTF-8',
                 'X-API-KEY' => $this->key,
                 'X-API-SIGN' => hash_hmac('sha256', $bodyString, $this->secret),

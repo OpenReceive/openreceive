@@ -28,6 +28,7 @@ public sealed class FakeLscProviderTests
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
+        request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Add("X-API-KEY", key);
         request.Headers.Add("X-API-SIGN", signOverride ?? FakeLscProviderCore.Sign(secret, body));
         using var response = await http.SendAsync(request);
@@ -307,6 +308,7 @@ public sealed class FakeLscProviderTests
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };
+        request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Add("X-API-KEY", "test-key");
         request.Headers.Add("X-API-SIGN", FakeLscProviderCore.Sign("test-secret", body));
         request.Headers.Add(FakeLscProviderCore.ClientHeader, caller);
@@ -314,10 +316,37 @@ public sealed class FakeLscProviderTests
         return (JsonObject)JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
     }
 
+    // FixedFloat's own host turns such a request away before its API sees it.
+    // HttpClient and PHP's stream wrapper add no Accept header of their own,
+    // and the plugin and the PHP engine sent none until 0.6.12.
+    [Fact]
+    public async Task A_request_without_an_accept_header_is_turned_away_with_an_html_403()
+    {
+        var (_, http) = Build();
+        const string body = "{}";
+        using var signed = new HttpRequestMessage(HttpMethod.Post, "api/v2/ccies")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        signed.Headers.Add("X-API-KEY", "test-key");
+        signed.Headers.Add("X-API-SIGN", FakeLscProviderCore.Sign("test-secret", body));
+        using var refused = await http.SendAsync(signed);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal("text/html", refused.Content.Headers.ContentType?.MediaType);
+
+        using var rates = await http.GetAsync("rates/fixed.xml");
+        Assert.Equal(HttpStatusCode.Forbidden, rates.StatusCode);
+
+        var (status, envelope) = await Post(http, "ccies", body);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(0, (int)envelope["code"]!);
+    }
+
     [Fact]
     public async Task Rates_xml_lists_every_pay_in_to_lightning_pair()
     {
         var (_, http) = Build();
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/xml");
         using var response = await http.GetAsync("rates/fixed.xml");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/xml", response.Content.Headers.ContentType?.MediaType);

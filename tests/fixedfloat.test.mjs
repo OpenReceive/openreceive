@@ -300,6 +300,9 @@ test("getStatus sends the stored order id and token", async () => {
     calls[0].headers["X-API-SIGN"],
     createHmac("sha256", API_SECRET).update(calls[0].rawBody).digest("hex"),
   );
+  // Sent by name: FixedFloat's own host answers 403 with an HTML page to a
+  // signed request that carries no Accept header.
+  assert.equal(calls[0].headers.Accept, "application/json");
 });
 
 test("getStatus labels unrecognized statuses provider_status_unrecognized", async () => {

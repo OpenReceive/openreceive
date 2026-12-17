@@ -129,7 +129,11 @@ export class FixedFloatTransport {
     try {
       response = await this.fetcher(`${this.baseUrl}/api/v2/${path}`, {
         method: "POST",
+        // Accept is sent by name: FixedFloat's own host answers 403 with an
+        // HTML page to a request that carries none. Node's fetch adds one, but
+        // a host's own fetch need not.
         headers: {
+          Accept: "application/json",
           "Content-Type": "application/json; charset=UTF-8",
           "X-API-KEY": this.key,
           "X-API-SIGN": createHmac("sha256", this.secret).update(bodyString).digest("hex"),

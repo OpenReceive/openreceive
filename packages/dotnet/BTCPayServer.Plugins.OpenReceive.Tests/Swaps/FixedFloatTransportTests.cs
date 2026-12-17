@@ -31,6 +31,9 @@ public class FixedFloatTransportTests
         Assert.Equal("""{"type":"fixed","fromCcy":"USDTTRC","amount":"0.0001"}""", request.BodyText);
         var expectedSign = Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(Secret), request.Body)).ToLowerInvariant();
         Assert.Equal(expectedSign, request.Message.Headers.GetValues("X-API-SIGN").Single());
+        // FixedFloat's own host answers 403 with an HTML page to a signed
+        // request that carries no Accept header, and HttpClient adds none.
+        Assert.Equal("application/json", request.Message.Headers.Accept.Single().MediaType);
         Assert.True(data!["ok"]!.GetValue<bool>());
     }
 

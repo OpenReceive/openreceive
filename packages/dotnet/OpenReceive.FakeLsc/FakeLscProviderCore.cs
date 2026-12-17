@@ -23,6 +23,8 @@ public sealed class FakeLscProviderCore
 {
     private const string JsonContentType = "application/json; charset=utf-8";
     private const string XmlContentType = "application/xml; charset=utf-8";
+    private const string HtmlContentType = "text/html; charset=UTF-8";
+    private const string ForbiddenHtml = "<!DOCTYPE html>\n<html><head><title>Access denied</title></head><body><h1>Error 1010</h1></body></html>\n";
 
     private static readonly IReadOnlyList<string> ScriptableStates = new[]
     {
@@ -174,6 +176,17 @@ public sealed class FakeLscProviderCore
         cancellationToken.ThrowIfCancellationRequested();
         var path = pathAndQuery.Split('?', 2)[0].TrimEnd('/');
         if (path.Length == 0) path = "/";
+
+        // FixedFloat's own host turns away any request that carries no Accept
+        // header, before its API sees it: 403 with an HTML page. This provider
+        // does the same, so a client that leaves the header out fails here and
+        // not first against the real one. The PHP and .NET clients left it out
+        // until 0.6.12; their HTTP stacks add none of their own.
+        if (string.IsNullOrWhiteSpace(Header(headers, "Accept")))
+        {
+            _options.Log($"{method} {path} -> 403 (no Accept header)");
+            return Task.FromResult(new FakeHttpResponse(403, HtmlContentType, ForbiddenHtml));
+        }
 
         if (method.Equals("GET", StringComparison.OrdinalIgnoreCase) && path == "/rates/fixed.xml")
         {

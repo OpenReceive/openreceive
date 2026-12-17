@@ -326,7 +326,11 @@ module OpenReceive
             response = @http.call(
               method: "POST",
               url: "#{@base_url}/api/v2/#{path}",
+              # Accept is sent by name: FixedFloat's own host answers 403 with
+              # an HTML page to a request that carries none. Net::HTTP adds
+              # one, but a host's own transport need not.
               headers: {
+                "Accept" => "application/json",
                 "Content-Type" => "application/json; charset=UTF-8",
                 "X-API-KEY" => @key,
                 "X-API-SIGN" => OpenSSL::HMAC.hexdigest("SHA256", @secret, body_string)

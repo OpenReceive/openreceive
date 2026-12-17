@@ -50,6 +50,9 @@ def test_provider_create_status_refund_diagnostics(throwing_sink):
     ]
     for request in requests[1:]:
         assert json.loads(request["body"])["token"] == token
+    # Sent by name: FixedFloat's own host answers 403 with an HTML page to a
+    # signed request that carries no Accept header.
+    assert all(request["headers"]["Accept"] == "application/json" for request in requests)
     assert json.loads(requests[0]["body"])["toAddress"] == "fixture-private-invoice"
     assert len(events) == 6
     assert all(event["provider"] == "fixedfloat" for event in events)
