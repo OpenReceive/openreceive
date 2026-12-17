@@ -63,6 +63,8 @@ begin
 
   require "nwc_ruby"
 rescue LoadError
+  # The release gate (npm run test:live:gate) must not pass by skipping.
+  abort "nwc-ruby gem is not installed, and OPENRECEIVE_LIVE_REQUIRED=1: the Ruby live NWC smoke test made no wallet call." if ENV["OPENRECEIVE_LIVE_REQUIRED"] == "1"
   puts "nwc-ruby gem is not installed; skipping live Ruby wallet calls after URI/capability preflight."
   exit 0
 end

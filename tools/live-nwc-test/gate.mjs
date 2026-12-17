@@ -21,12 +21,36 @@ import { LIVE_GATE_RECORD, sourceFingerprint, writeLiveGateRecord } from "../rel
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const version = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
 
+// Each step must print its proof line: the line it prints only after the
+// wallet made an invoice and answered the reconcile scan. An exit code of 0
+// is not enough, because a smoke that skips also exits 0. The first run of
+// this gate passed its Ruby step that way, with no wallet call made.
 const steps = [
-  ["Node engine", "npm", ["run", "-s", "test:live:nwc"]],
-  ["Ruby engine", "npm", ["run", "-s", "test:live:ruby:nwc"]],
-  ["Python engine", "npm", ["run", "-s", "test:live:python:nwc"]],
-  ["PHP engine", "npm", ["run", "-s", "test:live:php:nwc"]],
-  ["A new WordPress shop", "bash", ["tools/live-nwc-test/wordpress-fresh-site.sh"]],
+  ["Node engine", "npm", ["run", "-s", "test:live:nwc"], /^Initial payment status: \w+/m],
+  [
+    "Ruby engine",
+    "npm",
+    ["run", "-s", "test:live:ruby:nwc"],
+    /^Initial Ruby payment status via production reconcile: \w+/m,
+  ],
+  [
+    "Python engine",
+    "npm",
+    ["run", "-s", "test:live:python:nwc"],
+    /^Initial Python payment status via production reconcile: \w+/m,
+  ],
+  [
+    "PHP engine",
+    "npm",
+    ["run", "-s", "test:live:php:nwc"],
+    /^Initial PHP payment status via production reconcile: \w+/m,
+  ],
+  [
+    "A new WordPress shop",
+    "bash",
+    ["tools/live-nwc-test/wordpress-fresh-site.sh"],
+    /^Fresh WordPress site: a new shop saved the wallet code, passed the doctor and made an invoice\.$/m,
+  ],
 ];
 
 const before = sourceFingerprint(root);
@@ -36,13 +60,26 @@ const env = {
   OPENRECEIVE_LIVE_CREATE_INVOICE: "1",
 };
 const passed = [];
-for (const [name, command, args] of steps) {
+for (const [name, command, args, proof] of steps) {
   console.log(`\n== Live wallet gate: ${name}`);
   const started = Date.now();
-  const result = spawnSync(command, args, { cwd: root, env, stdio: "inherit" });
-  if (result.status !== 0) {
+  const result = spawnSync(command, args, {
+    cwd: root,
+    env,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["inherit", "pipe", "inherit"],
+  });
+  process.stdout.write(result.stdout ?? "");
+  const failure =
+    result.status !== 0
+      ? `exit ${result.status ?? result.signal ?? result.error?.message}`
+      : proof.test(result.stdout ?? "")
+        ? null
+        : `it exited 0 without printing its proof line, ${proof}: it skipped`;
+  if (failure) {
     console.error(
-      `\nLive wallet gate FAILED at "${name}" (exit ${result.status ?? result.signal}). ` +
+      `\nLive wallet gate FAILED at "${name}" (${failure}). ` +
         "No record was written; a release cannot be stamped from this source.",
     );
     process.exit(1);
