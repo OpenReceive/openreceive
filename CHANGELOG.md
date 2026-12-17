@@ -2,6 +2,18 @@
 
 ## 0.6.13 - Unreleased
 
+### Fixed
+
+- **The amount under the QR keeps each amount whole.** The caption under the
+  QR is held to the QR's width (148 px), and the caption of an order priced
+  in money, such as "19,174 sats / $12.00 USD", is wider than that. It filled
+  the first line and left "USD" alone on the second, on every platform and at
+  every page width; it was reported from Odoo at 1280 px. The caption now asks
+  the browser for two even lines (`text-wrap: balance`), so the break falls
+  beside the slash and the money amount stays with its currency code. A
+  browser without `text-wrap: balance` (before Chrome 114, Firefox 121 and
+  Safari 17.5) draws it as before.
+
 ### Release notes
 
 - **Dependabot opens fewer pull requests.** A version update now waits until

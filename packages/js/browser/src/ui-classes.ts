@@ -29,7 +29,7 @@ export const orClasses = {
   lightningPane: "grid gap-2 items-start justify-items-start min-w-0",
   qr: "justify-self-start w-[min(148px,38cqw)] @md:w-[min(200px,36cqw)] [&_svg]:block [&_svg]:w-full [&_svg]:h-auto",
   satsDetail:
-    "text-base-content/60 text-sm leading-snug justify-self-start max-w-[min(148px,38cqw)] @md:max-w-[min(200px,36cqw)]",
+    "text-base-content/60 text-sm leading-snug text-balance justify-self-start max-w-[min(148px,38cqw)] @md:max-w-[min(200px,36cqw)]",
   invoiceTitle: "m-0 text-sm font-semibold leading-tight",
   paymentInfo: "grid gap-1.5 min-w-0 content-start",
   meta: "flex flex-wrap gap-1.5 items-center",
