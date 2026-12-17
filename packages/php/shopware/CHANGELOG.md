@@ -1,3 +1,11 @@
+# 0.6.12
+
+- After a payment, "Payment received" stays for two seconds and the customer then goes on to Shopware's own page for a finished order. Before, the pay page loaded again.
+- Swaps work with a FixedFloat code from FixedFloat's own host (`ff.io`). The plugin sent its requests to the swap provider without an `Accept` header, and that host answered with an error page, so checkout offered no coins.
+- `bin/console openreceive:doctor` on a new install says when the scheduled task first runs. It printed "last run never" beside "OpenReceive is ready."
+- The checkout has the same size on every theme. It no longer follows the root font size a theme sets.
+- Six Guzzle advisories were published between 2026-11-17 and 2026-12-17. The plugin uses the shop's own Guzzle: run `composer update guzzlehttp/guzzle guzzlehttp/psr7` to get 7.19.1 or later.
+
 # 0.6.11
 
 - The plugin can connect a wallet that checks the request's shape, such as Rizful. Since 0.6.8, saving such a wallet's code failed with a relay timeout, and a shop that already had one stopped creating checkouts.

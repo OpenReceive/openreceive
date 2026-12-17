@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.12 - 2026-12-17
+
+Release with the complete 0.6.12 package family. No Ruby runtime changes
+from 0.6.11 in this gem.
+
 ## 0.6.11 - 2026-12-17
 
 Release with the complete 0.6.11 package family. No Ruby runtime changes

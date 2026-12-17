@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Odoo (0.6.11)
+# OpenReceive agent directions: Odoo (0.6.12)
 
 These directions are 23 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

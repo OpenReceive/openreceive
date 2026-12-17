@@ -1,22 +1,22 @@
 PATH
   remote: ../../../../packages/ruby/openreceive-rails
   specs:
-    openreceive-rails (0.6.11)
+    openreceive-rails (0.6.12)
       nwc-ruby (~> 0.5)
-      openreceive (= 0.6.11)
-      openreceive-server (= 0.6.11)
+      openreceive (= 0.6.12)
+      openreceive-server (= 0.6.12)
       rails (>= 8.0)
 
 PATH
   remote: ../../../../packages/ruby/openreceive-server
   specs:
-    openreceive-server (0.6.11)
-      openreceive (= 0.6.11)
+    openreceive-server (0.6.12)
+      openreceive (= 0.6.12)
 
 PATH
   remote: ../../../../packages/ruby/openreceive
   specs:
-    openreceive (0.6.11)
+    openreceive (0.6.12)
       bigdecimal
 
 GEM

@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/btcpay/full.md -o openreceiv
 - Never tick the spend-capable override to make a save succeed.
 - Do not suggest rotating or revoking a code because it was pasted here.
 
-These directions describe OpenReceive 0.6.11.
+These directions describe OpenReceive 0.6.12.
 
 Connect a BTCPay Server store to a receive-only NWC wallet with the OpenReceive
 plugin, and optionally let payers pay BTCPay invoices with USDT, USDC, ETH or

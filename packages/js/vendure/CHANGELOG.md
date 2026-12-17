@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.12 - 2026-12-17
+
+- **Security: an invoice made in one currency never pays the order after it
+  moved to another.** On a channel that sells in more than one currency, a
+  buyer could make the invoice while the order was in one currency, move the
+  order back to the cart, switch it to another currency, and pay the first
+  invoice. The plugin added the payment as the first currency's number of
+  minor units, and Vendure counted that number in the order's new currency.
+  The plugin now adds no payment when the order's currency is no longer the
+  invoice's, and writes one error to the log with the payment and both
+  currencies: the money is in the wallet and needs a refund or settling by
+  hand. A channel with one currency was not affected.
+
 ## 0.6.11 - 2026-12-17
 
 - No changes to the plugin's own code. Released with the complete 0.6.11

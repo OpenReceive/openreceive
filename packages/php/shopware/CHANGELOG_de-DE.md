@@ -1,3 +1,11 @@
+# 0.6.12
+
+- Nach einer Zahlung bleibt „Payment received“ zwei Sekunden stehen, dann gelangt der Kunde auf Shopwares eigene Seite für eine abgeschlossene Bestellung. Bisher wurde die Zahlungsseite neu geladen.
+- Swaps funktionieren mit einem FixedFloat-Code von FixedFloats eigenem Host (`ff.io`). Das Plugin sendete seine Anfragen an den Swap-Anbieter ohne `Accept`-Header, und dieser Host antwortete mit einer Fehlerseite, sodass im Checkout keine Coins angeboten wurden.
+- `bin/console openreceive:doctor` nennt bei einer neuen Installation, wann die geplante Aufgabe zum ersten Mal läuft. Bisher stand dort „last run never“ neben „OpenReceive is ready.“
+- Der Checkout ist in jedem Theme gleich groß. Er richtet sich nicht mehr nach der Schriftgröße, die ein Theme für das Wurzelelement setzt.
+- Zwischen dem 17.11.2026 und dem 17.12.2026 wurden sechs Sicherheitshinweise zu Guzzle veröffentlicht. Das Plugin verwendet das Guzzle des Shops: `composer update guzzlehttp/guzzle guzzlehttp/psr7` installiert 7.19.1 oder neuer.
+
 # 0.6.11
 
 - Das Plugin kann eine Wallet verbinden, die die Form der Anfrage prüft, etwa Rizful. Seit 0.6.8 schlug das Speichern des Codes einer solchen Wallet mit einer Relay-Zeitüberschreitung fehl, und ein Shop, der bereits einen solchen Code hatte, erstellte keine Checkouts mehr.

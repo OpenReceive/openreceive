@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.12 - 2026-12-17
+
+Every signed request to a swap provider now names `Accept: application/json`
+itself. Ruby's HTTP client already sent an `Accept` header, so nothing changes
+for a shop: FixedFloat's own host (`ff.io`) turns away a request without one,
+which is what the PHP and .NET engines sent until this release.
+
 ## 0.6.11 - 2026-12-17
 
 Release with the complete 0.6.11 package family. No Ruby runtime changes
