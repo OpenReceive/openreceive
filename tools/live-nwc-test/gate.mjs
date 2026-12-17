@@ -27,65 +27,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LIVE_GATE_RECORD, sourceFingerprint, writeLiveGateRecord } from "../release/live-gate.mjs";
+import { LIVE_GATE_STEPS } from "./gate-steps.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const version = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
 
-// Each step must print its proof line: the line it prints only after the
-// wallet made an invoice and answered the reconcile scan. An exit code of 0
-// is not enough, because a smoke that skips also exits 0. The first run of
-// this gate passed its Ruby step that way, with no wallet call made.
-//
-// A fifth entry is how many times a step may run again after a failure. Only
-// the swap steps have one: they change nothing at the provider, so a second
-// try costs nothing. A wallet step is never repeated; each try is an invoice.
-const swapStep = (engine, script) => [
-  `Swap service, ${engine} engine`,
-  "npm",
-  ["run", "-s", script],
-  new RegExp(
-    `^Swap service answered the ${engine} engine: \\d+ provider\\(s\\), no order made\\.$`,
-    "m",
-  ),
-  1,
-];
-const steps = [
-  ["Node engine", "npm", ["run", "-s", "test:live:nwc"], /^Initial payment status: \w+/m],
-  [
-    "Ruby engine",
-    "npm",
-    ["run", "-s", "test:live:ruby:nwc"],
-    /^Initial Ruby payment status via production reconcile: \w+/m,
-  ],
-  [
-    "Python engine",
-    "npm",
-    ["run", "-s", "test:live:python:nwc"],
-    /^Initial Python payment status via production reconcile: \w+/m,
-  ],
-  [
-    "PHP engine",
-    "npm",
-    ["run", "-s", "test:live:php:nwc"],
-    /^Initial PHP payment status via production reconcile: \w+/m,
-  ],
-  swapStep("Node", "test:live:swap"),
-  swapStep("Ruby", "test:live:ruby:swap"),
-  swapStep("Python", "test:live:python:swap"),
-  swapStep("PHP", "test:live:php:swap"),
-  [
-    "A new WordPress shop",
-    "bash",
-    ["tools/live-nwc-test/wordpress-fresh-site.sh"],
-    /^Fresh WordPress site: a new shop saved the wallet code, passed the doctor and made an invoice\.$/m,
-  ],
-  [
-    "A new WordPress shop on the strict test wallet",
-    "bash",
-    ["tools/live-nwc-test/wordpress-strict-wallet.sh"],
-    /^Strict test wallet: the new shop's requests were accepted by a wallet that refuses a malformed one\.$/m,
-  ],
-];
+// The steps, and why each proof line is what it is: gate-steps.mjs.
+const steps = LIVE_GATE_STEPS;
 
 const before = sourceFingerprint(root);
 const env = {
@@ -127,7 +75,7 @@ for (const [name, command, args, proof, retries = 0] of steps) {
 }
 
 if (sourceFingerprint(root) !== before) {
-  console.error("\npackages/ changed while the live wallet gate ran. Run it again.");
+  console.error("\nThe source changed while the live wallet gate ran. Run it again.");
   process.exit(1);
 }
 

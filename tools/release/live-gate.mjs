@@ -7,22 +7,37 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { LIVE_GATE_CHECKS } from "../live-nwc-test/gate-steps.mjs";
 
 export const LIVE_GATE_RECORD = ".release/live-gate.json";
 export const LIVE_GATE_COMMAND = "npm run test:live:gate";
 
 /**
- * A hash of the source under packages/ as it is on disk: the committed tree,
- * the uncommitted changes to it, and files not yet added. Changelogs are left
+ * What the gate's result depends on: the packages, the protocol vectors, and
+ * the gate's own steps. A change to a smoke or to a proof line makes an
+ * earlier pass say nothing about this source.
+ */
+export const LIVE_GATE_SOURCE = ["packages", "spec", "tools/live-nwc-test"];
+
+/**
+ * A hash of that source as it is on disk: the committed trees, the
+ * uncommitted changes to them, and files not yet added. Changelogs are left
  * out, because stamping them is the step after the gate.
  */
 export function sourceFingerprint(root) {
   const git = (...args) =>
     execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 });
   const hash = createHash("sha256");
-  hash.update(git("rev-parse", "HEAD:packages"));
-  hash.update(git("diff", "HEAD", "--", "packages", ":(exclude,glob)**/CHANGELOG.md"));
-  const untracked = git("ls-files", "--others", "--exclude-standard", "-z", "--", "packages")
+  for (const folder of LIVE_GATE_SOURCE) hash.update(git("rev-parse", `HEAD:${folder}`));
+  hash.update(git("diff", "HEAD", "--", ...LIVE_GATE_SOURCE, ":(exclude,glob)**/CHANGELOG.md"));
+  const untracked = git(
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+    "-z",
+    "--",
+    ...LIVE_GATE_SOURCE,
+  )
     .split("\0")
     .filter(Boolean)
     .sort();
@@ -58,8 +73,17 @@ export function liveGateProblem(root, version) {
   if (record.version !== version) {
     return `the live wallet gate last passed for ${record.version}, not ${version}.`;
   }
+  // The record lists what passed. A record left by a gate with fewer steps
+  // (one written before a step was added, say) is not a pass of this gate.
+  const recorded = new Set(
+    Array.isArray(record.checks) ? record.checks.map((check) => check?.name) : [],
+  );
+  const missing = LIVE_GATE_CHECKS.filter((name) => !recorded.has(name));
+  if (missing.length > 0) {
+    return `the live wallet gate's record lacks ${missing.length} of its ${LIVE_GATE_CHECKS.length} steps (${missing.join("; ")}).`;
+  }
   if (record.fingerprint !== sourceFingerprint(root)) {
-    return `packages/ changed after the live wallet gate passed (${record.passed_at}).`;
+    return `${LIVE_GATE_SOURCE.join(", ")} changed after the live wallet gate passed (${record.passed_at}).`;
   }
   return null;
 }

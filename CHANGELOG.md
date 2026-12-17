@@ -1,5 +1,85 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **PHP: the bundled Guzzle is 7.19.1.** The plugin ZIPs for WordPress,
+  PrestaShop, Paymenter, FOSSBilling, HikaShop and Magento carry their own
+  copy of Guzzle, which the wallet connection uses, and it was 7.15.5. Six
+  advisories published between 2026-11-17 and 2026-12-17 name that version,
+  one of them rated high (a `Proxy` request header taken as the HTTP proxy on
+  CLI application servers), and one more names `guzzlehttp/psr7` 2.x before
+  2.13.4. The ZIPs now carry Guzzle 7.19.1, psr7 2.13.8 and promises 2.6.2.
+  Updating the plugin is the whole fix on those six. A Laravel, Symfony,
+  Sylius, Shopware or plain PHP site resolves Guzzle in its own
+  `composer.lock`: run `composer update guzzlehttp/guzzle guzzlehttp/psr7`.
+
+### Fixed
+
+- **PHP and .NET: swaps work with a FixedFloat code from FixedFloat's own host
+  (`ff.io`).** These two engines sent their signed requests to a swap provider
+  with no `Accept` header, and FixedFloat's host answers such a request with
+  403 and an HTML page. The shop could not read the provider's coin list
+  ("FixedFloat ccies returned invalid JSON."), so with an `ff.io` code alone
+  checkout offered no coins, and as the first of two codes it was skipped on
+  every checkout. This held on every PHP host and in the BTCPay Server plugin,
+  ASP.NET Core and nopCommerce. A Lightning Swap code was not affected, and
+  neither were the Node, Ruby and Python engines, whose HTTP clients add the
+  header themselves. Every engine now sends `Accept: application/json`.
+- **Magento: `openreceive:doctor` on a new install says when the first cron
+  run is due.** Seconds after `bin/magento cron:install` it printed "Last cron
+  run: never, so set up Magento's cron", which read as a failure. It now says
+  the first run comes within three minutes, and what it means if the line has
+  not changed after that.
+- **Shopware: `openreceive:doctor` on a new install says when the scheduled
+  task first runs.** It printed "status queued, last run never" beside
+  "OpenReceive is ready." It now says the first run comes within five minutes
+  once Shopware's scheduled tasks run, and names the two ways to run them.
+
+### Changed
+
+- **Agent directions: the download is saved to a file.** The first block of
+  each directions file told the agent to print the file with `curl`, and a
+  shell tool cuts output that long. It now saves the file as
+  `openreceive-directions.md` and tells the agent to read it in parts and
+  delete it at the end. The cover page each `/agent-directions/<stack>.md`
+  serves gives the same command.
+- **Shopware: the install commands are one per line** in the site contract,
+  so the integration page shows three commands in place of one long sentence.
+
+### Release notes
+
+- **How the `ff.io` defect shipped, and what now stops it.** Every swap test
+  ran against the test swap provider in this repository, which answered any
+  request. Three changes. The test swap provider now turns away a request
+  with no `Accept` header with the same 403 and HTML page. Each engine has a
+  read-only check against the real swap services (`npm run test:live:swap`
+  and its PHP, Python and Ruby twins): it reads the coin list and one price
+  and makes no order. `npm run test:live:gate` runs all four, and the first
+  run is what found this defect.
+- **The live wallet gate runs on GitHub for every release.** Release Dry Run
+  now calls a Live Wallet Gate workflow, the only workflow that holds a wallet
+  or swap code. The codes are secrets of a `live-wallet` environment that only
+  `master` and `v*` tags can reach, and `npm run check:workflows` refuses any
+  other workflow that names them. A release tag whose gate is red is not
+  published.
+- **The gate takes only `pending` as proof, and the stamp checks every step.**
+  A wallet step passed on any status word after "Initial payment status:",
+  and the smokes print `scan_incomplete` and exit 0 when the walk through the
+  wallet's history did not finish. The proof is now `pending`, the one answer
+  that shows the wallet was asked about the invoice just made and found it.
+  `release:stamp` checked the record's version and source only; it now also
+  requires every step of today's gate in the record, and the source it
+  compares includes the gate's own scripts and the protocol vectors.
+- **CI builds a new WordPress shop on every push.** The `wordpress / new-shop`
+  job installs the plugin ZIP on a brand-new WordPress and saves a code from
+  the strict test wallet, the wallet that refuses a malformed request. Until
+  now that ran only on the release machine.
+- **CI audits what the ZIPs carry.** A new `php-bundled-audit` job runs
+  `composer audit` over the seven PHP packages whose dependencies ship inside
+  a ZIP, without their development dependencies, and fails on any advisory.
+
 ## 0.6.11 - 2026-12-17
 
 ### Fixed
