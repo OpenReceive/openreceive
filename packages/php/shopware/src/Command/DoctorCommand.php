@@ -144,7 +144,7 @@ final class DoctorCommand extends Command
             $task = $connection->query('SELECT status, last_execution_time FROM scheduled_task WHERE name = ?', ['openreceive.reconcile']);
 
             return 'on every checkout request, and from the scheduled task openreceive.reconcile every five minutes'
-                . ' (' . (isset($task[0]) ? 'status ' . $task[0]['status'] . ', last run ' . ($task[0]['last_execution_time'] ?? 'never') : 'not registered yet: run bin/console scheduled-task:register') . ').'
+                . ' (' . (isset($task[0]) ? self::scheduledTaskStatus((string) $task[0]['status'], $task[0]['last_execution_time'] ?? null) : 'not registered yet: run bin/console scheduled-task:register') . ').'
                 . ' Last wallet scan: ' . ($last > 0 ? gmdate('Y-m-d H:i', $last) . ' UTC' : 'none yet') . "; {$pending} payment(s) pending";
         });
 
@@ -154,6 +154,22 @@ final class DoctorCommand extends Command
         $output->writeln($this->ok ? 'OpenReceive is ready.' : 'OpenReceive is not ready: fix each FAILED line above.');
 
         return $this->ok ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    /**
+     * The scheduled task's state in words. A task that has not run yet is the
+     * normal state of a new install, so the line says when its first run is
+     * due and what runs it; "last run never" beside "OpenReceive is ready."
+     * read as a failure.
+     */
+    public static function scheduledTaskStatus(string $status, mixed $lastRun): string
+    {
+        if ($lastRun !== null && $lastRun !== '') {
+            return 'status ' . $status . ', last run ' . (string) $lastRun . ' UTC';
+        }
+
+        return 'status ' . $status . ', not run yet: the first run comes within five minutes once Shopware\'s'
+            . ' scheduled tasks run (the admin worker, or bin/console scheduled-task:run with bin/console messenger:consume)';
     }
 
     private function check(string $name, callable $probe): void

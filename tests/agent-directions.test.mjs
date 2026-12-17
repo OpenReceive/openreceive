@@ -77,7 +77,9 @@ test("every payload opens with the download block, then Step 0 in brief", () => 
     assert.match(title, /^# OpenReceive agent directions/, stack);
     assert.ok(
       block.includes(
-        FETCH_ONLY.has(stack) ? `\n${fullUrl(stack)}\n` : `\ncurl -fsSL ${fullUrl(stack)}\n`,
+        FETCH_ONLY.has(stack)
+          ? `\n${fullUrl(stack)}\n`
+          : `\ncurl -fsSL ${fullUrl(stack)} -o openreceive-directions.md\n`,
       ),
       `${stack}: the first block after the title is not the download of this file`,
     );
@@ -132,7 +134,11 @@ test("every payload has a cover: one curl line to its full.md and nothing else t
       );
     } else {
       assert.equal(curls.length, 1, `${stack}: ${curls.length} curl lines`);
-      assert.equal(curls[0].trim(), `curl -fsSL ${fullUrl(stack)}`, stack);
+      assert.equal(
+        curls[0].trim(),
+        `curl -fsSL ${fullUrl(stack)} -o openreceive-directions.md`,
+        stack,
+      );
     }
     assert.doesNotMatch(text, /^\s*[-*] /m, `${stack}: cover has a bullet`);
     const full = payloads.find((payload) => payload.stack === stack).text;

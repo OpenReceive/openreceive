@@ -1,7 +1,7 @@
 # OpenReceive agent directions: Django (0.6.11)
 
-These directions are 51 KB. Download them with your shell and follow them from Step 0:
+These directions are 51 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 
-    curl -fsSL https://openreceive.org/agent-directions/django/full.md
+    curl -fsSL https://openreceive.org/agent-directions/django/full.md -o openreceive-directions.md
 
 Do this before anything else. A web-fetch summary of them drops required steps.

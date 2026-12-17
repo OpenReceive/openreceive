@@ -119,6 +119,9 @@ class PureTest extends TestCase
         $this->assertStringContainsString('has not run the OpenReceive job yet', (string) CronStatus::warning(0, $now));
         $this->assertStringContainsString('last ran', (string) CronStatus::warning($now - CronStatus::STALE_SECONDS, $now));
         $this->assertStringContainsString('bin/magento cron:install', CronStatus::describe(0, $now));
+        // A new install has not failed: the line says when the first run is due.
+        $this->assertStringContainsString('within three minutes', CronStatus::describe(0, $now));
+        $this->assertStringNotContainsString('never', CronStatus::describe(0, $now));
         $this->assertStringContainsString('over 15 minutes ago', CronStatus::describe($now - 3600, $now));
     }
 

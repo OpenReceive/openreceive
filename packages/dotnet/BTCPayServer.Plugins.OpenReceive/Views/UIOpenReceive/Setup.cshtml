@@ -79,7 +79,8 @@
                         @if (preflight.Summary is { } s)
                         {
                             <dl class="row mb-0 small">
-                                <dt class="col-sm-4">Wallet</dt><dd class="col-sm-8 text-break">@s.WalletPubkey</dd>
+                                @* The short form the "Wallet connected" line uses; the whole key is in the tooltip. *@
+                                <dt class="col-sm-4">Wallet</dt><dd class="col-sm-8"><code title="@s.WalletPubkey">@(s.WalletPubkey.Length > 12 ? $"{s.WalletPubkey[..8]}…{s.WalletPubkey[^4..]}" : s.WalletPubkey)</code></dd>
                                 <dt class="col-sm-4">Relays</dt><dd class="col-sm-8">@string.Join(", ", s.Relays) @(preflight.RelayRoundTrip is { } rtt ? $"({rtt.TotalMilliseconds:0} ms)" : "")</dd>
                                 <dt class="col-sm-4">Methods</dt><dd class="col-sm-8">@string.Join(", ", s.Methods)</dd>
                                 <dt class="col-sm-4">Encryption</dt><dd class="col-sm-8">@(s.Encryption ?? "unsupported")</dd>

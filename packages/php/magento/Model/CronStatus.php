@@ -50,7 +50,11 @@ class CronStatus
     public static function describe(int $lastRun, int $now): string
     {
         if ($lastRun <= 0) {
-            return 'never, so set up Magento\'s cron: bin/magento cron:install';
+            // Read seconds after cron:install, "never" looked like a failure.
+            // Magento's first cron pass only builds its schedule, so the job
+            // itself first runs on the pass after it.
+            return 'not yet. The first run comes within three minutes of bin/magento cron:install.'
+                . ' If this line still says "not yet" after that, Magento\'s cron is not running';
         }
         $line = gmdate('Y-m-d H:i', $lastRun) . ' UTC';
         return $now - $lastRun < self::STALE_SECONDS ? $line : $line . ', over 15 minutes ago, so check Magento\'s cron';

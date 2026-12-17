@@ -1095,6 +1095,13 @@ const fullUrl = (stack) =>
 
 const FULL_FILE_LINE = "This is the full file; follow it from Step 0.";
 
+// The download is saved, not printed: a shell tool cuts output this long (the
+// files run 30 to 50 KB), and an agent given the URL alone opened it with a
+// web-fetch tool, got a summary and installed packages before it had asked
+// Step 0's question (Claude Code on the Flask directions, 2026-12-15). The
+// file sits in the working directory because some agents may read nowhere else.
+const SAVED_FILE = "openreceive-directions.md";
+
 const HEADER = (stack, kilobytes, fetchOnly) =>
   fetchOnly
     ? [
@@ -1106,9 +1113,9 @@ const HEADER = (stack, kilobytes, fetchOnly) =>
       ].join("\n")
     : [
         "```sh",
-        `# READ THIS FIRST: this file is ${kilobytes} KB and a summary drops required steps. Download it whole:`,
-        `curl -fsSL ${fullUrl(stack)}`,
-        `# If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md ${fullUrl(stack)}`,
+        `# READ THIS FIRST: this file is ${kilobytes} KB and a summary drops required steps. Save it whole, then read it:`,
+        `curl -fsSL ${fullUrl(stack)} -o ${SAVED_FILE}`,
+        `# A web fetch gives a summary and a shell cuts long output: read ${SAVED_FILE} in parts; delete it at the end.`,
         "# Skip the download only if you already have all of it: pasted, read from disk or fetched raw.",
         "```",
       ].join("\n");
@@ -1130,9 +1137,9 @@ const COVER = (stack, name, kilobytes, fetchOnly) =>
     : [
         `# OpenReceive agent directions: ${name} (${RELEASE})`,
         "",
-        `These directions are ${kilobytes} KB. Download them with your shell and follow them from Step 0:`,
+        `These directions are ${kilobytes} KB. Download them with your shell, then read ${SAVED_FILE} and follow it from Step 0:`,
         "",
-        `    curl -fsSL ${fullUrl(stack)}`,
+        `    curl -fsSL ${fullUrl(stack)} -o ${SAVED_FILE}`,
         "",
         "Do this before anything else. A web-fetch summary of them drops required steps.",
         "",

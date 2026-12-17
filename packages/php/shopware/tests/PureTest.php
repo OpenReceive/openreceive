@@ -121,4 +121,19 @@ final class PureTest extends TestCase
         self::assertNull(ReturnUrl::accept(['x'], $shop, $now));
         self::assertNull(ReturnUrl::accept($url('https://shop.example', $now + 600), '', $now), 'no storefront');
     }
+
+    public function testTheDoctorSaysWhenANewInstallsFirstScheduledRunIsDue(): void
+    {
+        // A new install: the task is queued and has not run. That is not a failure,
+        // and "last run never" beside "OpenReceive is ready." read as one.
+        $new = \OpenReceive\Shopware\Command\DoctorCommand::scheduledTaskStatus('queued', null);
+        self::assertStringContainsString('not run yet', $new);
+        self::assertStringContainsString('within five minutes', $new);
+        self::assertStringContainsString('scheduled-task:run', $new);
+        self::assertStringNotContainsString('never', $new);
+        self::assertSame(
+            'status scheduled, last run 2026-12-17 09:30:00.000 UTC',
+            \OpenReceive\Shopware\Command\DoctorCommand::scheduledTaskStatus('scheduled', '2026-12-17 09:30:00.000'),
+        );
+    }
 }

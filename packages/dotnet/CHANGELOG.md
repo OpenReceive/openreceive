@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Swaps work with a FixedFloat code from FixedFloat's own host (`ff.io`).**
+  Every signed request to a swap provider now carries `Accept:
+  application/json`. The plugin sent no `Accept` header, .NET's `HttpClient`
+  adds none, and FixedFloat's host answers such a request with 403 and an HTML
+  page. With an `ff.io` code the plugin could not read the provider's coin
+  list, so its swap check failed and checkout offered no coins. A Lightning
+  Swap code was not affected; that host does not ask for the header. The test
+  swap provider now turns away a request without the header the same way, so
+  the plugin's tests see it.
+- **Test connection** shows the wallet's key in the short form the saved
+  "Wallet connected" line uses (`1a2b3c4d…9f0e`). The whole key is in the
+  tooltip.
 - **An unbounded walk that starts over after a failed first page ends at the
   new refresh, not the old one.** The walk for a hash of unknown age pins its
   upper bound when it starts, so newer rows cannot shift its offsets. A walk

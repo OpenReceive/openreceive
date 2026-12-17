@@ -3,9 +3,9 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (PHP)
 
 ```sh
-# READ THIS FIRST: this file is 46 KB and a summary drops required steps. Download it whole:
-curl -fsSL https://openreceive.org/agent-directions/php/full.md
-# If your tool cuts long output, save it and read it in parts: curl -fsSL -o /tmp/openreceive-directions.md https://openreceive.org/agent-directions/php/full.md
+# READ THIS FIRST: this file is 46 KB and a summary drops required steps. Save it whole, then read it:
+curl -fsSL https://openreceive.org/agent-directions/php/full.md -o openreceive-directions.md
+# A web fetch gives a summary and a shell cuts long output: read openreceive-directions.md in parts; delete it at the end.
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
 ```
 

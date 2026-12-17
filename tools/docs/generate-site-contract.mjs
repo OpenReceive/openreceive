@@ -718,7 +718,7 @@ const FRAMEWORKS = [
     agent_stack: "shopware",
     adapter_package: "openreceive/shopware-plugin",
     install:
-      "composer require openreceive/shopware-plugin, then bin/console plugin:refresh and plugin:install --activate OpenReceivePayment",
+      "composer require openreceive/shopware-plugin\nbin/console plugin:refresh\nbin/console plugin:install --activate OpenReceivePayment",
     requires: "Shopware 6.6.5+ or 6.7 with the Storefront, PHP ≥ 8.2 with GMP and sodium",
     demo: null,
     example_path: "packages/php/shopware",
