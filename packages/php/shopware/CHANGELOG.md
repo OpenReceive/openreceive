@@ -1,3 +1,8 @@
+# 0.6.11
+
+- The plugin can connect a wallet that checks the request's shape, such as Rizful. Since 0.6.8, saving such a wallet's code failed with a relay timeout, and a shop that already had one stopped creating checkouts.
+- When a wallet refuses a request, its own message and code are reported at once, not a relay timeout.
+
 # 0.6.10
 
 - A payment made more than a minute after its invoice was made is now found when the wallet is Alby Hub. Before, the order stayed unpaid and the paid attempt was closed as not found, with the money in the wallet.

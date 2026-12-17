@@ -1,3 +1,8 @@
+# 0.6.11
+
+- Das Plugin kann eine Wallet verbinden, die die Form der Anfrage prüft, etwa Rizful. Seit 0.6.8 schlug das Speichern des Codes einer solchen Wallet mit einer Relay-Zeitüberschreitung fehl, und ein Shop, der bereits einen solchen Code hatte, erstellte keine Checkouts mehr.
+- Lehnt eine Wallet eine Anfrage ab, werden ihre eigene Meldung und ihr Code sofort gemeldet, nicht eine Relay-Zeitüberschreitung.
+
 # 0.6.10
 
 - Eine Zahlung, die mehr als eine Minute nach dem Erstellen der Rechnung eingeht, wird jetzt auch gefunden, wenn die Wallet Alby Hub ist. Bisher blieb die Bestellung unbezahlt, und der bezahlte Versuch wurde als nicht gefunden geschlossen, obwohl das Geld in der Wallet war.

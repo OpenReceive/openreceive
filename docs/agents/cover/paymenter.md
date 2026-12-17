@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Paymenter (0.6.10)
+# OpenReceive agent directions: Paymenter (0.6.11)
 
 These directions are 21 KB. Download them with your shell and follow them from Step 0:
 

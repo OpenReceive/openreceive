@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.6.11 - 2026-12-17
+
+### Fixed
+
+- **PHP: a shop can connect a wallet that checks the request's shape, such as
+  Rizful.** Since 0.6.8 the wallet check that runs when a code is saved, and
+  again whenever its ten-minute cache runs out, sent `get_info` with
+  `"params":[]`. NIP-47's `params` is an object, and PHP writes an empty array
+  as a list. Rizful refused the request ("Invalid request format"), so saving
+  a Rizful code failed on every PHP host: WooCommerce, Easy Digital Downloads,
+  Magento, Shopware, PrestaShop, Sylius, HikaShop, Laravel, Symfony, Paymenter,
+  FOSSBilling and plain PHP. A shop that already had a Rizful code stopped
+  creating checkouts within ten minutes of updating to 0.6.8, 0.6.9 or 0.6.10.
+  A command with no params is now sent as `"params":{}`. The Node, Python,
+  Ruby and .NET engines always sent an object and were not affected, nor were
+  wallets that do not check the shape, such as Alby Hub. Rizful has read an
+  empty `[]` as no params since 2026-12-16, so a shop on 0.6.8 through 0.6.10
+  connects to it again without updating.
+- **PHP: a wallet's refusal is reported, not a relay timeout.** The PHP client
+  read only a reply labelled with the request's own method. Rizful labelled
+  the refusal above `error`, so the client skipped the answer it had received,
+  waited out its 8 seconds and reported `WalletUnavailableError: NWC request
+  could not complete within its total relay budget`. A reply that carries an
+  error is now the answer under any label, raised at once with the wallet's
+  code and message. As before, a reply is read only after its signature by the
+  wallet and its tie to the request have been checked.
+- **WordPress: a save the wallet refused says what the wallet answered.** For
+  the failure above the settings notice said "the wallet's relay did not
+  answer in time ... Press Save again", and pressing Save again could not
+  work. The notice now quotes the wallet's message and its code.
+
+### Changed
+
+- **Examples: lockfiles updated for advisories published since 0.6.10.** The
+  Laravel example takes Symfony 7.4.27 and Guzzle 7.19.1, the Django example
+  Django 6.1.4, and the Rails example protocol-rack 0.23.1. No released
+  package changes.
+
+### Release notes
+
+- **How this shipped, and what now stops it.** Every wallet the test suites
+  and the agent trials used was one written in this repository, and each
+  answered whatever it was sent. The one check against a wallet we did not
+  write, the live smoke, was optional and was not run for 0.6.8, 0.6.9 or
+  0.6.10; the PHP one fails on each of them in eight seconds. Three changes:
+  the test wallets (the scripted ones in the PHP, Python and .NET suites, and
+  the testkit wallet service the trials use) now refuse `params` that is not
+  an object, as a strict wallet does, and six PHP tests that were already
+  there fail on the 0.6.10 client; `npm run test:live:wordpress` installs the
+  plugin ZIP on a brand-new WordPress and saves a real wallet's code the way a
+  merchant does; and `npm run release:stamp` refuses to date a release until
+  `npm run test:live:gate` (every engine's live smoke, then that new shop) has
+  passed on the same source. The gate reads each step's output for the line
+  that step prints only after the wallet made an invoice and answered the
+  scan, because a step that skips also exits 0: on its first run the Ruby
+  step passed that way, with no wallet library installed.
+- The live wallet gate passed for this release against a Rizful wallet: the
+  Node, Ruby, Python and PHP engines each made an invoice and found it through
+  the production reconcile path, and a new WordPress 7.2 shop with WooCommerce
+  11.1.0 and Easy Digital Downloads 3.7.2 saved the code, passed the doctor
+  and made an invoice.
+
 ## 0.6.10 - 2026-12-10
 
 ### Fixed

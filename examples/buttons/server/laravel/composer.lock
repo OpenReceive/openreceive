@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "eed0f8c7c0fac3d4e91db262dd1ffc98",
+    "content-hash": "46fe5aa1f0617606bf444d6c5b4bf391",
     "packages": [
         {
             "name": "bitwasp/bech32",
@@ -2727,11 +2727,11 @@
         },
         {
             "name": "openreceive/laravel",
-            "version": "0.6.10",
+            "version": "0.6.11",
             "dist": {
                 "type": "path",
                 "url": "../../../../packages/php/laravel",
-                "reference": "233df74d04038fa2aa56214a03332d8a3bfca18e"
+                "reference": "7d61d4c47fd5f2196da5c4076b53094a75218379"
             },
             "require": {
                 "illuminate/console": "^11.0 || ^12.0 || ^13.0",
@@ -2741,7 +2741,7 @@
                 "illuminate/routing": "^11.0 || ^12.0 || ^13.0",
                 "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "nyholm/psr7": "^1.8",
-                "openreceive/openreceive": "~0.6.10",
+                "openreceive/openreceive": "~0.6.11",
                 "php": "^8.2",
                 "symfony/psr-http-message-bridge": "^7.0 || ^8.0"
             },
@@ -2808,11 +2808,11 @@
         },
         {
             "name": "openreceive/openreceive",
-            "version": "0.6.10",
+            "version": "0.6.11",
             "dist": {
                 "type": "path",
                 "url": "../../../../packages/php/openreceive",
-                "reference": "5340f399f1fc34834788e6d43e7ea682913d981e"
+                "reference": "759486aa9fce85bfd31d4b16a6a5dc8f5fe50218"
             },
             "require": {
                 "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",
@@ -9387,7 +9387,7 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": [],
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
@@ -9395,9 +9395,9 @@
         "ext-gmp": "*",
         "ext-pdo": "*"
     },
-    "platform-dev": {},
+    "platform-dev": [],
     "platform-overrides": {
         "php": "8.2.0"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.6.0"
 }

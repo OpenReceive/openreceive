@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Vercel Functions (0.6.10)
+# OpenReceive agent directions: Vercel Functions (0.6.11)
 
 These directions are 37 KB. Download them with your shell and follow them from Step 0:
 

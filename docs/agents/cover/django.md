@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Django (0.6.10)
+# OpenReceive agent directions: Django (0.6.11)
 
 These directions are 51 KB. Download them with your shell and follow them from Step 0:
 
