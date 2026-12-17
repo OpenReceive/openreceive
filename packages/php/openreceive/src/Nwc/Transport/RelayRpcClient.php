@@ -199,14 +199,20 @@ final class RelayRpcClient
                             ? Nip44::decrypt((string) $event['content'], Nip44::getConversationKey($this->connection['client_secret'], $this->connection['wallet_pubkey']))
                             : Nip04::decrypt((string) $event['content'], $this->connection['client_secret'], $this->connection['wallet_pubkey']);
                         $reply = Records::asArray(json_decode($plain, false, flags: JSON_THROW_ON_ERROR));
+                        // A refusal is the answer whatever it is labelled: this reply is
+                        // signed by the wallet and bound to this request by its e tag. A
+                        // wallet that could not read the request cannot name its method,
+                        // and labels the refusal "error". Skipping it turned the wallet's
+                        // own message into a relay timeout.
+                        if (isset($reply['error'])) {
+                            $answered = true;
+                            $error = Records::asArray($reply['error']);
+                            throw new NwcRequestError((string) ($error['code'] ?? 'OTHER'), (string) ($error['message'] ?? 'NWC request failed.'));
+                        }
                         if (($reply['result_type'] ?? null) !== $command->getMethod()) {
                             continue;
                         }
                         $answered = true;
-                        if (isset($reply['error'])) {
-                            $error = Records::asArray($reply['error']);
-                            throw new NwcRequestError((string) ($error['code'] ?? 'OTHER'), (string) ($error['message'] ?? 'NWC request failed.'));
-                        }
                         return $reply['result'];
                     }
                     usleep(10_000);

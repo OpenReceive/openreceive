@@ -4,6 +4,7 @@ namespace OpenReceive\WP;
 defined('ABSPATH') || exit;
 
 use OpenReceive\Nwc\Errors;
+use OpenReceive\Nwc\NwcRequestError;
 use OpenReceive\Nwc\WalletUnavailableError;
 
 /** The admin form and CLI share the same validate-before-save path. */
@@ -42,14 +43,27 @@ final class Configuration
     }
 
     /**
-     * The notice for a settings save that failed. A relay that did not answer
-     * in time says nothing about the codes, so that notice asks for another
-     * try instead of blaming them. Any other failure gets $cause and the
-     * redacted reason.
+     * The notice for a settings save that failed. A wallet that answered with
+     * a refusal is quoted: its message and code are the reason, and saving
+     * again gets the same answer unless the code is a passing one (rate
+     * limit, timeout). A relay that did not answer in time says nothing about
+     * the codes, so that notice asks for another try instead of blaming them.
+     * Any other failure gets $cause and the redacted reason.
      */
     public static function saveFailure(\Throwable $error, array $values, string $cause): string
     {
         for ($reason = $error; $reason !== null; $reason = $reason->getPrevious()) {
+            if ($reason instanceof NwcRequestError) {
+                $answer = sprintf(
+                    /* translators: 1: the wallet's own error message, 2: the wallet's error code */
+                    __('OpenReceive settings were not saved: the wallet refused the request. It answered "%1$s" (%2$s).', 'openreceive'),
+                    self::errorMessage($reason, $values),
+                    $reason->errorCode(),
+                );
+                return Errors::normalizeWalletError($reason)['retryable']
+                    ? $answer . ' ' . __('Wait a minute, then press Save again.', 'openreceive')
+                    : $answer . ' ' . __('Saving again will get the same answer.', 'openreceive');
+            }
             if ($reason instanceof WalletUnavailableError) {
                 return __('OpenReceive settings were not saved: the wallet\'s relay did not answer in time. Your codes were not checked. Press Save again.', 'openreceive');
             }

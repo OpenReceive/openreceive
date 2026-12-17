@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace OpenReceive\WP;
 
 use OpenReceive\ConfigurationError;
+use OpenReceive\Nwc\NwcRequestError;
 use OpenReceive\Nwc\WalletUnavailableError;
 use OpenReceive\Server\Errors\SpendCapableWalletError;
 use OpenReceive\Server\Errors\WalletPreflightError;
@@ -82,6 +83,23 @@ final class ConfigurationTest extends TestCase
         $notice = Configuration::saveFailure($error, [], 'Check the codes.');
         self::assertSame("OpenReceive settings were not saved: the wallet's relay did not answer in time. Your codes were not checked. Press Save again.", $notice);
         self::assertSame($notice, Configuration::saveFailure(new WalletUnavailableError('NWC response timed out.'), [], 'Check the codes.'));
+    }
+
+    public function testASaveTheWalletRefusedSaysWhatTheWalletAnswered(): void
+    {
+        // A wallet's refusal is the reason. Until 0.6.10 it reached the merchant as a relay
+        // that "did not answer in time. Press Save again", and pressing Save again could not work.
+        $refusal = new NwcRequestError('INVALID_REQUEST', 'Invalid request format');
+        $error = new WalletPreflightError('could not read wallet info (NwcRequestError: Invalid request format).', $refusal);
+        $notice = Configuration::saveFailure($error, [], 'Check the codes.');
+        self::assertSame('OpenReceive settings were not saved: the wallet refused the request. It answered "Invalid request format" (INVALID_REQUEST). Saving again will get the same answer.', $notice);
+        self::assertStringNotContainsString('did not answer in time', $notice);
+
+        // A refusal that passes says so, and never shows a code the wallet echoed.
+        $notice = Configuration::saveFailure(new NwcRequestError('RATE_LIMITED', 'slow down ' . self::CODE), [self::CODE], 'Check the codes.');
+        self::assertStringStartsWith('OpenReceive settings were not saved: the wallet refused the request. It answered "slow down ', $notice);
+        self::assertStringEndsWith('(RATE_LIMITED). Wait a minute, then press Save again.', $notice);
+        self::assertStringNotContainsString(self::HEX, $notice);
     }
 
     public function testAnyOtherSaveFailureNamesTheCauseAndTheRedactedReason(): void

@@ -124,6 +124,10 @@ final class TransportTest extends TestCase
         $command = new Nip47Command('list_transactions', ['limit' => 20, 'offset' => 40]);
         self::assertTrue($command->validate());
         self::assertSame(['method' => 'list_transactions', 'params' => ['limit' => 20, 'offset' => 40]], $command->toArray());
+        // With no params it carries an object: PHP would write the empty array as a list.
+        $bare = new Nip47Command('get_info', []);
+        self::assertSame([], $bare->getParams());
+        self::assertSame('{"method":"get_info","params":{}}', json_encode($bare->toArray(), JSON_THROW_ON_ERROR));
     }
 
     public function testWebsocketFramesAreDrainedAsCompleteJsonArrays(): void

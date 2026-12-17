@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenReceive\Tests\Nwc;
 
 use GuzzleHttp\Psr7\Stream;
+use OpenReceive\Nwc\NwcRequestError;
 use OpenReceive\Nwc\Transport\Nip47Command;
 use OpenReceive\Nwc\Transport\NotificationListener;
 use OpenReceive\Nwc\Transport\RelayConnector;
@@ -46,9 +47,27 @@ final class RelayFailoverTest extends TestCase
             'client_secret' => str_repeat('2', 64), 'relays' => ['wss://first.invalid', 'wss://second.invalid']];
     }
 
+    /**
+     * The scripted wallet's answer to one request. It reads the request first,
+     * as a wallet that checks the NIP-47 shape does (StrictWallet), and
+     * answers a request it would refuse with that refusal instead of `$result`.
+     */
     private function response(array $request, string $method, array $result, string $encryption = 'nip04'): string
     {
+        $refusal = StrictWallet::refusal(StrictWallet::plainRequest($request));
+        if ($refusal !== null) {
+            return self::frames('rpc', StrictWallet::replyEvent($request, $refusal));
+        }
         return json_encode(['EVENT', 'rpc', $this->reply($request['id'], $method, $result, $encryption)], JSON_THROW_ON_ERROR);
+    }
+
+    /** @return list<string> each request the client sent, as the wallet decrypts it */
+    private static function requestsSent(ScriptedRelaySocket $socket): array
+    {
+        return array_values(array_map(
+            static fn (array $message): string => StrictWallet::plainRequest($message[1]),
+            array_filter($socket->sent, static fn (array $message): bool => $message[0] === 'EVENT'),
+        ));
     }
 
     /** A wallet reply to one request id, signed by the wallet like a real one. */
@@ -181,6 +200,99 @@ final class RelayFailoverTest extends TestCase
         $rpc = new RelayRpcClient($connection, new RelayConnector(['wss://only.invalid'], static fn () => $socket), timeoutSeconds: 1.0);
         $result = $rpc->execute(new Nip47Command('list_transactions', []));
         self::assertSame([], $result->transactions, 'a NIP-01 three-element e tag still names the request');
+    }
+
+    public function testACommandWithNoParamsIsSentAsAnObjectNotAList(): void
+    {
+        // PHP writes an empty array as [] and NIP-47's params is an object. From 0.6.8
+        // through 0.6.10 the preflight's get_info went out as "params":[]; a wallet that
+        // checked the shape (Rizful, until 2026-12-16) refused it, and no PHP host could connect it.
+        self::assertSame('{"method":"get_info","params":{}}', json_encode((new Nip47Command('get_info', []))->toArray(), JSON_THROW_ON_ERROR));
+        self::assertSame('{"method":"list_transactions","params":{"limit":20}}', json_encode((new Nip47Command('list_transactions', ['limit' => 20]))->toArray(), JSON_THROW_ON_ERROR));
+
+        // On the wire, as the wallet decrypts it: the preflight's get_info, in both encryptions.
+        $connection = $this->connection();
+        foreach (['nip04' => [], 'nip44_v2' => [self::signed(13194, [['encryption', 'nip44_v2']], 'make_invoice list_transactions get_info')]] as $encryption => $infoEvents) {
+            $socket = $this->infoRelay($infoEvents, ['make_invoice', 'list_transactions', 'get_info'], $encryption);
+            (new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket)))->info();
+            self::assertSame(['{"method":"get_info","params":{}}'], self::requestsSent($socket), $encryption);
+        }
+
+        // A history page asked for with no filters.
+        $socket = new ScriptedRelaySocket(fn (array $message): string => $message[0] === 'EVENT'
+            ? $this->response($message[1], 'list_transactions', ['transactions' => []]) : '');
+        (new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket)))->execute(new Nip47Command('list_transactions', []));
+        self::assertSame(['{"method":"list_transactions","params":{}}'], self::requestsSent($socket));
+    }
+
+    public function testTheScriptedWalletRefusesWhatAStrictWalletRefuses(): void
+    {
+        // Rizful's answers as measured on 2026-12-16, before it chose to read [] as no params.
+        // The test wallets used to answer whatever was sent.
+        foreach (['{"method":"get_info","params":{}}', '{"method":"get_info","params":null}', '{"method":"get_info"}', '{"method":"list_transactions","params":{"limit":1}}'] as $served) {
+            self::assertNull(StrictWallet::refusal($served), $served);
+        }
+        foreach (['{"method":"get_info","params":[]}', '{"method":"list_transactions","params":[]}', '{"method":"get_info","params":[1]}', '{"method":"get_info","params":"x"}'] as $refused) {
+            self::assertSame(StrictWallet::INVALID_REQUEST, StrictWallet::refusal($refused), $refused);
+        }
+        self::assertSame(StrictWallet::INVALID_REQUEST, StrictWallet::refusal('not json'));
+        self::assertSame(StrictWallet::INVALID_REQUEST, StrictWallet::refusal('["get_info"]'));
+
+        // And a client that still sent the list would be refused by every scripted wallet here.
+        $connection = [...$this->connection(), 'relays' => ['wss://only.invalid']];
+        $request = new \dsbaars\nostr\Nip47\Event\RequestEvent(new \dsbaars\nostr\Nip47\Command\GetInfoCommand(), $connection['client_secret'], $connection['wallet_pubkey']);
+        (new Sign())->signEvent($request, $connection['client_secret']);
+        $sent = json_decode($request->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('{"method":"get_info","params":[]}', StrictWallet::plainRequest($sent), 'the library\'s own command still writes the list');
+        $answer = json_decode($this->response($sent, 'get_info', ['methods' => ['make_invoice']]), true, flags: JSON_THROW_ON_ERROR);
+        $plain = Nip04::decrypt($answer[2]['content'], $connection['client_secret'], $connection['wallet_pubkey']);
+        self::assertSame(StrictWallet::INVALID_REQUEST, json_decode($plain, true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    public function testAWalletRefusalLabelledErrorIsRaisedAtOnceWithItsCodeAndMessage(): void
+    {
+        $connection = [...$this->connection(), 'relays' => ['wss://only.invalid']];
+        foreach (['get_info', 'list_transactions', 'make_invoice'] as $method) {
+            // What Rizful sent for a request it would not run: the label is "error", not the method.
+            // The client read only replies labelled with the method, so it waited out the whole
+            // relay budget and reported a relay that did not answer.
+            $socket = new ScriptedRelaySocket(static fn (array $message): string => $message[0] === 'EVENT'
+                ? self::frames('rpc', StrictWallet::replyEvent($message[1], StrictWallet::INVALID_REQUEST)) : '');
+            $rpc = new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket), timeoutSeconds: 8.0);
+            $started = microtime(true);
+            try {
+                $rpc->execute(new Nip47Command($method, $method === 'make_invoice' ? ['amount' => 1000] : []));
+                self::fail("{$method}: the refusal was not raised");
+            } catch (NwcRequestError $error) {
+                self::assertSame('INVALID_REQUEST', $error->errorCode(), $method);
+                self::assertSame('Invalid request format', $error->getMessage(), $method);
+            }
+            self::assertLessThan(2.0, microtime(true) - $started, "{$method}: the wallet's answer is read when it arrives, not after the relay budget");
+            self::assertSame(1, $socket->dispatches, "{$method}: a refusal is an answer, so nothing is sent again");
+        }
+    }
+
+    public function testARefusalLabelledWithItsMethodIsRaisedAndAnotherMethodsResultIsSkipped(): void
+    {
+        $connection = [...$this->connection(), 'relays' => ['wss://only.invalid']];
+        // NIP-47's own error shape: result_type is the method.
+        $socket = new ScriptedRelaySocket(static fn (array $message): string => $message[0] === 'EVENT'
+            ? self::frames('rpc', StrictWallet::replyEvent($message[1], ['result_type' => 'list_transactions', 'error' => ['code' => 'RATE_LIMITED', 'message' => 'slow down'], 'result' => null])) : '');
+        try {
+            (new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket)))->execute(new Nip47Command('list_transactions', []));
+            self::fail('the refusal was not raised');
+        } catch (NwcRequestError $error) {
+            self::assertSame('RATE_LIMITED', $error->errorCode());
+            self::assertSame('slow down', $error->getMessage());
+        }
+
+        // A result under another method's label is not this request's answer; "error": null is not a refusal.
+        $socket = new ScriptedRelaySocket(static fn (array $message): string => $message[0] === 'EVENT'
+            ? self::frames('rpc',
+                StrictWallet::replyEvent($message[1], ['result_type' => 'get_balance', 'result' => ['balance' => 1], 'error' => null]),
+                StrictWallet::replyEvent($message[1], ['result_type' => 'list_transactions', 'result' => ['transactions' => []], 'error' => null])) : '');
+        $result = (new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket)))->execute(new Nip47Command('list_transactions', []));
+        self::assertSame([], $result->transactions);
     }
 
     public function testNotificationsAreSignedAndOfTheNegotiatedKind(): void

@@ -29,9 +29,15 @@ final class Nip47Command implements CommandInterface
         return $this->params;
     }
 
+    /**
+     * The request as it is encrypted and sent. NIP-47's `params` is a JSON
+     * object, and PHP writes an empty array as `[]`: a wallet that checks the
+     * shape refuses that request ("Invalid request format"). A command with
+     * no params therefore carries an empty object, whatever built it.
+     */
     public function toArray(): array
     {
-        return ['method' => $this->method, 'params' => $this->params];
+        return ['method' => $this->method, 'params' => $this->params === [] ? new \stdClass() : $this->params];
     }
 
     public function validate(): bool
