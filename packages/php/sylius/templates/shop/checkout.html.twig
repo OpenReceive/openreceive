@@ -9,12 +9,15 @@
     <openreceive-checkout reference="{{ checkout.reference }}" prefix="{{ checkout.prefix }}" resumable="true"></openreceive-checkout>
 </div>
 <script>
-    // The settled event does not bubble; a capturing listener still sees it.
+    // "Payment received" stays for two seconds before the order's page takes
+    // over. The settled event does not bubble; a capturing listener still sees it.
     document.addEventListener('openreceive-settled', function () {
-        {% if on_settled|default(null) %}
-            window.location.assign({{ on_settled|json_encode|raw }});
-        {% else %}
-            window.location.reload();
-        {% endif %}
+        window.setTimeout(function () {
+            {% if on_settled|default(null) %}
+                window.location.assign({{ on_settled|json_encode|raw }});
+            {% else %}
+                window.location.reload();
+            {% endif %}
+        }, 2000);
     }, true);
 </script>

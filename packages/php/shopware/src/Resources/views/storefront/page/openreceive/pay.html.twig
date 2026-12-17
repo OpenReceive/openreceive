@@ -42,10 +42,15 @@
         <script type="module" src="{{ asset(openreceive.assetDir ~ 'openreceive-checkout.js', 'asset') }}?v={{ openreceive.version }}"></script>
         <script>
             // The transaction is paid when the checkout reports the payment
-            // settled: load the page again to show it paid. The event does not
-            // bubble; a capturing listener still sees it.
+            // settled. "Payment received" stays for two seconds, then the
+            // customer goes on to Shopware's own page for a finished order
+            // (the return address, which leads to /checkout/finish), with
+            // no button to press. The event does not bubble; a capturing
+            // listener still sees it.
             document.addEventListener('openreceive-settled', function () {
-                window.location.reload();
+                window.setTimeout(function () {
+                    window.location.assign({{ openreceive.continueUrl|json_encode|raw }});
+                }, 2000);
             }, true);
         </script>
     {% endif %}

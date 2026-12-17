@@ -1,7 +1,11 @@
+// "Payment received" stays on screen for two seconds before the order's own
+// page takes over. Left at once, it showed for a quarter of a second, and the
+// customer saw a flicker where the confirmation should be.
+const PAID_HOLD_MS = 2000;
 for (const checkout of document.querySelectorAll("openreceive-checkout[data-thank-you]")) {
   // Checkout events are dispatched on the element and do not bubble.
   checkout.addEventListener("openreceive-settled", () => {
-    window.location.assign(checkout.dataset.thankYou);
+    window.setTimeout(() => window.location.assign(checkout.dataset.thankYou), PAID_HOLD_MS);
   });
 }
 

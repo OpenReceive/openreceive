@@ -6,10 +6,11 @@
 <script type="module" src="{{ $script }}"></script>
 <script>
     // The payment is already recorded on the invoice when the checkout reports
-    // it settled. The event does not bubble; a capturing listener still sees it.
+    // it settled. "Payment received" stays for two seconds before the invoice's
+    // page takes over. The event does not bubble; a capturing listener still sees it.
     document.addEventListener('openreceive-settled', (event) => {
         const url = event.target?.dataset?.returnUrl;
-        if (url) window.location.assign(url);
+        if (url) window.setTimeout(() => window.location.assign(url), 2000);
     }, true);
 </script>
 <link rel="stylesheet" href="{{ $style }}">

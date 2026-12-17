@@ -23,11 +23,13 @@
                 <div class="container">
                     <div class="row justify-content-center my-5">
                         <div class="col-12 col-lg-8">
-                            <h1 class="h3 mb-3">
-                                Pay
-                                <span t-out="tx.amount" t-options="{'widget': 'monetary', 'display_currency': tx.currency_id}"/>
-                            </h1>
-                            <p class="text-muted mb-4">Reference <span t-out="tx.reference"/></p>
+                            <!--
+                                No heading with the amount or the reference here. The checkout
+                                shows both itself, and a swap screen shows one amount, the one
+                                to send in the coin the customer chose: the order's total in
+                                the shop's currency beside it is the number a customer sends
+                                by mistake.
+                            -->
                             <openreceive-checkout
                                 t-att-reference="reference"
                                 t-att-prefix="prefix"
@@ -35,11 +37,13 @@
                                 t-att-data-return-url="return_url"
                             />
                             <script>
-                                // The payment is recorded when the checkout reports it settled. The
-                                // event does not bubble; a capturing listener still sees it.
+                                // The payment is recorded when the checkout reports it settled.
+                                // "Payment received" stays for two seconds before Odoo's own
+                                // status page takes over. The event does not bubble; a capturing
+                                // listener still sees it.
                                 document.addEventListener("openreceive-settled", (event) => {
                                     const url = event.target?.dataset?.returnUrl;
-                                    if (url) window.location.assign(url);
+                                    if (url) window.setTimeout(() => window.location.assign(url), 2000);
                                 }, true);
                             </script>
                         </div>

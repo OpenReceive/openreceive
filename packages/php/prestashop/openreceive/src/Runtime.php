@@ -357,11 +357,19 @@ final class Runtime
             <link rel="stylesheet" href="{$asset('openreceive-checkout.css')}">
             <script type="module" src="{$asset('openreceive-checkout.js')}"></script>
             <script>
-                // The payment is on the order when the checkout reports it settled:
-                // load the page again to show it paid. The event does not bubble; a
-                // capturing listener still sees it.
+                // The payment is on the order when the checkout reports it settled.
+                // "Payment received" stays for two seconds, then the page loads again
+                // to show the order paid, from its top: the browser would otherwise
+                // put the new page where the checkout was, in the middle of other
+                // content. The event does not bubble; a capturing listener still sees it.
                 document.addEventListener('openreceive-settled', function () {
-                    window.location.reload();
+                    window.setTimeout(function () {
+                        if ('scrollRestoration' in window.history) {
+                            window.history.scrollRestoration = 'manual';
+                        }
+                        window.scrollTo(0, 0);
+                        window.location.reload();
+                    }, 2000);
                 }, true);
             </script>
             <openreceive-checkout reference="{$e((string) $order->id)}" prefix="{$e(self::apiPrefix())}" resumable="true"></openreceive-checkout>

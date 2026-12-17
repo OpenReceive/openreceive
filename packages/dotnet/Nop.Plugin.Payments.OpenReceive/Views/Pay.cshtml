@@ -25,11 +25,12 @@
             <!link rel="stylesheet" href="@asset("openreceive-checkout.css")" />
             <!script type="module" src="@asset("openreceive-checkout.js")"></!script>
             <!script>
-                // The order is marked paid on the server once the payment settles; load
-                // the page again to show it. The event does not bubble; a capturing
-                // listener on the document still sees it.
+                // The order is marked paid on the server once the payment settles.
+                // "Payment received" stays for two seconds, as on every platform, then
+                // the page loads again to show the order paid. The event does not
+                // bubble; a capturing listener on the document still sees it.
                 document.addEventListener('openreceive-settled', function () {
-                    window.setTimeout(function () { window.location.reload(); }, 1500);
+                    window.setTimeout(function () { window.location.reload(); }, 2000);
                 }, true);
             </!script>
             <openreceive-checkout reference="@Model.OrderId" prefix="@Model.ApiPrefix" csrf-header="@Model.AntiforgeryHeader" resumable></openreceive-checkout>
