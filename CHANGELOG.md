@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.13 - Unreleased
+
+### Release notes
+
+- **Dependabot opens fewer pull requests.** A version update now waits until
+  the release is seven days old (`cooldown`), and the root npm and Ruby
+  lockfiles get one security pull request for all open advisories, not one
+  per advisory. The other lockfiles (tests, examples, trial fixtures) get one
+  per ecosystem only while the repository setting "Grouped security updates"
+  is on; the file says why they are not listed in it.
+- **Test and trial-fixture lockfiles: the advisories with a clean fix are
+  cleared.** The Bolt fixture pins vite 7.3.8 and react-router 7.18.7, the
+  Lovable fixture vite 8.3.8. The Nuxt test app and fixture override
+  `tar` to 8.0.2 (it came in at 7.5.24 under `@mapbox/node-pre-gyp`), and
+  the Vendure test server and fixture override the `ws` that
+  `@nestjs/graphql` pins exactly, to 8.23.2. Every version taken is at
+  least seven days old. No released package changes.
+
 ## 0.6.12 - 2026-12-17
 
 ### Security

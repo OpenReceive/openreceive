@@ -16,6 +16,7 @@
     "vue-router": "^5.4.0"
   },
   "overrides": {
-    "readdir-glob": "^4.0.0"
+    "readdir-glob": "^4.0.0",
+    "tar": "8.0.2"
   }
 }

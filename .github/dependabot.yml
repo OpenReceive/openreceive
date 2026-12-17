@@ -5,6 +5,21 @@
 #
 # Dependabot reads this file from the default branch only, so an edit here
 # takes effect when it lands on master, not when its pull request opens.
+#
+# Two rules keep the pull requests few:
+#
+# - `cooldown`: a version update waits until the release is seven days old,
+#   the same wait the lockfiles get by hand. It does not apply to security
+#   updates, which open at once.
+# - The `security` group: one pull request per entry for every open advisory,
+#   not one per advisory. It covers only the directories named in this file.
+#   The other lockfiles (tests/*, examples, trials/platforms/*/fixture) get
+#   one pull request per ecosystem only while the repository setting "Grouped
+#   security updates" is on (Settings, Advanced Security, Dependabot); with
+#   it off, each advisory in each of them opens its own. They are not listed
+#   here on purpose: every directory of an entry shares one job,
+#   and one directory Dependabot cannot resolve fails the job for all of them
+#   (see the bundler entry).
 version: 2
 
 updates:
@@ -16,7 +31,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
       # package.json's `overrides` pin @angular/* to an exact version that
       # Dependabot does not know to edit. Grouping them means the stale
       # override gets fixed once per bump instead of once per package.
@@ -74,6 +95,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   # Action pins. check-workflows.mjs requires every remote `uses:` to be a
   # full commit SHA carrying a trailing "# vX" comment; Dependabot rewrites
@@ -88,6 +116,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns:
