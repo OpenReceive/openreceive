@@ -259,6 +259,22 @@ public sealed class ReceiveOnlyNwcClientTests
     }
 
     [Fact]
+    public async Task CreateInvoice_refuses_an_invoice_for_another_amount()
+    {
+        await using var h = new Harness();
+        h.Transport.Intercept = (method, result) =>
+        {
+            if (method == "make_invoice") result["amount"] = result["amount"]!.GetValue<long>() - 1_000;
+            return result;
+        };
+
+        var error = await Assert.ThrowsAsync<PaymentMethodUnavailableException>(() => h.Mint());
+        Assert.Contains("instead of the requested", error.Message);
+        h.AssertNoSecret(error.Message);
+        Assert.Equal(1, h.Transport.Count("make_invoice"));
+    }
+
+    [Fact]
     public async Task CreateInvoice_surfaces_a_wallet_refusal_as_unavailable()
     {
         await using var h = new Harness();

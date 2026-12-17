@@ -11,6 +11,21 @@
   Swap code was not affected; that host does not ask for the header. The test
   swap provider now turns away a request without the header the same way, so
   the plugin's tests see it.
+- **A wallet history page with an unreadable row no longer closes an invoice
+  as unpaid.** When a page of the wallet's history held a row the plugin
+  could not read, beside rows it could, the walk still counted as complete. A
+  watched invoice past its expiry and grace was then dropped from the watch,
+  and the recovery pass recorded it as unpaid and never looked again, though
+  the unreadable row could have been that invoice, paid. Such a walk now
+  proves nothing: the invoice stays watched and the next refresh walks again.
+- **An invoice for another amount than BTCPay asked for is refused.** The
+  plugin checked the expiry of the invoice the wallet made, and not its
+  amount. BTCPay counts what arrives, so a smaller invoice would have left
+  its own invoice part paid after the customer paid the QR code in full.
+- **Only the wallet's own info event is read.** The newest event a relay
+  returned for the info request was taken without checking who signed it, so
+  a relay could choose the connection's encryption, or switch the plugin
+  between its push listener and polling. No reply or payment could be forged.
 - **Test connection** shows the wallet's key in the short form the saved
   "Wallet connected" line uses (`1a2b3c4d…9f0e`). The whole key is in the
   tooltip.

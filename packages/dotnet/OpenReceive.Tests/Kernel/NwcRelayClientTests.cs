@@ -33,6 +33,18 @@ public sealed class NwcRelayClientTests
     }
 
     [Fact]
+    public async Task AnInfoEventSignedBySomebodyElseIsNotTheWallets()
+    {
+        // The relay hands back a newer kind 13194 event that the wallet never signed, naming
+        // NIP-04 only. Taken as the wallet's, it chose the encryption for every request.
+        var relay = new FakeRelayWallet { RelayServesAStrangersInfoEvent = true };
+        relay.Reply = (method, _) => GetInfo("make_invoice", "list_transactions", "get_info");
+        await using var service = await BootAsync(relay.Client());
+        Assert.Equal("nip44_v2", service.WalletSummary!.Encryption);
+        Assert.Empty(service.WalletSummary.SpendMethods);
+    }
+
+    [Fact]
     public async Task AConnectionWhoseOwnGetInfoGrantsSpendingIsStillRefused()
     {
         var relay = new FakeRelayWallet { InfoMethods = "make_invoice list_transactions get_info" };

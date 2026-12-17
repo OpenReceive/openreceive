@@ -228,6 +228,14 @@ public sealed class ReceiveOnlyNwcClient : IExtendedLightningClient
             var error = NwcErrors.Normalize(e);
             throw new PaymentMethodUnavailableException($"The NWC wallet refused make_invoice ({error.Code}): {SecretSafeDiagnostics.Text(error.Message)}");
         }
+        // The invoice is for the amount BTCPay asked for, as every OpenReceive engine checks.
+        // BTCPay credits what arrives, so a smaller invoice would leave its own invoice part
+        // paid after the buyer paid the QR in full; a different one is refused before it shows.
+        if (result.AmountMsats != amountMsats)
+        {
+            throw new PaymentMethodUnavailableException(
+                $"The NWC wallet minted an invoice for {result.AmountMsats} msats instead of the requested {amountMsats}; refusing it.");
+        }
         // The wallet must honour the requested expiry: BTCPay's checkout timer is its own
         // invoice's expiry, so a wallet that clamps to its own minimum or maximum would make
         // that timer lie (a QR that dies early, or one BTCPay reports expired while the wallet

@@ -363,14 +363,19 @@ public sealed class ScanMemo
         var settled = await WalletScan.WalkAsync(_list, from, until, includeUnpaid: false, expected, MaxPagesPerView, CancellationToken.None).ConfigureAwait(false);
         var missing = expected.Where(hash => !settled.ByPaymentHash.ContainsKey(hash)).ToHashSet(StringComparer.Ordinal);
         var pages = settled.Pages;
-        var truncated = settled.Truncated;
+        // A page that dropped a row which could be one of these hashes (no readable
+        // payment_hash) proves as little about a hash it did not show as a walk cut short:
+        // WalletScan.ReconcileAsync holds back "not_found" for both, and so does the memo.
+        // Counted as complete, such a walk let Prune drop a pending hash past its expiry, and
+        // the recovery pass then closed a paid invoice as unpaid for good.
+        var truncated = settled.Truncated || settled.AbsenceUnproven;
         WalletWalk? unpaid = null;
         if (missing.Count > 0)
         {
             unpaid = await WalletScan.WalkAsync(_list, from, until, includeUnpaid: true, missing, MaxPagesPerView, CancellationToken.None).ConfigureAwait(false);
             missing.ExceptWith(unpaid.ByPaymentHash.Keys);
             pages += unpaid.Pages;
-            truncated |= unpaid.Truncated;
+            truncated |= unpaid.Truncated || unpaid.AbsenceUnproven;
         }
         lock (_gate)
         {
@@ -441,7 +446,7 @@ public sealed class ScanMemo
                 var walk = await WalletScan.WalkAsync(_list, null, cursor.Until, includeUnpaid: false, targets, MaxPagesPerView, CancellationToken.None,
                     cursor.Offset, (rows, pageStart) => Keep(rows, pageStart, unpaidView: false)).ConfigureAwait(false);
                 pages += walk.Pages;
-                deepTruncated |= walk.Truncated;
+                deepTruncated |= walk.Truncated || walk.AbsenceUnproven;
                 lock (_gate)
                 {
                     cursor.Unpaid = true;
@@ -454,7 +459,7 @@ public sealed class ScanMemo
                 var walk = await WalletScan.WalkAsync(_list, null, cursor.Until, includeUnpaid: true, targets, MaxPagesPerView, CancellationToken.None,
                     cursor.Offset, (rows, pageStart) => Keep(rows, pageStart, unpaidView: true)).ConfigureAwait(false);
                 pages += walk.Pages;
-                deepTruncated |= walk.Truncated;
+                deepTruncated |= walk.Truncated || walk.AbsenceUnproven;
                 targets.ExceptWith(cursor.Seen);
             }
             // Proven absent from the whole history only by one uninterrupted walk. A walk resumed

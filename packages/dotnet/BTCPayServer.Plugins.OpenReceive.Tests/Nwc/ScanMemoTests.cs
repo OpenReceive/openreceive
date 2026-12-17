@@ -45,6 +45,8 @@ public sealed class ScanMemoTests
         /// <summary>Fails the matching page requests, as a relay that drops mid-walk does.</summary>
         public Func<ListTransactionsRequest, bool>? FailWhen { get; set; }
         public Func<string, LookupResult>? LookupScript { get; set; }
+        /// <summary>Rows the page had and could not read (no usable payment_hash), per request.</summary>
+        public Func<ListTransactionsRequest, int>? UnreadableRows { get; set; }
         public int Calls => Requests.Count;
 
         public Task<ListTransactionsResult> Page(ListTransactionsRequest request, CancellationToken ct)
@@ -58,7 +60,7 @@ public sealed class ScanMemoTests
             if (request.Until is { } until) rows = rows.Where(r => ListedAt(r) is null || ListedAt(r) <= until);
             var offset = DropOffset ? 0 : request.Offset ?? 0;
             var page = rows.Skip(offset).Take(request.Limit ?? OpenReceiveTables.TransactionPageLimit).ToList();
-            return Task.FromResult(new ListTransactionsResult { Transactions = page });
+            return Task.FromResult(new ListTransactionsResult { Transactions = page, SkippedRows = UnreadableRows?.Invoke(request) ?? 0 });
         }
 
         public Task<LookupResult> Lookup(string paymentHash, CancellationToken ct)
@@ -442,6 +444,32 @@ public sealed class ScanMemoTests
         Assert.False(memo.IsWatched(Hash(1))); // a complete walk at expiry + grace still showed it unpaid
         Assert.True(memo.Complete);
         Assert.False(Settlement.IsSettled(memo.Lookup(Hash(1))!)); // the row itself is untouched: BTCPay owns expiry
+    }
+
+    [Fact]
+    public async Task A_walk_over_a_page_with_an_unreadable_row_never_drops_a_watched_hash()
+    {
+        // The wallet's first page held a row the client could not read, beside one it could.
+        // That row may be the watched invoice, paid. WalletScan.ReconcileAsync holds back
+        // "not_found" after such a walk; the memo counted it as complete, dropped the hash at
+        // expiry + grace, and the recovery pass closed the invoice as unpaid for good.
+        var now = T0;
+        var (memo, wallet) = NewMemo(() => now);
+        Mint(memo, Pending(Hash(1))); // expires at T0 + 600
+        wallet.Rows.Add(Settled(Hash(2)));
+        wallet.UnreadableRows = request => (request.Offset ?? 0) == 0 ? 1 : 0;
+
+        now = T0 + 600 + ScanMemo.ExpiryGraceSeconds;
+        await memo.RefreshAsync(force: true, CancellationToken.None);
+        Assert.True(memo.IsWatched(Hash(1))); // absence is unproven: still watched
+        Assert.False(memo.Complete);
+
+        // The row reads again, and it was paid all along.
+        wallet.UnreadableRows = null;
+        wallet.Rows.Insert(0, Settled(Hash(1), settledAt: T0 + 30));
+        await memo.RefreshAsync(force: true, CancellationToken.None);
+        Assert.True(Settlement.IsSettled(memo.Lookup(Hash(1))!));
+        Assert.True(memo.Complete);
     }
 
     // ---- Truncation and the single-hash fallback ----

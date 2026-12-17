@@ -75,7 +75,11 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
                     Kinds = new[] { NIP47.InfoEvent },
                     Limit = 1,
                 };
+                // The relay's filter is a courtesy here as it is for replies: a relay may hand
+                // back any signed event under our subscription id. Only the wallet's own kind
+                // 13194 event may choose the encryption, or stand in for the method list.
                 var infoEvent = (await FetchUntilEoseAsync(client, filter, cts.Token).ConfigureAwait(false))
+                    .Where(IsServiceInfo)
                     .OrderByDescending(e => e.CreatedAt)
                     .FirstOrDefault();
                 if (infoEvent is null) return null;
@@ -343,6 +347,11 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
             try { await client.CloseSubscription(subscriptionId, CancellationToken.None).ConfigureAwait(false); } catch { /* socket may be gone */ }
         }
     }
+
+    /// <summary>The wallet's own NIP-47 info event (NNostr only emits events whose signature verifies).</summary>
+    internal bool IsServiceInfo(NostrEvent received) =>
+        received.Kind == NIP47.InfoEvent &&
+        string.Equals(received.PublicKey, _uri.WalletPubkey, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A NIP-47 response signed by the wallet and addressed to the given request event.</summary>
     internal bool IsReplyToRequest(NostrEvent received, string requestId) =>

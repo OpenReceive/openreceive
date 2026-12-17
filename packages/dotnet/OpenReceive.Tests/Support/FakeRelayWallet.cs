@@ -27,6 +27,12 @@ public sealed class FakeRelayWallet : INostrClient
     /// <summary>method, params → the reply plaintext. The default answers get_info with the info event's methods.</summary>
     public Func<string, JsonObject, string> Reply { get; set; }
 
+    /// <summary>
+    /// When set, the relay answers the info subscription with a newer kind 13194 event signed
+    /// by somebody else first, naming NIP-04 only: a relay's filter is a courtesy, not a check.
+    /// </summary>
+    public bool RelayServesAStrangersInfoEvent { get; set; }
+
     /// <summary>When set, replies are encrypted to this key instead of the wallet's: the client cannot decrypt them.</summary>
     public bool EncryptWithWrongKey { get; set; }
 
@@ -54,6 +60,16 @@ public sealed class FakeRelayWallet : INostrClient
         {
             var info = new NostrEvent { Kind = NIP47.InfoEvent, Content = InfoMethods, CreatedAt = DateTimeOffset.UtcNow };
             info.SetTag(NIP47.EncryptionTag, NIP47.EncryptionSchemeNip44V2);
+            if (RelayServesAStrangersInfoEvent)
+            {
+                var stranger = NostrExtensions.ParseKey(Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)));
+                var forged = new NostrEvent { Kind = NIP47.InfoEvent, Content = "pay_invoice", CreatedAt = DateTimeOffset.UtcNow.AddHours(1) };
+                forged.SetTag(NIP47.EncryptionTag, "nip04");
+                forged.PublicKey = stranger.CreateXOnlyPubKey().ToHex();
+                forged.Id = forged.ComputeId();
+                forged.Signature = forged.ComputeSignature(stranger);
+                EventsReceived?.Invoke(this, (subscriptionId, new[] { forged }));
+            }
             EventsReceived?.Invoke(this, (subscriptionId, new[] { Sign(info) }));
             EoseReceived?.Invoke(this, subscriptionId);
         }
