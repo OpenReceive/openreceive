@@ -190,7 +190,8 @@ test("the shadow sheet stops a host's text styles at the shadow root", () => {
     rule.walkDecls((decl) => host.push(`${decl.prop}:${decl.value}`));
   });
   for (const declaration of [
-    "font-size:1rem",
+    // In pixels, as every length the build writes: 1rem is the PAGE's root font size.
+    "font-size:16px",
     "font-weight:400",
     "letter-spacing:normal",
     "text-transform:none",

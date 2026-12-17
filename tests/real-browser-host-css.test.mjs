@@ -9,7 +9,8 @@
 // its network step.
 //
 // Surfaces: the element (shadow DOM: a host reaches it only through inherited
-// properties, rem units, the tag itself and custom properties) and React's
+// properties, the tag itself and custom properties; not through the root font
+// size, since the stylesheet is in pixels) and React's
 // checkout (light DOM, styled by the scoped @openreceive/react/styles.css,
 // which every host rule can reach).
 
@@ -105,12 +106,29 @@ button { background: none; border: 0; padding: 0; cursor: pointer; color: inheri
  * a plain host sheet's `button` or `.btn` rules, and is held only to still
  * working under them. The element is held to looking the same under every
  * host: its shadow root is the boundary.
+ *
+ * The last two hosts change nothing but the page's root font size. Magento's
+ * Luma theme sets it to 62.5%, and `rem` is that size, inside a shadow root
+ * too: an element written in `rem` came out at 62.5% there. The stylesheet is
+ * written in pixels, so the element is drawn as on a bare page. React's
+ * checkout takes the page's text size for the text it does not size itself,
+ * as it takes a host's other text properties.
  */
 const HOSTS = [
   { name: "a Tailwind v4 host", css: tailwindHost, layered: true },
   { name: "a Bootstrap 5 host", css: bootstrapHost, layered: false },
   { name: "a WordPress block theme", css: () => WORDPRESS_THEME, layered: false },
   { name: "a site on a modern CSS reset", css: () => MODERN_RESET, layered: false },
+  {
+    name: "a theme whose root font size is 62.5% (Magento Luma)",
+    css: () => "html { font-size: 62.5%; }",
+    layered: false,
+  },
+  {
+    name: "a theme whose root font size is 20px",
+    css: () => "html { font-size: 20px; }",
+    layered: false,
+  },
 ];
 
 // ---------------------------------------------------------------- surfaces
