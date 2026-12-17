@@ -104,6 +104,13 @@ const requiredWorkflows = {
   // `rubygems` environment) as the gems' trusted publisher, so its checks
   // below are part of the trust boundary.
   "publish-gems.yml": ["does not match package.json version", "gem build", "gem push"],
+  // What the gems, PyPI, Composer and NuGet publishers call first: CI and
+  // Release Dry Run green on the commit, or nothing is published.
+  "require-green.yml": [
+    "for workflow in ci.yml release.yml; do",
+    '--commit "$GITHUB_SHA"',
+    "refusing to publish",
+  ],
   // The PyPI twin: trusted publishing through the `pypi` environment, the
   // same build the maintainer runs locally, one `uv publish`.
   "publish-pypi.yml": [
@@ -350,6 +357,72 @@ function checkContainerLanes(relativePath, workflow) {
 
 // The trusted-publisher contract: every job runs in the gated environment,
 // requests the OIDC token and nothing more, and only a v* tag can start it.
+const requireGreenWorkflow = "require-green.yml";
+const TAG_ONLY = "startsWith(github.ref, 'refs/tags/v')";
+
+// A publishing workflow's first job is the call to require-green.yml, and
+// every other job waits for it and runs for a v* tag only. Returns the
+// workflow without that job, for the registry's own contract below.
+function withoutGreenJob(relativePath, workflow) {
+  const { green, ...publishing } = workflow.jobs ?? {};
+  const permissions = green?.permissions ?? {};
+  expect(
+    green?.uses === `./.github/workflows/${requireGreenWorkflow}` &&
+      Object.keys(green).sort().join(",") === "permissions,uses" &&
+      permissions.actions === "read" &&
+      permissions.contents === "read" &&
+      Object.keys(permissions).length === 2,
+    `${relativePath}: the green job must be exactly the call to ${requireGreenWorkflow} with actions: read + contents: read`,
+  );
+  expect(
+    Object.keys(publishing).length > 0,
+    `${relativePath}: no publishing job beside the green job`,
+  );
+  for (const [jobName, job] of Object.entries(publishing)) {
+    expect(
+      job.needs === "green" || (Array.isArray(job.needs) && job.needs.includes("green")),
+      `${relativePath}: ${jobName} must need the green job, so nothing is published before CI and Release Dry Run passed`,
+    );
+    expect(
+      job.if === TAG_ONLY,
+      `${relativePath}: ${jobName} must run for v* tags only (if: ${TAG_ONLY})`,
+    );
+  }
+  return { ...workflow, jobs: publishing };
+}
+
+// The check itself: it reads run results and nothing else. No environment, no
+// secret, no checkout; one job whose token can read Actions and contents.
+function checkRequireGreenWorkflow(relativePath, workflow) {
+  const triggers = Object.keys(workflow.on ?? {}).sort();
+  expect(
+    triggers.join(",") === "workflow_call,workflow_dispatch",
+    `${relativePath}: triggers must be exactly workflow_call and manual dispatch`,
+  );
+  const jobs = Object.entries(workflow.jobs ?? {});
+  expect(jobs.length === 1, `${relativePath}: must have exactly one job`);
+  for (const [jobName, job] of jobs) {
+    const permissions = job.permissions ?? {};
+    expect(
+      permissions.actions === "read" &&
+        permissions.contents === "read" &&
+        Object.keys(permissions).length === 2,
+      `${relativePath}: ${jobName} permissions must be exactly actions: read + contents: read`,
+    );
+    expect(
+      job.environment === undefined && job.env === undefined,
+      `${relativePath}: ${jobName} must hold no environment and no job-wide env`,
+    );
+    const steps = job.steps ?? [];
+    expect(
+      steps.length === 1 &&
+        steps[0].uses === undefined &&
+        Object.keys(steps[0].env ?? {}).join(",") === "GH_TOKEN",
+      `${relativePath}: ${jobName} must be the one check step, with the workflow's own token and nothing else`,
+    );
+  }
+}
+
 function checkGemPublishWorkflow(relativePath, workflow) {
   const tags = workflow.on?.push?.tags;
   expect(
@@ -745,8 +818,11 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
       );
     }
   }
+  if (fileName === requireGreenWorkflow) {
+    checkRequireGreenWorkflow(relativePath, workflow);
+  }
   if (fileName === gemPublishWorkflow) {
-    checkGemPublishWorkflow(relativePath, workflow);
+    checkGemPublishWorkflow(relativePath, withoutGreenJob(relativePath, workflow));
   } else {
     expect(
       !text.includes(gemPushText),
@@ -754,7 +830,7 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
     );
   }
   if (fileName === composerPublishWorkflow) {
-    checkComposerPublishWorkflow(relativePath, workflow);
+    checkComposerPublishWorkflow(relativePath, withoutGreenJob(relativePath, workflow));
   } else {
     expect(
       !text.includes(composerPushText),
@@ -778,7 +854,7 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
     );
   }
   if (fileName === pypiPublishWorkflow) {
-    checkPypiPublishWorkflow(relativePath, workflow);
+    checkPypiPublishWorkflow(relativePath, withoutGreenJob(relativePath, workflow));
   } else {
     for (const pushText of pypiPushTexts) {
       expect(
@@ -789,7 +865,7 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
   }
 
   if (fileName === nugetPublishWorkflow) {
-    checkNugetPublishWorkflow(relativePath, workflow, text);
+    checkNugetPublishWorkflow(relativePath, withoutGreenJob(relativePath, workflow), text);
   } else {
     expect(
       !text.includes(nugetPushText),

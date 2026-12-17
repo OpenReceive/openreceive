@@ -340,9 +340,18 @@ Run from the repo root on a clean, current `master`.
    read the codes. The codes are the test wallet's receive-only code and the
    test swap account's; rotate them there with `gh secret set <NAME> --env
    live-wallet`. It makes about five small invoices that are never paid, which
-   is why it runs once per tag and not per push. Do not approve a publishing
-   run while it is red. To run it by hand: Actions, Live Wallet Gate, Run
-   workflow, on `master`.
+   is why it runs once per tag and not per push. To run it by hand: Actions,
+   Live Wallet Gate, Run workflow, on `master`.
+
+   No publishing workflow publishes from a commit on which `CI` or
+   `Release Dry Run` is red. `Publish Gems`, `Publish PyPI`,
+   `Publish Composer` and `Publish NuGet` each start with a `green` job
+   (`.github/workflows/require-green.yml`) that waits for both, up to an
+   hour, and fails if either failed; the environment's approval is asked for
+   only after it passes. `Publish npm` makes the same check as a step, after
+   its approval. If `green` fails, fix the cause, and re-run the failed jobs
+   of that publishing run once `CI` and `Release Dry Run` pass on the tag's
+   commit.
 
    Inspect all five protected publishing runs immediately. Submit their normal
    environment approvals only when publication is authorized and GitHub reports
@@ -858,6 +867,10 @@ the publisher already does. Do not weaken or skip release coverage.
   tag through npm Trusted Publishing, once `CI` and `Release Dry Run` passed on
   the same commit. The `npm` environment's required approval gates it. It is
   the only workflow allowed to run `npm-release.mjs publish`.
+- `.github/workflows/require-green.yml` is the first job of the gems, PyPI,
+  Composer and NuGet publishing workflows: it passes only when `CI` and
+  `Release Dry Run` passed on the same commit. It holds no environment and no
+  secret.
 - `.github/workflows/publish-gems.yml` publishes the gems on a `v*` tag through
   RubyGems Trusted Publishing. The `rubygems` environment's required approval
   gates it. It is the only workflow allowed to run `gem push`.

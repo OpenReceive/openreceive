@@ -28,7 +28,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # CI and Release Dry Run must have passed on this commit (require-green.yml).
+  # The environment's approval is asked for only after they have.
+  green:
+    uses: ./.github/workflows/require-green.yml
+    permissions:
+      actions: read
+      contents: read
   publish-nuget:
+    needs: green
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 20

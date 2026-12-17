@@ -72,6 +72,12 @@
   `release:stamp` checked the record's version and source only; it now also
   requires every step of today's gate in the record, and the source it
   compares includes the gate's own scripts and the protocol vectors.
+- **No registry is published to from a red commit.** Only the npm workflow
+  checked that CI and Release Dry Run had passed on the tag's commit; the
+  gems, PyPI, Composer and NuGet workflows published on approval alone. All
+  four now start with a job that waits for both and fails if either failed,
+  and the approval is asked for only after it passes. A manual run of the
+  gems or PyPI workflow off a tag is refused, as the other three already were.
 - **CI builds a new WordPress shop on every push.** The `wordpress / new-shop`
   job installs the plugin ZIP on a brand-new WordPress and saves a code from
   the strict test wallet, the wallet that refuses a malformed request. Until

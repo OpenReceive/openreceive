@@ -1,0 +1,59 @@
+name: Require Green Checks
+
+# The first job of the gems, PyPI, Composer and NuGet publishing workflows:
+# nothing is published from a commit unless CI and Release Dry Run both passed
+# on it. Release Dry Run runs the Live Wallet Gate, so a release whose engines
+# could not talk to a real wallet and a real swap service is not published
+# either. It waits while a run is still going, and fails when one has failed.
+#
+# publish-npm.yml makes the same check in a step of its own job. Until 0.6.12
+# the other four published on approval alone: a reviewer who approved early, or
+# without looking, published whatever the tag held.
+#
+# A manual run checks the commit it is started on and publishes nothing.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One group per calling workflow: four publishers call this at once for the same
+# tag, and a shared group would cancel all but one of them while they wait.
+concurrency:
+  group: require-green-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  require-green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Require green CI and Release Dry Run on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 120); do
+            pending=0
+            for workflow in ci.yml release.yml; do
+              runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --commit "$GITHUB_SHA" --limit 20 --json status,conclusion,url)"
+              if [ "$(jq '[.[] | select(.status == "completed" and .conclusion == "success")] | length' <<<"$runs")" -gt 0 ]; then
+                echo "$workflow passed: $(jq -r '[.[] | select(.conclusion == "success")][0].url' <<<"$runs")"
+              elif [ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" -gt 0 ]; then
+                pending=1
+              else
+                echo "$workflow has no passing run on $GITHUB_SHA; refusing to publish." >&2
+                jq -r '.[] | "  \(.status)/\(.conclusion) \(.url)"' <<<"$runs" >&2
+                exit 1
+              fi
+            done
+            [ "$pending" -eq 0 ] && exit 0
+            echo "waiting for CI and Release Dry Run on $GITHUB_SHA (check $attempt)"
+            sleep 30
+          done
+          echo "CI or Release Dry Run did not finish within an hour; re-run this job once they pass." >&2
+          exit 1
