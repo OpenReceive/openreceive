@@ -67,6 +67,23 @@ echo "== Building the plugin from this checkout and starting a brand-new WordPre
 docker compose -p "$project" "${files[@]}" up --build -d --wait
 
 version="$(node -p "require('./package.json').version")"
+
+# The image starts with the plugin's build folder, which still holds the demo
+# wallet and the engine's test doubles: the demo shop needs them. A merchant
+# gets the ZIP, which leaves them out. Replace the folder with the ZIP's
+# contents, so everything below runs on exactly what ships, and a production
+# file that reaches for a class the ZIP does not carry fails here.
+zip="$(docker exec "$container" sh -c 'ls /opt/demo/openreceive-wordpress-*.zip')" || fail "the image holds no plugin ZIP"
+[ "$(printf '%s\n' "$zip" | wc -l)" -eq 1 ] || fail "the image holds more than one plugin ZIP: $zip"
+wp plugin install "$zip" --force --activate >/dev/null || fail "the plugin ZIP did not install"
+plugin_dir="$(wp plugin path openreceive --dir)"
+for left_out in src/DemoWallet.php vendor-prefixed/openreceive/openreceive/src/Testing; do
+  if docker exec "$container" test -e "$plugin_dir/$left_out"; then
+    fail "the installed plugin still holds $left_out: it is not the ZIP's contents"
+  fi
+done
+echo "== Installed $(basename "$zip"), the ZIP a merchant gets"
+
 installed="$(wp plugin get openreceive --field=version)"
 [ "$installed" = "$version" ] || fail "the shop runs OpenReceive $installed, not this checkout's $version"
 echo "== OpenReceive $installed on WordPress $(wp core version), WooCommerce $(wp plugin get woocommerce --field=version), Easy Digital Downloads $(wp plugin get easy-digital-downloads --field=version)"
