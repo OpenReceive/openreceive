@@ -18,7 +18,7 @@ For a step-by-step setup, see the
 
 | Plugin | BTCPay Server | .NET | NNostr.Client |
 | --- | --- | --- | --- |
-| 0.4.13 | 2.4.4 or later (compiled against 2.4.4) | 10 | 0.0.55 |
+| 0.4.14 | 2.4.4 or later (compiled against 2.4.4, tested on 2.5.1) | 10 | 0.0.55 |
 
 The plugin identifier is `BTCPayServer.Plugins.OpenReceive`. The plugin is
 versioned and published separately from the npm and gem releases.

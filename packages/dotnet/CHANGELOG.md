@@ -1,7 +1,9 @@
 # BTCPay Server plugin changelog
 
-## Unreleased
+## 0.4.14 — 2026-12-17
 
+- Tested on BTCPay Server 2.5.1 with the plugin's full browser suite. The
+  plugin is still compiled against 2.4.4 and runs on 2.4.4 or later.
 - **Swaps work with a FixedFloat code from FixedFloat's own host (`ff.io`).**
   Every signed request to a swap provider now carries `Accept:
   application/json`. The plugin sent no `Accept` header, .NET's `HttpClient`

@@ -136,6 +136,11 @@
   job installs the plugin ZIP on a brand-new WordPress and saves a code from
   the strict test wallet, the wallet that refuses a malformed request. Until
   now that ran only on the release machine.
+- **BTCPay Server plugin 0.4.14.** The plugin keeps its own version and
+  changelog (`packages/dotnet/CHANGELOG.md`). 0.4.14 holds everything since
+  0.4.13 of 2026-10-01, the three .NET fixes above among them, and was run
+  through its full browser suite on BTCPay Server 2.5.1. It reaches the
+  BTCPay plugin directory through Plugin Builder, apart from this release.
 - **The new-shop test installs the ZIP itself.** It ran the plugin from the
   build folder. It now installs the built ZIP with `wp plugin install`, so a
   file the packaging leaves out, or one it should have left out, fails the
