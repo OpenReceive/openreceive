@@ -4,14 +4,18 @@
 //
 // Every engine's smoke against the wallet in NWC_URI, with an invoice made
 // and looked for through the production reconcile path, and then a brand-new
-// WordPress shop that saves the same code the way a merchant does
-// (wordpress-fresh-site.sh). Nothing here may skip: a missing NWC_URI or a
-// missing toolchain fails the gate. When all of it passes, the gate writes
-// .release/live-gate.json for this version and this source, and
-// `npm run release:stamp` refuses to date a release without it.
+// WordPress shop that saves a wallet code the way a merchant does
+// (wordpress-fresh-site.sh), twice: on the wallet in NWC_URI, and on the
+// strict test wallet (wordpress-strict-wallet.sh). Nothing here may skip: a
+// missing NWC_URI or a missing toolchain fails the gate. When all of it
+// passes, the gate writes .release/live-gate.json for this version and this
+// source, and `npm run release:stamp` refuses to date a release without it.
 //
-// The deterministic suites run against test wallets we wrote ourselves. This
-// is the run against a wallet we did not write.
+// The deterministic suites run against test wallets we wrote ourselves. The
+// NWC_URI steps are the run against a wallet we did not write. The strict
+// wallet step is the shop a real wallet cannot stand in for: a real wallet may
+// accept a malformed request (Rizful has read `"params":[]` as no params
+// since 2026-12-16), and the strict one refuses it.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -50,6 +54,12 @@ const steps = [
     "bash",
     ["tools/live-nwc-test/wordpress-fresh-site.sh"],
     /^Fresh WordPress site: a new shop saved the wallet code, passed the doctor and made an invoice\.$/m,
+  ],
+  [
+    "A new WordPress shop on the strict test wallet",
+    "bash",
+    ["tools/live-nwc-test/wordpress-strict-wallet.sh"],
+    /^Strict test wallet: the new shop's requests were accepted by a wallet that refuses a malformed one\.$/m,
   ],
 ];
 

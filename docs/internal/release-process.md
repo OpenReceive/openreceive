@@ -287,7 +287,7 @@ Run from the repo root on a clean, current `master`.
    gate on that exact commit. Then create the new tag and push:
 
    ```sh
-   npm run test:live:gate                       # needs NWC_URI and Docker; about 5 minutes
+   npm run test:live:gate                       # needs NWC_URI and Docker; about 10 minutes
    npm run release:stamp -- --version <x.y.z>   # must report 5 changelogs
    git add -A && git commit -m "release: v<x.y.z>"
    npm run test:ci
@@ -301,6 +301,16 @@ Run from the repo root on a clean, current `master`.
    looking for it through the production reconcile path, and then sets up a
    brand-new WordPress shop from this checkout's plugin ZIP and saves the same
    code the way a merchant does (`tools/live-nwc-test/wordpress-fresh-site.sh`).
+   It then sets up a second new shop against the strict test wallet
+   (`tools/live-nwc-test/wordpress-strict-wallet.sh`, also `npm run
+   test:live:wordpress:strict`): the testkit wallet service built from
+   `packages/dotnet`, which refuses a request a real wallet may let through.
+   Rizful has accepted the `"params":[]` of 0.6.8 through 0.6.10 since
+   2026-12-16, so the shop on the real wallet no longer fails on that defect;
+   the shop on the strict wallet does, at the save, after 8 seconds. That step
+   needs no wallet code. Each step has to print its proof line, the one it
+   prints only after the wallet answered; a step that exits 0 without it
+   fails the gate.
    Nothing in it may skip. It records the version and a hash of `packages/` in
    `.release/live-gate.json`, and `release:stamp` refuses to date a release
    without a record for this version and this source. Every other suite runs

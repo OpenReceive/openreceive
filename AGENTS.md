@@ -105,7 +105,9 @@ does not authorize submitting a Plugin Builder build or publishing the plugin;
 do either only when the user explicitly requests a BTCPay release.
 
 Before `npm run release:stamp`, run `npm run test:live:gate`: every engine's
-live smoke and a brand-new WordPress shop against the real wallet in `NWC_URI`.
+live smoke and a brand-new WordPress shop against the real wallet in `NWC_URI`,
+then a second new shop against the strict test wallet, which refuses a
+malformed request that a real wallet may accept.
 `release:stamp` refuses without its record for this version and this source.
 Do not pass `--skip-live-gate` to get a release out; it is for a wallet or
 relay that is down, with the reason written in the release notes.
