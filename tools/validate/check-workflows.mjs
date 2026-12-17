@@ -757,6 +757,13 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
       workflow.jobs?.["live-wallet"]?.uses === `./.github/workflows/${liveWalletWorkflow}`,
       `${relativePath}: releases must run the live wallet gate`,
     );
+    // A called workflow reads its environment's secrets only when the caller
+    // passes them. Without this line the gate's codes are empty strings and
+    // GitHub reports no error: v0.6.12's first release run failed that way.
+    expect(
+      workflow.jobs?.["live-wallet"]?.secrets === "inherit",
+      `${relativePath}: the live-wallet job must say "secrets: inherit", or the gate's codes reach it empty`,
+    );
   }
   if (fileName === "btcpay-compatibility.yml") {
     expect(
@@ -807,6 +814,15 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
 
   for (const forbidden of forbiddenText) {
     expect(!text.includes(forbidden), `${relativePath}: forbidden workflow text ${forbidden}`);
+  }
+  // `secrets: inherit` hands a called workflow every secret its caller can
+  // read. One job may say it: the release's call of the live wallet gate.
+  for (const [jobName, job] of Object.entries(jobs)) {
+    const mayInherit = fileName === "release.yml" && jobName === "live-wallet";
+    expect(
+      job.secrets === undefined || (mayInherit && job.secrets === "inherit"),
+      `${relativePath}: ${jobName} must not pass secrets to a called workflow (only release.yml's live-wallet job may, with "secrets: inherit")`,
+    );
   }
   if (fileName === liveWalletWorkflow) {
     checkLiveWalletWorkflow(relativePath, workflow);

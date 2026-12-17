@@ -337,7 +337,12 @@ Run from the repo root on a clean, current `master`.
    GitHub runner, with the wallet and swap codes held in the `live-wallet`
    environment. That environment admits `v*` tags and `master` only and has
    no reviewer, so the job starts with the tag and a pull request can never
-   read the codes. The codes are the test wallet's receive-only code and the
+   read the codes. `release.yml` calls the gate with `secrets: inherit`: a
+   called workflow reads its environment's secrets only when the caller passes
+   them, and reads empty strings, with no error from GitHub, when it does not
+   (the gate then fails at its first step with "NWC_URI is not set").
+   `npm run check:workflows` requires the line there and refuses it anywhere
+   else. The codes are the test wallet's receive-only code and the
    test swap account's; rotate them there with `gh secret set <NAME> --env
    live-wallet`. It makes about five small invoices that are never paid, which
    is why it runs once per tag and not per push. To run it by hand: Actions,

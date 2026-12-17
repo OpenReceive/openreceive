@@ -23,8 +23,13 @@ jobs:
   # Every engine against a real wallet and a real swap provider, and a new
   # WordPress shop: the checks the test wallet cannot stand in for. Its codes
   # come from the `live-wallet` environment that the called workflow names.
+  # `secrets: inherit` is what lets them through: a called workflow reads its
+  # environment's secrets only when the caller passes them, and reads an empty
+  # string, with no error, when it does not. This repository holds no
+  # repository-level secret, so nothing else travels with it.
   live-wallet:
     uses: ./.github/workflows/live-wallet.yml
+    secrets: inherit
 
   release-readiness:
     runs-on: ubuntu-latest

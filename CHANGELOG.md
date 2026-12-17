@@ -117,7 +117,11 @@
   or swap code. The codes are secrets of a `live-wallet` environment that only
   `master` and `v*` tags can reach, and `npm run check:workflows` refuses any
   other workflow that names them. A release tag whose gate is red is not
-  published.
+  published. The release run passes the environment's codes on with
+  `secrets: inherit`, which the same check requires on that one job and
+  refuses on every other: without it a called workflow reads them as empty
+  strings. This release's first tag run failed that way, before anything was
+  published, and the tag was moved to the commit that added the line.
 - **The gate takes only `pending` as proof, and the stamp checks every step.**
   A wallet step passed on any status word after "Initial payment status:",
   and the smokes print `scan_incomplete` and exit 0 when the walk through the
