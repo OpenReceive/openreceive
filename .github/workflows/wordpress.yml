@@ -36,3 +36,24 @@ jobs:
       - name: Stop disposable demo
         if: always()
         run: docker compose -p openreceive-wp-test -f examples/wordpress/compose.yml -f examples/wordpress/compose.testkit.yml down -v
+
+  # A brand-new shop: the plugin ZIP from this checkout on a WordPress with no
+  # wallet code anywhere saves one the way a merchant does, passes the doctor
+  # and makes an invoice. The wallet is the strict test wallet, started for
+  # this run; it refuses a request that NIP-47 does not allow. The job above
+  # runs on the demo wallet, which never opens a relay socket, so it cannot
+  # see a request the plugin gets wrong: 0.6.8 to 0.6.10 passed it while no
+  # shop could save a Rizful code, and each of them fails here at the save.
+  # The wallet and the shop meet on a public NWC relay, so this job needs the
+  # network. It needs no wallet code and no secret.
+  new-shop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NWC_URI: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm run test:live:wordpress:strict

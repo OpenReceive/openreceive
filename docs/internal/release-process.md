@@ -287,7 +287,7 @@ Run from the repo root on a clean, current `master`.
    gate on that exact commit. Then create the new tag and push:
 
    ```sh
-   npm run test:live:gate                       # needs NWC_URI and Docker; about 10 minutes
+   npm run test:live:gate                       # needs NWC_URI, LSC_URI_PRIMARY and Docker; about 10 minutes
    npm run release:stamp -- --version <x.y.z>   # must report 5 changelogs
    git add -A && git commit -m "release: v<x.y.z>"
    npm run test:ci
@@ -298,7 +298,14 @@ Run from the repo root on a clean, current `master`.
 
    `test:live:gate` runs every engine's live smoke against the wallet in
    `NWC_URI` (the environment or the root `.env`), each making an invoice and
-   looking for it through the production reconcile path, and then sets up a
+   looking for it through the production reconcile path. It then has every
+   engine ask the swap provider in `LSC_URI_PRIMARY` (and `LSC_URI_BACKUP`)
+   for its coin list and one price (`tools/live-nwc-test/swap-service.*`):
+   two read-only calls, never an order. Those steps may run a second time
+   after a failure, because they change nothing; a wallet step never does. On
+   its first run this check found that FixedFloat's own host answered the PHP
+   and .NET clients with 403, because they sent no `Accept` header and the
+   test swap provider had never asked for one. Then the gate sets up a
    brand-new WordPress shop from this checkout's plugin ZIP and saves the same
    code the way a merchant does (`tools/live-nwc-test/wordpress-fresh-site.sh`).
    It then sets up a second new shop against the strict test wallet
@@ -314,8 +321,8 @@ Run from the repo root on a clean, current `master`.
    Nothing in it may skip. It records the version and a hash of `packages/` in
    `.release/live-gate.json`, and `release:stamp` refuses to date a release
    without a record for this version and this source. Every other suite runs
-   against test wallets written in this repository; this is the one run
-   against a wallet that was not. 0.6.8 through 0.6.10 shipped a PHP client
+   against a test wallet and a test swap provider written in this repository;
+   this is the one run against services that were not. 0.6.8 through 0.6.10 shipped a PHP client
    that no Rizful wallet accepted, because the live smoke was optional and was
    not run. If the wallet or its relay is down, wait; stamping without the
    gate takes `--skip-live-gate "<the reason>"`, and the release notes then say
@@ -324,6 +331,18 @@ Run from the repo root on a clean, current `master`.
    The push starts seven workflows: `CI` on master, and `Release Dry Run`,
    `Publish npm`, `Publish Gems`, `Publish PyPI`, `Publish Composer` and
    `Publish NuGet` on the tag. If the tag does not match `package.json`, `Release Dry Run` fails first.
+
+   `Release Dry Run` includes the **Live Wallet Gate**
+   (`.github/workflows/live-wallet.yml`): `npm run test:live:gate` again, on a
+   GitHub runner, with the wallet and swap codes held in the `live-wallet`
+   environment. That environment admits `v*` tags and `master` only and has
+   no reviewer, so the job starts with the tag and a pull request can never
+   read the codes. The codes are the test wallet's receive-only code and the
+   test swap account's; rotate them there with `gh secret set <NAME> --env
+   live-wallet`. It makes about five small invoices that are never paid, which
+   is why it runs once per tag and not per push. Do not approve a publishing
+   run while it is red. To run it by hand: Actions, Live Wallet Gate, Run
+   workflow, on `master`.
 
    Inspect all five protected publishing runs immediately. Submit their normal
    environment approvals only when publication is authorized and GitHub reports

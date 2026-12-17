@@ -18,7 +18,12 @@ const requiredWorkflows = {
     "npm run check:wordpress",
     "npm run test:e2e:wordpress",
     "down -v",
+    // A brand-new shop saving a wallet code against the strict test wallet:
+    // the job that fails on the 0.6.8 to 0.6.10 plugin.
+    "npm run test:live:wordpress:strict",
   ],
+  // The one workflow that may hold a wallet or swap code (see liveWalletWorkflow).
+  "live-wallet.yml": ["npm ci", "npm run build:packages", "npm run test:live:gate"],
   "ci.yml": [
     "bash packages/dotnet/docker/test-unit.sh",
     "npm run test:e2e:btcpay:smoke",
@@ -52,6 +57,8 @@ const requiredWorkflows = {
     // The PHP engine (packages/php/openreceive): PHPUnit on 8.2 and 8.4 with
     // Postgres and MySQL service containers, plus the conformance harness.
     "tools/ci/php-tests.sh",
+    // Advisories against the packages the PHP ZIPs bundle.
+    "tools/ci/php-bundled-audit.sh",
   ],
   "conformance.yml": [
     "npm run validate",
@@ -172,8 +179,16 @@ const wordpressPublishWorkflow = "publish-wordpress.yml";
 const wordpressPublishEnvironment = "wordpress-org";
 const wordpressPushText = "wordpress-plugin.mjs publish";
 
-const forbiddenText = [
-  "pull_request_target",
+// The live wallet gate: the one workflow that may read a wallet code or a swap
+// code. They live in the `live-wallet` environment, which admits v* tags and
+// master only, so a pull request (a fork's or Dependabot's) can never read
+// them. Every other workflow runs on the test wallet and holds no code.
+const liveWalletWorkflow = "live-wallet.yml";
+const liveWalletEnvironment = "live-wallet";
+const liveCodeNames = ["NWC_URI", "LSC_URI_PRIMARY", "LSC_URI_BACKUP"];
+// Wallet and swap codes from a workflow expression or secret: forbidden
+// everywhere but liveWalletWorkflow.
+const liveCodeText = [
   "NWC_URI: $",
   "NWC_URI: ${{",
   "secrets.NWC_URI",
@@ -181,6 +196,10 @@ const forbiddenText = [
   "LSC_URI_BACKUP: $",
   "secrets.LSC_URI_PRIMARY",
   "secrets.LSC_URI_BACKUP",
+];
+
+const forbiddenText = [
+  "pull_request_target",
   "secrets.CLOUDFLARE_API_TOKEN",
   "secrets.DEPLOY_SSH_KEY",
   "secrets.WIREGUARD",
@@ -568,6 +587,49 @@ function checkWordpressPublishWorkflow(relativePath, workflow) {
   }
 }
 
+// The live wallet contract: the codes reach one step of one job, that job runs
+// in the environment that holds them, and nothing a pull request can start
+// runs this file. A push trigger would run it per commit, and each run makes
+// invoices on a real wallet.
+function checkLiveWalletWorkflow(relativePath, workflow) {
+  const triggers = Object.keys(workflow.on ?? {}).sort();
+  expect(
+    triggers.join(",") === "workflow_call,workflow_dispatch",
+    `${relativePath}: triggers must be exactly workflow_call (from release.yml) and manual dispatch`,
+  );
+  const jobs = workflow.jobs === undefined ? {} : workflow.jobs;
+  for (const [jobName, job] of Object.entries(jobs)) {
+    expect(
+      job.environment === liveWalletEnvironment,
+      `${relativePath}: ${jobName} must run in the ${liveWalletEnvironment} environment`,
+    );
+    const permissions = job.permissions === undefined ? {} : job.permissions;
+    expect(
+      permissions.contents === "read" && Object.keys(permissions).length === 1,
+      `${relativePath}: ${jobName} permissions must be exactly contents: read`,
+    );
+    expect(
+      job.env === undefined,
+      `${relativePath}: ${jobName} must not set job-wide env; the codes go to the gate step only`,
+    );
+    const gate = (job.steps ?? []).filter((step) => step.env !== undefined);
+    expect(
+      gate.length === 1 && gate[0].run === "npm run test:live:gate",
+      `${relativePath}: ${jobName} must pass the codes to the gate step and to no other step`,
+    );
+    for (const name of liveCodeNames) {
+      expect(
+        gate[0]?.env?.[name] === `\${{ secrets.${name} }}`,
+        `${relativePath}: ${jobName} must wire the ${name} environment secret`,
+      );
+    }
+    expect(
+      Object.keys(gate[0]?.env ?? {}).length === liveCodeNames.length,
+      `${relativePath}: ${jobName} gate step must receive the three codes and nothing else`,
+    );
+  }
+}
+
 /**
  * The one job that runs other Nodes on purpose: ci.yml's node-floor, which
  * builds on .nvmrc and then runs the packages on the oldest Nodes their
@@ -617,6 +679,10 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
       workflow.jobs?.["btcpay-compatibility"]?.uses ===
         "./.github/workflows/btcpay-compatibility.yml",
       `${relativePath}: releases must run the upstream BTCPay compatibility workflow`,
+    );
+    expect(
+      workflow.jobs?.["live-wallet"]?.uses === `./.github/workflows/${liveWalletWorkflow}`,
+      `${relativePath}: releases must run the live wallet gate`,
     );
   }
   if (fileName === "btcpay-compatibility.yml") {
@@ -668,6 +734,16 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
 
   for (const forbidden of forbiddenText) {
     expect(!text.includes(forbidden), `${relativePath}: forbidden workflow text ${forbidden}`);
+  }
+  if (fileName === liveWalletWorkflow) {
+    checkLiveWalletWorkflow(relativePath, workflow);
+  } else {
+    for (const forbidden of liveCodeText) {
+      expect(
+        !text.includes(forbidden),
+        `${relativePath}: forbidden workflow text ${forbidden} (only ${liveWalletWorkflow} may hold a wallet or swap code)`,
+      );
+    }
   }
   if (fileName === gemPublishWorkflow) {
     checkGemPublishWorkflow(relativePath, workflow);

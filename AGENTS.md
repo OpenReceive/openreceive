@@ -105,9 +105,13 @@ does not authorize submitting a Plugin Builder build or publishing the plugin;
 do either only when the user explicitly requests a BTCPay release.
 
 Before `npm run release:stamp`, run `npm run test:live:gate`: every engine's
-live smoke and a brand-new WordPress shop against the real wallet in `NWC_URI`,
-then a second new shop against the strict test wallet, which refuses a
-malformed request that a real wallet may accept.
+live smoke against the real wallet in `NWC_URI`, every engine's read-only call
+to the real swap provider in `LSC_URI_PRIMARY` (the coin list and one price,
+never an order), a brand-new WordPress shop on the real wallet, then a second
+new shop against the strict test wallet, which refuses a malformed request
+that a real wallet may accept. The **Live Wallet Gate** workflow runs the same
+command on every release tag, with the codes from the `live-wallet`
+environment; no other workflow may hold a wallet or swap code.
 `release:stamp` refuses without its record for this version and this source.
 Do not pass `--skip-live-gate` to get a release out; it is for a wallet or
 relay that is down, with the reason written in the release notes.
@@ -173,7 +177,13 @@ the trials use (`OpenReceive.TestkitNwc`) answer a request whose `params` is not
 with `INVALID_REQUEST` under `result_type: "error"`, before any method runs. Never loosen one of
 them to make a test pass: a wallet that answered whatever it was sent is how `"params":[]`
 shipped in the PHP engine from 0.6.8 through 0.6.10. A change to what an engine puts on the wire
-gets a test that reads the request as the wallet decrypts it. Ruby is a second settlement engine and must match the shared money, settlement,
+gets a test that reads the request as the wallet decrypts it.
+
+The test swap provider (`OpenReceive.FakeLsc`) follows the same rule: it turns away a request
+with no `Accept` header with a 403 HTML page, as FixedFloat's own host does. The PHP and .NET
+clients sent none until 0.6.12, and no test saw it, because the provider answered anyway.
+
+Ruby is a second settlement engine and must match the shared money, settlement,
 swap-data, and HTTP vectors:
 
 ```sh

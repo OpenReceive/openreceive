@@ -20,6 +20,12 @@ jobs:
   btcpay-compatibility:
     uses: ./.github/workflows/btcpay-compatibility.yml
 
+  # Every engine against a real wallet and a real swap provider, and a new
+  # WordPress shop: the checks the test wallet cannot stand in for. Its codes
+  # come from the `live-wallet` environment that the called workflow names.
+  live-wallet:
+    uses: ./.github/workflows/live-wallet.yml
+
   release-readiness:
     runs-on: ubuntu-latest
     timeout-minutes: 20

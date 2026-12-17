@@ -742,3 +742,18 @@ jobs:
       # (for every package with phpstan.neon), then the conformance harness —
       # one entrypoint, shared with `npm run test:php`.
       - run: ./tools/ci/php-tests.sh
+
+  # The ZIPs that bundle the PHP engine ship what their lockfiles pin, and a
+  # merchant cannot update what is inside a ZIP. An advisory against a bundled
+  # package fails here, the way the example lockfiles' audits do.
+  php-bundled-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: composer:v2
+      - run: ./tools/ci/php-bundled-audit.sh
