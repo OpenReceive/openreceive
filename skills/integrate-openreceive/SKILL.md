@@ -27,6 +27,10 @@ Optional swaps let customers pay with USDT, USDC, SOL, and ETH. A configured
 swap provider converts these payments to BTC over Lightning in the merchant's
 connected wallet; asset and network availability depends on the provider.
 
+Website: [openreceive.org](https://openreceive.org/) lists every supported
+framework and platform, and [openreceive.org/guides](https://openreceive.org/guides)
+has these guides as web pages for the person you are helping.
+
 ## Pick the stack, then follow its directions
 
 1. Identify the server stack of the application you are in.
