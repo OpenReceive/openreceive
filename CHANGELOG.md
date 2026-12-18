@@ -13,6 +13,16 @@
   beside the slash and the money amount stays with its currency code. A
   browser without `text-wrap: balance` (before Chrome 114, Firefox 121 and
   Safari 17.5) draws it as before.
+- **FOSSBilling's extension directory accepts the module ZIP again.** The
+  directory now takes only manifest version 1 and refuses any other key, so
+  `openreceive-fossbilling-module-<version>.zip` carries its `manifest.json`
+  in that form. FOSSBilling 0.8 does not read it in full: after an install
+  from the directory, its Extensions page shows "by Array" and no icon.
+  `openreceive-fossbilling-<version>.zip`, the ZIP installed by hand, keeps
+  the form 0.8 reads and shows both. Both state FOSSBilling 0.8.0 up to, not
+  including, 0.9: the module does not load on 0.9's unreleased code, which
+  renames the core classes modules use. The release build fails if the directory
+  would refuse the manifest or the ZIP's size.
 
 ### Release notes
 
