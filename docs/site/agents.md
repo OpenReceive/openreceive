@@ -34,6 +34,7 @@ repository is the workspace.
 **No installer?** Copy the agent directions for your stack and paste them into
 your agent: [Node (Express)](https://openreceive.org/agent-directions/node/full.md) ·
 [Fastify](https://openreceive.org/agent-directions/fastify/full.md) ·
+[Hono](https://openreceive.org/agent-directions/hono/full.md) ·
 [Next.js](https://openreceive.org/agent-directions/next/full.md) ·
 [NestJS](https://openreceive.org/agent-directions/nestjs/full.md) ·
 [Rails](https://openreceive.org/agent-directions/rails/full.md) ·

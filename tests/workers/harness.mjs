@@ -173,11 +173,24 @@ export async function startWorker({ workerDir, vars, ca, scratch }) {
       .join(""),
   );
   const port = await freePort();
+  // Its own devtools port too: two Workers under test at once (node --test
+  // runs the files in parallel) would otherwise both bind the default.
+  const inspectorPort = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const output = [];
   const worker = spawn(
     wrangler,
-    ["dev", "--ip", "127.0.0.1", "--port", String(port), "--env-file", varsFile],
+    [
+      "dev",
+      "--ip",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--inspector-port",
+      String(inspectorPort),
+      "--env-file",
+      varsFile,
+    ],
     {
       cwd: workerDir,
       env: {

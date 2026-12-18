@@ -1,0 +1,8 @@
+// The Hono Worker under test in tests/workers/hono.test.mjs: @openreceive/hono's
+// per-request form on Cloudflare Workers, with Node compatibility for pg.
+{
+  "name": "openreceive-workers-hono-test",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"]
+}

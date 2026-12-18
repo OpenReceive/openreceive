@@ -10,6 +10,7 @@ export const OPENRECEIVE_PUBLIC_PACKAGE_NAMES = [
   "@openreceive/elements",
   "@openreceive/express",
   "@openreceive/fastify",
+  "@openreceive/hono",
   "@openreceive/http",
   "@openreceive/medusa",
   "@openreceive/next",

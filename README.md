@@ -56,6 +56,7 @@ Each stack has an integration page and a quickstart on openreceive.org:
 | [nopCommerce](https://openreceive.org/integrations/nopcommerce) | [nopCommerce quickstart](https://openreceive.org/guides/quickstart-nopcommerce) |
 | [Express (Node.js)](https://openreceive.org/integrations/express) | [Express quickstart](https://openreceive.org/guides/quickstart-node) |
 | [Fastify](https://openreceive.org/integrations/fastify) | [Fastify quickstart](https://openreceive.org/guides/quickstart-fastify) |
+| [Hono](https://openreceive.org/integrations/hono) | [Hono quickstart](https://openreceive.org/guides/quickstart-hono) |
 | [Next.js](https://openreceive.org/integrations/nextjs) | [Next.js quickstart](https://openreceive.org/guides/quickstart-next) |
 | [Nuxt](https://openreceive.org/integrations/nuxt) | [Nuxt quickstart](https://openreceive.org/guides/quickstart-nuxt) |
 | [NestJS](https://openreceive.org/integrations/nestjs) | [NestJS quickstart](https://openreceive.org/guides/quickstart-nestjs) |
@@ -88,7 +89,7 @@ Building on a platform? See [Vercel](https://openreceive.org/platforms/vercel),
 npm install @openreceive/express @openreceive/react
 ```
 
-Swap `@openreceive/express` for `@openreceive/fastify` or `@openreceive/next`,
+Swap `@openreceive/express` for `@openreceive/fastify`, `@openreceive/hono` or `@openreceive/next`,
 and `@openreceive/react` for `@openreceive/vue`, `@openreceive/svelte`,
 `@openreceive/angular`, or `@openreceive/elements` (framework-free custom
 element). On Rails:
@@ -136,7 +137,7 @@ talks to a different side of your app, and each has an obvious home:
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------ |
 | **Wallet client**            | [`createOpenReceive()`][api-createopenreceive]                                                                                  | **your wallet** — mints invoices, reads settlement, holds the NWC code | server-only, one per process                     |
 | **Host**                     | [`createHost()`][api-createopenreceivehost]                                                                                     | **your database** — your hooks, plus the `openreceive_payments` table  | server-only, next to your models                 |
-| **HTTP routes**              | [`openReceiveExpress()`][api-express] (or [Fastify][api-fastify] / [Next][api-next] / [Rails](docs/guides/quickstart-rails.md)) | **the browser** — the endpoints the checkout UI calls                  | mounted on your app by default at `/openreceive` |
+| **HTTP routes**              | [`openReceiveExpress()`][api-express] (or [Fastify][api-fastify] / [Hono][api-hono] / [Next][api-next] / [Rails](docs/guides/quickstart-rails.md)) | **the browser** — the endpoints the checkout UI calls                  | mounted on your app by default at `/openreceive` |
 | **Checkout UI** _(optional)_ | [`@openreceive/react`][api-browser] (or vue/svelte/angular/elements)                                                            | **the HTTP routes above** — creates the checkout, polls until paid     | your browser bundle                              |
 
 Only that last row is genuinely optional. Take the drop-in components, build
@@ -344,6 +345,7 @@ Start with the [developer guides](docs/guides/README.md). Also on openreceive.or
 [api-errors]: docs/guides/api-reference.md#errors
 [api-express]: docs/guides/api-reference.md#openreceiveexpress
 [api-fastify]: docs/guides/api-reference.md#openreceivefastify
+[api-hono]: docs/guides/api-reference.md#openreceivehono
 [api-next]: docs/guides/api-reference.md#openreceivenexthandlers
 [api-notifworker]: docs/guides/api-reference.md#startnotificationworker
 [api-onpaid]: docs/guides/api-reference.md#onpaid

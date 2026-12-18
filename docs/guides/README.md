@@ -14,6 +14,7 @@ optional. The provider decides which assets and networks are available.
 1. [Express quickstart (Node)](quickstart-node.md)
    - [Bitcoin checkout on Replit](replit.md): the same Express setup, built by Replit Agent and published on Replit
 2. [Fastify quickstart](quickstart-fastify.md)
+   - [Hono quickstart](quickstart-hono.md): the `@openreceive/hono` middleware, on Node, Bun, Deno or Cloudflare Workers
 3. [Next.js quickstart](quickstart-next.md)
    - [Bitcoin checkout on Vercel and v0](vercel.md): the same Next.js setup, hosted on Vercel or built by v0
    - [Bitcoin checkout on Vercel Functions](vercel-functions.md): a site on Vercel with no framework, static pages and functions in `api/`
@@ -103,6 +104,7 @@ Each one holds the rules to follow before any code (Step 0) and the full
 matching quickstart, and works pasted into an editor with no network access:
 [Express](https://openreceive.org/agent-directions/node/full.md),
 [Fastify](https://openreceive.org/agent-directions/fastify/full.md),
+[Hono](https://openreceive.org/agent-directions/hono/full.md),
 [Next.js](https://openreceive.org/agent-directions/next/full.md),
 [NestJS](https://openreceive.org/agent-directions/nestjs/full.md),
 [SvelteKit](https://openreceive.org/agent-directions/sveltekit/full.md),

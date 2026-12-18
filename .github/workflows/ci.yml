@@ -159,8 +159,10 @@ jobs:
       NWC_URI: ""
       # Lovable's TanStack Start apps run on Cloudflare Workers: this lane runs a
       # Worker under workerd against a wallet on a local relay and PostgreSQL
-      # behind PgBouncer in transaction mode. It also runs the Vercel Functions
-      # recipe's own code the way a Vercel deployment routes and invokes it.
+      # behind PgBouncer in transaction mode, and the same with a Hono app on
+      # @openreceive/hono's per-request form, plus examples/hono-starter on Node.
+      # It also runs the Vercel Functions recipe's own code the way a Vercel
+      # deployment routes and invokes it.
       OPENRECEIVE_TEST_POOLER_URL: postgresql://openreceive:openreceive@127.0.0.1:56432/openreceive_test
       OPENRECEIVE_TEST_RELAY_URL: ws://127.0.0.1:57777
     steps:

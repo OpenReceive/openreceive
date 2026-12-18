@@ -272,6 +272,7 @@ function validateStorageFreeTree() {
     "examples/express-postgres-starter/package.json",
     "examples/nestjs-starter/package.json",
     "examples/nuxt-starter/package.json",
+    "examples/hono-starter/package.json",
     "examples/vercel-functions-starter/package.json",
   ]);
   const manifests = ["packages", "examples"]

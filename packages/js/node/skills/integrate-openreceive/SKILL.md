@@ -2,7 +2,7 @@
 name: integrate-openreceive
 description: >
   Integrate OpenReceive Bitcoin Lightning checkout and optional USDT, USDC,
-  SOL, and ETH swaps. Use for Node.js, Express, Fastify, Next.js, NestJS,
+  SOL, and ETH swaps. Use for Node.js, Express, Fastify, Hono, Next.js, NestJS,
   SvelteKit, Nuxt, Astro, React Router, TanStack Start, Rails,
   Python, Django, FastAPI, Flask, Laravel, Symfony, plain PHP, ASP.NET Core, WordPress/WooCommerce,
   Easy Digital Downloads,
@@ -38,6 +38,8 @@ has these guides as web pages for the person you are helping.
    no network access:
    - Node, Express: [references/node.md](references/node.md)
    - Node, Fastify: [references/fastify.md](references/fastify.md)
+   - Hono, on Node, Bun, Deno or Cloudflare Workers:
+     [references/hono.md](references/hono.md)
    - Node, Next.js App Router: [references/next.md](references/next.md)
    - Node, NestJS (Express platform): [references/nestjs.md](references/nestjs.md)
    - Node, SvelteKit (adapter-node): [references/sveltekit.md](references/sveltekit.md)

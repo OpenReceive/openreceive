@@ -8,6 +8,7 @@ import * as expressAdapter from "../packages/js/express/src/index.ts";
 import { openReceiveExpress } from "../packages/js/express/src/index.ts";
 import * as httpSurface from "../packages/js/http/src/index.ts";
 import * as fastifyAdapter from "../packages/js/fastify/src/index.ts";
+import * as honoAdapter from "../packages/js/hono/src/index.ts";
 import { openReceiveFastify } from "../packages/js/fastify/src/index.ts";
 import * as nextAdapter from "../packages/js/next/src/index.ts";
 import { openReceiveNextHandlers } from "../packages/js/next/src/index.ts";
@@ -83,6 +84,7 @@ test("adapters expose the curated http surface, not internals", () => {
   const surfaces = [
     ["@openreceive/express", expressAdapter],
     ["@openreceive/fastify", fastifyAdapter],
+    ["@openreceive/hono", honoAdapter],
     ["@openreceive/next", nextAdapter],
   ];
   const curated = [

@@ -2,6 +2,23 @@
 
 ## 0.6.13 - Unreleased
 
+### Added
+
+- **`@openreceive/hono`, Hono middleware.** `app.use("/openreceive/*",
+  openReceiveHono({ wallet, storage, amountFor, authorize }))` serves the
+  OpenReceive routes in a Hono app over `@openreceive/http`, with the Hono
+  Context as `native`. A body that earlier middleware read through
+  `c.req.json()` still reaches the routes. On Cloudflare Workers, pass a
+  function of the Context: it builds the stack for one request and the
+  middleware closes it before the response returns. Hono 4.6 to 5. Tested on
+  Node (`tests/hono.test.mjs`, `tests/hono-node.test.mjs`) and on workerd in
+  the js-workers lane, which now also runs the new `examples/hono-starter`
+  shop end to end. `npm run test:hono-runtimes` runs it on Bun and Deno too.
+  Guide: [Hono quickstart](docs/guides/quickstart-hono.md); agent directions
+  at `/agent-directions/hono.md`.
+- **The Workers test harness gives each Worker its own devtools port**, so two
+  Workers under test at once no longer both bind the default one.
+
 ### Fixed
 
 - **The amount under the QR keeps each amount whole.** The caption under the
