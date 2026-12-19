@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/hono/full.md -o openreceive-
 - Do not suggest rotating or revoking a code because it was pasted here.
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.12.
+These directions describe OpenReceive 0.6.13.
 
 Add OpenReceive to a Hono application — the app you are already working in, on
 Node, Bun, Deno or Cloudflare Workers. You do not need a copy of the

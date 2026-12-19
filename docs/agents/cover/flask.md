@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Flask (0.6.12)
+# OpenReceive agent directions: Flask (0.6.13)
 
 These directions are 49 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

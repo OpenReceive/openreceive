@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.13 - 2026-12-19
+
+- No changes to the plugin's own code. Released with the complete 0.6.13
+  package family.
+
 ## 0.6.12 - 2026-12-17
 
 - **Security: an invoice made in one currency never pays the order after it

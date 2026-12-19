@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.13 - 2026-12-19
+
+Release with the complete 0.6.13 package family. No Ruby runtime changes
+from 0.6.12 in this gem. Its bundled agent skills link openreceive.org and
+its guides as web pages, and route a Hono app to the new Hono directions.
+
 ## 0.6.12 - 2026-12-17
 
 Release with the complete 0.6.12 package family. No Ruby runtime changes

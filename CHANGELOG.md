@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.13 - Unreleased
+## 0.6.13 - 2026-12-19
 
 ### Added
 
@@ -18,6 +18,12 @@
   at `/agent-directions/hono.md`.
 - **The Workers test harness gives each Worker its own devtools port**, so two
   Workers under test at once no longer both bind the default one.
+- **Both agent skills link openreceive.org.** `integrate-openreceive` and
+  `debug-openreceive-payment` name the site, where every supported framework
+  and platform is listed, and its guides as web pages for the person the
+  agent is helping, near the top. The skills shipped in `openreceive` (npm),
+  the `openreceive` gem, the PyPI package and the PHP engine carry the same
+  text.
 
 ### Fixed
 

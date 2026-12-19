@@ -1,3 +1,7 @@
+# 0.6.13
+
+- The amount under the QR code keeps each amount whole. An order priced in money, such as "19,174 sats / $12.00 USD", left "USD" alone on a second line; the line now breaks beside the slash.
+
 # 0.6.12
 
 - After a payment, "Payment received" stays for two seconds and the customer then goes on to Shopware's own page for a finished order. Before, the pay page loaded again.

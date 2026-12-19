@@ -19,7 +19,7 @@ use OpenReceive\Storage\SqlPaymentRepository;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.12';
+    public const VERSION = '0.6.13';
 
     /** The module's name: its folder is modules/openreceive. */
     public const MODULE = 'openreceive';
