@@ -15,6 +15,13 @@
   renames the core classes modules use. The release build fails if the directory
   would refuse the manifest or the ZIP's size.
 
+### Release notes
+
+- **Two advisories cleared in development lockfiles.** `action_text-trix`, the
+  rich text editor that comes with Rails, goes to 2.1.21 in the root, Rails
+  example and Rails trial fixture `Gemfile.lock` (2.1.19 and below allow stored
+  XSS). It does not ship inside a package: Bundler resolves it for each app.
+
 ## 0.6.13 - 2026-12-19
 
 ### Added
