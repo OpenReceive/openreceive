@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (PrestaShop)
 
 ```sh
-# READ THIS FIRST: this file is 26 KB and a summary drops required steps. Save it whole, then read it:
+# READ THIS FIRST: this file is 27 KB and a summary drops required steps. Save it whole, then read it:
 curl -fsSL https://openreceive.org/agent-directions/prestashop/full.md -o openreceive-directions.md
 # A web fetch gives a summary and a shell cuts long output: read openreceive-directions.md in parts; delete it at the end.
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -456,6 +456,10 @@ A customer who leaves can come back from **Order history** in their account,
 or a guest from **Guest order tracking**: the order's page shows the
 checkout again while the order awaits its payment, with the same Lightning
 invoice while it is still valid.
+
+In a shop with PrestaShop's backorder status turned on, an order with a
+product out of stock waits in "On backorder (not paid)" and is paid the same
+way. Once paid, it goes through "Payment accepted" to "On backorder (paid)".
 
 An unpaid order stays in "Awaiting Bitcoin payment" until you cancel it, as
 with any other payment that never came. If you cancel an order and its

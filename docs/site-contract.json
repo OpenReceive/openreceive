@@ -876,7 +876,7 @@
       "slug": "quickstart-prestashop",
       "title": "PrestaShop Quickstart",
       "category": "quickstart",
-      "bytes": 11849
+      "bytes": 12076
     },
     {
       "path": "/guides/quickstart-hikashop",
@@ -1016,7 +1016,7 @@
       "slug": "agent-directions-prestashop",
       "title": "Agent directions (PrestaShop)",
       "category": "agent-directions",
-      "bytes": 26432
+      "bytes": 26659
     },
     {
       "path": "/guides/agent-directions-hikashop",
@@ -1520,7 +1520,7 @@
       "kind": "agent-directions-payload",
       "stack": "prestashop",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 26432,
+      "bytes": 26659,
       "copy_button": true,
       "self_contained": true
     },

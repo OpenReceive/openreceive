@@ -299,6 +299,19 @@ final class Runtime
     }
 
     /**
+     * The states an order of this module waits for its payment in: the
+     * module's own, and PrestaShop's "On backorder (not paid)". A shop that
+     * turns on PrestaShop's backorder status has validateOrder move an order
+     * there right away when a product is out of stock and still sold.
+     *
+     * @return list<int>
+     */
+    public static function payableStates(): array
+    {
+        return array_values(array_unique(array_filter([self::awaitingState(), (int) \Configuration::get('PS_OS_OUTOFSTOCK_UNPAID')])));
+    }
+
+    /**
      * The module's own order state: not paid, not logable, no email, so the
      * order counts as a sale only once PrestaShop's own "Payment accepted"
      * replaces it. Kept on uninstall, since orders refer to it.

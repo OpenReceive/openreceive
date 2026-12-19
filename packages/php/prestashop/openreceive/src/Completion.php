@@ -41,34 +41,46 @@ final class Completion
             if ($settled === []) {
                 return;
             }
-            $awaiting = Runtime::awaitingState();
+            $payable = Runtime::payableStates();
             $paid = (int) \Configuration::get('PS_OS_PAYMENT');
+            $paidBackorder = (int) \Configuration::get('PS_OS_OUTOFSTOCK_PAID');
             foreach (Host::group($order) as $row) {
-                if ((int) $row['current_state'] !== $awaiting) {
-                    if ((int) $row['current_state'] !== $paid) {
+                $state = (int) $row['current_state'];
+                if (!in_array($state, $payable, true)) {
+                    if ($state !== $paid && $state !== $paidBackorder) {
                         (new Logger())->warning('Order ' . $order->reference . ' (id ' . $row['id_order'] . ') was paid, payment ' . $settled[0]['payment_hash'] . ', but someone moved it out of "' . Runtime::AWAITING_NAME . '" first. OpenReceive left its state as it is; the payment is recorded on the order.');
                     }
                     continue;
                 }
-                $member = new \Order((int) $row['id_order']);
-                $history = new \OrderHistory();
-                $history->id_order = (int) $member->id;
-                $history->changeIdOrderState($paid, $member, true);
-                $history->addWithemail(true);
+                self::moveTo((int) $row['id_order'], $paid);
+                // As PrestaShop does for an order paid at checkout: accepted, then on backorder.
+                if ($state === (int) \Configuration::get('PS_OS_OUTOFSTOCK_UNPAID') && $paidBackorder > 0) {
+                    self::moveTo((int) $row['id_order'], $paidBackorder);
+                }
             }
         } finally {
             $connection->query('SELECT RELEASE_LOCK(?) AS released', [$lock]);
         }
     }
 
+    /** One state change, as PrestaShop's own payment modules make it: its history, the invoice, the email and the hooks. */
+    private static function moveTo(int $orderId, int $state): void
+    {
+        $order = new \Order($orderId);
+        $history = new \OrderHistory();
+        $history->id_order = (int) $order->id;
+        $history->changeIdOrderState($state, $order, true);
+        $history->addWithemail(true);
+    }
+
     /** Completes the orders whose payment settled but that still await it. */
     public static function repair(): void
     {
-        $awaiting = Runtime::awaitingState();
-        if ($awaiting === 0) {
+        $payable = Runtime::payableStates();
+        if ($payable === []) {
             return;
         }
-        foreach (self::pending(Runtime::connection(), _DB_PREFIX_, $awaiting) as $reference) {
+        foreach (self::pending(Runtime::connection(), _DB_PREFIX_, $payable) as $reference) {
             try {
                 self::complete((int) $reference);
             } catch (\Throwable $error) {
@@ -80,20 +92,21 @@ final class Completion
 
     /**
      * The references (first order ids) with a settled payment while an order
-     * of their cart still waits in the module's state. The order id and the
-     * reference compare as numbers, so the two tables' collations never meet.
+     * of their cart still waits for it. The order id and the reference
+     * compare as numbers, so the two tables' collations never meet.
      *
+     * @param non-empty-list<int> $payableStates
      * @return list<string>
      */
-    public static function pending(DatabaseConnection $db, string $prefix, int $awaitingState): array
+    public static function pending(DatabaseConnection $db, string $prefix, array $payableStates): array
     {
         $rows = $db->query(
             'SELECT DISTINCT p.reference FROM ' . $prefix . PaymentsSchema::DEFAULT_TABLE . ' p'
             . ' INNER JOIN ' . $prefix . 'orders first ON first.id_order = p.reference'
             . ' INNER JOIN ' . $prefix . 'orders o ON o.reference = first.reference AND o.id_cart = first.id_cart'
-            . ' WHERE p.status = ? AND o.current_state = ? AND o.module = ?'
+            . ' WHERE p.status = ? AND o.module = ? AND o.current_state IN (' . implode(', ', array_fill(0, count($payableStates), '?')) . ')'
             . ' ORDER BY p.reference LIMIT ' . self::REPAIR_BATCH,
-            ['settled', $awaitingState, Runtime::MODULE],
+            ['settled', Runtime::MODULE, ...$payableStates],
         );
         return array_map(static fn (array $row): string => (string) $row['reference'], $rows);
     }
