@@ -87,6 +87,10 @@ const GENERATED_REFERENCES = [
     source: "docs/agents/fastify.md",
     target: "skills/integrate-openreceive/references/fastify.md",
   },
+  {
+    source: "docs/agents/hono.md",
+    target: "skills/integrate-openreceive/references/hono.md",
+  },
   { source: "docs/agents/next.md", target: "skills/integrate-openreceive/references/next.md" },
   {
     source: "docs/agents/nestjs.md",

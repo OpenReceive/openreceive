@@ -43,6 +43,8 @@ const importChecks = {
     "typeof mod.openReceiveExpress === 'function' && typeof mod.createStack === 'function' && typeof mod.HttpError === 'function' && mod.createSqlPayments === undefined && mod.maybeReconcilePayments === undefined",
   "@openreceive/fastify":
     "typeof mod.openReceiveFastify === 'function' && typeof mod.createStack === 'function' && typeof mod.HttpError === 'function' && mod.createSqlPayments === undefined && mod.maybeReconcilePayments === undefined",
+  "@openreceive/hono":
+    "typeof mod.openReceiveHono === 'function' && typeof mod.sendHostRouteError === 'function' && typeof mod.createStack === 'function' && typeof mod.HttpError === 'function' && mod.createSqlPayments === undefined && mod.maybeReconcilePayments === undefined",
   "@openreceive/http":
     "typeof mod.createHttpHandler === 'function' && typeof mod.HttpError === 'function'",
   "@openreceive/medusa":

@@ -12,7 +12,7 @@
 // composing your own host.
 // tools/validate/check-public-api.mjs pins this surface.
 //
-// @openreceive/express, @openreceive/fastify and @openreceive/next each are
+// @openreceive/express, @openreceive/fastify, @openreceive/hono and @openreceive/next each are
 // `export * from "@openreceive/http/adapter-surface"` — one list in one place
 // instead of three identical copies that drift apart.
 export type {

@@ -1,0 +1,20 @@
+{
+  "name": "openreceive-hono-starter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file=.env --watch src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@openreceive/elements": "^0.6.12",
+    "@openreceive/hono": "^0.6.12",
+    "@openreceive/http": "^0.6.12",
+    "hono": "^5.0.3",
+    "pg": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

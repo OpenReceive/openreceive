@@ -646,6 +646,60 @@
       ]
     }
   },
+  "@openreceive/hono": {
+    ".": {
+      "values": [
+        "createHttpHandler",
+        "createStack",
+        "hostError",
+        "HostError",
+        "HttpError",
+        "isServiceErrorShape",
+        "mapHostRouteError",
+        "openReceiveHono",
+        "sendHostRouteError",
+        "startNotificationWorker"
+      ],
+      "types": [
+        "Authorize",
+        "AuthorizeAction",
+        "AuthorizeContext",
+        "AuthorizeResource",
+        "Checkout",
+        "CheckoutCreatedHook",
+        "CheckoutCreatedInput",
+        "CreateCheckoutAmount",
+        "CreateHttpHandlerOptions",
+        "CreateStackOptions",
+        "HonoFactorySettings",
+        "HonoMiddleware",
+        "HonoOptions",
+        "HonoOptionsFactory",
+        "HonoRequestOptions",
+        "HonoStackOptions",
+        "Host",
+        "HttpHandler",
+        "IpRateLimitConfig",
+        "NotificationWorker",
+        "OpenReceive",
+        "PaymentCheck",
+        "PaymentRepository",
+        "PaymentSettlement",
+        "PaymentSettlementHook",
+        "RateLimit",
+        "ResolveCheckoutContext",
+        "ResolveCheckoutHook",
+        "ResolvedHostCheckout",
+        "ServiceErrorShape",
+        "SettlementEvent",
+        "SettlementEventHook",
+        "Stack",
+        "StackStorage",
+        "StackWallet",
+        "SwapCheckout"
+      ]
+    }
+  },
   "@openreceive/http": {
     ".": {
       "values": [

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "4b3b4a928423c087b6f86a04c753133f",
+    "content-hash": "db5c92a4c8ec49e6a2de6ad4a5079077",
     "packages": [
         {
             "name": "bitwasp/bech32",
@@ -2727,11 +2727,11 @@
         },
         {
             "name": "openreceive/laravel",
-            "version": "0.6.12",
+            "version": "0.6.13",
             "dist": {
                 "type": "path",
                 "url": "../../../../packages/php/laravel",
-                "reference": "22558643edb3e88500f20bdd1b0ac78ae246117d"
+                "reference": "faef5406751351df529b6b612cb5590a647122ee"
             },
             "require": {
                 "illuminate/console": "^11.0 || ^12.0 || ^13.0",
@@ -2741,7 +2741,7 @@
                 "illuminate/routing": "^11.0 || ^12.0 || ^13.0",
                 "illuminate/support": "^11.0 || ^12.0 || ^13.0",
                 "nyholm/psr7": "^1.8",
-                "openreceive/openreceive": "~0.6.12",
+                "openreceive/openreceive": "~0.6.13",
                 "php": "^8.2",
                 "symfony/psr-http-message-bridge": "^7.0 || ^8.0"
             },
@@ -2808,11 +2808,11 @@
         },
         {
             "name": "openreceive/openreceive",
-            "version": "0.6.12",
+            "version": "0.6.13",
             "dist": {
                 "type": "path",
                 "url": "../../../../packages/php/openreceive",
-                "reference": "b3946f6ce195d120d002906393469291a12b4ed1"
+                "reference": "ce1b62098ae3b88a9e9d6359f3aa36e229faf5c6"
             },
             "require": {
                 "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",
@@ -2981,16 +2981,16 @@
         },
         {
             "name": "paragonie/sodium_compat",
-            "version": "v2.6.4",
+            "version": "v2.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/paragonie/sodium_compat.git",
-                "reference": "0b278f69276d2bbcdabb0733420c5a2ecf0a45e1"
+                "reference": "3f1ee77cc481eeebdbd562dc21da33eaf994cc24"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/paragonie/sodium_compat/zipball/0b278f69276d2bbcdabb0733420c5a2ecf0a45e1",
-                "reference": "0b278f69276d2bbcdabb0733420c5a2ecf0a45e1",
+                "url": "https://api.github.com/repos/paragonie/sodium_compat/zipball/3f1ee77cc481eeebdbd562dc21da33eaf994cc24",
+                "reference": "3f1ee77cc481eeebdbd562dc21da33eaf994cc24",
                 "shasum": ""
             },
             "require": {
@@ -2998,7 +2998,6 @@
                 "php-64bit": "*"
             },
             "require-dev": {
-                "c2sp/wycheproof": "dev-main",
                 "infection/infection": "^0",
                 "nikic/php-fuzzer": "^0",
                 "phpunit/phpunit": "^7|^8|^9|^10|^11",
@@ -3072,9 +3071,9 @@
             ],
             "support": {
                 "issues": "https://github.com/paragonie/sodium_compat/issues",
-                "source": "https://github.com/paragonie/sodium_compat/tree/v2.6.4"
+                "source": "https://github.com/paragonie/sodium_compat/tree/v2.6.0"
             },
-            "time": "2026-12-09T17:18:34+00:00"
+            "time": "2026-11-20T07:37:02+00:00"
         },
         {
             "name": "phpoption/phpoption",

@@ -28,6 +28,8 @@ const root = process.cwd();
 export const QUICKSTARTS = [
   "docs/guides/quickstart-node.md",
   "docs/guides/quickstart-fastify.md",
+  // Hono carries every Node block; only install and wiring differ.
+  "docs/guides/quickstart-hono.md",
   "docs/guides/quickstart-next.md",
   // NestJS mounts the Express adapter and carries every Node block.
   "docs/guides/quickstart-nestjs.md",

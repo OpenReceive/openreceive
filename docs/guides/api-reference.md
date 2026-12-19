@@ -1282,6 +1282,42 @@ gives you sessions or auth decorations, because `authorize` sees the same
 request object. Shutdown is handled for you. The plugin closes the wallet client
 with the app. Full walkthrough: [Fastify quickstart](quickstart-fastify.md).
 
+### openReceiveHono
+
+```ts
+app.use("/openreceive/*", openReceiveHono(options))
+app.use("/openreceive/*", openReceiveHono((c) => options, { prefix }))
+```
+
+Hono middleware. It answers the paths under `prefix` (default `/openreceive`)
+and calls `next()` for every other path. The Hono Context is passed as
+`native`. Options are the shared all-in-one or composed set above, plus
+`trustProxyIpHeader`.
+
+- `prefix` is the request's full path. Inside `app.route("/api", …)` or a
+  `basePath("/api")` app, pass `prefix: "/api/openreceive"`.
+- There is no body parser to add. A body that earlier middleware read through
+  `c.req.json()` or `c.req.text()` still reaches the routes; one read off
+  `c.req.raw` directly cannot, and the routes answer 500 naming the cause.
+- A Web Request carries no client IP, so `rateLimiting` needs a source:
+  `trustProxyIpHeader` (`true` for `x-forwarded-for`, `"cf-connecting-ip"` on
+  Cloudflare), or `rateLimiting.ip`, for example with Hono's `getConnInfo`.
+  Without one the middleware throws at construction.
+- The per-request form, a function of the Context, is for runtimes that keep
+  nothing between requests (Cloudflare Workers). It runs only for requests
+  under its prefix, which comes from the second argument, and the stack it
+  builds is closed before the response returns. A `prefix` returned by the
+  function is a configuration error.
+
+The all-in-one form exposes `ready` and `close` on the middleware, like
+`openReceiveExpress`; the per-request form needs neither. `sendHostRouteError(error)`
+maps a host error onto a JSON Response for one of your own routes, or returns
+`null`.
+
+**Where it fits:** Mount it once during app setup, after whatever middleware
+gives you sessions or auth, because `authorize` sees the same Context. Full
+walkthrough: [Hono quickstart](quickstart-hono.md).
+
 ### openReceiveNextHandlers
 
 ```ts

@@ -1,3 +1,7 @@
+# 0.6.13
+
+- Der Betrag unter dem QR-Code bleibt beisammen. Bei einer Bestellung mit Geldpreis, etwa „19,174 sats / $12.00 USD“, stand „USD“ allein in der zweiten Zeile; jetzt bricht die Zeile neben dem Schrägstrich um.
+
 # 0.6.12
 
 - Nach einer Zahlung bleibt „Payment received“ zwei Sekunden stehen, dann gelangt der Kunde auf Shopwares eigene Seite für eine abgeschlossene Bestellung. Bisher wurde die Zahlungsseite neu geladen.

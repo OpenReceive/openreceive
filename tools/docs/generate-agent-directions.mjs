@@ -283,6 +283,12 @@ const STACKS = [
     brief: libraryBrief(".env"),
   },
   {
+    stack: "hono",
+    source: "docs/agents/src/hono.md",
+    quickstart: "docs/guides/quickstart-hono.md",
+    brief: libraryBrief(".env"),
+  },
+  {
     stack: "next",
     source: "docs/agents/src/next.md",
     quickstart: "docs/guides/quickstart-next.md",
@@ -493,6 +499,7 @@ const UNLISTED_GUIDES = {
   "how-we-test-platforms": "explains the Tested badges to people; it is not integration guidance",
   "agent-directions-node": "this payload's own page",
   "agent-directions-fastify": "this payload's own page",
+  "agent-directions-hono": "this payload's own page",
   "agent-directions-next": "this payload's own page",
   "agent-directions-nestjs": "this payload's own page",
   "agent-directions-fastapi": "this payload's own page",
@@ -513,6 +520,7 @@ const UNLISTED_GUIDES = {
   guides: "linked as the index at the end of the reading list, not as an entry",
   "quickstart-node": "inlined in full below, or another stack's",
   "quickstart-fastify": "inlined in full below, or another stack's",
+  "quickstart-hono": "inlined in full below, or another stack's",
   "quickstart-next": "inlined in full below, or another stack's",
   "quickstart-nestjs": "inlined in full below, or another stack's",
   "quickstart-fastapi": "inlined in full below, or another stack's",

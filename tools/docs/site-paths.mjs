@@ -92,6 +92,7 @@ export const MARKDOWN_TWINNED_SITE_PAGES = [
 export const AGENT_PAYLOAD_PATHS = [
   "/agent-directions/node.md",
   "/agent-directions/fastify.md",
+  "/agent-directions/hono.md",
   "/agent-directions/next.md",
   "/agent-directions/nestjs.md",
   "/agent-directions/fastapi.md",

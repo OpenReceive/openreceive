@@ -1,4 +1,4 @@
-# OpenReceive agent directions: PrestaShop (0.6.12)
+# OpenReceive agent directions: PrestaShop (0.6.13)
 
 These directions are 26 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

@@ -1,6 +1,44 @@
 # Changelog
 
-## 0.6.13 - Unreleased
+## 0.6.14 - Unreleased
+
+### Fixed
+
+- **FOSSBilling's extension directory accepts the module ZIP again.** The
+  directory now takes only manifest version 1 and refuses any other key, so
+  `openreceive-fossbilling-module-<version>.zip` carries its `manifest.json`
+  in that form. FOSSBilling 0.8 does not read it in full: after an install
+  from the directory, its Extensions page shows "by Array" and no icon.
+  `openreceive-fossbilling-<version>.zip`, the ZIP installed by hand, keeps
+  the form 0.8 reads and shows both. Both state FOSSBilling 0.8.0 up to, not
+  including, 0.9: the module does not load on 0.9's unreleased code, which
+  renames the core classes modules use. The release build fails if the directory
+  would refuse the manifest or the ZIP's size.
+
+## 0.6.13 - 2026-12-19
+
+### Added
+
+- **`@openreceive/hono`, Hono middleware.** `app.use("/openreceive/*",
+  openReceiveHono({ wallet, storage, amountFor, authorize }))` serves the
+  OpenReceive routes in a Hono app over `@openreceive/http`, with the Hono
+  Context as `native`. A body that earlier middleware read through
+  `c.req.json()` still reaches the routes. On Cloudflare Workers, pass a
+  function of the Context: it builds the stack for one request and the
+  middleware closes it before the response returns. Hono 4.6 to 5. Tested on
+  Node (`tests/hono.test.mjs`, `tests/hono-node.test.mjs`) and on workerd in
+  the js-workers lane, which now also runs the new `examples/hono-starter`
+  shop end to end. `npm run test:hono-runtimes` runs it on Bun and Deno too.
+  Guide: [Hono quickstart](docs/guides/quickstart-hono.md); agent directions
+  at `/agent-directions/hono.md`.
+- **The Workers test harness gives each Worker its own devtools port**, so two
+  Workers under test at once no longer both bind the default one.
+- **Both agent skills link openreceive.org.** `integrate-openreceive` and
+  `debug-openreceive-payment` name the site, where every supported framework
+  and platform is listed, and its guides as web pages for the person the
+  agent is helping, near the top. The skills shipped in `openreceive` (npm),
+  the `openreceive` gem, the PyPI package and the PHP engine carry the same
+  text.
 
 ### Fixed
 
@@ -13,16 +51,6 @@
   beside the slash and the money amount stays with its currency code. A
   browser without `text-wrap: balance` (before Chrome 114, Firefox 121 and
   Safari 17.5) draws it as before.
-- **FOSSBilling's extension directory accepts the module ZIP again.** The
-  directory now takes only manifest version 1 and refuses any other key, so
-  `openreceive-fossbilling-module-<version>.zip` carries its `manifest.json`
-  in that form. FOSSBilling 0.8 does not read it in full: after an install
-  from the directory, its Extensions page shows "by Array" and no icon.
-  `openreceive-fossbilling-<version>.zip`, the ZIP installed by hand, keeps
-  the form 0.8 reads and shows both. Both state FOSSBilling 0.8.0 up to, not
-  including, 0.9: the module does not load on 0.9's unreleased code, which
-  renames the core classes modules use. The release build fails if the directory
-  would refuse the manifest or the ZIP's size.
 
 ### Release notes
 
@@ -39,6 +67,12 @@
   the Vendure test server and fixture override the `ws` that
   `@nestjs/graphql` pins exactly, to 8.23.2. Every version taken is at
   least seven days old. No released package changes.
+- **Two advisories cleared in development lockfiles.** `paragonie/sodium_compat`
+  goes to 2.6.0 in the Laravel example's, the Laravel adapter's and the PHP
+  engine's `composer.lock` (2.5.2 and below accept non-canonical base64), and
+  `crass` to 1.0.10 in the root, Rails example and Rails trial fixture
+  `Gemfile.lock` (CSS sanitizer bypasses). Neither ships inside a package:
+  Composer and Bundler resolve these for each app.
 
 ## 0.6.12 - 2026-12-17
 

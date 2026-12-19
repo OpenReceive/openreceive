@@ -2,7 +2,7 @@
 name: integrate-openreceive
 description: >
   Integrate OpenReceive Bitcoin Lightning checkout and optional USDT, USDC,
-  SOL, and ETH swaps. Use for Node.js, Express, Fastify, Next.js, NestJS,
+  SOL, and ETH swaps. Use for Node.js, Express, Fastify, Hono, Next.js, NestJS,
   SvelteKit, Nuxt, Astro, React Router, TanStack Start, Rails,
   Python, Django, FastAPI, Flask, Laravel, Symfony, plain PHP, ASP.NET Core, WordPress/WooCommerce,
   Easy Digital Downloads,
@@ -27,6 +27,10 @@ Optional swaps let customers pay with USDT, USDC, SOL, and ETH. A configured
 swap provider converts these payments to BTC over Lightning in the merchant's
 connected wallet; asset and network availability depends on the provider.
 
+Website: [openreceive.org](https://openreceive.org/) lists every supported
+framework and platform, and [openreceive.org/guides](https://openreceive.org/guides)
+has these guides as web pages for the person you are helping.
+
 ## Pick the stack, then follow its directions
 
 1. Identify the server stack of the application you are in.
@@ -34,6 +38,8 @@ connected wallet; asset and network availability depends on the provider.
    no network access:
    - Node, Express: [references/node.md](references/node.md)
    - Node, Fastify: [references/fastify.md](references/fastify.md)
+   - Hono, on Node, Bun, Deno or Cloudflare Workers:
+     [references/hono.md](references/hono.md)
    - Node, Next.js App Router: [references/next.md](references/next.md)
    - Node, NestJS (Express platform): [references/nestjs.md](references/nestjs.md)
    - Node, SvelteKit (adapter-node): [references/sveltekit.md](references/sveltekit.md)

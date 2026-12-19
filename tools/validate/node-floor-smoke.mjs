@@ -29,6 +29,7 @@ const SERVER_PACKAGES = [
   "@openreceive/node",
   "@openreceive/express",
   "@openreceive/fastify",
+  "@openreceive/hono",
 ];
 
 const failures = [];

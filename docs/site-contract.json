@@ -1,6 +1,6 @@
 {
   "contract_version": 13,
-  "release_version": "0.6.12",
+  "release_version": "0.6.13",
   "docs_manifest_version": "0.2.0",
   "generated_by": "tools/docs/generate-site-contract.mjs",
   "how_to_update": "docs/internal/site-build.md",
@@ -13,7 +13,7 @@
       "slug": "guides",
       "title": "OpenReceive Guides",
       "category": "guide",
-      "bytes": 7676
+      "bytes": 7860
     },
     {
       "path": "/guides/quickstart-node",
@@ -34,6 +34,16 @@
       "title": "Fastify Quickstart",
       "category": "quickstart",
       "bytes": 18139
+    },
+    {
+      "path": "/guides/quickstart-hono",
+      "markdown_path": "/guides/quickstart-hono.md",
+      "source": "docs/guides/quickstart-hono.md",
+      "kind": "guide",
+      "slug": "quickstart-hono",
+      "title": "Hono Quickstart",
+      "category": "quickstart",
+      "bytes": 19837
     },
     {
       "path": "/guides/quickstart-nestjs",
@@ -446,7 +456,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 142071
+      "bytes": 143904
     },
     {
       "path": "/guides/security",
@@ -597,6 +607,16 @@
       "title": "Agent Directions: Fastify",
       "category": "agent-directions",
       "bytes": 45548
+    },
+    {
+      "path": "/guides/agent-directions-hono",
+      "markdown_path": "/guides/agent-directions-hono.md",
+      "source": "docs/agents/hono.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-hono",
+      "title": "Agent Directions: Hono",
+      "category": "agent-directions",
+      "bytes": 48340
     },
     {
       "path": "/guides/agent-directions-fastapi",
@@ -1066,7 +1086,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 142071,
+      "bytes": 143904,
       "alias_of": "/guides/api-reference"
     },
     {
@@ -1077,7 +1097,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 6044
+      "bytes": 6109
     },
     {
       "path": "/wordpress",
@@ -1186,6 +1206,27 @@
       "stack": "fastify",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 45548,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/hono.md",
+      "source": "docs/agents/cover/hono.md",
+      "kind": "agent-directions-cover",
+      "stack": "hono",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 349,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/hono/full.md"
+    },
+    {
+      "path": "/agent-directions/hono/full.md",
+      "source": "docs/agents/hono.md",
+      "kind": "agent-directions-payload",
+      "stack": "hono",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 48340,
       "copy_button": true,
       "self_contained": true
     },
@@ -1982,6 +2023,35 @@
           "cursor/grok-4.7-medium-fast"
         ]
       }
+    },
+    {
+      "id": "hono",
+      "label": "Hono",
+      "family": "node",
+      "type": "package",
+      "heading": "Accept Bitcoin & Stablecoin Payments With Hono",
+      "quickstart_slug": "quickstart-hono",
+      "quickstart_path": "/guides/quickstart-hono",
+      "quickstart_title": "Hono Quickstart",
+      "agent_stack": "hono",
+      "agent_payload_path": "/agent-directions/hono.md",
+      "agent_full_path": "/agent-directions/hono/full.md",
+      "adapter_package": "@openreceive/hono",
+      "install": "npm install @openreceive/hono @openreceive/react",
+      "requires": "Hono ≥ 4.6, on Node ≥ 22 or Cloudflare Workers",
+      "example_path": "examples/hono-starter",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/examples/hono-starter",
+      "demo_port": null,
+      "video": null,
+      "shared_checkout_demo": true,
+      "capabilities": {
+        "runtime": "Node 22 with Hono 4.6 to 5 in tests/hono.test.mjs, and Cloudflare Workers (workerd) in the js-workers lane",
+        "databases": "PostgreSQL, directly or through a transaction pooler, MySQL 8, MariaDB 11 and SQLite",
+        "secrets": "NWC_URI, and LSC_URI_PRIMARY for swaps, in the server's environment or .env file, never in browser code",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A swap deposit that never converted goes back to the payer through the checkout's refund form.",
+        "mobile": "No app SDK. A mobile app opens your checkout page in a browser tab, which the app stores allow for physical goods and real-world services; digital goods need a link-out program."
+      },
+      "tested": null
     },
     {
       "id": "nextjs",
@@ -3557,7 +3627,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 12074
+        "bytes": 12281
       },
       {
         "path": "/openapi.yaml",
