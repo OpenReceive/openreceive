@@ -6,12 +6,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import pg from "pg";
 import { freePort, startStaticPriceFeed, startTlsWallet } from "./harness.mjs";
 
 // examples/hono-starter as a person runs it: `node src/server.js` on Node with
 // @hono/node-server, Postgres behind PgBouncer, a wallet on the local relay,
 // and a static price feed so the $5.00 sticker prices exactly. It shares this
-// lane's services with workers.test.mjs:
+// lane's services with workers.test.mjs, but not its database: the starter's
+// `orders` table has other columns than the Vercel Functions recipe's, which
+// the same lane runs next, so it gets openreceive_hono_starter on the same
+// server (tests/orms/pooler/pgbouncer.ini routes it), created on first use.
 //
 //   docker compose -f tests/orms/pooler/compose.yml up -d --wait
 //   docker compose -f tests/workers/compose.yml up -d --wait
@@ -25,6 +29,31 @@ const relayUrl = process.env.OPENRECEIVE_TEST_RELAY_URL;
 const skip =
   (!poolerUrl || !relayUrl) &&
   "Set OPENRECEIVE_TEST_POOLER_URL and OPENRECEIVE_TEST_RELAY_URL (see tests/workers/hono-starter.test.mjs)";
+
+const STARTER_DATABASE = "openreceive_hono_starter";
+
+/** The starter's own database, with no `orders` table left from an earlier run. */
+async function starterDatabaseUrl() {
+  const admin = new pg.Client({ connectionString: poolerUrl });
+  await admin.connect();
+  try {
+    await admin.query(`CREATE DATABASE ${STARTER_DATABASE}`).catch((error) => {
+      if (error.code !== "42P04") throw error; // it already exists
+    });
+  } finally {
+    await admin.end();
+  }
+  const url = new URL(poolerUrl);
+  url.pathname = `/${STARTER_DATABASE}`;
+  const db = new pg.Client({ connectionString: url.href });
+  await db.connect();
+  try {
+    await db.query("DROP TABLE IF EXISTS orders");
+  } finally {
+    await db.end();
+  }
+  return url.href;
+}
 
 const starterDir = fileURLToPath(new URL("../../examples/hono-starter", import.meta.url));
 let relay;
@@ -48,7 +77,7 @@ before(async () => {
     env: {
       PATH: process.env.PATH,
       NWC_URI: wallet.nwcUri,
-      DATABASE_URL: poolerUrl,
+      DATABASE_URL: await starterDatabaseUrl(),
       SESSION_SECRET: randomBytes(32).toString("hex"),
       PORT: String(port),
       NODE_EXTRA_CA_CERTS: relay.ca,
