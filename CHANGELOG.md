@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.14 - Unreleased
+
+### Fixed
+
+- **FOSSBilling's extension directory accepts the module ZIP again.** The
+  directory now takes only manifest version 1 and refuses any other key, so
+  `openreceive-fossbilling-module-<version>.zip` carries its `manifest.json`
+  in that form. FOSSBilling 0.8 does not read it in full: after an install
+  from the directory, its Extensions page shows "by Array" and no icon.
+  `openreceive-fossbilling-<version>.zip`, the ZIP installed by hand, keeps
+  the form 0.8 reads and shows both. Both state FOSSBilling 0.8.0 up to, not
+  including, 0.9: the module does not load on 0.9's unreleased code, which
+  renames the core classes modules use. The release build fails if the directory
+  would refuse the manifest or the ZIP's size.
+
+### Release notes
+
+- **Two advisories cleared in development lockfiles.** `action_text-trix`, the
+  rich text editor that comes with Rails, goes to 2.1.21 in the root, Rails
+  example and Rails trial fixture `Gemfile.lock` (2.1.19 and below allow stored
+  XSS). It does not ship inside a package: Bundler resolves it for each app.
+
 ## 0.6.13 - 2026-12-19
 
 ### Added

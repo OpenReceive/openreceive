@@ -323,10 +323,15 @@ the module alone, with its files at the top of the ZIP rather than inside
 [FOSSBilling's extension directory](https://extensions.fossbilling.org/extension/openreceive)
 lists and installs. Its **Install** button unpacks the ZIP into
 `modules/Openreceive`, and activating OpenReceive under **Extensions** then
-writes the payment gateway, as above. Both ZIPs hold the same module. Each
-version in the directory waits for its moderators' review, so the directory
-can trail a release by some days. Check the version it lists against the one
-on this page; if it is older, install the GitHub release ZIP instead.
+writes the payment gateway, as above. Both ZIPs hold the same module; only
+`manifest.json` is written differently, in the one form the directory accepts.
+FOSSBilling 0.8 does not read that form in full: after an install from the
+directory, its **Extensions** page shows "by Array" and no icon for
+OpenReceive. Nothing else changes, and the GitHub release ZIP shows both.
+
+The directory is not updated at every release. Check the version it lists
+against the one on this page; if it is older, install the GitHub release ZIP
+instead.
 
 #### FOSSBilling in Docker
 
@@ -477,6 +482,13 @@ updating a 0.4.28 install with `activate.php` were checked too. On
 FOSSBilling 0.8.0, the oldest release the module accepts: the same install
 and activation, `configure`, the doctor, `test-invoice --new`, deactivating
 and activating again.
+
+Tested on 2026-12-18 on FOSSBilling 0.8.9 and 0.8.0, in the same image and
+without a wallet: both ZIPs, the **Activate** button, the **Extensions** and
+settings pages, and the doctor. The module does not load on FOSSBilling's
+unreleased 0.9 code, which renames the core classes modules use, so its
+manifest stops below 0.9. Keep a shop on 0.8 until an OpenReceive release
+says it supports 0.9.
 
 Not tested: FOSSBilling behind nginx rather than its image's Apache, shared
 hosting without a shell, and FOSSBilling's subscription payments. Lightning

@@ -8,15 +8,21 @@
 //   its files at the top: FOSSBilling's extension directory unpacks a module's
 //   ZIP straight into modules/Openreceive. Activating the module writes the
 //   gateway into library/Payment/Adapter/OpenReceive from its own copy.
+// The two differ in one file, manifest.json: see fossbilling-manifest.mjs.
 // The module's dependencies are prefixed with Strauss
 // (OpenReceive\FOSSBilling\Vendor\…) inside its vendor.phar, so they can never
 // collide with FOSSBilling's own packages or another extension's, and the
 // checkout's standalone script ships inside it.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { root } from "../shared/root.mjs";
+import {
+  assertDirectoryLimits,
+  assertDirectoryManifest,
+  manifestForFossbilling08,
+} from "./fossbilling-manifest.mjs";
 import { bundleDependencies, copyCheckoutAssets } from "./php-extension-bundle.mjs";
 
 const version = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
@@ -43,6 +49,7 @@ if (command === "plan") {
     readFileSync(path.join(source, "src/modules/Openreceive/manifest.json"), "utf8"),
   );
   assert.equal(manifest.version, version, "The module manifest's version must match the release.");
+  assertDirectoryManifest(manifest);
 
   rmSync(staging, { recursive: true, force: true });
   mkdirSync(tree, { recursive: true });
@@ -68,6 +75,9 @@ if (command === "plan") {
 
   const ownPhp =
     /^((Service|autoload|activate)\.php|Gateway\/OpenReceive\.php|(Support|Commands|Api|Controller)\/.+\.php)$/;
+  const writeManifest = (contents) =>
+    writeFileSync(path.join(module, "manifest.json"), `${JSON.stringify(contents, null, 2)}\n`);
+  writeManifest(manifestForFossbilling08(manifest));
   rmSync(archive, { force: true });
   execFileSync("zip", ["-qr", archive, "modules", "library"], { cwd: tree, stdio: "inherit" });
   const entries = zipEntries(archive);
@@ -89,6 +99,7 @@ if (command === "plan") {
   assert.deepEqual(loosePhp, [], "Only the extension's own PHP may sit outside vendor.phar.");
   console.log(`Built ${archive}`);
 
+  writeManifest(manifest);
   rmSync(moduleArchive, { force: true });
   execFileSync("zip", ["-qr", moduleArchive, "."], { cwd: module, stdio: "inherit" });
   const moduleEntries = zipEntries(moduleArchive);
@@ -104,6 +115,14 @@ if (command === "plan") {
     moduleEntries.includes("manifest.json"),
     "FOSSBilling finds the module by its manifest.json.",
   );
+  const [, files, unpacked] = execFileSync("unzip", ["-Zt", moduleArchive], {
+    encoding: "utf8",
+  }).match(/^(\d+) files?, (\d+) bytes uncompressed/);
+  assertDirectoryLimits({
+    bytes: statSync(moduleArchive).size,
+    entries: Number(files),
+    unpacked: Number(unpacked),
+  });
   console.log(`Built ${moduleArchive}`);
 } else {
   console.error(`Unknown command ${command}. Use plan or build.`);
