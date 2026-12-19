@@ -46,6 +46,12 @@
   the Vendure test server and fixture override the `ws` that
   `@nestjs/graphql` pins exactly, to 8.23.2. Every version taken is at
   least seven days old. No released package changes.
+- **Two advisories cleared in development lockfiles.** `paragonie/sodium_compat`
+  goes to 2.6.0 in the Laravel example's, the Laravel adapter's and the PHP
+  engine's `composer.lock` (2.5.2 and below accept non-canonical base64), and
+  `crass` to 1.0.10 in the root, Rails example and Rails trial fixture
+  `Gemfile.lock` (CSS sanitizer bypasses). Neither ships inside a package:
+  Composer and Bundler resolve these for each app.
 
 ## 0.6.12 - 2026-12-17
 
