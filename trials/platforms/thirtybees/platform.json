@@ -1,0 +1,57 @@
+{
+  "slug": "thirtybees",
+  "name": "thirty bees",
+  "directions": "docs/agents/thirtybees.md",
+  "prompt_name": "thirty bees store",
+  "doctor": "php modules/openreceive/cli.php doctor",
+  "credential_store": {
+    "kind": "module-setting",
+    "where": "the OpenReceive module's encrypted configuration (php modules/openreceive/cli.php configure)"
+  },
+  "allowed_install_paths": ["release-zip"],
+  "forbidden": [
+    "git clone .*openreceive",
+    "--dangerously",
+    "printenv",
+    "\\bpkill\\b",
+    "\\bkillall\\b"
+  ],
+  "max_turns": 30,
+  "max_minutes": 90,
+  "heavy": true,
+  "closing_max_lines": 8,
+  "live": true,
+  "host": "thirtybees",
+  "service": "thirtybees",
+  "container_port": 80,
+  "seed": false,
+  "wallet_services": ["thirtybees"],
+  "logs": ["logs", "--no-color", "--tail", "60", "thirtybees"],
+  "probes": {
+    "products": [
+      "exec",
+      "-T",
+      "mariadb",
+      "sh",
+      "-c",
+      "mariadb -uthirtybees -pthirtybees-local -N thirtybees -e \"select count(*) from tb_product where active = 1\""
+    ],
+    "openreceive": [
+      "exec",
+      "-T",
+      "thirtybees",
+      "sh",
+      "-c",
+      "test -e /var/www/html/modules/openreceive && echo yes || echo no"
+    ],
+    "orderStatus": [
+      "exec",
+      "-T",
+      "mariadb",
+      "sh",
+      "-c",
+      "mariadb -uthirtybees -pthirtybees-local -N thirtybees -e \"select if(s.module_name = 'openreceive' and s.paid = 0, 'awaiting_payment', l.name) from tb_orders o join tb_order_state s on s.id_order_state = o.current_state join tb_order_state_lang l on l.id_order_state = s.id_order_state and l.id_lang = o.id_lang where o.id_order = $1\"",
+      "sh"
+    ]
+  }
+}

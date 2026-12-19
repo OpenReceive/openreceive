@@ -3,9 +3,9 @@ import path from "node:path";
 import test from "node:test";
 import { assertReleaseAssets, releaseArtifacts } from "../tools/release/github-artifacts.mjs";
 
-test("general release requires every public platform, including matching WordPress, Paymenter, FOSSBilling, PrestaShop, HikaShop, Odoo, Magento, Shopware and nopCommerce ZIPs", () => {
+test("general release requires every public platform, including matching WordPress, Paymenter, FOSSBilling, PrestaShop, thirty bees, HikaShop, Odoo, Magento, Shopware and nopCommerce ZIPs", () => {
   const names = releaseArtifacts("1.2.3", "1.2.3").map((file) => path.basename(file));
-  assert.equal(names.length, 38);
+  assert.equal(names.length, 39);
   assert(names.includes("openreceive-nopcommerce-marketplace-1.2.3.zip"));
   assert(names.includes("openreceive-nopcommerce-1.2.3.zip"));
   assert(names.includes("openreceive-nopcommerce-4.90-1.2.3.zip"));
@@ -73,6 +73,17 @@ test("general release requires every public platform, including matching WordPre
         "1.2.3",
       ),
     /prestashop-1.2.3.zip/,
+  );
+  assert.throws(
+    () =>
+      assertReleaseAssets(
+        "1.2.3",
+        names
+          .filter((name) => !name.startsWith("openreceive-thirtybees-"))
+          .concat("openreceive-thirtybees-1.2.2.zip"),
+        "1.2.3",
+      ),
+    /thirtybees-1.2.3.zip/,
   );
   assert.throws(
     () =>

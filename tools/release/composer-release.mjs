@@ -275,8 +275,8 @@ export function updatePhpVersions(root, targetVersion) {
       }
     }
   }
-  // The billing-panel extensions and the PrestaShop and HikaShop plugins
-  // bundle the engine like the WordPress plugin, and declare their own
+  // The billing-panel extensions and the PrestaShop, thirty bees and HikaShop
+  // plugins bundle the engine like the WordPress plugin, and declare their own
   // version in Runtime::VERSION (and FOSSBilling's module manifest), which
   // their builds check.
   for (const [name, runtimePath, manifestPath] of [
@@ -287,6 +287,7 @@ export function updatePhpVersions(root, targetVersion) {
       "src/modules/Openreceive/manifest.json",
     ],
     ["prestashop", "openreceive/src/Runtime.php", null],
+    ["thirtybees", "openreceive/src/Runtime.php", null],
     ["hikashop", "plg_hikashoppayment_openreceive/src/Runtime.php", null],
     ["magento", "Model/Runtime.php", null],
   ]) {
@@ -338,17 +339,18 @@ export function updatePhpVersions(root, targetVersion) {
       changed.push(path.join(SHOPWARE_DIR, "src/OpenReceive/Runtime.php"));
     }
   }
-  // PrestaShop reads a module's version from its main class.
-  const prestashopModule = path.join(root, "packages/php/prestashop/openreceive/openreceive.php");
-  if (existsSync(prestashopModule)) {
-    const before = readFileSync(prestashopModule, "utf8");
+  // PrestaShop and thirty bees read a module's version from its main class.
+  for (const name of ["prestashop", "thirtybees"]) {
+    const moduleClass = `packages/php/${name}/openreceive/openreceive.php`;
+    if (!existsSync(path.join(root, moduleClass))) continue;
+    const before = readFileSync(path.join(root, moduleClass), "utf8");
     const after = before.replace(
       /\$this->version = '[^']+'/,
       `$this->version = '${targetVersion}'`,
     );
     if (before !== after) {
-      writeFileSync(prestashopModule, after);
-      changed.push("packages/php/prestashop/openreceive/openreceive.php");
+      writeFileSync(path.join(root, moduleClass), after);
+      changed.push(moduleClass);
     }
   }
   // Joomla reads each extension's version from its XML manifest: the

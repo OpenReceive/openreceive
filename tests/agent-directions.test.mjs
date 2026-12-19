@@ -281,6 +281,7 @@ test("every library payload ends with setup finished and keeps the agent in the 
         "paymenter",
         "fossbilling",
         "prestashop",
+        "thirtybees",
         "hikashop",
         "sylius",
         "magento",
@@ -335,6 +336,7 @@ test("every library payload's Step 0 sends the swap walkthrough, checks codes by
         "paymenter",
         "fossbilling",
         "prestashop",
+        "thirtybees",
         "hikashop",
         "sylius",
         "magento",
@@ -408,6 +410,7 @@ test("every library payload writes codes with the file tool, and Express, Fastif
         "paymenter",
         "fossbilling",
         "prestashop",
+        "thirtybees",
         "hikashop",
         "sylius",
         "magento",
@@ -564,6 +567,34 @@ test("the PrestaShop payload pins the release ZIP, adds GMP, installs with bin/c
   assert.match(stepThree, /php bin\/console openreceive:reconcile/);
   assert.match(stepThree, /do not add it yourself/);
   assert.match(text, /Never read or run anything from another\s+project/);
+});
+
+// thirty bees takes the PrestaShop shape. Its own steps: it has no console, so
+// the module's cli.php installs it and carries the commands; the Docker image
+// is the shop's own; and its scheduler runs the reconcile pass on page views,
+// so the last message's cron line is the safeguard for quiet hours.
+test("the thirty bees payload pins the release ZIP, adds GMP, installs with cli.php and ends at test-invoice", () => {
+  const text = payloads.find(({ stack }) => stack === "thirtybees").text;
+  const step = stepZero(text);
+  const stepThree = text.match(/^## Step 3\b[^\n]*\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
+  assert.ok(
+    text.includes(
+      `https://github.com/OpenReceive/openreceive/releases/download/v${release}/openreceive-thirtybees-${release}.zip`,
+    ),
+    "the module ZIP is pinned to this release",
+  );
+  assert.match(text, /docker-php-ext-install gmp/);
+  assert.match(text, /unzip -oq openreceive-thirtybees-[^ ]+\.zip -d modules/);
+  assert.match(text, /php modules\/openreceive\/cli\.php install/);
+  assert.match(text, /cli\.php configure --nwc-uri=- < \/tmp\/openreceive-code/);
+  assert.match(text, /--lsc-uri-primary=-/);
+  assert.match(text, /file-editing tool, not a shell command/);
+  assert.match(text, /Run `php` as the web server's user, never as root\./);
+  assert.doesNotMatch(text.split("## thirty bees quickstart")[0], /bin\/console|PrestaShop/);
+  assert.match(step, /this message IS the walkthrough/);
+  assert.match(stepThree, /cli\.php test-invoice --new --amount=20\.00/);
+  assert.match(stepThree, /cli\.php reconcile/);
+  assert.match(stepThree, /Setup is finished/);
 });
 
 // HikaShop takes the PrestaShop shape on Joomla. Its own steps: Joomla's

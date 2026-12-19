@@ -22,6 +22,7 @@ import {
 } from "../trials/harness/payer.ts";
 import { PAYER_PRICES as paymenterPrices } from "../trials/harness/paymenter.ts";
 import { PAYER_PRICES as prestashopPrices } from "../trials/harness/prestashop.ts";
+import { PAYER_PRICES as thirtybeesPrices } from "../trials/harness/thirtybees.ts";
 import { PAYER_PRICES as vendurePrices } from "../trials/harness/vendure.ts";
 
 test("the words check flags what the 0.4.32 videos showed the payer", () => {
@@ -263,6 +264,7 @@ test("only BTCPay and Bolt stay out of the payer walk", () => {
     "paymenter",
     "fossbilling",
     "prestashop",
+    "thirtybees",
     "hikashop",
     "odoo",
     "medusa",
@@ -288,6 +290,7 @@ test("the hosted platforms' payer prices are their seeds' prices", async () => {
     [paymenterPrices, "paymenter/seed/seed.php", /\['Widget VPS \w+', '([\d.]+)'\]/g],
     [fossbillingPrices, "fossbilling/seed/seed.php", /\['Widget VPS \w+', '([\d.]+)'\]/g],
     [prestashopPrices, "prestashop/seed/seed.php", /\['Widget \w+', 'widget-\w+', '([\d.]+)'\]/g],
+    [thirtybeesPrices, "thirtybees/seed/seed.php", /\['Widget \w+', 'widget-\w+', '([\d.]+)'\]/g],
     [odooPrices, "odoo/seed/seed.py", /\("\w+", ([\d.]+), "\w+"\)/g],
     [
       medusaPrices,

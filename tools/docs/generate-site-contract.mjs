@@ -86,6 +86,11 @@ const AGENT_PAYLOADS = [
     stack: "prestashop",
   },
   {
+    path: "/agent-directions/thirtybees.md",
+    source: "docs/agents/thirtybees.md",
+    stack: "thirtybees",
+  },
+  {
     path: "/agent-directions/hikashop.md",
     source: "docs/agents/hikashop.md",
     stack: "hikashop",
@@ -583,6 +588,32 @@ const FRAMEWORKS = [
       runtime: "PrestaShop 9.2.0, its official Docker image with GMP added, on PHP 8.5",
       databases: "MySQL or MariaDB, PrestaShop's own database",
       secrets: "The module's configuration, encrypted by PrestaShop with the shop's own key",
+      refunds:
+        "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's page.",
+      mobile: STORE_MOBILE,
+    },
+  },
+  // A PHP store grown from PrestaShop 1.6, with its own module. No agent
+  // trial has run on it yet.
+  {
+    id: "thirtybees",
+    label: "thirty bees",
+    type: "plugin",
+    family: "php",
+    quickstart_slug: "quickstart-thirtybees",
+    agent_stack: "thirtybees",
+    adapter_package: "openreceive-thirtybees",
+    install:
+      "Upload openreceive-thirtybees-<version>.zip in Modules and Services → Add a new module, or unzip it into modules/ and run php modules/openreceive/cli.php install",
+    requires: "thirty bees ≥ 1.7.0, PHP 8.2 or 8.3, GMP and sodium",
+    demo: null,
+    example_path: "packages/php/thirtybees",
+    video: null,
+    shared_checkout_demo: false,
+    capabilities: {
+      runtime: "thirty bees 1.7.0, on PHP 8.2 and 8.3",
+      databases: "MySQL or MariaDB, thirty bees' own database",
+      secrets: "The module's configuration, encrypted under the shop's own key",
       refunds:
         "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's page.",
       mobile: STORE_MOBILE,

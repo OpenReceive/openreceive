@@ -24,6 +24,7 @@ URLs, function timeouts, and why no cron job is needed.
 | Paymenter extension | Paymenter ≥ 1.5; PHP ≥ 8.3, 64-bit, with `ext-gmp` and `ext-sodium`; Paymenter's cron job running |
 | FOSSBilling module | FOSSBilling ≥ 0.8; PHP ≥ 8.3, 64-bit, with `ext-gmp` and `ext-sodium`; FOSSBilling's cron job running |
 | PrestaShop module | PrestaShop 9; PHP ≥ 8.2, 64-bit, with `ext-gmp` and `ext-sodium`; a cron line for the module's reconcile pass |
+| thirty bees module | thirty bees ≥ 1.7.0; PHP 8.2 or 8.3, 64-bit, with `ext-gmp` and `ext-sodium`; thirty bees' scheduler, or a cron line on a shop with few visitors |
 | Odoo module | Odoo 19 or 20, self-hosted or on Odoo.sh, with the `openreceive` Python package installed at the module's version |
 | Medusa plugin | Medusa 2 on Node ≥ 22.12, with PostgreSQL; Medusa's scheduled jobs running |
 | Vendure plugin | Vendure ≥ 3.3 on Node ≥ 22.12, with PostgreSQL, MySQL or MariaDB; Vendure's worker running |
@@ -97,6 +98,9 @@ Store plugins already ship a backstop: WooCommerce and Easy Digital Downloads
 use Action Scheduler or WP-Cron, Medusa, Vendure, Odoo and Paymenter run a
 job every minute, and FOSSBilling runs a pass on each of its cron runs.
 PrestaShop needs the cron line from [its quickstart](quickstart-prestashop.md#the-cron-job).
+thirty bees' own scheduler runs the pass when somebody opens a page of the
+shop; on a shop with few visitors, add the cron line from
+[its quickstart](quickstart-thirtybees.md#customers-who-leave-the-page).
 The BTCPay Server plugin listens for wallet notifications itself.
 
 ## Worker topology

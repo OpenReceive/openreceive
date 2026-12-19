@@ -100,6 +100,7 @@ nothing to set up in OpenReceive:
 | WooCommerce | The store currency (WooCommerce → Settings → General) |
 | Easy Digital Downloads | The store currency (Downloads → Settings → Payments → Currency) |
 | PrestaShop | The shop's active currencies, limited to the ones ticked for OpenReceive under Payment → Preferences |
+| thirty bees | The shop's active currencies, limited to the ones ticked for OpenReceive under Modules and Services → Payment |
 | Magento / Adobe Commerce | Every store view's base and allowed display currencies. When the shopper's display currency is not on the list, the order is charged in the base currency |
 | Shopware | The currencies of your sales channels |
 | HikaShop | The published currencies |

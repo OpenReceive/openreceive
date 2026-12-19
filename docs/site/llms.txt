@@ -3,7 +3,8 @@
 > Open-source libraries for accepting inbound Bitcoin Lightning payments
 > directly into a wallet the application owner controls, plus plugins that do
 > the same for WooCommerce and Easy Digital Downloads (one WordPress plugin),
-> Paymenter, FOSSBilling, PrestaShop, HikaShop, Odoo, Medusa, Vendure and BTCPay Server.
+> Paymenter, FOSSBilling, PrestaShop, thirty bees, HikaShop, Odoo, Medusa, Vendure and
+> BTCPay Server.
 > Optional swaps let payers use USDT, USDC, SOL or ETH, which a configured swap
 > provider converts to BTC over Lightning in the same wallet. OpenReceive never
 > holds funds, has no accounts or API keys, and connects through a
@@ -38,6 +39,7 @@ markdown.
 - [Vendure Quickstart](https://openreceive.org/guides/quickstart-vendure.md)
 - [FOSSBilling Quickstart](https://openreceive.org/guides/quickstart-fossbilling.md)
 - [PrestaShop Quickstart](https://openreceive.org/guides/quickstart-prestashop.md)
+- [thirty bees Quickstart](https://openreceive.org/guides/quickstart-thirtybees.md)
 - [HikaShop Quickstart](https://openreceive.org/guides/quickstart-hikashop.md)
 - [Sylius Quickstart](https://openreceive.org/guides/quickstart-sylius.md)
 - [Magento Quickstart](https://openreceive.org/guides/quickstart-magento.md)
@@ -72,6 +74,7 @@ markdown.
 - [Agent directions (Paymenter)](https://openreceive.org/agent-directions/paymenter/full.md): self-contained agent directions, quickstart included
 - [Agent directions (FOSSBilling)](https://openreceive.org/agent-directions/fossbilling/full.md): self-contained agent directions, quickstart included
 - [Agent directions (PrestaShop)](https://openreceive.org/agent-directions/prestashop/full.md): self-contained agent directions, quickstart included
+- [Agent directions (thirty bees)](https://openreceive.org/agent-directions/thirtybees/full.md): self-contained agent directions, quickstart included
 - [Agent directions (HikaShop)](https://openreceive.org/agent-directions/hikashop/full.md): self-contained agent directions, quickstart included
 - [Agent Directions: Sylius](https://openreceive.org/agent-directions/sylius/full.md): self-contained agent directions, quickstart included
 - [Agent Directions: Magento](https://openreceive.org/agent-directions/magento/full.md): self-contained agent directions, quickstart included

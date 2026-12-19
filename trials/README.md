@@ -355,7 +355,7 @@ WordPress shop, `wp plugin install <release zip> --force` through the shop's
 `--phases` also takes `payer` (the browser walk below), `leaks`, `logs` (the
 shop's own log, read for wallet codes) and `devtools` (the section above;
 `--only debug,build,tests,hot,workers` runs some of its steps). Paymenter,
-FOSSBilling, PrestaShop, HikaShop, Odoo, Medusa and Vendure have live modules of
+FOSSBilling, PrestaShop, thirty bees, HikaShop, Odoo, Medusa and Vendure have live modules of
 their own, so a kept shop of one of those runs only `--phases payer`. BTCPay and Bolt
 are not rechecked. The phases below
 run only when named:
@@ -419,7 +419,7 @@ On every platform but BTCPay and Bolt, after the live checks, Chromium walks
 the shop the way a buyer does (`payer.ts`) and reads what the checkout puts on
 the screen. On WooCommerce and EDD the walk places a guest order first and
 opens its order page (`wordpressPayerOrders`). On Paymenter, FOSSBilling,
-PrestaShop, HikaShop, Odoo, Medusa and Vendure each step orders through the
+PrestaShop, thirty bees, HikaShop, Odoo, Medusa and Vendure each step orders through the
 platform's own shop, as its live checks do, and stops where the checkout is on screen
 (`payer-orders.ts`); the price it compares is the seeded product's (on HikaShop,
 the price the sample product's own page lists). Every screen
@@ -507,7 +507,7 @@ tree, before they are released:
 ```sh
 npm run trial -- --platform node --runs 1 --agent codex --tree --no-chaos
 npm run trial -- --platform node,django,rails,laravel,woocommerce,paymenter --tree
-npm run trial -- --platform node,fastify,next,nestjs,sveltekit,nuxt,astro,react-router,tanstack-start,vercel,lovable,bolt,supabase,django,fastapi,flask,rails,laravel,php,woocommerce,edd,paymenter,fossbilling,prestashop,hikashop,odoo,medusa,vendure --runs 1 --parallel 8 --agent random --tree --no-chaos
+npm run trial -- --platform node,fastify,next,nestjs,sveltekit,nuxt,astro,react-router,tanstack-start,vercel,lovable,bolt,supabase,django,fastapi,flask,rails,laravel,php,woocommerce,edd,paymenter,fossbilling,prestashop,thirtybees,hikashop,odoo,medusa,vendure --runs 1 --parallel 8 --agent random --tree --no-chaos
 ```
 
 The harness copies the tree to a temporary folder, bumps it one patch above

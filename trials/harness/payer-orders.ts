@@ -5,6 +5,7 @@ import { odooPayerOrders } from "./odoo.ts";
 import type { PlaceOrder } from "./payer.ts";
 import { paymenterPayerOrders } from "./paymenter.ts";
 import { prestashopPayerOrders } from "./prestashop.ts";
+import { thirtybeesPayerOrders } from "./thirtybees.ts";
 import type { Platform } from "./types.ts";
 import { vendurePayerOrders } from "./vendure.ts";
 import { wordpressKind, wordpressPayerOrders } from "./wordpress.ts";
@@ -34,6 +35,8 @@ export function payerOrders(
       return fossbillingPayerOrders(baseUrl);
     case "prestashop":
       return prestashopPayerOrders(baseUrl);
+    case "thirtybees":
+      return thirtybeesPayerOrders(baseUrl);
     case "hikashop":
       return hikashopPayerOrders(baseUrl);
     case "odoo":

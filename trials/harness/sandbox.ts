@@ -18,6 +18,7 @@ import { setupHikashop } from "./hikashop.ts";
 import { setupOdoo } from "./odoo.ts";
 import { setupPaymenter } from "./paymenter.ts";
 import { setupPrestashop } from "./prestashop.ts";
+import { setupThirtybees } from "./thirtybees.ts";
 import type { Check, Platform } from "./types.ts";
 
 const UP_TIMEOUT_MS = 6 * 60 * 1000;
@@ -256,6 +257,8 @@ export async function startShop(
     if (platform.host === "fossbilling") await setupFossbilling(directory, baseUrl, seedDir);
     // A PrestaShop merchant has run its installer and has customers and products.
     if (platform.host === "prestashop") await setupPrestashop(directory, baseUrl, seedDir);
+    // A thirty bees merchant has run its installer and has customers and products.
+    if (platform.host === "thirtybees") await setupThirtybees(directory, baseUrl, seedDir);
     // A HikaShop merchant has HikaShop set up on Joomla, with its sample catalog and customers.
     if (platform.host === "hikashop") await setupHikashop(directory, baseUrl, seedDir);
     // An Odoo merchant has a database with eCommerce, products and customers.

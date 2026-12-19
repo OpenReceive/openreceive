@@ -13,7 +13,7 @@
       "slug": "guides",
       "title": "OpenReceive Guides",
       "category": "guide",
-      "bytes": 7860
+      "bytes": 7989
     },
     {
       "path": "/guides/quickstart-node",
@@ -436,7 +436,7 @@
       "slug": "deploying",
       "title": "Deploying OpenReceive",
       "category": "operations",
-      "bytes": 17974
+      "bytes": 18352
     },
     {
       "path": "/guides/host-testing",
@@ -496,7 +496,7 @@
       "slug": "currencies",
       "title": "Currencies",
       "category": "guide",
-      "bytes": 7070
+      "bytes": 7200
     },
     {
       "path": "/guides/react-material-ui-recipe",
@@ -879,6 +879,16 @@
       "bytes": 11849
     },
     {
+      "path": "/guides/quickstart-thirtybees",
+      "markdown_path": "/guides/quickstart-thirtybees.md",
+      "source": "docs/guides/quickstart-thirtybees.md",
+      "kind": "guide",
+      "slug": "quickstart-thirtybees",
+      "title": "thirty bees Quickstart",
+      "category": "quickstart",
+      "bytes": 12287
+    },
+    {
       "path": "/guides/quickstart-hikashop",
       "markdown_path": "/guides/quickstart-hikashop.md",
       "source": "docs/guides/quickstart-hikashop.md",
@@ -1019,6 +1029,16 @@
       "bytes": 26432
     },
     {
+      "path": "/guides/agent-directions-thirtybees",
+      "markdown_path": "/guides/agent-directions-thirtybees.md",
+      "source": "docs/agents/thirtybees.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-thirtybees",
+      "title": "Agent directions (thirty bees)",
+      "category": "agent-directions",
+      "bytes": 27091
+    },
+    {
       "path": "/guides/agent-directions-hikashop",
       "markdown_path": "/guides/agent-directions-hikashop.md",
       "source": "docs/agents/hikashop.md",
@@ -1097,7 +1117,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 6109
+      "bytes": 6187
     },
     {
       "path": "/wordpress",
@@ -1521,6 +1541,27 @@
       "stack": "prestashop",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 26432,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/thirtybees.md",
+      "source": "docs/agents/cover/thirtybees.md",
+      "kind": "agent-directions-cover",
+      "stack": "thirtybees",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 362,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/thirtybees/full.md"
+    },
+    {
+      "path": "/agent-directions/thirtybees/full.md",
+      "source": "docs/agents/thirtybees.md",
+      "kind": "agent-directions-payload",
+      "stack": "thirtybees",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 27091,
       "copy_button": true,
       "self_contained": true
     },
@@ -2303,6 +2344,35 @@
           "cursor/grok-4.7-medium-fast"
         ]
       }
+    },
+    {
+      "id": "thirtybees",
+      "label": "thirty bees",
+      "family": "php",
+      "type": "plugin",
+      "heading": "Accept Bitcoin & Stablecoin Payments With thirty bees",
+      "quickstart_slug": "quickstart-thirtybees",
+      "quickstart_path": "/guides/quickstart-thirtybees",
+      "quickstart_title": "thirty bees Quickstart",
+      "agent_stack": "thirtybees",
+      "agent_payload_path": "/agent-directions/thirtybees.md",
+      "agent_full_path": "/agent-directions/thirtybees/full.md",
+      "adapter_package": "openreceive-thirtybees",
+      "install": "Upload openreceive-thirtybees-<version>.zip in Modules and Services → Add a new module, or unzip it into modules/ and run php modules/openreceive/cli.php install",
+      "requires": "thirty bees ≥ 1.7.0, PHP 8.2 or 8.3, GMP and sodium",
+      "example_path": "packages/php/thirtybees",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/packages/php/thirtybees",
+      "demo_port": null,
+      "video": null,
+      "shared_checkout_demo": false,
+      "capabilities": {
+        "runtime": "thirty bees 1.7.0, on PHP 8.2 and 8.3",
+        "databases": "MySQL or MariaDB, thirty bees' own database",
+        "secrets": "The module's configuration, encrypted under the shop's own key",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's page.",
+        "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
+      },
+      "tested": null
     },
     {
       "id": "hikashop",
@@ -3627,7 +3697,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 12281
+        "bytes": 12530
       },
       {
         "path": "/openapi.yaml",

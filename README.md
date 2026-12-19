@@ -46,6 +46,7 @@ Each stack has an integration page and a quickstart on openreceive.org:
 | [Paymenter](https://openreceive.org/integrations/paymenter) | [Paymenter quickstart](https://openreceive.org/guides/quickstart-paymenter) |
 | [FOSSBilling](https://openreceive.org/integrations/fossbilling) | [FOSSBilling quickstart](https://openreceive.org/guides/quickstart-fossbilling) |
 | [PrestaShop](https://openreceive.org/integrations/prestashop) | [PrestaShop quickstart](https://openreceive.org/guides/quickstart-prestashop) |
+| [thirty bees](https://openreceive.org/integrations/thirtybees) | [thirty bees quickstart](https://openreceive.org/guides/quickstart-thirtybees) |
 | [Magento](https://openreceive.org/integrations/magento) | [Magento quickstart](https://openreceive.org/guides/quickstart-magento) |
 | [Shopware](https://openreceive.org/integrations/shopware) | [Shopware quickstart](https://openreceive.org/guides/quickstart-shopware) |
 | [Sylius](https://openreceive.org/integrations/sylius) | [Sylius quickstart](https://openreceive.org/guides/quickstart-sylius) |

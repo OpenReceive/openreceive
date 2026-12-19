@@ -50,6 +50,7 @@ your agent: [Node (Express)](https://openreceive.org/agent-directions/node/full.
 [Paymenter](https://openreceive.org/agent-directions/paymenter/full.md) ·
 [FOSSBilling](https://openreceive.org/agent-directions/fossbilling/full.md) ·
 [PrestaShop](https://openreceive.org/agent-directions/prestashop/full.md) ·
+[thirty bees](https://openreceive.org/agent-directions/thirtybees/full.md) ·
 [Magento](https://openreceive.org/agent-directions/magento/full.md) ·
 [Shopware](https://openreceive.org/agent-directions/shopware/full.md) ·
 [Sylius](https://openreceive.org/agent-directions/sylius/full.md) ·

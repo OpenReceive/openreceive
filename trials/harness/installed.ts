@@ -68,6 +68,18 @@ export function installedProbes(platform: Platform): InstalledProbe[] {
       },
     ];
   }
+  if (platform.host === "thirtybees") {
+    return [
+      {
+        service: "thirtybees",
+        script: versionFrom(
+          "openreceive-thirtybees",
+          "/var/www/html/modules/openreceive/openreceive.php",
+          "this->version = '([^']+)'",
+        ),
+      },
+    ];
+  }
   if (platform.host === "hikashop") {
     return [
       {

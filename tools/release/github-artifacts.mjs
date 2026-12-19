@@ -33,6 +33,7 @@ export function releaseArtifacts(version, gemVersion = toGemVersion(root, versio
     // The module alone: the package FOSSBilling's extension directory installs.
     `dist/openreceive-fossbilling-module-${version}.zip`,
     `dist/openreceive-prestashop-${version}.zip`,
+    `dist/openreceive-thirtybees-${version}.zip`,
     // The Joomla package: HikaShop's payment plugin and its console commands.
     `dist/openreceive-hikashop-${version}.zip`,
     // The Odoo module, its folder at the top: unzips into an addons folder.

@@ -1,0 +1,63 @@
+{
+  "name": "openreceive/thirtybees",
+  "description": "Accept Bitcoin Lightning payments in thirty bees with your own wallet and existing database. Optional USDT, USDC, SOL and ETH swaps settle as BTC over Lightning.",
+  "type": "project",
+  "license": "MIT",
+  "homepage": "https://openreceive.org/integrations/thirtybees",
+  "support": {
+    "issues": "https://github.com/OpenReceive/openreceive/issues",
+    "source": "https://github.com/OpenReceive/openreceive",
+    "docs": "https://openreceive.org/guides/quickstart-thirtybees"
+  },
+  "require": {
+    "php": "^8.2",
+    "ext-sodium": "*",
+    "ext-gmp": "*",
+    "nyholm/psr7": "^1.8",
+    "openreceive/openreceive": "~0.6.13"
+  },
+  "require-dev": {
+    "brianhenryie/strauss": "^0.26",
+    "phpunit/phpunit": "^11.5"
+  },
+  "replace": {
+    "paragonie/sodium_compat": "*"
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "OpenReceiveThirtyBees\\": "openreceive/src/",
+      "OpenReceiveThirtyBees\\Tests\\": "tests/"
+    }
+  },
+  "repositories": [
+    {
+      "type": "path",
+      "url": "../openreceive",
+      "options": {
+        "symlink": false,
+        "versions": {
+          "openreceive/openreceive": "0.6.13"
+        }
+      }
+    }
+  ],
+  "extra": {
+    "strauss": {
+      "namespace_prefix": "OpenReceive\\ThirtyBees\\Vendor\\",
+      "classmap_prefix": "OpenReceive_ThirtyBees_Vendor_",
+      "constant_prefix": "",
+      "target_directory": "vendor-prefixed",
+      "update_call_sites": ["src"],
+      "include_modified_date": false
+    }
+  },
+  "config": {
+    "platform": {
+      "php": "8.2.0"
+    },
+    "sort-packages": true
+  },
+  "scripts": {
+    "test": "phpunit"
+  }
+}

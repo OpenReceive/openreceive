@@ -2,6 +2,20 @@
 
 ## 0.6.14 - Unreleased
 
+### Added
+
+- **A thirty bees module.** `openreceive-thirtybees-<version>.zip` adds an
+  OpenReceive payment option to a thirty bees 1.7.0 store, on PHP 8.2 or 8.3.
+  The customer pays by Bitcoin Lightning, or by an optional swap from USDT,
+  USDC, SOL or ETH, on thirty bees' own order confirmation page; the payment
+  is recorded on the order in the same database transaction that settles it,
+  and the order moves to "Payment accepted". Store credit is taken off what
+  the checkout charges, and a back-ordered product's order is paid too. thirty
+  bees' own scheduler records a payment whose customer left the page. The
+  module's `cli.php` installs, configures and checks it, since thirty bees has
+  no console. Guide: [thirty bees quickstart](docs/guides/quickstart-thirtybees.md);
+  agent directions at `/agent-directions/thirtybees.md`.
+
 ### Fixed
 
 - **FOSSBilling's extension directory accepts the module ZIP again.** The

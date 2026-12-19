@@ -10,6 +10,7 @@ import { liveMedusaChecks } from "./medusa.ts";
 import { liveOdooChecks } from "./odoo.ts";
 import { livePaymenterChecks } from "./paymenter.ts";
 import { livePrestashopChecks } from "./prestashop.ts";
+import { liveThirtybeesChecks } from "./thirtybees.ts";
 import {
   inspectShop,
   orderStatus,
@@ -54,6 +55,7 @@ const BY_HAND_PLATFORMS = [
   "paymenter",
   "fossbilling",
   "prestashop",
+  "thirtybees",
   "hikashop",
   "vendure",
   "odoo",
@@ -181,19 +183,21 @@ async function checkShop(argv: readonly string[]): Promise<void> {
           ? await liveFossbillingChecks(state.baseUrl, options)
           : platform.host === "prestashop"
             ? await livePrestashopChecks(state.baseUrl, options)
-            : platform.host === "hikashop"
-              ? await liveHikashopChecks(state.baseUrl, options)
-              : platform.host === "vendure"
-                ? await liveVendureChecks(directory, state.baseUrl, options)
-                : platform.host === "odoo"
-                  ? await liveOdooChecks(state.baseUrl, options)
-                  : platform.host === "medusa"
-                    ? await liveMedusaChecks(directory, state.baseUrl, options)
-                    : wordpressKind(platform) === "woocommerce"
-                      ? await liveWoocommerceChecks(directory, state.baseUrl, options)
-                      : wordpressKind(platform) === "edd"
-                        ? await liveEddChecks(directory, state.baseUrl, options)
-                        : await liveShopChecks(state.baseUrl, options)),
+            : platform.host === "thirtybees"
+              ? await liveThirtybeesChecks(state.baseUrl, options)
+              : platform.host === "hikashop"
+                ? await liveHikashopChecks(state.baseUrl, options)
+                : platform.host === "vendure"
+                  ? await liveVendureChecks(directory, state.baseUrl, options)
+                  : platform.host === "odoo"
+                    ? await liveOdooChecks(state.baseUrl, options)
+                    : platform.host === "medusa"
+                      ? await liveMedusaChecks(directory, state.baseUrl, options)
+                      : wordpressKind(platform) === "woocommerce"
+                        ? await liveWoocommerceChecks(directory, state.baseUrl, options)
+                        : wordpressKind(platform) === "edd"
+                          ? await liveEddChecks(directory, state.baseUrl, options)
+                          : await liveShopChecks(state.baseUrl, options)),
     );
   } else {
     console.log(

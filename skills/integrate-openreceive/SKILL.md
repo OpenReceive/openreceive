@@ -6,7 +6,7 @@ description: >
   SvelteKit, Nuxt, Astro, React Router, TanStack Start, Rails,
   Python, Django, FastAPI, Flask, Laravel, Symfony, plain PHP, ASP.NET Core, WordPress/WooCommerce,
   Easy Digital Downloads,
-  Paymenter, FOSSBilling, PrestaShop, Magento, Shopware, Sylius, HikaShop (Joomla), Odoo, Medusa, Vendure, nopCommerce, Lovable, Bolt, Supabase, React, Vue, Svelte, Angular, or plain HTML applications,
+  Paymenter, FOSSBilling, PrestaShop, thirty bees, Magento, Shopware, Sylius, HikaShop (Joomla), Odoo, Medusa, Vendure, nopCommerce, Lovable, Bolt, Supabase, React, Vue, Svelte, Angular, or plain HTML applications,
   mobile apps (React Native, Expo, Flutter, Swift, Kotlin) through their
   server, or connecting BTCPay Server to a receive-only NWC wallet. A configured swap provider
   converts these payments to BTC over Lightning in the merchant's connected
@@ -70,6 +70,9 @@ has these guides as web pages for the person you are helping.
    - PrestaShop: [references/prestashop.md](references/prestashop.md) — a
      payment module from the GitHub release, configured with bin/console
      commands; no Composer or npm packages.
+   - thirty bees: [references/thirtybees.md](references/thirtybees.md) — a
+     payment module from the GitHub release, configured with its own
+     `cli.php`; no Composer or npm packages.
    - Shopware: [references/shopware.md](references/shopware.md) — a Composer
      plugin with its payment method, configured with `bin/console openreceive:*`
      commands.

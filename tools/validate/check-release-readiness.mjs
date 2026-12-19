@@ -389,6 +389,25 @@ for (const gemName of GEM_NAMES) {
     ).includes(`$this->version = '${releaseVersion}';`),
     "PrestaShop module version must match the workspace release",
   );
+  const thirtybeesManifest = readJson("packages/php/thirtybees/composer.json");
+  expect(
+    thirtybeesManifest.require["openreceive/openreceive"] === composerConstraint(releaseVersion),
+    "thirty bees engine constraint must match the workspace release",
+  );
+  expect(
+    readFileSync(
+      path.join(root, "packages/php/thirtybees/openreceive/src/Runtime.php"),
+      "utf8",
+    ).includes(`const VERSION = '${releaseVersion}';`),
+    "thirty bees Runtime::VERSION must match the workspace release",
+  );
+  expect(
+    readFileSync(
+      path.join(root, "packages/php/thirtybees/openreceive/openreceive.php"),
+      "utf8",
+    ).includes(`$this->version = '${releaseVersion}';`),
+    "thirty bees module version must match the workspace release",
+  );
   const magentoManifest = readJson("packages/php/magento/composer.json");
   expect(
     magentoManifest.require["openreceive/openreceive"] === composerConstraint(releaseVersion),

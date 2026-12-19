@@ -176,6 +176,9 @@ export interface Platform {
    * `prestashop`: a PrestaShop store that prestashop.ts installs and seeds
    * with two customers and five products; the customer checks out in
    * PrestaShop's shop and pays on its order confirmation page in Chromium.
+   * `thirtybees`: a thirty bees store that thirtybees.ts installs and seeds
+   * with two customers and five products; the customer checks out in thirty
+   * bees' shop and pays on its order confirmation page in Chromium.
    * `hikashop`: a Joomla site that hikashop.ts gives HikaShop Starter, its
    * sample catalog and two customers; the customer checks out in HikaShop's
    * shop and pays on its thank-you page in Chromium.
@@ -195,6 +198,7 @@ export interface Platform {
     | "paymenter"
     | "fossbilling"
     | "prestashop"
+    | "thirtybees"
     | "hikashop"
     | "vendure"
     | "odoo"

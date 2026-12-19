@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OpenReceiveThirtyBees;
+
+use OpenReceive\Host as OpenReceiveHost;
+use OpenReceive\Hosts\AfterPaid;
+use OpenReceive\PaymentSettlement;
+use OpenReceive\Server\AuthorizeContext;
+
+/**
+ * The bridge between the engine and thirty bees' orders. The reference is
+ * the order's id; thirty bees owns the order, its customer and its total.
+ *
+ * A settled payment is recorded the way thirty bees' own payment modules
+ * record one: an order payment whose transaction id is the payment hash,
+ * inside the settlement transaction. Once that has committed, the order
+ * moves to thirty bees' "Payment accepted", which makes its invoice, sends
+ * the customer's email and runs the other modules' hooks (Completion).
+ *
+ * thirty bees can split one cart into several orders that share a reference.
+ * The first of them carries the payment, for their total.
+ */
+final class Host implements OpenReceiveHost, AfterPaid
+{
+    /** An order this module created, by its id. */
+    public static function order(string $reference): ?\Order
+    {
+        if (!preg_match('/\A[1-9][0-9]{0,9}\z/', $reference)) {
+            return null;
+        }
+        $order = new \Order((int) $reference);
+        return \Validate::isLoadedObject($order) && $order->module === Runtime::MODULE ? $order : null;
+    }
+
+    /**
+     * The orders thirty bees made from the same cart, the first one first.
+     *
+     * @return list<array{id_order: string, current_state: string, total_paid_tax_incl: string, total_paid_real: string}>
+     */
+    public static function group(\Order $order): array
+    {
+        $rows = Runtime::connection()->query(
+            'SELECT id_order, current_state, total_paid_tax_incl, total_paid_real FROM `' . _DB_PREFIX_ . 'orders` WHERE reference = ? AND id_cart = ? ORDER BY id_order',
+            [(string) $order->reference, (int) $order->id_cart],
+        );
+        if ($rows === []) {
+            throw new \RuntimeException("Order {$order->id} is no longer in the database.");
+        }
+        /** @var list<array{id_order: string, current_state: string, total_paid_tax_incl: string, total_paid_real: string}> $rows */
+        return array_map(static fn (array $row): array => array_map(strval(...), $row), $rows);
+    }
+
+    /** The order whose checkout pays for the whole cart. */
+    public static function primaryId(\Order $order): int
+    {
+        return (int) self::group($order)[0]['id_order'];
+    }
+
+    /**
+     * The customer the order belongs to, signed in (or still in their guest
+     * checkout), or a browser thirty bees already showed the order's page to
+     * (see Runtime::checkoutHtml). The command line is the shop owner.
+     */
+    public function authorize(AuthorizeContext $context): bool
+    {
+        $order = self::order($context->reference());
+        if ($order === null) {
+            return false;
+        }
+        if (PHP_SAPI === 'cli') {
+            return true;
+        }
+        $shop = \Context::getContext();
+        $customer = $shop->customer;
+        if ($customer instanceof \Customer && $customer->isLogged(true) && (int) $customer->id === (int) $order->id_customer) {
+            return true;
+        }
+        return isset($shop->cookie) && Grants::allows((string) $shop->cookie->{Runtime::COOKIE_GRANTS}, (int) $order->id);
+    }
+
+    /**
+     * What an order still waiting for its payment owes, with tax and
+     * shipping, in its own currency: less any store credit the customer
+     * spent on it, which thirty bees records as a payment of its own.
+     */
+    public function amountFor(string $reference): ?array
+    {
+        $order = self::order($reference);
+        if ($order === null || !in_array((int) $order->current_state, Runtime::payableStates(), true)) {
+            return null;
+        }
+        $group = self::group($order);
+        if ((int) $group[0]['id_order'] !== (int) $order->id) {
+            return null;
+        }
+        $due = self::due($group, (int) $order->id_currency);
+        if (!Amounts::isPositive($due)) {
+            return null;
+        }
+        return [
+            'currency' => strtoupper((string) (new \Currency((int) $order->id_currency))->iso_code),
+            'value' => $due,
+            'description' => 'Order ' . $order->reference,
+        ];
+    }
+
+    /** @param list<array{total_paid_tax_incl: string, total_paid_real: string}> $group */
+    private static function due(array $group, int $currencyId): string
+    {
+        return Amounts::due(
+            array_column($group, 'total_paid_tax_incl'),
+            array_column($group, 'total_paid_real'),
+            (int) (new \Currency($currencyId))->getDisplayPrecision(),
+        );
+    }
+
+    /**
+     * Records the payment inside the settlement transaction, so the two
+     * commit together: an order payment whose transaction id is the payment
+     * hash, for the amount the customer was charged.
+     */
+    public function onPaid(PaymentSettlement $settlement): void
+    {
+        $order = self::order($settlement->reference);
+        if ($order === null) {
+            throw new \RuntimeException("Order {$settlement->reference} is missing; its payment {$settlement->paymentHash} is settled in the wallet.");
+        }
+        $recorded = Runtime::connection()->query(
+            'SELECT id_order_payment FROM `' . _DB_PREFIX_ . 'order_payment` WHERE order_reference = ? AND transaction_id = ?',
+            [(string) $order->reference, $settlement->paymentHash],
+        );
+        if ($recorded !== []) {
+            return;
+        }
+        // thirty bees' payment API takes a float; the value is the exact decimal string, rounded to cents.
+        if (!$order->addOrderPayment((float) self::paidAmount($settlement, $order), null, $settlement->paymentHash)) {
+            throw new \RuntimeException("thirty bees did not record the payment {$settlement->paymentHash} on order {$order->reference}.");
+        }
+    }
+
+    /** Moves the order to "Payment accepted" once the payment has committed. */
+    public function afterPaid(PaymentSettlement $settlement): void
+    {
+        Completion::complete((int) $settlement->reference);
+    }
+
+    /** The amount the customer was charged: what the order owed when the Lightning invoice was made. */
+    private static function paidAmount(PaymentSettlement $settlement, \Order $order): string
+    {
+        $rows = $settlement->connection?->query('SELECT checkout_data FROM ' . Runtime::table() . ' WHERE payment_hash = ?', [$settlement->paymentHash]) ?? [];
+        $checkout = json_decode((string) ($rows[0]['checkout_data'] ?? ''), true);
+        $fiat = is_array($checkout) ? ($checkout['fiat_quote']['fiat'] ?? null) : null;
+        $currency = new \Currency((int) $order->id_currency);
+        if (is_array($fiat) && strtoupper((string) ($fiat['currency'] ?? '')) === strtoupper((string) $currency->iso_code) && is_string($fiat['value'] ?? null)) {
+            return $fiat['value'];
+        }
+        return self::due(self::group($order), (int) $order->id_currency);
+    }
+}

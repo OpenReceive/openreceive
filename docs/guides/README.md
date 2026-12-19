@@ -52,6 +52,7 @@ On Node, the same handler mounts in [SvelteKit](../recipes/sveltekit.md),
 - [Paymenter quickstart](quickstart-paymenter.md)
 - [FOSSBilling quickstart](quickstart-fossbilling.md)
 - [PrestaShop quickstart](quickstart-prestashop.md)
+- [thirty bees quickstart](quickstart-thirtybees.md)
 - [Odoo quickstart](quickstart-odoo.md)
 - [Medusa quickstart](quickstart-medusa.md)
 - [Vendure quickstart](quickstart-vendure.md)
@@ -128,6 +129,7 @@ matching quickstart, and works pasted into an editor with no network access:
 [Paymenter](https://openreceive.org/agent-directions/paymenter/full.md),
 [FOSSBilling](https://openreceive.org/agent-directions/fossbilling/full.md),
 [PrestaShop](https://openreceive.org/agent-directions/prestashop/full.md),
+[thirty bees](https://openreceive.org/agent-directions/thirtybees/full.md),
 [Odoo](https://openreceive.org/agent-directions/odoo/full.md),
 [Medusa](https://openreceive.org/agent-directions/medusa/full.md),
 [Vendure](https://openreceive.org/agent-directions/vendure/full.md),

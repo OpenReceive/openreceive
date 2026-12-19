@@ -51,6 +51,10 @@ const GENERATED_REFERENCES = [
     target: "skills/integrate-openreceive/references/prestashop.md",
   },
   {
+    source: "docs/agents/thirtybees.md",
+    target: "skills/integrate-openreceive/references/thirtybees.md",
+  },
+  {
     source: "docs/agents/shopware.md",
     target: "skills/integrate-openreceive/references/shopware.md",
   },

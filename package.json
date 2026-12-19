@@ -119,6 +119,8 @@
     "release:fossbilling:build": "node tools/release/fossbilling-extension.mjs build",
     "release:prestashop:plan": "node tools/release/prestashop-module.mjs plan",
     "release:prestashop:build": "node tools/release/prestashop-module.mjs build",
+    "release:thirtybees:plan": "node tools/release/thirtybees-module.mjs plan",
+    "release:thirtybees:build": "node tools/release/thirtybees-module.mjs build",
     "release:hikashop:plan": "node tools/release/hikashop-package.mjs plan",
     "release:hikashop:build": "node tools/release/hikashop-package.mjs build",
     "release:magento:plan": "node tools/release/magento-module.mjs plan",
