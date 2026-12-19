@@ -2981,16 +2981,16 @@
         },
         {
             "name": "paragonie/sodium_compat",
-            "version": "v2.5.2",
+            "version": "v2.6.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/paragonie/sodium_compat.git",
-                "reference": "3246b36803c177847e677862fedeb7f937869adb"
+                "reference": "0b278f69276d2bbcdabb0733420c5a2ecf0a45e1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/paragonie/sodium_compat/zipball/3246b36803c177847e677862fedeb7f937869adb",
-                "reference": "3246b36803c177847e677862fedeb7f937869adb",
+                "url": "https://api.github.com/repos/paragonie/sodium_compat/zipball/0b278f69276d2bbcdabb0733420c5a2ecf0a45e1",
+                "reference": "0b278f69276d2bbcdabb0733420c5a2ecf0a45e1",
                 "shasum": ""
             },
             "require": {
@@ -2998,6 +2998,7 @@
                 "php-64bit": "*"
             },
             "require-dev": {
+                "c2sp/wycheproof": "dev-main",
                 "infection/infection": "^0",
                 "nikic/php-fuzzer": "^0",
                 "phpunit/phpunit": "^7|^8|^9|^10|^11",
@@ -3071,9 +3072,9 @@
             ],
             "support": {
                 "issues": "https://github.com/paragonie/sodium_compat/issues",
-                "source": "https://github.com/paragonie/sodium_compat/tree/v2.5.2"
+                "source": "https://github.com/paragonie/sodium_compat/tree/v2.6.4"
             },
-            "time": "2026-08-18T23:46:48+00:00"
+            "time": "2026-12-09T17:18:34+00:00"
         },
         {
             "name": "phpoption/phpoption",
