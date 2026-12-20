@@ -59,6 +59,9 @@ async function copyPage(directory: string, file: string, folder: string): Promis
   const target = `${SITE}/user/pages/${folder}`;
   await compose(directory, [...asWebUser, SERVICE, "mkdir", "-p", target], 30_000);
   await compose(directory, ["cp", file, `${SERVICE}:${target}/default.md`], 30_000);
+  // `cp` keeps the file's owner and date; Grav's cache looks for newer files.
+  const own = `chown www-data:www-data ${target}/default.md && touch ${target}/default.md`;
+  await compose(directory, ["exec", "-T", SERVICE, "sh", "-c", own], 30_000);
 }
 
 /** The three pages the live checks pay on, and the file one of them sells. */
@@ -77,7 +80,7 @@ async function addGravCheckPages(directory: string, seedDir: string): Promise<vo
       SERVICE,
       "sh",
       "-c",
-      `mkdir -p user/config/openreceive/files && printf "${PAID_FILE.replace("\n", "\\n")}" > user/config/openreceive/files/${SOLD.file}`,
+      `mkdir -p user/config/openreceive/files && printf "${PAID_FILE.replace("\n", "\\n")}" > user/config/openreceive/files/${SOLD.file} && bin/grav clearcache`,
     ],
     30_000,
   );

@@ -27,6 +27,7 @@
   "wallet_services": ["grav"],
   "logs": ["logs", "--no-color", "--tail", "60", "grav"],
   "probes": {
+    "products": ["exec", "-T", "grav", "sh", "-c", "ls -d /var/www/html/user/pages/*/ | wc -l"],
     "openreceive": [
       "exec",
       "-T",
@@ -34,6 +35,18 @@
       "sh",
       "-c",
       "test -e /var/www/html/user/plugins/openreceive && echo yes || echo no"
+    ],
+    "orderStatus": [
+      "exec",
+      "-T",
+      "-u",
+      "www-data",
+      "grav",
+      "php",
+      "-r",
+      "$db = new PDO('sqlite:/var/www/html/user/data/openreceive/openreceive.sqlite'); $q = $db->prepare('SELECT status FROM openreceive_orders WHERE reference = ?'); $q->execute([$argv[1]]); $s = $q->fetchColumn(); echo $s === 'awaiting' ? 'awaiting_payment' : $s;",
+      "--"
     ]
-  }
+  },
+  "product_count": 3
 }

@@ -244,8 +244,10 @@ paywall, and can read what others wrote there, as with any text on the site.
 The receive-only wallet cannot send refunds. Send a refund from your own
 wallet. A visitor whose swap deposit never converted reclaims it from the same
 page: the button opens the same order again in their browser. If you turn on
-swaps, you commit to keeping the page and the plugin in place for that. See
-[swap refunds](swap-refunds.md).
+swaps, you commit to keeping the page and the plugin in place for that. After
+you change a price, the button makes a new order; to let a visitor back to a
+deposit they made before, set the old price again until they have claimed it.
+See [swap refunds](swap-refunds.md).
 
 Disable the plugin and Grav prints its tags as plain text, **with everything
 behind a paywall**. Before you disable or remove it, take the paywalled text

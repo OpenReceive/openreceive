@@ -80,9 +80,8 @@ is saved or the user said "Bitcoin only". Never invent a placeholder code.
 ## Step 1 — install the plugin
 
 The plugin needs Grav 2.0 or later on 64-bit PHP 8.3 or later with GMP, sodium
-and SQLite. Check first: `GRAV_VERSION` (`grep "'GRAV_VERSION'" system/defines.php`)
-and `php -m`, which must list `gmp`, `sodium` and `pdo_sqlite`. In Docker, run
-both inside the container. Grav's own Dockerfile leaves out GMP. Add it there:
+and SQLite. Check first: `bin/grav --version`, and `php -m`, which must list
+`gmp`, `sodium` and `pdo_sqlite`. In Docker, run both inside the container. Grav's own Dockerfile leaves out GMP. Add it there:
 
 1. In the site's `Dockerfile`, after its `FROM` line, add:
 

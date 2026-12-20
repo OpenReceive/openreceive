@@ -213,7 +213,7 @@ export interface Platform {
   readonly service?: string;
   /** Port inside that service. 80 when omitted. */
   readonly container_port?: number;
-  /** How many products the plain shop lists: 5 when omitted. HikaShop's sample catalog has 15. */
+  /** How many products the plain shop lists: 5 when omitted. HikaShop's sample catalog has 15. A Grav site sells nothing, so its pages are counted. */
   readonly product_count?: number;
   /** Run the platform seed script after the stack is up. WordPress does; Node boots seeded. */
   readonly seed?: boolean;
