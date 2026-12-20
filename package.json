@@ -1,6 +1,6 @@
 {
   "name": "openreceive-workspace",
-  "version": "0.6.13",
+  "version": "0.6.14",
   "private": true,
   "description": "OpenReceive receive-checkout reference path",
   "license": "MIT",

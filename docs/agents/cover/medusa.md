@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Medusa (0.6.13)
+# OpenReceive agent directions: Medusa (0.6.14)
 
 These directions are 23 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

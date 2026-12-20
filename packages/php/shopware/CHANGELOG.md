@@ -1,3 +1,7 @@
+# 0.6.14
+
+- The plugin works on a host that turns PHP's `allow_url_fopen` off, as many shared hosts do. There, saving a wallet code failed with "Configured NWC relays are unavailable".
+
 # 0.6.13
 
 - The amount under the QR code keeps each amount whole. An order priced in money, such as "19,174 sats / $12.00 USD", left "USD" alone on a second line; the line now breaks beside the slash.

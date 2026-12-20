@@ -1,3 +1,7 @@
+# 0.6.14
+
+- Das Plugin funktioniert auch auf Hostings, die PHPs `allow_url_fopen` abschalten, wie es viele Shared-Hosting-Anbieter tun. Dort schlug das Speichern eines Wallet-Codes mit „Configured NWC relays are unavailable“ fehl.
+
 # 0.6.13
 
 - Der Betrag unter dem QR-Code bleibt beisammen. Bei einer Bestellung mit Geldpreis, etwa „19,174 sats / $12.00 USD“, stand „USD“ allein in der zweiten Zeile; jetzt bricht die Zeile neben dem Schrägstrich um.

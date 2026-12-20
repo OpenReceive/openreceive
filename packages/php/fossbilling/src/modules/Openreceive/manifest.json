@@ -3,7 +3,7 @@
   "type": "module",
   "id": "openreceive",
   "name": "OpenReceive",
-  "version": "0.6.13",
+  "version": "0.6.14",
   "description": "Bitcoin Lightning payments straight into your own wallet. Optional USDT, USDC, SOL and ETH swaps settle as BTC over Lightning.",
   "author": {
     "name": "OpenReceive",

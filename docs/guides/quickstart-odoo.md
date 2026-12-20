@@ -29,16 +29,16 @@ from a terminal:
 
 ```sh
 cd /path/to/your/addons
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.13/openreceive-odoo-0.6.13.zip
-unzip -oq openreceive-odoo-0.6.13.zip && rm openreceive-odoo-0.6.13.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.14/openreceive-odoo-0.6.14.zip
+unzip -oq openreceive-odoo-0.6.14.zip && rm openreceive-odoo-0.6.14.zip
 odoo -d <database> -i payment_openreceive --stop-after-init
 ```
 
 How the Python package gets in depends on how Odoo runs:
 
 - **Odoo.sh**: commit the `payment_openreceive` folder to your repository and
-  add `openreceive==0.6.13` to the repository's `requirements.txt`.
-- **A source install with a virtualenv**: `pip install openreceive==0.6.13`
+  add `openreceive==0.6.14` to the repository's `requirements.txt`.
+- **A source install with a virtualenv**: `pip install openreceive==0.6.14`
   in Odoo's virtualenv.
 - **Odoo's Docker image** or **its Debian package**: see below.
 
@@ -58,7 +58,7 @@ manager. Build your own image on top of it: put this `Dockerfile` next to your
 FROM odoo:19.0
 USER root
 RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed typing_extensions h11 \
- && pip3 install --no-cache-dir --break-system-packages openreceive==0.6.13
+ && pip3 install --no-cache-dir --break-system-packages openreceive==0.6.14
 USER odoo
 ```
 

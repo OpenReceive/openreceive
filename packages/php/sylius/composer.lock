@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "04f9110c391bd14744dc911141f42cfd",
+    "content-hash": "a030912e823cad47912b95fd0311e0c3",
     "packages": [
         {
             "name": "alcohol/iso4217",
@@ -5317,11 +5317,11 @@
         },
         {
             "name": "openreceive/openreceive",
-            "version": "0.6.13",
+            "version": "0.6.14",
             "dist": {
                 "type": "path",
                 "url": "../openreceive",
-                "reference": "ce1b62098ae3b88a9e9d6359f3aa36e229faf5c6"
+                "reference": "039b0c4c9d449b8cfa854ea8c71d992a705cb83f"
             },
             "require": {
                 "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",
@@ -5400,18 +5400,18 @@
         },
         {
             "name": "openreceive/symfony-bundle",
-            "version": "0.6.13",
+            "version": "0.6.14",
             "dist": {
                 "type": "path",
                 "url": "../symfony",
-                "reference": "63ea6a6f9f06016e45f33e664c58590b049a2a36"
+                "reference": "559173efeb6a2c96a17b17884619a02eca7dd0be"
             },
             "require": {
                 "doctrine/dbal": "^3.6 || ^4.0",
                 "doctrine/doctrine-bundle": "^2.11 || ^3.0",
                 "doctrine/orm": "^2.16 || ^3.0",
                 "nyholm/psr7": "^1.8",
-                "openreceive/openreceive": "~0.6.13",
+                "openreceive/openreceive": "~0.6.14",
                 "php": "^8.2",
                 "psr/cache": "^2.0 || ^3.0",
                 "symfony/config": "^6.4 || ^7.0 || ^8.0",

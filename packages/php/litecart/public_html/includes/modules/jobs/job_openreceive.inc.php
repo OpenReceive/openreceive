@@ -11,7 +11,7 @@
     public $name = 'OpenReceive';
     public $description = 'Records Bitcoin payments whose customer left the page before they settled.';
     public $author = 'OpenReceive';
-    public $version = '0.6.13';
+    public $version = '0.6.14';
     public $website = 'https://openreceive.org';
     public $priority = 0;
 

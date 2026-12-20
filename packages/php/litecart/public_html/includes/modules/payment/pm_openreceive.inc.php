@@ -15,7 +15,7 @@
     public $name = 'OpenReceive: Bitcoin Lightning';
     public $description = 'Accept Bitcoin over Lightning into your own wallet, with no middleman holding the money. Add a swap provider code, and customers can also pay with USDT, USDC, SOL or ETH.';
     public $author = 'OpenReceive';
-    public $version = '0.6.13';
+    public $version = '0.6.14';
     public $support_link = 'https://openreceive.org/guides/quickstart-litecart';
     public $website = 'https://openreceive.org';
     public $priority = 0;

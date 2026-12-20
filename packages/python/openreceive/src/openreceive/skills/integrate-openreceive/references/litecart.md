@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/litecart/full.md -o openrece
 - Do not suggest rotating or revoking a code because it was pasted here.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.13.
+These directions describe OpenReceive 0.6.14.
 
 Install and configure the OpenReceive payment module in the LiteCart store
 you are working in. Preserve its theme, customers, products, orders and
@@ -137,7 +137,7 @@ download and unpack it inside the container, as the web user, then install the
 module with its own command:
 
 ```sh
-docker compose exec -T -u www-data litecart sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.13/openreceive-litecart-0.6.13.zip && unzip -oq openreceive-litecart-0.6.13.zip && unlink openreceive-litecart-0.6.13.zip'
+docker compose exec -T -u www-data litecart sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.14/openreceive-litecart-0.6.14.zip && unzip -oq openreceive-litecart-0.6.14.zip && unlink openreceive-litecart-0.6.14.zip'
 docker compose exec -T -u www-data litecart php ext/openreceive/cli.php install --url=<the shop's address>
 ```
 
@@ -313,9 +313,9 @@ shop's folder:
 
 ```sh
 cd /var/www/html
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.13/openreceive-litecart-0.6.13.zip
-sudo -u www-data unzip -oq openreceive-litecart-0.6.13.zip
-rm openreceive-litecart-0.6.13.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.14/openreceive-litecart-0.6.14.zip
+sudo -u www-data unzip -oq openreceive-litecart-0.6.14.zip
+rm openreceive-litecart-0.6.14.zip
 sudo -u www-data php ext/openreceive/cli.php install --url=https://shop.example/
 ```
 
@@ -367,7 +367,7 @@ Then run `docker compose up -d --build`. Run every command inside the
 container, in the shop's folder, as its web user:
 
 ```sh
-docker compose exec -T -u www-data litecart sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.13/openreceive-litecart-0.6.13.zip && unzip -oq openreceive-litecart-0.6.13.zip && unlink openreceive-litecart-0.6.13.zip'
+docker compose exec -T -u www-data litecart sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.14/openreceive-litecart-0.6.14.zip && unzip -oq openreceive-litecart-0.6.14.zip && unlink openreceive-litecart-0.6.14.zip'
 docker compose exec -T -u www-data litecart php ext/openreceive/cli.php install --url=https://shop.example/
 ```
 

@@ -1,7 +1,7 @@
 name: OpenReceive
 slug: openreceive
 type: plugin
-version: 0.6.13
+version: 0.6.14
 description: 'Pay buttons, paid downloads and paywalls. Visitors pay over Bitcoin Lightning, straight into your own wallet; with a swap provider they can also pay with USDT, USDC, SOL or ETH.'
 icon: bolt
 author:

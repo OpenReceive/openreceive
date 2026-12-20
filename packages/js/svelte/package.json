@@ -1,6 +1,6 @@
 {
   "name": "@openreceive/svelte",
-  "version": "0.6.13",
+  "version": "0.6.14",
   "description": "Svelte component for Bitcoin Lightning checkout and optional USDT, USDC, SOL and ETH swaps.",
   "keywords": [
     "bitcoin",
@@ -26,8 +26,8 @@
   "types": "./dist/index.d.ts",
   "svelte": "./dist/index.js",
   "dependencies": {
-    "@openreceive/browser": "0.6.13",
-    "@openreceive/elements": "0.6.13"
+    "@openreceive/browser": "0.6.14",
+    "@openreceive/elements": "0.6.14"
   },
   "peerDependencies": {
     "svelte": ">=5.0.0"

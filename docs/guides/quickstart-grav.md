@@ -24,9 +24,9 @@ folder:
 
 ```sh
 cd /var/www/html
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.13/openreceive-grav-0.6.13.zip
-unzip -oq openreceive-grav-0.6.13.zip -d user/plugins
-rm openreceive-grav-0.6.13.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.14/openreceive-grav-0.6.14.zip
+unzip -oq openreceive-grav-0.6.14.zip -d user/plugins
+rm openreceive-grav-0.6.14.zip
 chown -R www-data:www-data user/plugins/openreceive
 sudo -u www-data bin/grav clearcache
 ```
@@ -56,7 +56,7 @@ and run `docker compose up -d --build`. Run every command inside the
 container, in the site's folder, as its web user:
 
 ```sh
-docker compose exec -T -u www-data grav sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.13/openreceive-grav-0.6.13.zip && unzip -oq openreceive-grav-0.6.13.zip -d user/plugins && rm openreceive-grav-0.6.13.zip && bin/grav clearcache'
+docker compose exec -T -u www-data grav sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.14/openreceive-grav-0.6.14.zip && unzip -oq openreceive-grav-0.6.14.zip -d user/plugins && rm openreceive-grav-0.6.14.zip && bin/grav clearcache'
 ```
 
 Keep the site's `user` folder in a volume, as for any Grav site: it holds the

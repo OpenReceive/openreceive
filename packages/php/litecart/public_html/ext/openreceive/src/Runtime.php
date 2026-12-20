@@ -18,7 +18,7 @@ use OpenReceive\Storage\SqlPaymentRepository;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.13';
+    public const VERSION = '0.6.14';
 
     /** The payment module, as LiteCart names it: includes/modules/payment/pm_openreceive.inc.php. */
     public const MODULE = 'pm_openreceive';
