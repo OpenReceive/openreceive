@@ -91,11 +91,31 @@ window.mountCheckout(${JSON.stringify({ reference: REFERENCE, defaultTheme: them
 
 const THEMES = ["light", "dark"];
 
+/**
+ * Waits for colour fades to end, as a reader's eye does: a button measured
+ * halfway from disabled to enabled has a contrast no screen keeps. Spinners
+ * never end, so only finite animations count.
+ */
+async function fadesEnded(page, scopeSelector) {
+  await page.evaluate(async (selector) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
+    await frame();
+    const shadows = [...document.querySelectorAll(selector)].map((host) => host.shadowRoot);
+    const running = [document, ...shadows]
+      .filter((root) => root !== null)
+      .flatMap((root) => root.getAnimations())
+      .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.allSettled(running.map((animation) => animation.finished));
+  }, scopeSelector);
+}
+
 /** axe on the page; only what lies inside the checkout counts. */
 async function axeHits(page, scopeSelector) {
   if (!(await page.evaluate(() => typeof window.axe === "object"))) {
     await page.addScriptTag({ content: AXE });
   }
+  await fadesEnded(page, scopeSelector);
   return page.evaluate(async (selector) => {
     const roots = [...document.querySelectorAll(selector)];
     const inside = (node) => {

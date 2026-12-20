@@ -68,10 +68,12 @@ export default {
     const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 1 });
     try {
       if (url.pathname === "/setup" && request.method === "POST") {
-        await pool.query(paymentsSchemaSql("postgres"));
-        await pool.query(`CREATE TABLE IF NOT EXISTS worker_orders (
-          id TEXT PRIMARY KEY, visitor TEXT NOT NULL, amount TEXT NOT NULL,
-          state TEXT NOT NULL DEFAULT 'awaiting_payment', paid_at BIGINT)`);
+        // In turn with hono-worker's setup, which shares this database.
+        await pool.query(`SELECT pg_advisory_xact_lock(20261219);
+          ${paymentsSchemaSql("postgres")};
+          CREATE TABLE IF NOT EXISTS worker_orders (
+            id TEXT PRIMARY KEY, visitor TEXT NOT NULL, amount TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'awaiting_payment', paid_at BIGINT)`);
         return new Response(null, { status: 204 });
       }
       if (url.pathname === "/orders" && request.method === "POST") {
