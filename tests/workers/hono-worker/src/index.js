@@ -65,10 +65,14 @@ app.use(
 
 app.post("/setup", async (c) => {
   const pool = c.get("pool");
-  await pool.query(paymentsSchemaSql("postgres"));
-  await pool.query(`CREATE TABLE IF NOT EXISTS hono_orders (
-    id TEXT PRIMARY KEY, visitor TEXT NOT NULL, amount TEXT NOT NULL,
-    state TEXT NOT NULL DEFAULT 'awaiting_payment', paid_at BIGINT)`);
+  // One statement list is one transaction. The lock makes the test files, which
+  // run side by side on one database, create the shared tables in turn: two
+  // CREATE TABLE IF NOT EXISTS at once can still collide in PostgreSQL.
+  await pool.query(`SELECT pg_advisory_xact_lock(20261219);
+    ${paymentsSchemaSql("postgres")};
+    CREATE TABLE IF NOT EXISTS hono_orders (
+      id TEXT PRIMARY KEY, visitor TEXT NOT NULL, amount TEXT NOT NULL,
+      state TEXT NOT NULL DEFAULT 'awaiting_payment', paid_at BIGINT)`);
   return c.body(null, 204);
 });
 
