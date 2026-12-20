@@ -503,6 +503,8 @@ Run from the repo root on a clean, current `master`.
    npm run release:thirtybees:build
    composer install --working-dir=packages/php/hikashop
    npm run release:hikashop:build
+   composer install --working-dir=packages/php/grav
+   npm run release:grav:build
    npm run release:odoo:build
    composer install --working-dir=packages/php/magento
    npm run release:magento:build
@@ -516,11 +518,11 @@ Run from the repo root on a clean, current `master`.
 
    The artifact tool derives filenames from the public npm and gem lists and
    registry version conversions. It refuses to create the draft when any of the
-   39 required assets is missing: 18 npm tarballs, 3 gems, Python wheel and sdist,
+   40 required assets is missing: 18 npm tarballs, 3 gems, Python wheel and sdist,
    standalone checkout, WordPress ZIP, Paymenter ZIP, the two FOSSBilling ZIPs
    (the whole extension, and the module alone that FOSSBilling's extension
    directory installs), PrestaShop ZIP, thirty bees ZIP, HikaShop package ZIP (a Joomla
-   package), Odoo module ZIP, the two Magento ZIPs (module and prefixed
+   package), Grav plugin ZIP, Odoo module ZIP, the two Magento ZIPs (module and prefixed
    engine), the Shopware plugin ZIP, the two nopCommerce plugin ZIPs (5.00, and
    `openreceive-nopcommerce-4.90-<x.y.z>.zip` for 4.90, plus
    `openreceive-nopcommerce-marketplace-<x.y.z>.zip` holding both behind an
@@ -528,7 +530,7 @@ Run from the repo root on a clean, current `master`.
    `Payments.OpenReceive/` folder for **Configuration → Local plugins → Upload
    plugin or theme**, built in the .NET SDK container, so Docker is needed),
    and docs bundle. It never substitutes an older WordPress, Paymenter,
-   FOSSBilling, PrestaShop, thirty bees, HikaShop, Odoo, Magento, Shopware or nopCommerce
+   FOSSBilling, PrestaShop, thirty bees, HikaShop, Grav, Odoo, Magento, Shopware or nopCommerce
    ZIP. The
    HikaShop package goes to the GitHub release only: listing it in the Joomla
    Extensions Directory is the maintainer's, from their own JED account. The source-tag build is the documented fallback for

@@ -14,6 +14,7 @@ import {
   walletOverrideFile,
 } from "./docker.ts";
 import { setupFossbilling } from "./fossbilling.ts";
+import { setupGrav } from "./grav.ts";
 import { setupHikashop } from "./hikashop.ts";
 import { setupOdoo } from "./odoo.ts";
 import { setupPaymenter } from "./paymenter.ts";
@@ -259,6 +260,8 @@ export async function startShop(
     if (platform.host === "prestashop") await setupPrestashop(directory, baseUrl, seedDir);
     // A thirty bees merchant has run its installer and has customers and products.
     if (platform.host === "thirtybees") await setupThirtybees(directory, baseUrl, seedDir);
+    // A Grav owner has made their account: without one, Grav shows no page.
+    if (platform.host === "grav") await setupGrav(directory, seedDir);
     // A HikaShop merchant has HikaShop set up on Joomla, with its sample catalog and customers.
     if (platform.host === "hikashop") await setupHikashop(directory, baseUrl, seedDir);
     // An Odoo merchant has a database with eCommerce, products and customers.

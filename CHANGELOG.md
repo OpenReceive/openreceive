@@ -16,6 +16,17 @@
   no console. Guide: [thirty bees quickstart](docs/guides/quickstart-thirtybees.md);
   agent directions at `/agent-directions/thirtybees.md`.
 
+- **A Grav plugin.** `openreceive-grav-<version>.zip` lets a page of a Grav 2
+  site take payments, with no shop and no other plugin: a pay button, a paid
+  download, or a paywall that opens the rest of the page, each written as a tag
+  in the page. Visitors need no account. They pay by Bitcoin Lightning, or by
+  an optional swap from USDT, USDC, SOL or ETH, and what they paid for opens in
+  the same page, stays open in their browser, and opens on their other devices
+  through a link. What is sold is never in the page, its Markdown version, feeds
+  or the cache before it is paid for. Guide:
+  [Grav quickstart](docs/guides/quickstart-grav.md); agent directions at
+  `/agent-directions/grav.md`.
+
 ### Fixed
 
 - **PHP: OpenReceive works where the host turns `allow_url_fopen` off.** Many

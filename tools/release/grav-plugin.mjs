@@ -62,9 +62,7 @@ if (command === "plan") {
     ...readdirSync(path.join(plugin, "cli")).map((name) => `cli/${name}`),
   ]) {
     assert(
-      !/^use (OpenReceive|Nyholm|Brick|Psr)\\/m.test(
-        readFileSync(path.join(plugin, file), "utf8"),
-      ),
+      !/^use (OpenReceive|Nyholm|Brick|Psr)\\/m.test(readFileSync(path.join(plugin, file), "utf8")),
       `${file} must not import the engine or its dependencies directly.`,
     );
   }

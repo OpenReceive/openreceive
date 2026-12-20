@@ -38,6 +38,7 @@ const PHP_BUILD_PACKAGES = [
   "prestashop",
   "thirtybees",
   "hikashop",
+  "grav",
 ];
 
 export interface NpmArtifact {
@@ -449,6 +450,7 @@ async function buildFromTree(repoRoot: string, directory: string, key: string): 
     await npm("run", "release:prestashop:build");
     await npm("run", "release:thirtybees:build");
     await npm("run", "release:hikashop:build");
+    await npm("run", "release:grav:build");
     await npm("run", "release:odoo:build");
 
     const [npmArtifacts, gems, python, composer, releaseFiles] = await Promise.all([

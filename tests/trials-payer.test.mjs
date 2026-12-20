@@ -259,7 +259,7 @@ test("apiRoute reads a checkout route from the path or PrestaShop's ?path=", () 
   assert.equal(apiRoute("http://shop.test/order-confirmation?path=/elsewhere"), undefined);
 });
 
-test("only BTCPay and Bolt stay out of the payer walk", () => {
+test("only BTCPay, Bolt and Grav stay out of the payer walk", () => {
   for (const host of [
     "paymenter",
     "fossbilling",
@@ -282,6 +282,7 @@ test("only BTCPay and Bolt stay out of the payer walk", () => {
   );
   assert.equal(hasPayerWalk({ slug: "btcpay", host: "btcpay" }), false);
   assert.equal(hasPayerWalk({ slug: "bolt", host: "bolt" }), false);
+  assert.equal(hasPayerWalk({ slug: "grav", host: "grav" }), false);
 });
 
 // The walk compares the checkout to these, so they must be what each shop was seeded with.

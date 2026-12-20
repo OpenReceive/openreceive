@@ -80,6 +80,18 @@ export function installedProbes(platform: Platform): InstalledProbe[] {
       },
     ];
   }
+  if (platform.host === "grav") {
+    return [
+      {
+        service: "grav",
+        script: versionFrom(
+          "openreceive-grav",
+          "/var/www/html/user/plugins/openreceive/src/Runtime.php",
+          "const VERSION = '([^']+)'",
+        ),
+      },
+    ];
+  }
   if (platform.host === "hikashop") {
     return [
       {

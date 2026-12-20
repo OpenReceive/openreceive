@@ -13,7 +13,7 @@
       "slug": "guides",
       "title": "OpenReceive Guides",
       "category": "guide",
-      "bytes": 7989
+      "bytes": 8092
     },
     {
       "path": "/guides/quickstart-node",
@@ -436,7 +436,7 @@
       "slug": "deploying",
       "title": "Deploying OpenReceive",
       "category": "operations",
-      "bytes": 18352
+      "bytes": 18670
     },
     {
       "path": "/guides/host-testing",
@@ -496,7 +496,7 @@
       "slug": "currencies",
       "title": "Currencies",
       "category": "guide",
-      "bytes": 7200
+      "bytes": 7274
     },
     {
       "path": "/guides/react-material-ui-recipe",
@@ -899,6 +899,16 @@
       "bytes": 11788
     },
     {
+      "path": "/guides/quickstart-grav",
+      "markdown_path": "/guides/quickstart-grav.md",
+      "source": "docs/guides/quickstart-grav.md",
+      "kind": "guide",
+      "slug": "quickstart-grav",
+      "title": "Grav Quickstart",
+      "category": "quickstart",
+      "bytes": 12055
+    },
+    {
       "path": "/guides/quickstart-sylius",
       "markdown_path": "/guides/quickstart-sylius.md",
       "source": "docs/guides/quickstart-sylius.md",
@@ -1036,7 +1046,7 @@
       "slug": "agent-directions-thirtybees",
       "title": "Agent directions (thirty bees)",
       "category": "agent-directions",
-      "bytes": 28109
+      "bytes": 28337
     },
     {
       "path": "/guides/agent-directions-hikashop",
@@ -1047,6 +1057,16 @@
       "title": "Agent directions (HikaShop)",
       "category": "agent-directions",
       "bytes": 26110
+    },
+    {
+      "path": "/guides/agent-directions-grav",
+      "markdown_path": "/guides/agent-directions-grav.md",
+      "source": "docs/agents/grav.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-grav",
+      "title": "Agent directions (Grav)",
+      "category": "agent-directions",
+      "bytes": 27209
     },
     {
       "path": "/guides/agent-directions-sylius",
@@ -1117,7 +1137,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 6187
+      "bytes": 6252
     },
     {
       "path": "/wordpress",
@@ -1561,7 +1581,7 @@
       "kind": "agent-directions-payload",
       "stack": "thirtybees",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 28109,
+      "bytes": 28337,
       "copy_button": true,
       "self_contained": true
     },
@@ -1583,6 +1603,27 @@
       "stack": "hikashop",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 26110,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/grav.md",
+      "source": "docs/agents/cover/grav.md",
+      "kind": "agent-directions-cover",
+      "stack": "grav",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 349,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/grav/full.md"
+    },
+    {
+      "path": "/agent-directions/grav/full.md",
+      "source": "docs/agents/grav.md",
+      "kind": "agent-directions-payload",
+      "stack": "grav",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 27209,
       "copy_button": true,
       "self_contained": true
     },
@@ -2408,6 +2449,35 @@
           "cursor/grok-4.7-medium-fast"
         ]
       }
+    },
+    {
+      "id": "grav",
+      "label": "Grav",
+      "family": "php",
+      "type": "plugin",
+      "heading": "Accept Bitcoin & Stablecoin Payments With Grav",
+      "quickstart_slug": "quickstart-grav",
+      "quickstart_path": "/guides/quickstart-grav",
+      "quickstart_title": "Grav Quickstart",
+      "agent_stack": "grav",
+      "agent_payload_path": "/agent-directions/grav.md",
+      "agent_full_path": "/agent-directions/grav/full.md",
+      "adapter_package": "openreceive-grav",
+      "install": "Unzip openreceive-grav-<version>.zip into user/plugins and run bin/grav clearcache",
+      "requires": "Grav ≥ 2.0, PHP ≥ 8.3, GMP, sodium and SQLite",
+      "example_path": "packages/php/grav",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/packages/php/grav",
+      "demo_port": null,
+      "video": null,
+      "shared_checkout_demo": false,
+      "capabilities": {
+        "runtime": "Grav 2.2.47 on PHP 8.3, on Apache and nginx",
+        "databases": "SQLite, in a file of the plugin's own under user/data",
+        "secrets": "The plugin's settings file, user/config/plugins/openreceive.yaml, which Grav's web server rules refuse to serve",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A visitor reclaims a swap deposit that never converted from the same page's button.",
+        "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
+      },
+      "tested": null
     },
     {
       "id": "sylius",
@@ -3697,7 +3767,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 12530
+        "bytes": 12744
       },
       {
         "path": "/openapi.yaml",

@@ -209,7 +209,7 @@ function failedRun(event: ShellEvent): string {
  */
 const CLI = String.raw`\bopenreceive(?:@[\w.^~-]+)?(?:-|["',\s]+)`;
 const DOCTOR_COMMAND = new RegExp(
-  String.raw`openreceive_doctor\b|openreceive:doctor\b|${CLI}doctor\b|\bbin\/doctor\b|\bopenreceive\.m?js["',\s]+doctor\b`,
+  String.raw`openreceive_doctor\b|openreceive:doctor\b|${CLI}doctor\b|\bbin\/doctor\b|\bopenreceive\/cli\.php["',\s]+doctor\b|\bopenreceive\.m?js["',\s]+doctor\b`,
 );
 const OPENRECEIVE_COMMAND = new RegExp(
   String.raw`openreceive_install\b|openreceive:install\b|${CLI}scaffold\b|\bwp\s+openreceive\s+configure\b|${DOCTOR_COMMAND.source}`,

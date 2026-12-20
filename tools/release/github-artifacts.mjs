@@ -36,6 +36,7 @@ export function releaseArtifacts(version, gemVersion = toGemVersion(root, versio
     `dist/openreceive-thirtybees-${version}.zip`,
     // The Joomla package: HikaShop's payment plugin and its console commands.
     `dist/openreceive-hikashop-${version}.zip`,
+    `dist/openreceive-grav-${version}.zip`,
     // The Odoo module, its folder at the top: unzips into an addons folder.
     `dist/openreceive-odoo-${version}.zip`,
     // The Magento module and its prefixed engine, each a Composer package with

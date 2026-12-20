@@ -104,6 +104,7 @@ nothing to set up in OpenReceive:
 | Magento / Adobe Commerce | Every store view's base and allowed display currencies. When the shopper's display currency is not on the list, the order is charged in the base currency |
 | Shopware | The currencies of your sales channels |
 | HikaShop | The published currencies |
+| Grav | Each tag's own `currency`, or the one in the plugin's settings |
 | Paymenter | The currencies set up in Paymenter |
 | FOSSBilling | The currencies set up in FOSSBilling, limited to the ones ticked under the gateway's accepted currencies |
 | Odoo | The companies' currencies and every other active currency, for website pricelists |

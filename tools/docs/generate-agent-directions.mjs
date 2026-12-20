@@ -255,6 +255,14 @@ const STACKS = [
       "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win, and its back-office screens are only for a Joomla site with no shell.",
   },
   {
+    stack: "grav",
+    source: "docs/agents/src/grav.md",
+    quickstart: "docs/guides/quickstart-grav.md",
+    brief: BILLING_PANEL_BRIEF,
+    quickstartRole:
+      "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win, and its admin screens are only for a Grav site with no shell.",
+  },
+  {
     stack: "odoo",
     source: "docs/agents/src/odoo.md",
     quickstart: "docs/guides/quickstart-odoo.md",
@@ -471,6 +479,8 @@ const UNLISTED_GUIDES = {
   "quickstart-sylius": "inlined in full below, or another stack's",
   "agent-directions-hikashop": "this payload's own page",
   "quickstart-hikashop": "inlined in full below, or another stack's",
+  "agent-directions-grav": "this payload's own page",
+  "quickstart-grav": "inlined in full below, or another stack's",
   "agent-directions-odoo": "this payload's own page",
   "quickstart-odoo": "inlined in full below, or another stack's",
   "agent-directions-medusa": "this payload's own page",
@@ -868,6 +878,34 @@ const UNLISTED_GUIDES_BY_STACK = {
     supabase: "Joomla keeps HikaShop's data in MySQL or MariaDB",
     serverless: "Joomla runs on an ordinary PHP host",
     "mobile-apps": "HikaShop's own thank-you page is the payment page",
+    "wordpress-hosting": "WordPress hosts only",
+  },
+  grav: {
+    ...Object.fromEntries(
+      [
+        "authorization",
+        "storage",
+        "frontend-checkout",
+        "checkout-ux",
+        "headless-checkout",
+        "custom-checkout-route",
+        "provider-registry",
+        "host-testing",
+        "rate-limiting",
+        "environment-variables",
+        "deploying",
+        "api-reference",
+        "payment-safety-upgrade",
+        "react-material-ui-recipe",
+        "node-orms",
+      ].map((slug) => [
+        slug,
+        "the Grav plugin supplies these internals; its quickstart documents the owner's setup",
+      ]),
+    ),
+    supabase: "the Grav plugin keeps its orders in SQLite",
+    serverless: "Grav runs on an ordinary PHP host",
+    "mobile-apps": "the site's own pages are the payment pages",
     "wordpress-hosting": "WordPress hosts only",
   },
   odoo: {

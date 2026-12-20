@@ -124,7 +124,10 @@ async function pay(box, button) {
       "openreceive-settled",
       () => {
         // Two seconds to see that the payment arrived, then what it opens.
-        setTimeout(() => refresh(page, order.reference).catch((error) => say(box, error.message)), 2000);
+        setTimeout(
+          () => refresh(page, order.reference).catch((error) => say(box, error.message)),
+          2000,
+        );
       },
       { once: true },
     );

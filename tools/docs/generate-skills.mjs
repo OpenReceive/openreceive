@@ -75,6 +75,10 @@ const GENERATED_REFERENCES = [
     target: "skills/integrate-openreceive/references/hikashop.md",
   },
   {
+    source: "docs/agents/grav.md",
+    target: "skills/integrate-openreceive/references/grav.md",
+  },
+  {
     source: "docs/agents/odoo.md",
     target: "skills/integrate-openreceive/references/odoo.md",
   },

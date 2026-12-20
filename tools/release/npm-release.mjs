@@ -433,6 +433,7 @@ function updateTextVersionReferences(root, currentVersion, targetVersion) {
     ["docs/guides/quickstart-prestashop.md", "prestashop"],
     ["docs/guides/quickstart-thirtybees.md", "thirtybees"],
     ["docs/guides/quickstart-hikashop.md", "hikashop"],
+    ["docs/guides/quickstart-grav.md", "grav"],
     ["docs/guides/quickstart-odoo.md", "odoo"],
   ]) {
     const quickstartPath = path.join(root, quickstart);
@@ -582,6 +583,10 @@ function dryRunPrepare(root, targetVersion) {
       "packages/php/hikashop/pkg_openreceive.xml",
       "packages/php/hikashop/plg_hikashoppayment_openreceive/openreceive.xml",
       "packages/php/hikashop/plg_console_openreceive/openreceive.xml",
+      "packages/php/grav/composer.json",
+      "packages/php/grav/composer.lock",
+      "packages/php/grav/openreceive/src/Runtime.php",
+      "packages/php/grav/openreceive/blueprints.yaml",
       "packages/php/magento/composer.json",
       "packages/php/magento/composer.lock",
       "packages/php/magento/Model/Runtime.php",
@@ -599,6 +604,7 @@ function dryRunPrepare(root, targetVersion) {
       "docs/guides/quickstart-prestashop.md",
       "docs/guides/quickstart-thirtybees.md",
       "docs/guides/quickstart-hikashop.md",
+      "docs/guides/quickstart-grav.md",
       "docs/guides/quickstart-odoo.md",
       "package-lock.json",
     ]

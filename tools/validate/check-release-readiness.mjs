@@ -408,6 +408,23 @@ for (const gemName of GEM_NAMES) {
     ).includes(`$this->version = '${releaseVersion}';`),
     "thirty bees module version must match the workspace release",
   );
+  const gravManifest = readJson("packages/php/grav/composer.json");
+  expect(
+    gravManifest.require["openreceive/openreceive"] === composerConstraint(releaseVersion),
+    "Grav engine constraint must match the workspace release",
+  );
+  expect(
+    readFileSync(path.join(root, "packages/php/grav/openreceive/src/Runtime.php"), "utf8").includes(
+      `const VERSION = '${releaseVersion}';`,
+    ),
+    "Grav Runtime::VERSION must match the workspace release",
+  );
+  expect(
+    readFileSync(path.join(root, "packages/php/grav/openreceive/blueprints.yaml"), "utf8").includes(
+      `\nversion: ${releaseVersion}\n`,
+    ),
+    "Grav plugin version must match the workspace release",
+  );
   const magentoManifest = readJson("packages/php/magento/composer.json");
   expect(
     magentoManifest.require["openreceive/openreceive"] === composerConstraint(releaseVersion),

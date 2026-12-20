@@ -14,10 +14,12 @@ import { wordpressKind, wordpressPayerOrders } from "./wordpress.ts";
 
 /**
  * BTCPay shows its own checkout, not ours, and Bolt's routes are on another
- * site: those two stay out of the walk.
+ * site. A Grav pay button has no order page to come back to: it can be paid
+ * again. Those three stay out of the walk, and grav.ts's live checks pay on
+ * the site's pages in a browser.
  */
 export function hasPayerWalk(platform: Pick<Platform, "host">): boolean {
-  return platform.host !== "btcpay" && platform.host !== "bolt";
+  return platform.host !== "btcpay" && platform.host !== "bolt" && platform.host !== "grav";
 }
 
 /** The platform's own way to the checkout; undefined for the framework fixtures' home-page form. */

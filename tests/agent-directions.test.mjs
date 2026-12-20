@@ -283,6 +283,7 @@ test("every library payload ends with setup finished and keeps the agent in the 
         "prestashop",
         "thirtybees",
         "hikashop",
+        "grav",
         "sylius",
         "magento",
         "shopware",
@@ -338,6 +339,7 @@ test("every library payload's Step 0 sends the swap walkthrough, checks codes by
         "prestashop",
         "thirtybees",
         "hikashop",
+        "grav",
         "sylius",
         "magento",
         "shopware",
@@ -412,6 +414,7 @@ test("every library payload writes codes with the file tool, and Express, Fastif
         "prestashop",
         "thirtybees",
         "hikashop",
+        "grav",
         "sylius",
         "magento",
         "shopware",
@@ -595,6 +598,38 @@ test("the thirty bees payload pins the release ZIP, adds GMP, installs with cli.
   assert.match(stepThree, /cli\.php test-invoice --new --amount=20\.00/);
   assert.match(stepThree, /cli\.php reconcile/);
   assert.match(stepThree, /Setup is finished/);
+});
+
+// Grav has no cart: the agent makes one test page with a pay button, and never
+// invents something to sell. Its own dangers: a root run, a rebuild that
+// erases a site with no volume, a paid file in a folder the web server serves,
+// and a paywall printed once the plugin is off.
+test("the Grav payload pins the release ZIP, adds GMP, makes one test page and ends at test-invoice", () => {
+  const text = payloads.find(({ stack }) => stack === "grav").text;
+  const steps = text.split("## Grav quickstart")[0];
+  const stepThree = text.match(/^## Step 3\b[^\n]*\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
+  assert.ok(
+    text.includes(
+      `https://github.com/OpenReceive/openreceive/releases/download/v${release}/openreceive-grav-${release}.zip`,
+    ),
+    "the plugin ZIP is pinned to this release",
+  );
+  assert.match(steps, /docker-php-ext-install gmp/);
+  assert.match(steps, /rebuilding would erase the pages/);
+  assert.match(steps, /unzip -oq openreceive-grav-[^ ]+\.zip -d user\/plugins/);
+  assert.match(steps, /configure --nwc-uri=- < \/tmp\/openreceive-code/);
+  assert.match(steps, /--lsc-uri-primary=- < \/tmp\/openreceive-swap-code/);
+  assert.match(steps, /file-editing tool, not a shell command/);
+  assert.match(steps, /as the web server's user, never as root/);
+  assert.match(steps, /user\/config\/openreceive\/files` and nowhere else/);
+  assert.match(steps, /Never disable or remove the plugin while a page holds a paywall/);
+  assert.doesNotMatch(steps, /cli\.php|bin\/console|thirty bees|customer/);
+  assert.match(stepZero(text), /this message IS the walkthrough/);
+  assert.match(stepThree, /user\/pages\/pay-test\/default\.md/);
+  assert.match(stepThree, /never invent a price/);
+  assert.match(stepThree, /test-invoice --amount=20\.00/);
+  assert.match(stepThree, /bin\/grav scheduler/);
+  assert.match(stepThree, /Setup is\s+finished/);
 });
 
 // HikaShop takes the PrestaShop shape on Joomla. Its own steps: Joomla's

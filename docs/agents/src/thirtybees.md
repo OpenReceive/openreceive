@@ -125,16 +125,18 @@ until a wallet code is saved.
 
 ## Step 2 — store the codes
 
-Store each code yourself, one per command, and never as a shell argument:
+Store each code yourself, one at a time, and never as a shell argument. Finish
+all three steps for the NWC code before you start on the LSC code:
 
 1. Write the code with your file-editing tool, not a shell command (no
-   `echo`, `printf` or heredoc), to a new file outside the shop's
-   folder, such as `/tmp/openreceive-code`.
+   `echo`, `printf` or heredoc), to a new file outside the shop's folder:
+   `/tmp/openreceive-code` for the NWC code, `/tmp/openreceive-swap-code` for
+   the LSC code.
 2. Run `php modules/openreceive/cli.php configure --nwc-uri=- < /tmp/openreceive-code`.
    In Docker: `docker compose exec -T -u www-data thirtybees php modules/openreceive/cli.php configure --nwc-uri=- < /tmp/openreceive-code`.
-   For the LSC code, use `--lsc-uri-primary=-`.
-3. Delete the file (`rm /tmp/openreceive-code`), whether the command passed
-   or not.
+   For the LSC code: `--lsc-uri-primary=- < /tmp/openreceive-swap-code`.
+3. Delete that file (`unlink /tmp/openreceive-code`), whether the command
+   passed or not.
 
 The command asks the wallet first and saves the code, encrypted with the
 shop's own key, only when the wallet answers as receive-only; a failure saves
@@ -193,8 +195,8 @@ Send nothing after it.
 thirty bees' scheduler runs the module's pass for customers who leave the page
 before their payment settles, when somebody opens a page of the shop. One
 crontab entry makes it run every five minutes whoever visits. Give the user
-the whole entry in your last message, with this shop's real folder, as the
-safeguard for quiet hours, and do not add it yourself, or any containers,
+the whole entry in your last message, with the folder that holds this shop's
+Compose file (or, without Docker, the shop's own folder), as the safeguard for quiet hours, and do not add it yourself, or any containers,
 services or workers. Under Docker, for the host's crontab:
 `*/5 * * * * cd /path/to/shop && docker compose exec -T -u www-data thirtybees php modules/openreceive/cli.php reconcile`.
 Otherwise, for the web user's crontab:

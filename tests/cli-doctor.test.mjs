@@ -216,6 +216,7 @@ test("every store platform's doctor proves the wallet accepts the code", async (
     "packages/php/paymenter/Support/Commands/DoctorCommand.php",
     "packages/php/prestashop/openreceive/src/Commands/Doctor.php",
     "packages/php/thirtybees/openreceive/src/Commands/Doctor.php",
+    "packages/php/grav/openreceive/src/Doctor.php",
   ]) {
     const source = await readFile(path.join(import.meta.dirname, "..", file), "utf8");
     assert.match(

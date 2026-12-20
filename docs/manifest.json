@@ -874,6 +874,14 @@
       "public": true
     },
     {
+      "slug": "quickstart-grav",
+      "title": "Grav Quickstart",
+      "source_path": "docs/guides/quickstart-grav.md",
+      "category": "quickstart",
+      "audience": "developer",
+      "public": true
+    },
+    {
       "slug": "quickstart-sylius",
       "title": "Sylius Quickstart",
       "source_path": "docs/guides/quickstart-sylius.md",
@@ -989,6 +997,14 @@
       "slug": "agent-directions-hikashop",
       "title": "Agent directions (HikaShop)",
       "source_path": "docs/agents/hikashop.md",
+      "category": "agent-directions",
+      "audience": "developer",
+      "public": true
+    },
+    {
+      "slug": "agent-directions-grav",
+      "title": "Agent directions (Grav)",
+      "source_path": "docs/agents/grav.md",
       "category": "agent-directions",
       "audience": "developer",
       "public": true

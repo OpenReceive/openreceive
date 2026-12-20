@@ -1,4 +1,5 @@
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { BrowserContext, Page } from "playwright";
 import { compose } from "./docker.ts";
 import {
@@ -11,7 +12,6 @@ import {
   SWAP_PRODUCT,
   swapOrderChecks,
 } from "./live.ts";
-import type { PlaceOrder } from "./payer.ts";
 import { awaitedLater } from "./promises.ts";
 import type { Check } from "./types.ts";
 
@@ -23,11 +23,9 @@ import type { Check } from "./types.ts";
 // that checkout does, with the cookies of the same browser.
 
 const SERVICE = "grav";
+const SEED = fileURLToPath(new URL("../platforms/grav/seed", import.meta.url));
 const SITE = "/var/www/html";
 const PAID_FILE = "The trial's paid guide\n";
-/** The two buttons' prices, in cents (seed/checks/shop.md). */
-export const PAYER_PRICES: readonly number[] = [700, 1250];
-const BUTTONS = ["Widget Nano", "Widget Micro"];
 /** What each page sells, which no visitor may see before paying (seed/checks/). */
 const SOLD = { button: "NANO-7001", file: "widget-guide.pdf", paywall: "two parts tin" } as const;
 
@@ -63,8 +61,8 @@ async function copyPage(directory: string, file: string, folder: string): Promis
   await compose(directory, ["cp", file, `${SERVICE}:${target}/default.md`], 30_000);
 }
 
-/** The three pages the live checks and the payer walk pay on, and the file one of them sells. */
-export async function addGravCheckPages(directory: string, seedDir: string): Promise<void> {
+/** The three pages the live checks pay on, and the file one of them sells. */
+async function addGravCheckPages(directory: string, seedDir: string): Promise<void> {
   for (const [file, folder] of [
     ["shop.md", "90.widgets"],
     ["guide.md", "91.widget-guide"],
@@ -184,22 +182,9 @@ async function payWithLightning(page: Page): Promise<Answer | undefined> {
       };
 }
 
-/** The payer walk's way to the checkout: a visitor presses a pay button. */
-export function gravPayerOrders(base: string): PlaceOrder {
-  return async (page, productId) => {
-    await press(page, `${base}/widgets`, productId - 1);
-    return {
-      price: PAYER_PRICES[productId - 1],
-      listing: `${BUTTONS[productId - 1]}, as the page has it`,
-      url: page.url(),
-    };
-  };
-}
-
 const hashOf = (body: string | undefined) =>
   body?.match(/"payment_hash"\s*:\s*"([0-9a-f]{64})"/)?.[1];
-const bolt11Of = (body: string | undefined) =>
-  body?.match(/"bolt11"\s*:\s*"(ln[a-z0-9]+)"/i)?.[1];
+const bolt11Of = (body: string | undefined) => body?.match(/"bolt11"\s*:\s*"(ln[a-z0-9]+)"/i)?.[1];
 
 /** Pays what a page sells and answers whether the page then shows it. */
 async function buy(
@@ -211,7 +196,8 @@ async function buy(
   await press(page, url);
   const created = await payWithLightning(page);
   const hash = hashOf(created?.body);
-  if (hash === undefined) return { ok: false, evidence: created?.body.slice(0, 200) ?? "no invoice" };
+  if (hash === undefined)
+    return { ok: false, evidence: created?.body.slice(0, 200) ?? "no invoice" };
   await settle(hash);
   const shown = await page
     .locator(".openreceive-paid", { hasText: shows })
@@ -221,7 +207,12 @@ async function buy(
   return shown ? { ok: true } : { ok: false, evidence: `${url} never showed "${shows}"` };
 }
 
-export async function liveGravChecks(baseUrl: string, options: LiveOptions = {}): Promise<Check[]> {
+export async function liveGravChecks(
+  directory: string,
+  baseUrl: string,
+  options: LiveOptions = {},
+): Promise<Check[]> {
+  await addGravCheckPages(directory, SEED);
   const retryDelayMs = options.retryDelayMs ?? 5_000;
   const checks: Check[] = [];
   const health = await fetch(`${baseUrl}/`)
@@ -365,12 +356,7 @@ export async function liveGravChecks(baseUrl: string, options: LiveOptions = {})
     }
   } catch (error) {
     checks.push(
-      check(
-        "live_page_invoice",
-        false,
-        "A visitor paid with the button on a page.",
-        String(error),
-      ),
+      check("live_page_invoice", false, "A visitor paid with the button on a page.", String(error)),
     );
   } finally {
     await browser.close();

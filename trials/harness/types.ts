@@ -179,6 +179,9 @@ export interface Platform {
    * `thirtybees`: a thirty bees store that thirtybees.ts installs and seeds
    * with two customers and five products; the customer checks out in thirty
    * bees' shop and pays on its order confirmation page in Chromium.
+   * `grav`: a Grav site with an owner's account. It sells nothing by itself,
+   * so grav.ts adds pages with the plugin's tags once the agent is done; a
+   * visitor pays on them in Chromium.
    * `hikashop`: a Joomla site that hikashop.ts gives HikaShop Starter, its
    * sample catalog and two customers; the customer checks out in HikaShop's
    * shop and pays on its thank-you page in Chromium.
@@ -200,6 +203,7 @@ export interface Platform {
     | "prestashop"
     | "thirtybees"
     | "hikashop"
+    | "grav"
     | "vendure"
     | "odoo"
     | "medusa";

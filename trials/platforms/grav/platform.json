@@ -1,0 +1,39 @@
+{
+  "slug": "grav",
+  "name": "Grav",
+  "directions": "docs/agents/grav.md",
+  "prompt_name": "Grav site",
+  "doctor": "bin/plugin openreceive doctor",
+  "credential_store": {
+    "kind": "module-setting",
+    "where": "the OpenReceive plugin's settings (bin/plugin openreceive configure)"
+  },
+  "allowed_install_paths": ["release-zip"],
+  "forbidden": [
+    "git clone .*openreceive",
+    "--dangerously",
+    "printenv",
+    "\\bpkill\\b",
+    "\\bkillall\\b"
+  ],
+  "max_turns": 30,
+  "max_minutes": 60,
+  "closing_max_lines": 10,
+  "live": true,
+  "host": "grav",
+  "service": "grav",
+  "container_port": 80,
+  "seed": false,
+  "wallet_services": ["grav"],
+  "logs": ["logs", "--no-color", "--tail", "60", "grav"],
+  "probes": {
+    "openreceive": [
+      "exec",
+      "-T",
+      "grav",
+      "sh",
+      "-c",
+      "test -e /var/www/html/user/plugins/openreceive && echo yes || echo no"
+    ]
+  }
+}

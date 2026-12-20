@@ -96,6 +96,11 @@ const AGENT_PAYLOADS = [
     stack: "hikashop",
   },
   {
+    path: "/agent-directions/grav.md",
+    source: "docs/agents/grav.md",
+    stack: "grav",
+  },
+  {
     path: "/agent-directions/shopware.md",
     source: "docs/agents/shopware.md",
     stack: "shopware",
@@ -646,6 +651,32 @@ const FRAMEWORKS = [
         "HikaShop's configuration table, sealed with a key derived from the site's own secret in configuration.php",
       refunds:
         "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's page.",
+      mobile: STORE_MOBILE,
+    },
+  },
+  // A content site with no cart: tags in a page make a pay button, a paid
+  // download or a paywall. No agent trial has run on it yet.
+  {
+    id: "grav",
+    label: "Grav",
+    type: "plugin",
+    family: "php",
+    quickstart_slug: "quickstart-grav",
+    agent_stack: "grav",
+    adapter_package: "openreceive-grav",
+    install: "Unzip openreceive-grav-<version>.zip into user/plugins and run bin/grav clearcache",
+    requires: "Grav ≥ 2.0, PHP ≥ 8.3, GMP, sodium and SQLite",
+    demo: null,
+    example_path: "packages/php/grav",
+    video: null,
+    shared_checkout_demo: false,
+    capabilities: {
+      runtime: "Grav 2.2.47 on PHP 8.3, on Apache and nginx",
+      databases: "SQLite, in a file of the plugin's own under user/data",
+      secrets:
+        "The plugin's settings file, user/config/plugins/openreceive.yaml, which Grav's web server rules refuse to serve",
+      refunds:
+        "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A visitor reclaims a swap deposit that never converted from the same page's button.",
       mobile: STORE_MOBILE,
     },
   },

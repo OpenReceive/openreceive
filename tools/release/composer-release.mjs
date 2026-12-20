@@ -275,8 +275,8 @@ export function updatePhpVersions(root, targetVersion) {
       }
     }
   }
-  // The billing-panel extensions and the PrestaShop, thirty bees and HikaShop
-  // plugins bundle the engine like the WordPress plugin, and declare their own
+  // The billing-panel extensions and the PrestaShop, thirty bees, HikaShop and
+  // Grav plugins bundle the engine like the WordPress plugin, and declare their own
   // version in Runtime::VERSION (and FOSSBilling's module manifest), which
   // their builds check.
   for (const [name, runtimePath, manifestPath] of [
@@ -289,6 +289,7 @@ export function updatePhpVersions(root, targetVersion) {
     ["prestashop", "openreceive/src/Runtime.php", null],
     ["thirtybees", "openreceive/src/Runtime.php", null],
     ["hikashop", "plg_hikashoppayment_openreceive/src/Runtime.php", null],
+    ["grav", "openreceive/src/Runtime.php", null],
     ["magento", "Model/Runtime.php", null],
   ]) {
     const extensionDir = path.join(root, "packages/php", name);
@@ -351,6 +352,17 @@ export function updatePhpVersions(root, targetVersion) {
     if (before !== after) {
       writeFileSync(path.join(root, moduleClass), after);
       changed.push(moduleClass);
+    }
+  }
+  // Grav reads a plugin's version from its blueprint, and its admin shows the
+  // plugin's own changelog, in Grav's format.
+  const gravBlueprint = "packages/php/grav/openreceive/blueprints.yaml";
+  if (existsSync(path.join(root, gravBlueprint))) {
+    const before = readFileSync(path.join(root, gravBlueprint), "utf8");
+    const after = before.replace(/^version: .+$/m, `version: ${targetVersion}`);
+    if (before !== after) {
+      writeFileSync(path.join(root, gravBlueprint), after);
+      changed.push(gravBlueprint);
     }
   }
   // Joomla reads each extension's version from its XML manifest: the
