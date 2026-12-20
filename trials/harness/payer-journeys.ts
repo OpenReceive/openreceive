@@ -1186,7 +1186,13 @@ function keyboardJourney(browser: Browser, target: PayerTarget, walk: Walk, shar
       }
       at.stage = "the invoice by keyboard";
       await invoiceQr(page).first().waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
-      const copy = await tabUntil(page, /copy invoice/i);
+      // The checkout moves focus to Copy invoice itself, so look before the first Tab:
+      // past it, a shop with many links takes more than the limit to come around.
+      const focused = await waitFor(
+        async () => /copy invoice/i.test(await page.evaluate<string>(ACTIVE_TEXT)) || undefined,
+        1_000,
+      );
+      const copy = focused === true || (await tabUntil(page, /copy invoice/i));
       outcome.record(
         IDS.keyboard,
         copy,
