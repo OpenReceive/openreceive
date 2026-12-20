@@ -26,9 +26,26 @@ if [ "${#packages[@]}" -eq 0 ]; then
   exit 1
 fi
 
+skipped=()
 for manifest in "${packages[@]}"; do
   dir="$(dirname "$manifest")"
   echo "== $dir"
+  # A package may need a newer PHP than this run has: Grav's plugin needs 8.3,
+  # and CI runs this script on 8.2 and 8.4. Name it and go on; the newer lane
+  # runs it. A constraint of any other shape is a failure, not a skip.
+  needs="$(php -r '
+    $php = json_decode(file_get_contents($argv[1]), true)["require"]["php"] ?? "";
+    if (!preg_match("/^\^(\d+\.\d+)$/", $php, $m)) {
+      fwrite(STDERR, "php-tests.sh: $argv[1] must require php as ^X.Y, not \"$php\"\n");
+      exit(1);
+    }
+    if (version_compare(PHP_VERSION, $m[1], "<")) echo $m[1];
+  ' "$manifest")"
+  if [ -n "$needs" ]; then
+    echo "SKIP $dir: it needs PHP $needs, and this is PHP $(php -r 'echo PHP_VERSION;')"
+    skipped+=("$dir (PHP $needs)")
+    continue
+  fi
   (cd "$dir" && composer validate --no-check-publish --no-interaction)
   # Install every time: it does nothing when vendor/ already matches the lock,
   # and it applies a lock that changed since vendor/ was built.
@@ -62,3 +79,7 @@ done
 
 # The cross-language conformance harness always runs last.
 php tools/conformance/php-crosslang.php
+
+if [ "${#skipped[@]}" -gt 0 ]; then
+  echo "php-tests.sh: not run on this PHP: ${skipped[*]}"
+fi
