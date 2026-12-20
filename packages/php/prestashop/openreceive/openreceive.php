@@ -190,7 +190,7 @@ class OpenReceive extends PaymentModule
         if (!$order instanceof Order || $order->module !== $this->name || !$this->active) {
             return '';
         }
-        if ((int) $order->current_state === Runtime::awaitingState()) {
+        if (in_array((int) $order->current_state, Runtime::payableStates(), true)) {
             $primary = Host::primaryId($order);
             return Runtime::checkoutHtml($primary === (int) $order->id ? $order : new Order($primary), $this->_path);
         }

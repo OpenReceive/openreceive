@@ -18,6 +18,12 @@
 
 ### Fixed
 
+- **PrestaShop: a back-ordered order can be paid.** In a shop with PrestaShop's
+  backorder status turned on (it is off by default), an order with a product
+  out of stock moves to "On backorder (not paid)" as it is placed, and its
+  confirmation page showed no checkout. The module now takes its payment
+  there, then moves the order through "Payment accepted" to "On backorder
+  (paid)", as PrestaShop does for an order paid at checkout.
 - **FOSSBilling's extension directory accepts the module ZIP again.** The
   directory now takes only manifest version 1 and refuses any other key, so
   `openreceive-fossbilling-module-<version>.zip` carries its `manifest.json`

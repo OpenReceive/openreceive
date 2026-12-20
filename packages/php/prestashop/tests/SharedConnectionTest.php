@@ -29,6 +29,8 @@ final class SharedConnectionTest extends TestCase
 
     private const AWAITING = 31;
 
+    private const BACKORDER_UNPAID = 12;
+
     private const PAID = 2;
 
     /** @return iterable<string, array{0: string}> */
@@ -146,8 +148,8 @@ final class SharedConnectionTest extends TestCase
 
     /**
      * Repair finds a settled payment while an order of its cart still waits:
-     * the first order itself, or the second of a cart PrestaShop split. It
-     * leaves alone what is unsettled, already paid, moved on by someone, or
+     * the first order itself, the second of a cart PrestaShop split, or an
+     * order PrestaShop moved to its unpaid backorder state. It leaves alone what is unsettled, already paid, moved on by someone, or
      * another module's.
      */
     #[DataProvider('drivers')]
@@ -177,6 +179,10 @@ final class SharedConnectionTest extends TestCase
         self::order($pdo, 16, 'FFFFFFFFF', 105, self::AWAITING, 'ps_wirepayment');
         $settle('16', 'other module');
 
-        $this->assertSame(['10', '14'], Completion::pending($engine, self::PREFIX, self::AWAITING));
+        self::order($pdo, 17, 'GGGGGGGGG', 106, self::BACKORDER_UNPAID);
+        $settle('17', 'backorder');
+
+        $this->assertSame(['10', '14', '17'], Completion::pending($engine, self::PREFIX, [self::AWAITING, self::BACKORDER_UNPAID]));
+        $this->assertSame(['10', '14'], Completion::pending($engine, self::PREFIX, [self::AWAITING]));
     }
 }

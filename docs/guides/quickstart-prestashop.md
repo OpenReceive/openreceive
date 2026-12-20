@@ -190,6 +190,10 @@ or a guest from **Guest order tracking**: the order's page shows the
 checkout again while the order awaits its payment, with the same Lightning
 invoice while it is still valid.
 
+In a shop with PrestaShop's backorder status turned on, an order with a
+product out of stock waits in "On backorder (not paid)" and is paid the same
+way. Once paid, it goes through "Payment accepted" to "On backorder (paid)".
+
 An unpaid order stays in "Awaiting Bitcoin payment" until you cancel it, as
 with any other payment that never came. If you cancel an order and its
 payment arrives afterwards, the module records the payment on the order,

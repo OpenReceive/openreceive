@@ -81,7 +81,7 @@ final class Host implements OpenReceiveHost, AfterPaid
     public function amountFor(string $reference): ?array
     {
         $order = self::order($reference);
-        if ($order === null || (int) $order->current_state !== Runtime::awaitingState()) {
+        if ($order === null || !in_array((int) $order->current_state, Runtime::payableStates(), true)) {
             return null;
         }
         $group = self::group($order);

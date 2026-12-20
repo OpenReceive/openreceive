@@ -52,7 +52,7 @@ final class TestInvoice extends Command
         } else {
             $id = (string) $input->getArgument('order');
             $order = Host::order($id);
-            if ($order === null || (int) $order->current_state !== Runtime::awaitingState()) {
+            if ($order === null || !in_array((int) $order->current_state, Runtime::payableStates(), true)) {
                 $output->writeln("<error>Order {$id} is not an order awaiting its OpenReceive payment. Pass such an order's id, or --new to place a test order.</error>");
                 return Command::FAILURE;
             }
