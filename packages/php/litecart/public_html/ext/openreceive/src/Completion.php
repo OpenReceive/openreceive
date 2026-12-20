@@ -40,21 +40,22 @@ final class Completion
         }
         try {
             $row = Host::order((string) $orderId);
-            $settled = $connection->query('SELECT payment_hash FROM ' . Runtime::table() . ' WHERE reference = ? AND status = ? ORDER BY id LIMIT 1', [(string) $orderId, 'settled']);
+            $settled = $connection->query('SELECT payment_hash, checkout_data FROM ' . Runtime::table() . ' WHERE reference = ? AND status = ? AND (status_reason IS NULL OR status_reason <> ?) LIMIT 1', [(string) $orderId, 'settled', 'duplicate_settlement']);
             if ($row === null || $settled === [] || $row['transaction'] !== '') {
                 return;
             }
-            $hash = (string) $settled[0]['payment_hash'];
-            $note = "OpenReceive: paid. Payment hash: {$hash}";
             $order = new \ent_order($orderId);
+            $hash = (string) $settled[0]['payment_hash'];
+            $notes = self::paidNote($hash, $settled[0]['checkout_data'], $row);
             $order->data['payment_transaction_id'] = substr($hash, 0, self::TRANSACTION_LENGTH);
             $order->data['date_paid'] = date('Y-m-d H:i:s');
             if ($row['status'] === Runtime::awaitingStatus()) {
                 $order->data['order_status_id'] = Runtime::paidStatus();
             } else {
-                $late = 'Someone had already moved this order out of "' . Runtime::AWAITING_NAME . '", so OpenReceive left its status as it is.';
-                $note .= "\n{$late}";
-                (new Logger())->warning("Order {$orderId} was paid, payment {$hash}. {$late}");
+                $notes[] = 'Someone had already moved this order out of "' . Runtime::AWAITING_NAME . '", so OpenReceive left its status as it is.';
+            }
+            if (count($notes) > 1) {
+                (new Logger())->warning("Order {$orderId}: " . implode(' ', $notes));
             }
             // The link that told the customer where to pay (pm_openreceive's after_process) has done its work.
             foreach ($order->data['comments'] as &$comment) {
@@ -63,11 +64,34 @@ final class Completion
                 }
             }
             unset($comment);
-            $order->data['comments'][] = ['author' => 'system', 'hidden' => true, 'text' => $note];
+            $order->data['comments'][] = ['author' => 'system', 'hidden' => true, 'text' => implode("\n", $notes)];
             $order->save();
         } finally {
             $connection->query('SELECT RELEASE_LOCK(?) AS released', [$lock]);
         }
+    }
+
+    /**
+     * What staff read about the payment on the order: what the customer paid,
+     * and that the order's total has changed since, if it has. LiteCart lets
+     * staff edit an order while a customer holds an invoice for it.
+     *
+     * @param array{currency: string, total: string, rate: string} $row
+     * @return non-empty-list<string>
+     */
+    private static function paidNote(string $hash, mixed $checkoutData, array $row): array
+    {
+        $checkout = json_decode((string) $checkoutData, true);
+        $charged = is_array($checkout) ? ($checkout['fiat_quote']['fiat'] ?? null) : null;
+        if (!is_array($charged) || !is_string($charged['value'] ?? null) || !is_string($charged['currency'] ?? null)) {
+            return ["OpenReceive: paid. Payment hash: {$hash}"];
+        }
+        $notes = ["OpenReceive: paid {$charged['value']} {$charged['currency']}. Payment hash: {$hash}"];
+        $due = Amounts::due($row['total'], $row['rate'], Runtime::decimals($row['currency']));
+        if (strtoupper($charged['currency']) !== $row['currency'] || !Amounts::same($charged['value'], $due)) {
+            $notes[] = "The order's total was changed after the customer opened this payment: it is now {$due} {$row['currency']}.";
+        }
+        return $notes;
     }
 
     /** Completes the orders whose payment settled but that do not carry it yet. */

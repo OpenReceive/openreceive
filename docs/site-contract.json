@@ -896,7 +896,7 @@
       "slug": "quickstart-litecart",
       "title": "LiteCart Quickstart",
       "category": "quickstart",
-      "bytes": 12326
+      "bytes": 12737
     },
     {
       "path": "/guides/quickstart-hikashop",
@@ -1066,7 +1066,7 @@
       "slug": "agent-directions-litecart",
       "title": "Agent directions (LiteCart)",
       "category": "agent-directions",
-      "bytes": 27624
+      "bytes": 28035
     },
     {
       "path": "/guides/agent-directions-hikashop",
@@ -1622,7 +1622,7 @@
       "kind": "agent-directions-payload",
       "stack": "litecart",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 27624,
+      "bytes": 28035,
       "copy_button": true,
       "self_contained": true
     },

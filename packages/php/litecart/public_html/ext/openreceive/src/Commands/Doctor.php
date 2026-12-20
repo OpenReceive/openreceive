@@ -74,6 +74,11 @@ final class Doctor
         $this->check('Tables', function (): string {
             $attention = Runtime::repository()->connection()->query('SELECT reference FROM ' . Runtime::table() . ' WHERE status = ? ORDER BY id LIMIT 50', ['attention']);
             $this->lines[] = '  orders needing attention (first 50): ' . (implode(', ', array_column($attention, 'reference')) ?: 'none');
+            // Its Lightning invoice and a swap the customer had also started: the engine keeps the second, and the order keeps the first.
+            $twice = Runtime::repository()->connection()->query('SELECT DISTINCT reference FROM ' . Runtime::table() . ' WHERE status = ? AND status_reason = ? ORDER BY reference LIMIT 50', ['settled', 'duplicate_settlement']);
+            if ($twice !== []) {
+                $this->lines[] = '  orders paid more than once (first 50), whose customer may be owed a refund: ' . implode(', ', array_column($twice, 'reference'));
+            }
             return Runtime::table() . ' and ' . Runtime::metaTable();
         });
         $this->check('Checkout files', static function (): string {

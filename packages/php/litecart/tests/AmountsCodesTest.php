@@ -38,6 +38,13 @@ final class AmountsCodesTest extends TestCase
         $this->assertSame((float) $due > 0, Amounts::isPositive($due));
     }
 
+    public function testTheSameAmountIsTheSameWithMoreZeros(): void
+    {
+        $this->assertTrue(Amounts::same('13.20', '13.2'));
+        $this->assertTrue(Amounts::same('1970', '1970.00'));
+        $this->assertFalse(Amounts::same('13.20', '13.21'));
+    }
+
     public function testAnAmountOrRateThatIsNoDecimalIsRefused(): void
     {
         foreach ([['1e3', '1'], ['', '1'], ['1,00', '1'], ['1.00', '0.000000'], ['1.00', '-1'], ['1.00', 'abc']] as [$total, $rate]) {

@@ -32,6 +32,12 @@ final class Amounts
         return BigDecimal::of($value)->isPositive();
     }
 
+    /** Whether two decimal strings are the same amount, however many zeros they end in. */
+    public static function same(string $one, string $other): bool
+    {
+        return BigDecimal::of($one)->isEqualTo($other);
+    }
+
     private static function decimal(string $amount): BigDecimal
     {
         if (!preg_match('/\A[0-9]{1,18}(\.[0-9]{1,9})?\z/', $amount)) {
