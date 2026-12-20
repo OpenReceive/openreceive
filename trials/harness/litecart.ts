@@ -171,7 +171,8 @@ async function order(page: Page, base: string, product: number): Promise<void> {
   await page.goto(`${base}/product?product_id=${product}`);
   const added = page.waitForResponse((response) => response.url().includes("ajax/cart"));
   added.catch(() => undefined);
-  await page.locator('button[name="add_cart_product"]').click({ timeout: 30_000 });
+  // Enter, not a tap: on a 320 px phone LiteCart's "scroll up" button covers its own buttons.
+  await page.locator('button[name="add_cart_product"]').press("Enter", { timeout: 30_000 });
   await added;
   await page.goto(`${base}/checkout`);
   await saved(page);
@@ -180,7 +181,7 @@ async function order(page: Page, base: string, product: number): Promise<void> {
     if (await field.isEditable()) await field.fill(value);
   }
   const save = page.locator('[name="save_customer_details"]');
-  if (await save.isEnabled()) await save.click();
+  if (await save.isEnabled()) await save.press("Enter");
   // The page queues its request a moment after the change.
   await page.waitForTimeout(400);
   await saved(page);
@@ -189,7 +190,7 @@ async function order(page: Page, base: string, product: number): Promise<void> {
     .click({ timeout: 30_000 });
   await page.waitForTimeout(400);
   await saved(page);
-  await page.locator('button[name="confirm_order"]').click({ timeout: 30_000 });
+  await page.locator('button[name="confirm_order"]').press("Enter", { timeout: 30_000 });
   await page.waitForURL(/\/openreceive\?/, { timeout: 60_000 });
 }
 
