@@ -499,6 +499,15 @@ A candidate run (`--serve-directions`) tests this tree's directions against
 the packages the registries serve, which is the latest release. To also test
 unreleased package code, use a tree run: `--tree`, below.
 
+An Apache shop published through a Docker port can lose a request that the
+browser sends on a connection left idle for 16 seconds or more: Apache never
+sees it, and the walk reads "paid 18000 ms after returning" or "not paid 20 s
+after coming back". A bare `php:8.3-apache` image does the same, and the same
+container answers on its own address. The images built here turn Apache's
+`AcceptFilter` off; a shop on a ready-made Apache image (WooCommerce, Easy
+Digital Downloads, PrestaShop, HikaShop) can still show it, so look at the
+shop's access log before blaming the checkout.
+
 ## A tree run
 
 `--tree` runs a full agent trial against packages built from this working

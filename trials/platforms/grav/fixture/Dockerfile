@@ -8,6 +8,10 @@ RUN apt-get update \
  && docker-php-ext-install -j4 gd zip intl opcache \
  && pecl install yaml apcu && docker-php-ext-enable yaml apcu \
  && a2enmod rewrite && rm -rf /var/lib/apt/lists/*
+# Apache holds a connection until its first bytes arrive. Through a published
+# Docker port, a browser's spare connection left idle for 16 seconds or more
+# then loses the request sent on it, and a payer waits 15 s for the next one.
+RUN echo 'AcceptFilter http none' > /etc/apache2/conf-enabled/accept-filter.conf
 ARG GRAV_ZIP=https://github.com/getgrav/grav/releases/download/2.2.47/grav-admin-v2.2.47.zip
 ARG GRAV_SHA256=1aa9d5dab88e75e4cd1f4d991ea789e835b1edbb3d95702f9a278886d811cf9a
 RUN curl -fsSL -o /tmp/grav.zip "$GRAV_ZIP" \
