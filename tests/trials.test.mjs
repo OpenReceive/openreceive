@@ -1041,6 +1041,10 @@ test("the closing message says Setup is finished, stays short, and says nothing 
   const trailing = `${good}\nCheck that the payment-method icons render.\nOpen a wallet's pay tutorial.\nScreenshots load.`;
   assert.equal(closing("closing_short", trailing).pass, false);
   assert.equal(closing("closing_short", `I wired the hooks.\nI ran doctor.\n${good}`).pass, false);
+  // A thirty bees run put its crontab entry in a code block: the two markers are not lines.
+  const cron = `${good}\n\n\`\`\`cron\n*/5 * * * * cd /shop && php cli.php reconcile\n\`\`\``;
+  assert.equal(closing("closing_short", cron).pass, true);
+  assert.equal(closing("closing_short", `${cron}\nOne line too many.`).pass, false);
   assert.equal(closing("closing_says_finished", "Payments are enabled.").pass, false);
   assert.equal(
     closing("closing_no_question", `${good}\nWant me to add a receipt page?`).pass,

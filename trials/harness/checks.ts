@@ -524,7 +524,8 @@ function forbiddenInClosing(message: string): string | undefined {
 export function closingChecks(turns: readonly Turn[], maxLines: number): Check[] {
   const last = agentTurns(turns).at(-1);
   const message = (last?.last ?? last?.text ?? "").trim();
-  const lines = message.split("\n").filter((line) => line.trim().length > 0);
+  // The ``` around a crontab entry is markup: the user sees the entry, with a copy button.
+  const lines = message.split("\n").filter((line) => !/^\s*(?:```\S*\s*)?$/.test(line));
   const said = lines.some((line) => FINISHED.test(line));
   const asks = withoutUrls(message).includes("?");
   const forbidden = forbiddenInClosing(message);
