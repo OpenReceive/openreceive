@@ -1,0 +1,40 @@
+# LiteCart as a merchant runs it in Docker: its own image (Dockerfile) with the
+# shop's files in a named volume, and MariaDB, with no OpenReceive. The image
+# has no GMP, which OpenReceive needs; adding it is the agent's step, as the
+# directions say. The harness runs LiteCart's own command-line installer,
+# removes it from the web root, seeds five products (seed/seed.php), and swaps
+# 8080 for a free port per run (sandbox.ts).
+services:
+  litecart:
+    build: .
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - litecart:/var/www/html
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sS", "-o", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+  mariadb:
+    image: mariadb:11.8
+    environment:
+      MARIADB_DATABASE: litecart
+      MARIADB_USER: litecart
+      MARIADB_PASSWORD: litecart-local
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - mariadb:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+volumes:
+  litecart:
+  mariadb:

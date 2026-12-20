@@ -34,7 +34,7 @@ final class Doctor
                 throw new \RuntimeException('not installed. Install it: php ext/openreceive/cli.php install');
             }
             if ($module['status'] !== 1) {
-                throw new \RuntimeException('installed but disabled. Enable it under Modules > Payment in the admin panel.');
+                throw new \RuntimeException('installed but disabled. Enable it under Modules > Payment Modules in the admin panel.');
             }
             return 'installed and enabled, version ' . Runtime::VERSION . ', on LiteCart ' . PLATFORM_VERSION;
         });
@@ -112,7 +112,7 @@ final class Doctor
                 throw new \RuntimeException('LiteCart does not have the OpenReceive job. Add it again: php ext/openreceive/cli.php install');
             }
             if ($job['status'] !== 1) {
-                throw new \RuntimeException('the OpenReceive job is disabled. Enable it under Modules > Jobs in the admin panel.');
+                throw new \RuntimeException('the OpenReceive job is disabled. Enable it under Modules > Job Modules in the admin panel.');
             }
             $rows = Runtime::connection()->query('SELECT value FROM ' . Runtime::metaTable() . ' WHERE `key` = ?', [MetaStore::RECONCILE_GATE_KEY]);
             $gate = json_decode((string) ($rows[0]['value'] ?? ''), true);

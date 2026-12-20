@@ -16,6 +16,18 @@
   no console. Guide: [thirty bees quickstart](docs/guides/quickstart-thirtybees.md);
   agent directions at `/agent-directions/thirtybees.md`.
 
+- **A LiteCart module.** `openreceive-litecart-<version>.zip` adds an
+  OpenReceive payment option to a LiteCart 2.7 store, on PHP 8.2 or later. The
+  customer places the order in LiteCart's checkout and pays on the next page,
+  by Bitcoin Lightning or by an optional swap from USDT, USDC, SOL or ETH. The
+  payment page has its own link, so it opens again later and on another device,
+  and it keeps working when the customer's session has ended. LiteCart stores
+  module settings as plain text; the module keeps the wallet and swap codes out
+  of them, encrypted under a key outside the database. LiteCart's own jobs
+  record a payment whose customer left the page. Guide:
+  [LiteCart quickstart](docs/guides/quickstart-litecart.md); agent directions
+  at `/agent-directions/litecart.md`.
+
 - **A Grav plugin.** `openreceive-grav-<version>.zip` lets a page of a Grav 2
   site take payments, with no shop and no other plugin: a pay button, a paid
   download, or a paywall that opens the rest of the page, each written as a tag

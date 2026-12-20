@@ -990,6 +990,7 @@ test("doctor must have run, and its last run must be clean", () => {
   assert.equal(commandCheck("doctor_clean", [shell("bin/rails openreceive:doctor")]).pass, true);
   for (const command of [
     "docker compose exec -T -u www-data thirtybees php modules/openreceive/cli.php doctor",
+    "docker compose exec -T -u www-data litecart php ext/openreceive/cli.php doctor",
     "docker compose exec -T -u www-data grav bin/plugin openreceive doctor",
   ]) {
     assert.equal(commandCheck("doctor_clean", [shell(command)]).pass, true, command);

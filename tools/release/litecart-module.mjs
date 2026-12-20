@@ -71,7 +71,9 @@ if (command === "plan") {
     .filter((entry) => entry !== "" && !entry.endsWith("/"));
   // Every file is the module's own, so unzipping never replaces one of LiteCart's.
   assert.deepEqual(
-    entries.filter((entry) => !/(^ext\/openreceive\/|\/(pm_|job_)?openreceive(_callback)?\.)/.test(entry)),
+    entries.filter(
+      (entry) => !/(^ext\/openreceive\/|\/(pm_|job_)?openreceive(_callback)?\.)/.test(entry),
+    ),
     [],
     "The ZIP holds only files named after the module.",
   );

@@ -866,6 +866,14 @@
       "public": true
     },
     {
+      "slug": "quickstart-litecart",
+      "title": "LiteCart Quickstart",
+      "source_path": "docs/guides/quickstart-litecart.md",
+      "category": "quickstart",
+      "audience": "developer",
+      "public": true
+    },
+    {
       "slug": "quickstart-hikashop",
       "title": "HikaShop Quickstart",
       "source_path": "docs/guides/quickstart-hikashop.md",
@@ -989,6 +997,14 @@
       "slug": "agent-directions-thirtybees",
       "title": "Agent directions (thirty bees)",
       "source_path": "docs/agents/thirtybees.md",
+      "category": "agent-directions",
+      "audience": "developer",
+      "public": true
+    },
+    {
+      "slug": "agent-directions-litecart",
+      "title": "Agent directions (LiteCart)",
+      "source_path": "docs/agents/litecart.md",
       "category": "agent-directions",
       "audience": "developer",
       "public": true

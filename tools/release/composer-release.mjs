@@ -275,8 +275,8 @@ export function updatePhpVersions(root, targetVersion) {
       }
     }
   }
-  // The billing-panel extensions and the PrestaShop, thirty bees, HikaShop and
-  // Grav plugins bundle the engine like the WordPress plugin, and declare their own
+  // The billing-panel extensions and the PrestaShop, thirty bees, LiteCart,
+  // HikaShop and Grav plugins bundle the engine like the WordPress plugin, and declare their own
   // version in Runtime::VERSION (and FOSSBilling's module manifest), which
   // their builds check.
   for (const [name, runtimePath, manifestPath] of [
@@ -288,6 +288,7 @@ export function updatePhpVersions(root, targetVersion) {
     ],
     ["prestashop", "openreceive/src/Runtime.php", null],
     ["thirtybees", "openreceive/src/Runtime.php", null],
+    ["litecart", "public_html/ext/openreceive/src/Runtime.php", null],
     ["hikashop", "plg_hikashoppayment_openreceive/src/Runtime.php", null],
     ["grav", "openreceive/src/Runtime.php", null],
     ["magento", "Model/Runtime.php", null],
@@ -352,6 +353,20 @@ export function updatePhpVersions(root, targetVersion) {
     if (before !== after) {
       writeFileSync(path.join(root, moduleClass), after);
       changed.push(moduleClass);
+    }
+  }
+  // LiteCart reads a module's version from its class: the payment module's, and its job's.
+  for (const name of ["payment/pm_openreceive", "jobs/job_openreceive"]) {
+    const module = `packages/php/litecart/public_html/includes/modules/${name}.inc.php`;
+    if (!existsSync(path.join(root, module))) continue;
+    const before = readFileSync(path.join(root, module), "utf8");
+    const after = before.replace(
+      /public \$version = '[^']+'/,
+      `public $version = '${targetVersion}'`,
+    );
+    if (before !== after) {
+      writeFileSync(path.join(root, module), after);
+      changed.push(module);
     }
   }
   // Grav reads a plugin's version from its blueprint, and its admin shows the

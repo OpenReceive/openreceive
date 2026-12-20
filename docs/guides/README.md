@@ -60,6 +60,7 @@ On Node, the same handler mounts in [SvelteKit](../recipes/sveltekit.md),
 - [Shopware quickstart](quickstart-shopware.md)
 - [Sylius quickstart](quickstart-sylius.md)
 - [HikaShop quickstart](quickstart-hikashop.md)
+- [LiteCart quickstart](quickstart-litecart.md)
 - [Grav quickstart](quickstart-grav.md)
 - [nopCommerce quickstart](quickstart-nopcommerce.md)
 - [BTCPay Server quickstart](quickstart-btcpay.md), plus its [reference](btcpay-reference.md)
@@ -138,6 +139,7 @@ matching quickstart, and works pasted into an editor with no network access:
 [Shopware](https://openreceive.org/agent-directions/shopware/full.md),
 [Sylius](https://openreceive.org/agent-directions/sylius/full.md),
 [HikaShop](https://openreceive.org/agent-directions/hikashop/full.md),
+[LiteCart](https://openreceive.org/agent-directions/litecart/full.md),
 [Grav](https://openreceive.org/agent-directions/grav/full.md),
 [nopCommerce](https://openreceive.org/agent-directions/nopcommerce/full.md),
 [BTCPay Server](https://openreceive.org/agent-directions/btcpay/full.md) or

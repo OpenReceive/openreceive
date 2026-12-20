@@ -43,6 +43,7 @@ import { liveOdooChecks } from "./odoo.ts";
 import { hasPayerWalk, payerOrders } from "./payer-orders.ts";
 import { livePaymenterChecks } from "./paymenter.ts";
 import { livePrestashopChecks } from "./prestashop.ts";
+import { liveLitecartChecks } from "./litecart.ts";
 import { liveThirtybeesChecks } from "./thirtybees.ts";
 import { redact } from "./redact.ts";
 import { overlayFor, scenarioFor } from "./scenarios.ts";
@@ -671,44 +672,49 @@ export async function runDirections(request: LoopRequest): Promise<LoopResult> {
                         paid,
                         ...(swap ? { swap } : {}),
                       })
-                    : platform.host === "grav"
-                      ? await liveGravChecks(directory, sandbox.baseUrl, {
+                    : platform.host === "litecart"
+                      ? await liveLitecartChecks(sandbox.baseUrl, {
                           paid,
                           ...(swap ? { swap } : {}),
                         })
-                      : platform.host === "hikashop"
-                        ? await liveHikashopChecks(sandbox.baseUrl, {
+                      : platform.host === "grav"
+                        ? await liveGravChecks(directory, sandbox.baseUrl, {
                             paid,
                             ...(swap ? { swap } : {}),
                           })
-                        : platform.host === "vendure"
-                          ? await liveVendureChecks(directory, sandbox.baseUrl, {
+                        : platform.host === "hikashop"
+                          ? await liveHikashopChecks(sandbox.baseUrl, {
                               paid,
                               ...(swap ? { swap } : {}),
                             })
-                          : platform.host === "odoo"
-                            ? await liveOdooChecks(sandbox.baseUrl, {
+                          : platform.host === "vendure"
+                            ? await liveVendureChecks(directory, sandbox.baseUrl, {
                                 paid,
                                 ...(swap ? { swap } : {}),
                               })
-                            : platform.host === "medusa"
-                              ? await liveMedusaChecks(directory, sandbox.baseUrl, {
+                            : platform.host === "odoo"
+                              ? await liveOdooChecks(sandbox.baseUrl, {
                                   paid,
                                   ...(swap ? { swap } : {}),
                                 })
-                              : wordpress !== undefined
-                                ? await (wordpress === "edd"
-                                    ? liveEddChecks
-                                    : liveWoocommerceChecks)(directory, sandbox.baseUrl, {
+                              : platform.host === "medusa"
+                                ? await liveMedusaChecks(directory, sandbox.baseUrl, {
                                     paid,
                                     ...(swap ? { swap } : {}),
-                                    bitcoinOnly: !scenario.swaps,
                                   })
-                                : await liveShopChecks(sandbox.baseUrl, {
-                                    paid,
-                                    ...(swap ? { swap } : {}),
-                                    bitcoinOnly: !scenario.swaps,
-                                  });
+                                : wordpress !== undefined
+                                  ? await (wordpress === "edd"
+                                      ? liveEddChecks
+                                      : liveWoocommerceChecks)(directory, sandbox.baseUrl, {
+                                      paid,
+                                      ...(swap ? { swap } : {}),
+                                      bitcoinOnly: !scenario.swaps,
+                                    })
+                                  : await liveShopChecks(sandbox.baseUrl, {
+                                      paid,
+                                      ...(swap ? { swap } : {}),
+                                      bitcoinOnly: !scenario.swaps,
+                                    });
       // A 500 page says nothing; the shop's own log says why.
       const logs = live.every((item) => item.pass)
         ? ""

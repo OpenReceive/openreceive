@@ -501,6 +501,8 @@ Run from the repo root on a clean, current `master`.
    npm run release:prestashop:build
    composer install --working-dir=packages/php/thirtybees
    npm run release:thirtybees:build
+   composer install --working-dir=packages/php/litecart
+   npm run release:litecart:build
    composer install --working-dir=packages/php/hikashop
    npm run release:hikashop:build
    composer install --working-dir=packages/php/grav
@@ -518,10 +520,10 @@ Run from the repo root on a clean, current `master`.
 
    The artifact tool derives filenames from the public npm and gem lists and
    registry version conversions. It refuses to create the draft when any of the
-   40 required assets is missing: 18 npm tarballs, 3 gems, Python wheel and sdist,
+   41 required assets is missing: 18 npm tarballs, 3 gems, Python wheel and sdist,
    standalone checkout, WordPress ZIP, Paymenter ZIP, the two FOSSBilling ZIPs
    (the whole extension, and the module alone that FOSSBilling's extension
-   directory installs), PrestaShop ZIP, thirty bees ZIP, HikaShop package ZIP (a Joomla
+   directory installs), PrestaShop ZIP, thirty bees ZIP, LiteCart ZIP, HikaShop package ZIP (a Joomla
    package), Grav plugin ZIP, Odoo module ZIP, the two Magento ZIPs (module and prefixed
    engine), the Shopware plugin ZIP, the two nopCommerce plugin ZIPs (5.00, and
    `openreceive-nopcommerce-4.90-<x.y.z>.zip` for 4.90, plus
@@ -530,7 +532,7 @@ Run from the repo root on a clean, current `master`.
    `Payments.OpenReceive/` folder for **Configuration → Local plugins → Upload
    plugin or theme**, built in the .NET SDK container, so Docker is needed),
    and docs bundle. It never substitutes an older WordPress, Paymenter,
-   FOSSBilling, PrestaShop, thirty bees, HikaShop, Grav, Odoo, Magento, Shopware or nopCommerce
+   FOSSBilling, PrestaShop, thirty bees, LiteCart, HikaShop, Grav, Odoo, Magento, Shopware or nopCommerce
    ZIP. The
    HikaShop package goes to the GitHub release only: listing it in the Joomla
    Extensions Directory is the maintainer's, from their own JED account. The source-tag build is the documented fallback for

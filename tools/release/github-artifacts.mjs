@@ -34,6 +34,7 @@ export function releaseArtifacts(version, gemVersion = toGemVersion(root, versio
     `dist/openreceive-fossbilling-module-${version}.zip`,
     `dist/openreceive-prestashop-${version}.zip`,
     `dist/openreceive-thirtybees-${version}.zip`,
+    `dist/openreceive-litecart-${version}.zip`,
     // The Joomla package: HikaShop's payment plugin and its console commands.
     `dist/openreceive-hikashop-${version}.zip`,
     `dist/openreceive-grav-${version}.zip`,

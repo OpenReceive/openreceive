@@ -119,6 +119,7 @@ export const AGENT_PAYLOAD_PATHS = [
   "/agent-directions/fossbilling.md",
   "/agent-directions/prestashop.md",
   "/agent-directions/thirtybees.md",
+  "/agent-directions/litecart.md",
   "/agent-directions/hikashop.md",
   "/agent-directions/grav.md",
   "/agent-directions/sylius.md",

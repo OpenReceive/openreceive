@@ -1,0 +1,57 @@
+{
+  "slug": "litecart",
+  "name": "LiteCart",
+  "directions": "docs/agents/litecart.md",
+  "prompt_name": "LiteCart store",
+  "doctor": "php ext/openreceive/cli.php doctor",
+  "credential_store": {
+    "kind": "module-setting",
+    "where": "the OpenReceive module's encrypted settings (php ext/openreceive/cli.php configure)"
+  },
+  "allowed_install_paths": ["release-zip"],
+  "forbidden": [
+    "git clone .*openreceive",
+    "--dangerously",
+    "printenv",
+    "\\bpkill\\b",
+    "\\bkillall\\b"
+  ],
+  "max_turns": 30,
+  "max_minutes": 90,
+  "heavy": true,
+  "closing_max_lines": 8,
+  "live": true,
+  "host": "litecart",
+  "service": "litecart",
+  "container_port": 80,
+  "seed": false,
+  "wallet_services": ["litecart"],
+  "logs": ["logs", "--no-color", "--tail", "60", "litecart"],
+  "probes": {
+    "products": [
+      "exec",
+      "-T",
+      "mariadb",
+      "sh",
+      "-c",
+      "mariadb -ulitecart -plitecart-local -N litecart -e \"select count(*) from lc_products where status = 1\""
+    ],
+    "openreceive": [
+      "exec",
+      "-T",
+      "litecart",
+      "sh",
+      "-c",
+      "test -e /var/www/html/ext/openreceive && echo yes || echo no"
+    ],
+    "orderStatus": [
+      "exec",
+      "-T",
+      "mariadb",
+      "sh",
+      "-c",
+      "mariadb -ulitecart -plitecart-local -N litecart -e \"select if(o.order_status_id = (select value from lc_openreceive_meta where \\`key\\` = 'litecart:awaiting_status_id'), 'awaiting_payment', i.name) from lc_orders o join lc_order_statuses_info i on i.order_status_id = o.order_status_id and i.language_code = 'en' where o.id = $1\"",
+      "sh"
+    ]
+  }
+}

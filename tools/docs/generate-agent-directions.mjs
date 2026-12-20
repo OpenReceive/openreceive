@@ -215,6 +215,14 @@ const STACKS = [
       "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win, and its back-office screens are only for a thirty bees shop with no shell.",
   },
   {
+    stack: "litecart",
+    source: "docs/agents/src/litecart.md",
+    quickstart: "docs/guides/quickstart-litecart.md",
+    brief: BILLING_PANEL_BRIEF,
+    quickstartRole:
+      "Steps 0–3 above are the setup and this is their reference: where the two differ, the steps win, and its admin screens are only for a LiteCart shop with no shell.",
+  },
+  {
     stack: "shopware",
     source: "docs/agents/src/shopware.md",
     quickstart: "docs/guides/quickstart-shopware.md",
@@ -475,6 +483,8 @@ const UNLISTED_GUIDES = {
   "quickstart-prestashop": "inlined in full below, or another stack's",
   "agent-directions-thirtybees": "this payload's own page",
   "quickstart-thirtybees": "inlined in full below, or another stack's",
+  "agent-directions-litecart": "this payload's own page",
+  "quickstart-litecart": "inlined in full below, or another stack's",
   "agent-directions-sylius": "this payload's own page",
   "quickstart-sylius": "inlined in full below, or another stack's",
   "agent-directions-hikashop": "this payload's own page",
@@ -738,6 +748,34 @@ const UNLISTED_GUIDES_BY_STACK = {
     supabase: "thirty bees keeps its data in MySQL or MariaDB",
     serverless: "thirty bees runs on an ordinary PHP host",
     "mobile-apps": "thirty bees' own order confirmation page is the payment page",
+    "wordpress-hosting": "WordPress hosts only",
+  },
+  litecart: {
+    ...Object.fromEntries(
+      [
+        "authorization",
+        "storage",
+        "frontend-checkout",
+        "checkout-ux",
+        "headless-checkout",
+        "custom-checkout-route",
+        "provider-registry",
+        "host-testing",
+        "rate-limiting",
+        "environment-variables",
+        "deploying",
+        "api-reference",
+        "payment-safety-upgrade",
+        "react-material-ui-recipe",
+        "node-orms",
+      ].map((slug) => [
+        slug,
+        "the LiteCart module supplies these internals; its quickstart documents the merchant setup",
+      ]),
+    ),
+    supabase: "LiteCart keeps its data in MySQL or MariaDB",
+    serverless: "LiteCart runs on an ordinary PHP host",
+    "mobile-apps": "the module's own page in the shop is the payment page",
     "wordpress-hosting": "WordPress hosts only",
   },
   magento: {

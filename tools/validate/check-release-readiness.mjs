@@ -408,6 +408,23 @@ for (const gemName of GEM_NAMES) {
     ).includes(`$this->version = '${releaseVersion}';`),
     "thirty bees module version must match the workspace release",
   );
+  const litecartManifest = readJson("packages/php/litecart/composer.json");
+  expect(
+    litecartManifest.require["openreceive/openreceive"] === composerConstraint(releaseVersion),
+    "LiteCart engine constraint must match the workspace release",
+  );
+  for (const [file, declaration] of [
+    ["ext/openreceive/src/Runtime.php", `const VERSION = '${releaseVersion}';`],
+    ["includes/modules/payment/pm_openreceive.inc.php", `$version = '${releaseVersion}';`],
+    ["includes/modules/jobs/job_openreceive.inc.php", `$version = '${releaseVersion}';`],
+  ]) {
+    expect(
+      readFileSync(path.join(root, "packages/php/litecart/public_html", file), "utf8").includes(
+        declaration,
+      ),
+      `LiteCart ${file} version must match the workspace release`,
+    );
+  }
   const gravManifest = readJson("packages/php/grav/composer.json");
   expect(
     gravManifest.require["openreceive/openreceive"] === composerConstraint(releaseVersion),

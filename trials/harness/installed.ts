@@ -80,6 +80,18 @@ export function installedProbes(platform: Platform): InstalledProbe[] {
       },
     ];
   }
+  if (platform.host === "litecart") {
+    return [
+      {
+        service: "litecart",
+        script: versionFrom(
+          "openreceive-litecart",
+          "/var/www/html/ext/openreceive/src/Runtime.php",
+          "const VERSION = '([^']+)'",
+        ),
+      },
+    ];
+  }
   if (platform.host === "grav") {
     return [
       {

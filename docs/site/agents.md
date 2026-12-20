@@ -55,6 +55,7 @@ your agent: [Node (Express)](https://openreceive.org/agent-directions/node/full.
 [Shopware](https://openreceive.org/agent-directions/shopware/full.md) ·
 [Sylius](https://openreceive.org/agent-directions/sylius/full.md) ·
 [HikaShop](https://openreceive.org/agent-directions/hikashop/full.md) ·
+[LiteCart](https://openreceive.org/agent-directions/litecart/full.md) ·
 [Grav](https://openreceive.org/agent-directions/grav/full.md) ·
 [Odoo](https://openreceive.org/agent-directions/odoo/full.md) ·
 [Medusa](https://openreceive.org/agent-directions/medusa/full.md) ·

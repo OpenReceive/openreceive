@@ -2,7 +2,7 @@
 #
 # Known advisories in the PHP packages our ZIPs carry.
 #
-# The WordPress, PrestaShop, thirty bees, Paymenter, FOSSBilling, HikaShop and Grav
+# The WordPress, PrestaShop, thirty bees, LiteCart, Paymenter, FOSSBilling, HikaShop and Grav
 # ZIPs and the Magento engine package bundle the engine with its dependencies, at the
 # versions these lockfiles pin. A merchant who installs a ZIP cannot update
 # what is inside it, so an advisory against a bundled package is ours to fix
@@ -29,6 +29,7 @@ bundled=(
   packages/php/fossbilling
   packages/php/prestashop
   packages/php/thirtybees
+  packages/php/litecart
   packages/php/hikashop
   packages/php/grav
   packages/php/magento

@@ -25,6 +25,7 @@ URLs, function timeouts, and why no cron job is needed.
 | FOSSBilling module | FOSSBilling ≥ 0.8; PHP ≥ 8.3, 64-bit, with `ext-gmp` and `ext-sodium`; FOSSBilling's cron job running |
 | PrestaShop module | PrestaShop 9; PHP ≥ 8.2, 64-bit, with `ext-gmp` and `ext-sodium`; a cron line for the module's reconcile pass |
 | thirty bees module | thirty bees ≥ 1.7.0; PHP 8.2 or 8.3, 64-bit, with `ext-gmp` and `ext-sodium`; thirty bees' scheduler, or a cron line on a shop with few visitors |
+| LiteCart module | LiteCart 2.7; PHP ≥ 8.2, 64-bit, with `ext-gmp`, `ext-sodium` and `ext-mysqli`; a writable `data` folder; LiteCart's jobs, or their cron line on a shop with few visitors |
 | Grav plugin | Grav ≥ 2.0; PHP ≥ 8.3, 64-bit, with `ext-gmp`, `ext-sodium` and `ext-pdo_sqlite`; a writable `user/data`; the cron line of Grav's scheduler |
 | Odoo module | Odoo 19 or 20, self-hosted or on Odoo.sh, with the `openreceive` Python package installed at the module's version |
 | Medusa plugin | Medusa 2 on Node ≥ 22.12, with PostgreSQL; Medusa's scheduled jobs running |
@@ -102,6 +103,10 @@ PrestaShop needs the cron line from [its quickstart](quickstart-prestashop.md#th
 thirty bees' own scheduler runs the pass when somebody opens a page of the
 shop; on a shop with few visitors, add the cron line from
 [its quickstart](quickstart-thirtybees.md#customers-who-leave-the-page).
+LiteCart's jobs run the pass when somebody opens a page of the shop, at most
+once an hour, or every five minutes with LiteCart's own cron line; see
+[its quickstart](quickstart-litecart.md#customers-who-leave-the-page).
+
 Grav's scheduler runs the pass every five minutes once its own cron line is in
 place; see [its quickstart](quickstart-grav.md#visitors-who-leave-the-page).
 The BTCPay Server plugin listens for wallet notifications itself.

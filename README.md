@@ -51,6 +51,7 @@ Each stack has an integration page and a quickstart on openreceive.org:
 | [Shopware](https://openreceive.org/integrations/shopware) | [Shopware quickstart](https://openreceive.org/guides/quickstart-shopware) |
 | [Sylius](https://openreceive.org/integrations/sylius) | [Sylius quickstart](https://openreceive.org/guides/quickstart-sylius) |
 | [HikaShop (Joomla)](https://openreceive.org/integrations/hikashop) | [HikaShop quickstart](https://openreceive.org/guides/quickstart-hikashop) |
+| [LiteCart](https://openreceive.org/integrations/litecart) | [LiteCart quickstart](https://openreceive.org/guides/quickstart-litecart) |
 | [Grav](https://openreceive.org/integrations/grav) | [Grav quickstart](https://openreceive.org/guides/quickstart-grav) |
 | [Odoo](https://openreceive.org/integrations/odoo) | [Odoo quickstart](https://openreceive.org/guides/quickstart-odoo) |
 | [Medusa](https://openreceive.org/integrations/medusa) | [Medusa quickstart](https://openreceive.org/guides/quickstart-medusa) |

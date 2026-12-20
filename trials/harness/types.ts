@@ -179,6 +179,9 @@ export interface Platform {
    * `thirtybees`: a thirty bees store that thirtybees.ts installs and seeds
    * with two customers and five products; the customer checks out in thirty
    * bees' shop and pays on its order confirmation page in Chromium.
+   * `litecart`: a LiteCart store that litecart.ts installs and seeds with
+   * five products; a guest checks out in LiteCart's shop and pays on the
+   * module's payment page in Chromium.
    * `grav`: a Grav site with an owner's account. It sells nothing by itself,
    * so grav.ts adds pages with the plugin's tags once the agent is done; a
    * visitor pays on them in Chromium.
@@ -202,6 +205,7 @@ export interface Platform {
     | "fossbilling"
     | "prestashop"
     | "thirtybees"
+    | "litecart"
     | "hikashop"
     | "grav"
     | "vendure"

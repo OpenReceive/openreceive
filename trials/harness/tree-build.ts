@@ -37,6 +37,7 @@ const PHP_BUILD_PACKAGES = [
   "fossbilling",
   "prestashop",
   "thirtybees",
+  "litecart",
   "hikashop",
   "grav",
 ];
@@ -449,6 +450,7 @@ async function buildFromTree(repoRoot: string, directory: string, key: string): 
     await npm("run", "release:fossbilling:build");
     await npm("run", "release:prestashop:build");
     await npm("run", "release:thirtybees:build");
+    await npm("run", "release:litecart:build");
     await npm("run", "release:hikashop:build");
     await npm("run", "release:grav:build");
     await npm("run", "release:odoo:build");

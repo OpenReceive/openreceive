@@ -91,6 +91,11 @@ const AGENT_PAYLOADS = [
     stack: "thirtybees",
   },
   {
+    path: "/agent-directions/litecart.md",
+    source: "docs/agents/litecart.md",
+    stack: "litecart",
+  },
+  {
     path: "/agent-directions/hikashop.md",
     source: "docs/agents/hikashop.md",
     stack: "hikashop",
@@ -621,6 +626,32 @@ const FRAMEWORKS = [
       secrets: "The module's configuration, encrypted under the shop's own key",
       refunds:
         "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's page.",
+      mobile: STORE_MOBILE,
+    },
+  },
+  // A small PHP store, with its own module. No agent trial has run on a
+  // published release yet.
+  {
+    id: "litecart",
+    label: "LiteCart",
+    type: "plugin",
+    family: "php",
+    quickstart_slug: "quickstart-litecart",
+    agent_stack: "litecart",
+    adapter_package: "openreceive-litecart",
+    install:
+      "Unzip openreceive-litecart-<version>.zip into the shop's root folder, then save OpenReceive under Modules → Payment Modules, or run php ext/openreceive/cli.php install",
+    requires: "LiteCart 2.7, PHP ≥ 8.2, GMP, sodium and mysqli",
+    demo: null,
+    example_path: "packages/php/litecart",
+    video: null,
+    shared_checkout_demo: false,
+    capabilities: {
+      runtime: "LiteCart 2.7.3, on PHP 8.3 and 8.4, on Apache and nginx",
+      databases: "MySQL or MariaDB, LiteCart's own database",
+      secrets: "Encrypted in the module's own table, under a key in the shop's data folder",
+      refunds:
+        "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's payment page.",
       mobile: STORE_MOBILE,
     },
   },

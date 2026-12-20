@@ -89,11 +89,12 @@ and has a plain "Widget Shop" with five products and no OpenReceive:
 | 14 | `fossbilling` | FOSSBilling billing panel (heavy) |
 | 15 | `prestashop` | PrestaShop store (heavy) |
 | 16 | `thirtybees` | thirty bees store (heavy) |
-| 17 | `hikashop` | HikaShop store on Joomla (heavy) |
-| 18 | `grav` | Grav site: pay button, download, paywall |
-| 19 | `vendure` | Vendure server, worker and its Next.js starter (heavy) |
-| 20 | `medusa` | Medusa server + Medusa's Next.js storefront (heavy) |
-| 21 | `odoo` | Odoo 19 with eCommerce (heavy) |
+| 17 | `litecart` | LiteCart store (heavy) |
+| 18 | `hikashop` | HikaShop store on Joomla (heavy) |
+| 19 | `grav` | Grav site: pay button, download, paywall |
+| 20 | `vendure` | Vendure server, worker and its Next.js starter (heavy) |
+| 21 | `medusa` | Medusa server + Medusa's Next.js storefront (heavy) |
+| 22 | `odoo` | Odoo 19 with eCommerce (heavy) |
 
 Left out on purpose: Replit, Vercel, Lovable, v0 and Supabase need an account
 or a real project, BTCPay Server needs a synced Bitcoin node, and mobile apps

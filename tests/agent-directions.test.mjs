@@ -282,6 +282,7 @@ test("every library payload ends with setup finished and keeps the agent in the 
         "fossbilling",
         "prestashop",
         "thirtybees",
+        "litecart",
         "hikashop",
         "grav",
         "sylius",
@@ -338,6 +339,7 @@ test("every library payload's Step 0 sends the swap walkthrough, checks codes by
         "fossbilling",
         "prestashop",
         "thirtybees",
+        "litecart",
         "hikashop",
         "grav",
         "sylius",
@@ -413,6 +415,7 @@ test("every library payload writes codes with the file tool, and Express, Fastif
         "fossbilling",
         "prestashop",
         "thirtybees",
+        "litecart",
         "hikashop",
         "grav",
         "sylius",
@@ -597,6 +600,35 @@ test("the thirty bees payload pins the release ZIP, adds GMP, installs with cli.
   assert.match(step, /this message IS the walkthrough/);
   assert.match(stepThree, /cli\.php test-invoice --new --amount=20\.00/);
   assert.match(stepThree, /cli\.php reconcile/);
+  assert.match(stepThree, /Setup is finished/);
+});
+
+// LiteCart has no console, so cli.php installs and carries the commands. Its
+// own dangers: LiteCart's own Compose file keeps the shop in no volume, so the
+// rebuild that adds GMP would erase it; the command line cannot see the shop's
+// address; and deleting the key file loses the codes.
+test("the LiteCart payload pins the release ZIP, guards the rebuild, passes the shop's address and ends at test-invoice", () => {
+  const text = payloads.find(({ stack }) => stack === "litecart").text;
+  const steps = text.split("## LiteCart quickstart")[0];
+  const stepThree = text.match(/^## Step 3\b[^\n]*\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
+  assert.ok(
+    text.includes(
+      `https://github.com/OpenReceive/openreceive/releases/download/v${release}/openreceive-litecart-${release}.zip`,
+    ),
+    "the module ZIP is pinned to this release",
+  );
+  assert.match(steps, /docker-php-ext-install gmp/);
+  assert.match(steps, /rebuilding would erase the shop's settings/);
+  assert.match(steps, /cli\.php install --url=/);
+  assert.match(steps, /configure --nwc-uri=- < \/tmp\/openreceive-code/);
+  assert.match(steps, /--lsc-uri-primary=- < \/tmp\/openreceive-swap-code/);
+  assert.match(steps, /file-editing tool, not a shell command/);
+  assert.match(steps, /Run `php` as the web server's user, never as root\./);
+  assert.match(steps, /Never delete `data\/openreceive\.inc\.php`/);
+  assert.doesNotMatch(steps, /modules\/openreceive|bin\/console|thirty bees|PrestaShop/);
+  assert.match(stepZero(text), /this message IS the walkthrough/);
+  assert.match(stepThree, /cli\.php test-invoice --new --amount=20\.00/);
+  assert.match(stepThree, /push_jobs/);
   assert.match(stepThree, /Setup is finished/);
 });
 

@@ -26,7 +26,7 @@ and LiteCart's MySQL or MariaDB database.
 Each GitHub release attaches `openreceive-litecart-<version>.zip`. Unzip it
 into the shop's root folder, the one that holds LiteCart's `index.php`. It
 adds files and replaces none of LiteCart's. Then, in the admin panel, open
-**Modules → Payment**, choose **OpenReceive: Bitcoin Lightning**, paste the
+**Modules → Payment Modules**, choose **OpenReceive: Bitcoin Lightning**, paste the
 receive-only NWC code and save. Or, as the web server's user, from the shop's
 folder:
 
