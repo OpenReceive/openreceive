@@ -116,7 +116,8 @@ and SQLite. Check first: `bin/grav --version`, and `php -m`, which must list
 2. Check that the Compose file keeps the site in a volume or a mounted folder.
    If it keeps neither the site's folder nor its `user` folder, stop and say
    so: rebuilding would erase the pages.
-3. Run `docker compose up -d --build`, and check `php -m` again.
+3. Run `docker compose up -d --build`, which can take a few minutes: give the
+   command that long, or run it in the background. Check `php -m` again.
 
 On a server without GMP, say which PHP extension is missing and stop:
 installing PHP extensions on the user's server is theirs to decide. On Grav
@@ -222,8 +223,9 @@ the button on the test page and pay with their own wallet; the page then thanks
 them.
 
 Setup ends here. Once doctor is clean, your last message starts "Setup is
-finished" and has at most seven short lines: the test page's address, and that
-they can delete `user/pages/pay-test` when done; the methods the checkout
+finished" and has at most seven short lines: the test page's whole address
+(under Docker, with the port the Compose file publishes), and that they can
+delete `user/pages/pay-test` when done; the methods the checkout
 offers (Bitcoin, plus USDT, USDC, ETH and SOL when the swap code is saved); one
 tag to copy into a page of their own, for a pay button; that
 https://openreceive.org/guides/quickstart-grav shows paid downloads and

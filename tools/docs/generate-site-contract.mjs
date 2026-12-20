@@ -655,7 +655,7 @@ const FRAMEWORKS = [
     },
   },
   // A content site with no cart: tags in a page make a pay button, a paid
-  // download or a paywall. No agent trial has run on it yet.
+  // download or a paywall. No agent trial has run on a published release yet.
   {
     id: "grav",
     label: "Grav",

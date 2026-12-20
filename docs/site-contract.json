@@ -1066,7 +1066,7 @@
       "slug": "agent-directions-grav",
       "title": "Agent directions (Grav)",
       "category": "agent-directions",
-      "bytes": 27332
+      "bytes": 27481
     },
     {
       "path": "/guides/agent-directions-sylius",
@@ -1623,7 +1623,7 @@
       "kind": "agent-directions-payload",
       "stack": "grav",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 27332,
+      "bytes": 27481,
       "copy_button": true,
       "self_contained": true
     },
