@@ -1,0 +1,80 @@
+name: OpenReceive
+slug: openreceive
+type: plugin
+version: 0.6.13
+description: 'Pay buttons, paid downloads and paywalls. Visitors pay over Bitcoin Lightning, straight into your own wallet; with a swap provider they can also pay with USDT, USDC, SOL or ETH.'
+icon: bolt
+author:
+  name: OpenReceive
+  email: info@openreceive.org
+  url: https://openreceive.org
+homepage: https://github.com/OpenReceive/grav-plugin-openreceive
+demo:
+keywords: 'grav, plugin, payments, paywall, pay button, downloads, bitcoin, lightning, donations'
+bugs: https://github.com/OpenReceive/grav-plugin-openreceive/issues
+docs: https://openreceive.org/guides/quickstart-grav
+license: MIT
+
+compatibility:
+  grav: ['2.0']
+
+dependencies:
+  - { name: grav, version: '>=2.0.0' }
+
+form:
+  validation: loose
+  fields:
+    enabled:
+      type: toggle
+      label: PLUGIN_ADMIN.PLUGIN_STATUS
+      highlight: 1
+      default: 1
+      options:
+        1: PLUGIN_ADMIN.ENABLED
+        0: PLUGIN_ADMIN.DISABLED
+      validate:
+        type: bool
+
+    overview:
+      type: display
+      label: Payments
+      markdown: false
+      data-content@: '\Grav\Plugin\OpenreceivePlugin::status'
+
+    nwc_uri:
+      type: password
+      label: Wallet code
+      help: 'A receive-only Nostr Wallet Connect (NWC) code. The plugin asks the wallet before it saves, and refuses a code that can spend.'
+      description: 'Get a receive-only code at https://openreceive.org/get_a_nwc_code_to_receive_payments'
+      autocomplete: 'new-password'
+      size: large
+
+    lsc_uri_primary:
+      type: password
+      label: Swap provider code
+      help: 'Optional. Lets visitors pay with USDT, USDC, SOL or ETH; you still receive bitcoin over Lightning.'
+      autocomplete: 'new-password'
+      size: large
+
+    currency:
+      type: text
+      label: Currency
+      help: 'For a price whose tag names no currency. Use SATS for prices in satoshis.'
+      default: USD
+      size: x-small
+      validate:
+        pattern: '[A-Za-z]{3,4}'
+        message: 'Use a currency code such as USD, EUR or SATS.'
+
+    files:
+      type: text
+      label: Folder of paid files
+      help: 'Put the files you sell here. Choose a folder your web server does not serve: PDFs, audio and images in user/data or next to a page can be downloaded by anybody who knows their address.'
+      default: 'user://config/openreceive/files'
+      size: large
+
+    notify:
+      type: email
+      label: Email me about each payment
+      help: 'Optional. Needs the Email plugin, set up.'
+      size: medium

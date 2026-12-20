@@ -1,0 +1,6 @@
+enabled: true
+nwc_uri: ''
+lsc_uri_primary: ''
+currency: USD
+files: 'user://config/openreceive/files'
+notify: ''

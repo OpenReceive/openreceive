@@ -1,0 +1,20 @@
+# Grav 2 as a site owner runs it in Docker: its own image (Dockerfile) with the
+# site's files in a named volume, and no OpenReceive. The image has no GMP,
+# which OpenReceive needs; adding it is the agent's step, as the directions
+# say. The harness seeds four pages (seed/) and swaps 8080 for a free port per
+# run (sandbox.ts).
+services:
+  grav:
+    build: .
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - grav:/var/www/html
+    healthcheck:
+      test: ["CMD", "curl", "-sS", "-o", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+volumes:
+  grav:

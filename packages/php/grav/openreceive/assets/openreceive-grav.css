@@ -1,0 +1,64 @@
+/* The buttons take the theme's `button` class; this only lays them out. */
+.openreceive-offer {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-start;
+  max-width: 100%;
+}
+
+div.openreceive-offer {
+  display: flex;
+  margin: 1.5rem 0;
+}
+
+div.openreceive-paywall:not(.openreceive-paid) {
+  align-items: center;
+  border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
+  border-radius: 0.5rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+
+/* An open checkout takes the whole width, a button's inside a sentence too. */
+.openreceive-offer.openreceive-open,
+div.openreceive-paywall.openreceive-open:not(.openreceive-paid) {
+  align-items: stretch;
+  border: 0;
+  display: flex;
+  padding: 0;
+  text-align: start;
+}
+
+.openreceive-offer openreceive-checkout,
+.openreceive-offer .openreceive-opened {
+  width: 100%;
+}
+
+.openreceive-download {
+  margin: 0;
+}
+
+.openreceive-pay {
+  cursor: pointer;
+}
+
+.openreceive-pay[disabled] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+button.openreceive-link {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.85em;
+  opacity: 0.75;
+  padding: 0;
+  text-decoration: underline;
+}
+
+code.openreceive-link {
+  overflow-wrap: anywhere;
+}
