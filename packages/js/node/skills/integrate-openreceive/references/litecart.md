@@ -45,8 +45,9 @@ shop's folder if the container does not start there). On a server, it is
 ## Step 0 — ask for the two codes, one question at a time
 
 Before anything else, check one thing: whether OpenReceive is already
-installed (`php ext/openreceive/cli.php doctor`; without the module PHP
-answers that it could not open the file, which means not installed). If it
+installed (`php ext/openreceive/cli.php doctor`, inside the container when the
+shop runs in Docker, as above; without the module PHP answers that it could not
+open the file, which means not installed). If it
 exists, it prints `NWC_URI: set` or `unset` (likewise `LSC_URI_PRIMARY`), never the
 values. A code that is already set is not asked for again; if both are set,
 skip to Step 3.
@@ -348,7 +349,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgmp-dev \
 volume or a mounted folder.** The Compose file in LiteCart's own repository
 does not: it keeps only the database, so a rebuild drops the shop's settings
 file, its product pictures and every module you added. Copy the folder out
-of the container and mount it first:
+of the container and mount it first. LiteCart's own image keeps it in
+`/var/www/html/public_html`; use your image's folder:
 
 ```sh
 docker compose cp litecart:/var/www/html/public_html ./shop
@@ -534,6 +536,8 @@ module, which kept the payment records.
 On nginx with PHP-FPM 8.4 and MariaDB 10.11, with the shop in a subfolder,
 installed and configured from the shell: `test-invoice`, its payment page, and
 a guest's checkout.
+
+The module's own tests also pass on PHP 8.2.
 
 Not tested: themes other than LiteCart's default, checkout add-ons, a
 commercial host's control panel, LiteCart releases before 2.7, and updating

@@ -25,8 +25,9 @@ shop's folder if the container does not start there). On a server, it is
 ## Step 0 — ask for the two codes, one question at a time
 
 Before anything else, check one thing: whether OpenReceive is already
-installed (`php ext/openreceive/cli.php doctor`; without the module PHP
-answers that it could not open the file, which means not installed). If it
+installed (`php ext/openreceive/cli.php doctor`, inside the container when the
+shop runs in Docker, as above; without the module PHP answers that it could not
+open the file, which means not installed). If it
 exists, it prints `NWC_URI: set` or `unset` (likewise `LSC_URI_PRIMARY`), never the
 values. A code that is already set is not asked for again; if both are set,
 skip to Step 3.

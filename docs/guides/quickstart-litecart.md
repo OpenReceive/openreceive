@@ -70,7 +70,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgmp-dev \
 volume or a mounted folder.** The Compose file in LiteCart's own repository
 does not: it keeps only the database, so a rebuild drops the shop's settings
 file, its product pictures and every module you added. Copy the folder out
-of the container and mount it first:
+of the container and mount it first. LiteCart's own image keeps it in
+`/var/www/html/public_html`; use your image's folder:
 
 ```sh
 docker compose cp litecart:/var/www/html/public_html ./shop
@@ -256,6 +257,8 @@ module, which kept the payment records.
 On nginx with PHP-FPM 8.4 and MariaDB 10.11, with the shop in a subfolder,
 installed and configured from the shell: `test-invoice`, its payment page, and
 a guest's checkout.
+
+The module's own tests also pass on PHP 8.2.
 
 Not tested: themes other than LiteCart's default, checkout add-ons, a
 commercial host's control panel, LiteCart releases before 2.7, and updating
