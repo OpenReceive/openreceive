@@ -52,6 +52,40 @@ final class RelayWebsocketTest extends TestCase
 
     public function testAPageOfTransactionsTheRelaySendsInPiecesArrivesWhole(): void
     {
+        [$connection, $rows] = $this->splitPage();
+        $result = (new RelayRpcClient($connection, timeoutSeconds: 3.0))->execute(new Nip47Command('list_transactions', ['limit' => 20]));
+        self::assertEquals(json_decode(json_encode($rows, JSON_THROW_ON_ERROR), false), $result->transactions);
+    }
+
+    /**
+     * Shared hosting often turns allow_url_fopen off, which closes the HTTP
+     * stream wrapper Guzzle opens. Only the process's start can set it, so the
+     * client runs in a PHP of its own.
+     */
+    public function testTheSamePageArrivesWhereTheHostTurnsAllowUrlFopenOff(): void
+    {
+        [$connection, $rows] = $this->splitPage();
+        $client = 'require $argv[1]; $c = json_decode(stream_get_contents(STDIN), true);'
+            . '$r = (new OpenReceive\Nwc\Transport\RelayRpcClient($c, timeoutSeconds: 3.0))->execute(new OpenReceive\Nwc\Transport\Nip47Command("list_transactions", ["limit" => 20]));'
+            . 'echo json_encode([(bool) ini_get("allow_url_fopen"), $r->transactions]);';
+        $pipes = [];
+        $process = proc_open([PHP_BINARY, '-d', 'allow_url_fopen=0', '-r', $client, dirname(__DIR__, 2) . '/vendor/autoload.php'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        fwrite($pipes[0], json_encode($connection, JSON_THROW_ON_ERROR));
+        fclose($pipes[0]);
+        $output = (string) stream_get_contents($pipes[1]);
+        $errors = (string) stream_get_contents($pipes[2]);
+        self::assertSame(0, proc_close($process), $output . $errors);
+        self::assertEquals([false, json_decode(json_encode($rows, JSON_THROW_ON_ERROR), true)], json_decode($output, true));
+    }
+
+    /**
+     * A relay that will answer with a page of twenty transactions in pieces.
+     *
+     * @return array{array{wallet_pubkey: string, client_secret: string, relays: list<string>}, list<array<string, mixed>>}
+     */
+    private function splitPage(): array
+    {
         $walletSecret = str_repeat('1', 64);
         $clientSecret = str_repeat('2', 64);
         $walletPubkey = (new Key())->getPublicKey($walletSecret);
@@ -66,11 +100,7 @@ final class RelayWebsocketTest extends TestCase
             'content' => Nip04::encrypt($plain, $walletSecret, (new Key())->getPublicKey($clientSecret))]], JSON_THROW_ON_ERROR);
         self::assertGreaterThan(2 * self::PIECE_BYTES, strlen($reply), 'the frame spans at least three pieces');
 
-        $connection = ['wallet_pubkey' => $walletPubkey, 'client_secret' => $clientSecret, 'relays' => [$this->startRelay($reply, $walletSecret)]];
-        $rpc = new RelayRpcClient($connection, timeoutSeconds: 3.0);
-        $result = $rpc->execute(new Nip47Command('list_transactions', ['limit' => 20]));
-
-        self::assertEquals(json_decode(json_encode($rows, JSON_THROW_ON_ERROR), false), $result->transactions);
+        return [['wallet_pubkey' => $walletPubkey, 'client_secret' => $clientSecret, 'relays' => [$this->startRelay($reply, $walletSecret)]], $rows];
     }
 
     /** Starts the relay with the reply it will send and returns its ws:// URL. */

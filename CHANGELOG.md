@@ -18,6 +18,13 @@
 
 ### Fixed
 
+- **PHP: OpenReceive works where the host turns `allow_url_fopen` off.** Many
+  shared hosts do. The PHP engine reached the wallet's relay, the price feeds
+  and the swap provider through PHP's URL wrapper, which that setting closes,
+  so saving a wallet code failed with "Configured NWC relays are unavailable"
+  in every PHP package and store plugin. The engine now opens the relay
+  connection on a plain socket there, and makes its other requests through the
+  curl extension. Nothing changes where the setting is on.
 - **PrestaShop: a back-ordered order can be paid.** In a shop with PrestaShop's
   backorder status turned on (it is off by default), an order with a product
   out of stock moves to "On backorder (not paid)" as it is placed, and its

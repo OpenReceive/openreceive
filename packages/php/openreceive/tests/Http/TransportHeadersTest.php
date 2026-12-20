@@ -35,6 +35,43 @@ final class TransportHeadersTest extends TestCase
         self::assertSame(17, FixedFloatProvider::readRetryAfterSeconds($headers, null));
     }
 
+    /**
+     * Where the host turns allow_url_fopen off, the default transport asks
+     * through curl: the same status, headers and body, and a 429 is an answer.
+     * Only the process's start can set it, so the client is a PHP of its own.
+     */
+    public function testTheDefaultTransportAnswersWhereAllowUrlFopenIsOff(): void
+    {
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        self::assertIsResource($server);
+        $url = 'http://' . stream_socket_get_name($server, false) . '/api/v2/create?a=1';
+        $code = 'require $argv[1]; echo json_encode((new OpenReceive\\Http\\StreamTransport())->request("post", $argv[2], ["Content-Type" => "application/json", "X-API-SIGN" => "s"], "{\\"a\\":1}", 3000));';
+        $pipes = [];
+        $process = proc_open([PHP_BINARY, '-d', 'allow_url_fopen=0', '-r', $code, dirname(__DIR__, 2) . '/vendor/autoload.php', $url], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        $client = stream_socket_accept($server, 5);
+        self::assertIsResource($client);
+        stream_set_timeout($client, 3);
+        $asked = '';
+        while (!str_ends_with($asked, '{"a":1}') && ($chunk = fread($client, 4096)) !== false && $chunk !== '') {
+            $asked .= $chunk;
+        }
+        fwrite($client, "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nRetry-After: 17\r\nContent-Length: 12\r\nConnection: close\r\n\r\n{\"code\":429}");
+        fclose($client);
+        $output = (string) stream_get_contents($pipes[1]);
+        $errors = (string) stream_get_contents($pipes[2]);
+        self::assertSame(0, proc_close($process), $output . $errors);
+        fclose($server);
+        self::assertStringStartsWith("POST /api/v2/create?a=1 HTTP/1.1\r\n", $asked);
+        self::assertMatchesRegularExpression('/^Content-Type: application\/json\r$/mi', $asked);
+        self::assertMatchesRegularExpression('/^X-API-SIGN: s\r$/mi', $asked);
+        self::assertStringNotContainsStringIgnoringCase('expect:', $asked);
+        self::assertSame(
+            ['status' => 429, 'body' => '{"code":429}', 'headers' => ['content-type' => 'application/json', 'retry-after' => '17', 'content-length' => '12', 'connection' => 'close']],
+            json_decode($output, true),
+        );
+    }
+
     public function testThePsr18TransportPassesTheResponseHeadersOn(): void
     {
         $client = new class implements ClientInterface {

@@ -106,7 +106,7 @@ final class RelayConnector
 
     private static function websocket(string $relay, float $timeout): StreamInterface
     {
-        $stack = new HandlerStack(new StreamHandler());
+        $stack = new HandlerStack(SocketHandler::urlWrapperAllowed() ? new StreamHandler() : new SocketHandler());
         $stack->unshift(new WebSocketMiddleware());
         // Pushed after, so it sits nearer the socket than the websocket reader.
         $stack->push(Middleware::mapResponse(static fn (ResponseInterface $response): ResponseInterface => $response->getStatusCode() === 101

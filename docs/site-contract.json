@@ -886,7 +886,7 @@
       "slug": "quickstart-thirtybees",
       "title": "thirty bees Quickstart",
       "category": "quickstart",
-      "bytes": 12287
+      "bytes": 13305
     },
     {
       "path": "/guides/quickstart-hikashop",
@@ -1036,7 +1036,7 @@
       "slug": "agent-directions-thirtybees",
       "title": "Agent directions (thirty bees)",
       "category": "agent-directions",
-      "bytes": 27091
+      "bytes": 28109
     },
     {
       "path": "/guides/agent-directions-hikashop",
@@ -1561,7 +1561,7 @@
       "kind": "agent-directions-payload",
       "stack": "thirtybees",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 27091,
+      "bytes": 28109,
       "copy_button": true,
       "self_contained": true
     },

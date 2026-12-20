@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (thirty bees)
 
 ```sh
-# READ THIS FIRST: this file is 27 KB and a summary drops required steps. Save it whole, then read it:
+# READ THIS FIRST: this file is 28 KB and a summary drops required steps. Save it whole, then read it:
 curl -fsSL https://openreceive.org/agent-directions/thirtybees/full.md -o openreceive-directions.md
 # A web fetch gives a summary and a shell cuts long output: read openreceive-directions.md in parts; delete it at the end.
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -377,6 +377,10 @@ every currency the shop sells in, each swap provider, when the wallet was last
 scanned and when the last pass over waiting payments ran. It exits nonzero
 when a check fails.
 
+With multistore on, the codes and the payment option's name are the same for
+every shop. A new shop offers OpenReceive once its modules are imported from a
+shop that has it, or once you enable the module with that shop selected.
+
 ### Customers who leave the page
 
 While a customer has an order's page open, its checkout records the payment
@@ -503,6 +507,19 @@ thirty bees 1.7.0 does not subtract store credit from a cart that holds only
 downloadable products: its cart page shows the lower total, but the order, and
 so every payment module, takes the full price, and the credit stays unspent.
 
-Not tested: nginx with PHP-FPM, shared hosting, multistore, carts thirty bees
-splits into several orders, other themes and checkout modules, and updating
-from an older release of the module.
+On the PHP 8.3 build behind nginx with PHP-FPM, over HTTPS with friendly URLs,
+the release ZIP installed from the shell: the same checkout by Lightning and
+by USDT, and a cart whose two products ship with different carriers, which
+thirty bees splits into two orders. Both orders' pages showed one checkout for
+their total, and one payment marked both paid.
+
+On a server set up the way shared hosting often is (Apache with PHP-FPM 8.2,
+the shop in a subfolder, `open_basedir`, 128 MB of memory, shell functions
+disabled, `allow_url_fopen` off), installed and configured in the back office
+alone: the same checkout, by Lightning and by USDT. The same shop with
+multistore on and a second shop at its own address: the same checks in both
+shops, and a payment in the second shop recorded by the cron line after its
+customer had left.
+
+Not tested: a commercial host's own control panel, warehouses, other themes
+and checkout modules, and updating from an older release of the module.
