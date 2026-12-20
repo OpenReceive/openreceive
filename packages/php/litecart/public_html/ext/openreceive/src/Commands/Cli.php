@@ -65,6 +65,14 @@ final class Cli
         if ($missing !== [] && $command !== 'doctor') {
             return self::fail('The command line\'s PHP is missing ' . implode(', ', $missing) . '. The web server\'s PHP needs them too.');
         }
+        // LiteCart exits on a failure of its own, such as a database it cannot reach.
+        $ended = false;
+        register_shutdown_function(static function () use (&$ended, $command): void {
+            if (!$ended) {
+                self::fail("LiteCart stopped before {$command} was done. Its own log says why: " . dirname(__DIR__, 4) . '/logs/errors.log');
+                exit(1);
+            }
+        });
         try {
             self::startShop();
             return match ($command) {
@@ -76,6 +84,8 @@ final class Cli
             };
         } catch (\Throwable $error) {
             return self::fail(Runtime::errorMessage($error));
+        } finally {
+            $ended = true;
         }
     }
 
@@ -100,7 +110,9 @@ final class Cli
         $_SERVER = [
             'REQUEST_METHOD' => 'GET',
             'REQUEST_URI' => $url['path'] ?? '/',
-            'REMOTE_ADDR' => '127.0.0.1',
+            // This machine. LiteCart shows PHP warnings, such as a locale the server
+            // lacks, to 127.0.0.1; they belong in its log, not in a command's output.
+            'REMOTE_ADDR' => '::1',
             'HTTP_USER_AGENT' => 'OpenReceive command line',
             'HTTP_HOST' => $url['host'] . (isset($url['port']) ? ':' . $url['port'] : ''),
             'SERVER_NAME' => $url['host'],

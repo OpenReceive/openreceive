@@ -384,8 +384,10 @@ export async function liveLitecartChecks(
         // A new order, with no Lightning invoice yet: the swap is its first payment.
         await order(page, baseUrl, SWAP_PRODUCT);
         const swapOrder = await payWithLightning(page, false);
+        // Each order has its own key, so its calls have their own prefix.
+        const swapBuyer = await PageClient.of(context, baseUrl, swapOrder.prefix, retryDelayMs);
         checks.push(
-          ...(await swapOrderChecks(buyer, swapOrder.reference, "", options.swap, options)),
+          ...(await swapOrderChecks(swapBuyer, swapOrder.reference, "", options.swap, options)),
         );
       } catch (error) {
         checks.push(
