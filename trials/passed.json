@@ -315,6 +315,15 @@
       "agents": ["claude/claude-sonnet-5-5", "codex/default"],
       "mode": "released",
       "directions": "e1200fc07842"
+    },
+    {
+      "trial": "thirtybees",
+      "date": "2026-12-21",
+      "release": "0.6.14",
+      "runs": 3,
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "released",
+      "directions": "f6463142fb27"
     }
   ]
 }

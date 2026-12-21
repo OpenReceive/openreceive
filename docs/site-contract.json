@@ -2454,7 +2454,14 @@
         "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A customer reclaims a swap deposit that never converted from the order's page.",
         "mobile": "No app SDK. Payers pay on the store's web checkout, and an app that opens it follows the same app store rules as any web checkout."
       },
-      "tested": null
+      "tested": {
+        "date": "2026-12-21",
+        "release": "0.6.14",
+        "agents": [
+          "claude/claude-sonnet-5-5",
+          "codex/default"
+        ]
+      }
     },
     {
       "id": "litecart",
