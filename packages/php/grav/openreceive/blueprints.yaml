@@ -1,8 +1,8 @@
-name: OpenReceive
+name: 'OpenReceive: Bitcoin Lightning, USDT & USDC payments'
 slug: openreceive
 type: plugin
 version: 0.6.14
-description: 'Pay buttons, paid downloads and paywalls. Visitors pay over Bitcoin Lightning, straight into your own wallet; with a swap provider they can also pay with USDT, USDC, SOL or ETH.'
+description: 'Bitcoin Lightning, USDT & USDC payments for Grav: pay buttons, paid downloads and paywalls, paid straight into your own wallet. USDT, USDC, SOL and ETH come through a swap provider you choose and arrive as Bitcoin over Lightning.'
 icon: bolt
 author:
   name: OpenReceive
