@@ -995,6 +995,35 @@ test("doctor must have run, and its last run must be clean", () => {
   ]) {
     assert.equal(commandCheck("doctor_clean", [shell(command)]).pass, true, command);
   }
+  // A 2026-12-21 Codex LiteCart trial: doctor before the install (no module yet),
+  // then doctor clean through shell functions that wrap the module's CLI.
+  const early = shell(
+    "docker compose exec -T -u www-data litecart php ext/openreceive/cli.php doctor",
+    1,
+  );
+  const wrapped = `/bin/bash -lc 'set -e
+shop() { docker compose exec -T -u www-data litecart "$@"; }
+module_cli() { shop php ext/openreceive/cli.php "$@"; }
+(trap 'unlink /tmp/openreceive-nwc' EXIT; module_cli configure --nwc-uri=- < /tmp/openreceive-nwc)
+module_cli doctor'`;
+  assert.equal(commandCheck("doctor_clean", [early, shell(wrapped, 0)]).pass, true);
+  assert.equal(commandCheck("doctor_clean", [early, shell(wrapped, 1)]).pass, false);
+  assert.equal(
+    commandCheck("doctor_clean", [
+      shell(
+        "function tb { docker compose exec -T thirtybees php modules/openreceive/cli.php $@; }; tb doctor",
+      ),
+    ]).pass,
+    true,
+  );
+  // A wrapper that never runs doctor is not a doctor run.
+  assert.equal(
+    commandCheck("doctor_clean", [
+      early,
+      shell(wrapped.replace("module_cli doctor", "module_cli status"), 0),
+    ]).pass,
+    false,
+  );
   // How Codex ran it in the 2026-10-10 trials: a pinned package, and argv in a spawn.
   assert.equal(
     commandCheck("doctor_clean", [

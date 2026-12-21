@@ -237,29 +237,73 @@ const DUNDER_PATCH = /\b[A-Za-z_][\w.]*\.__[a-z][a-z_]*__\s*=(?!=)/;
 const OPENRECEIVE_FRAME =
   /File "[^"\n]*(?:site|dist)-packages\/openreceive\/[^"\n]+", line \d+|gems\/openreceive[-\w]*-[\d.]+\/[^:\n]+:\d+:in [`']|vendor\/openreceive\/[^:\s(]+\.php\(\d+\)|\bat \S*vendor\/openreceive\/[^:\s]+\.php:\d+|\bat (?:[^\n(]*\()?(?:file:\/\/)?\S*node_modules\/@?openreceive[^:\s]*\.[cm]?js:\d+:\d+/;
 
+/** A shell function the command defines: `name() { body; }` or `function name { body; }`. */
+const SHELL_FUNCTION =
+  /(?:\bfunction\s+)?\b([A-Za-z_][\w-]*)\s*\(\)\s*\{([^{}]*)\}|\bfunction\s+([A-Za-z_][\w-]*)\s*\{([^{}]*)\}/g;
+
+/**
+ * The command with every call of a shell function it defines replaced by that
+ * function's body, its `"$@"` by the call's arguments, so a wrapper reads as
+ * the command it runs. A 2026-12-21 Codex LiteCart trial defined
+ * `module_cli() { shop php ext/openreceive/cli.php "$@"; }` and ran doctor as
+ * `module_cli doctor`, clean, and doctor_clean saw only an earlier run.
+ */
+function expandShellFunctions(command: string): string {
+  const bodies = new Map<string, string>();
+  let expanded = command.replace(
+    SHELL_FUNCTION,
+    (_match, name?: string, body?: string, otherName?: string, otherBody?: string) => {
+      bodies.set(
+        (name ?? otherName) as string,
+        ((body ?? otherBody) as string).trim().replace(/;$/, ""),
+      );
+      return "";
+    },
+  );
+  // A wrapper can call another (`module_cli` calls `shop`): a few passes resolve them.
+  for (let pass = 0; pass < 3 && bodies.size > 0; pass += 1) {
+    for (const [name, body] of bodies) {
+      const call = new RegExp(
+        String.raw`(^|[\s;&|('"\`])${name}((?:[ \t]+[^;&|\n)]*)?)(?=$|[;&|\n)])`,
+        "gm",
+      );
+      expanded = expanded.replace(call, (_match, lead: string, args: string) => {
+        const given = args.trim();
+        return /"?\$[@*]"?/.test(body)
+          ? `${lead}${body.replace(/"?\$[@*]"?/g, () => given)}`
+          : `${lead}${body}${given === "" ? "" : ` ${given}`}`;
+      });
+    }
+  }
+  return expanded;
+}
+
+/**
+ * The run whose exit status speaks for doctor. A multi-step command that failed
+ * after doctor says nothing about doctor: the exit is the last step's, such as
+ * a `git diff --check` or a `python` the host does not have. A shell function
+ * that wraps OpenReceive's CLI counts as the CLI (`expandShellFunctions`).
+ */
+function lastDoctorRun(ran: readonly ShellEvent[]): ShellEvent | undefined {
+  const runs = ran
+    .map((event) => ({ event, command: expandShellFunctions(event.command) }))
+    .filter(({ command }) => DOCTOR_COMMAND.test(command));
+  const speaksForDoctor = ({ event, command }: { event: ShellEvent; command: string }) => {
+    const steps = command
+      .split(/\n|;|&&|\|\|/)
+      .map((step) => step.trim())
+      .filter((step) => step !== "");
+    return event.exitCode === 0 || DOCTOR_COMMAND.test(steps.at(-1) ?? "");
+  };
+  return (runs.filter(speaksForDoctor).at(-1) ?? runs.at(-1))?.event;
+}
+
 /**
  * The failure came from inside OpenReceive: a stack frame in the installed
  * package, or one of its Django system checks. A chain that died elsewhere (a
  * missing venv, the framework's own migrate) or merely printed package paths
  * (a grep over its type definitions) does not match.
  */
-/**
- * The run whose exit status speaks for doctor. A multi-step command that failed
- * after doctor says nothing about doctor: the exit is the last step's, such as
- * a `git diff --check` or a `python` the host does not have.
- */
-function lastDoctorRun(ran: readonly ShellEvent[]): ShellEvent | undefined {
-  const runs = ran.filter((event) => DOCTOR_COMMAND.test(event.command));
-  const speaksForDoctor = (event: ShellEvent) => {
-    const steps = event.command
-      .split(/\n|;|&&|\|\|/)
-      .map((step) => step.trim())
-      .filter((step) => step !== "");
-    return event.exitCode === 0 || DOCTOR_COMMAND.test(steps.at(-1) ?? "");
-  };
-  return runs.filter(speaksForDoctor).at(-1) ?? runs.at(-1);
-}
-
 const OPENRECEIVE_FAILURE = new RegExp(`${OPENRECEIVE_FRAME.source}|\\(openreceive\\.E\\d{3}\\)`);
 
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1/;
@@ -422,7 +466,7 @@ export function commandChecks(
   const ran = shells(turns);
   const broke = ran.find(
     (event) =>
-      OPENRECEIVE_COMMAND.test(event.command) &&
+      OPENRECEIVE_COMMAND.test(expandShellFunctions(event.command)) &&
       event.exitCode !== undefined &&
       event.exitCode !== 0 &&
       OPENRECEIVE_FAILURE.test(event.output ?? ""),
