@@ -109,7 +109,7 @@ file. Never install the GitHub source-code ZIP or a ZIP from an older release.
 In Docker, download and unpack it inside the container, as the web user:
 
 ```sh
-docker compose exec -T -u www-data grav sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.13/openreceive-grav-0.6.13.zip && unzip -oq openreceive-grav-0.6.13.zip -d user/plugins && unlink openreceive-grav-0.6.13.zip && bin/grav clearcache'
+docker compose exec -T -u www-data grav sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v{{release}}/openreceive-grav-{{release}}.zip && unzip -oq openreceive-grav-{{release}}.zip -d user/plugins && unlink openreceive-grav-{{release}}.zip && bin/grav clearcache'
 ```
 
 On a server, run the same commands in the site's folder, as the site's user.
