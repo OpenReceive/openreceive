@@ -1,16 +1,6 @@
 ---
 name: integrate-openreceive
-description: >
-  Integrate OpenReceive Bitcoin Lightning checkout and optional USDT, USDC,
-  SOL, and ETH swaps. Use for Node.js, Express, Fastify, Hono, Next.js, NestJS,
-  SvelteKit, Nuxt, Astro, React Router, TanStack Start, Rails,
-  Python, Django, FastAPI, Flask, Laravel, Symfony, plain PHP, ASP.NET Core, WordPress/WooCommerce,
-  Easy Digital Downloads,
-  Paymenter, FOSSBilling, PrestaShop, thirty bees, LiteCart, Magento, Shopware, Sylius, HikaShop (Joomla), Grav, Odoo, Medusa, Vendure, nopCommerce, Lovable, Bolt, Supabase, React, Vue, Svelte, Angular, or plain HTML applications,
-  mobile apps (React Native, Expo, Flutter, Swift, Kotlin) through their
-  server, or connecting BTCPay Server to a receive-only NWC wallet. A configured swap provider
-  converts these payments to BTC over Lightning in the merchant's connected
-  wallet; asset and network availability depends on the provider.
+description: "Integrate OpenReceive Bitcoin Lightning checkout and optional USDT, USDC, SOL, and ETH swaps. Use for Node.js, Express, Fastify, Hono, Next.js, NestJS, SvelteKit, Nuxt, Astro, React Router, TanStack Start, Rails, Python, Django, FastAPI, Flask, Laravel, Symfony, plain PHP, ASP.NET Core, WordPress/WooCommerce, Easy Digital Downloads, Paymenter, FOSSBilling, PrestaShop, thirty bees, LiteCart, Magento, Shopware, Sylius, HikaShop (Joomla), Grav, Odoo, Medusa, Vendure, nopCommerce, Lovable, Bolt, Supabase, React, Vue, Svelte, Angular, or plain HTML applications, mobile apps (React Native, Expo, Flutter, Swift, Kotlin) through their server, or connecting BTCPay Server to a receive-only NWC wallet. A configured swap provider converts these payments to BTC over Lightning in the merchant's connected wallet; asset and network availability depends on the provider."
 license: MIT
 ---
 

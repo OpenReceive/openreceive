@@ -1,10 +1,6 @@
 ---
 name: debug-openreceive-payment
-description: >
-  Diagnose a failing OpenReceive integration. Use when an OpenReceive-powered
-  checkout misbehaves: the server refuses to boot, checkout routes return 403,
-  404, 409, or 5xx, a paid invoice never settles, a swap refund seems
-  unreachable, or the checkout UI renders nothing.
+description: "Diagnose a failing OpenReceive integration. Use when an OpenReceive-powered checkout misbehaves: the server refuses to boot, checkout routes return 403, 404, 409, or 5xx, a paid invoice never settles, a swap refund seems unreachable, or the checkout UI renders nothing."
 license: MIT
 ---
 
