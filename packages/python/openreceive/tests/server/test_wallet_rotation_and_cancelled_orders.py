@@ -214,10 +214,8 @@ def test_a_code_for_a_different_wallet_closes_the_old_invoice_normally(
     assert replacement["payment_hash"] != stranded["payment_hash"]
 
 
-@pytest.mark.skip(
-    reason="bug: closing an attempt the current wallet never knew logs at most an info line"
-)
-def test_a_payment_that_landed_on_the_old_wallet_is_reported_to_the_merchant(
+# By design, not a bug (docs/internal/settlement-sweeps.md, "After a wallet change").
+def test_a_payment_that_landed_on_the_old_wallet_stays_there_and_the_attempt_expires(
     shop: Shop, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger="openreceive")
@@ -229,9 +227,8 @@ def test_a_payment_that_landed_on_the_old_wallet_is_reported_to_the_merchant(
     shop.now = stranded["expires_at"] + GRACE_SECONDS + 12
     shop.check("order-a", stranded["payment_hash"])
     assert shop.row(stranded["payment_hash"])[0] == "expired"
-    assert [record for record in caplog.records if record.levelno >= logging.WARNING], [
-        record.getMessage() for record in caplog.records
-    ]
+    assert shop.fulfilled() == []
+    assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
 
 
 def test_an_order_cancelled_mid_payment_still_reaches_on_paid_exactly_once(

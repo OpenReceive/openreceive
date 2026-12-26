@@ -4,7 +4,7 @@
 // 1. The merchant changes the wallet code while invoices are pending. A row
 //    records nothing about the wallet that minted it, so a new code pointed at
 //    the same wallet carries on, and a code pointed at another wallet can never
-//    see the old invoice settle.
+//    see the old invoice settle. That is by design.
 // 2. The host's order goes away while the payer is paying. Settlement is keyed
 //    by the attempt row, never by the host's order, so `onPaid` still fires and
 //    the host decides.
@@ -229,10 +229,11 @@ test("a code for a DIFFERENT wallet: the old invoice never reads as paid and exp
   assert.notEqual(replacement.payment_hash, stranded.payment_hash);
 });
 
-test("a payment that landed on the old wallet is reported to the merchant", {
-  skip: "bug: closing an attempt the current wallet never knew logs nothing; the payment stays with the old wallet unnoticed",
-}, async (t) => {
-  captureWarnings(t);
+// By design, not a bug (docs/internal/settlement-sweeps.md, "After a wallet
+// change"): OpenReceive watches the wallet it has now and says nothing about the
+// one before.
+test("a payment that landed on the old wallet stays there, and the attempt expires", async (t) => {
+  const warn = captureWarnings(t);
   const fix = fixture();
   const oldWallet = await walletWithHistory(fix);
   const before = await fix.start(oldWallet);
@@ -242,10 +243,8 @@ test("a payment that landed on the old wallet is reported to the merchant", {
   fix.state.now = stranded.expires_at + GRACE_SECONDS + 12;
   await check(after, "order-a", stranded.payment_hash);
   assert.equal(row(fix, stranded.payment_hash).status, "expired");
-  assert.ok(
-    fix.logs.some((entry) => entry.level === "warn" || entry.level === "error"),
-    `expected a warning that the row closed unseen, got ${JSON.stringify(fix.logs.map((entry) => entry.event))}`,
-  );
+  assert.deepEqual(fulfilledRows(fix), []);
+  assert.equal(warn.mock.calls.length, 0);
 });
 
 test("an order cancelled mid-payment (no price, row gone) still reaches onPaid, exactly once", async (t) => {

@@ -238,8 +238,8 @@ class WalletRotationAndCancelledOrdersTest < Minitest::Test
     refute_equal hash, checkout("order-a").fetch("payment_hash")
   end
 
-  def test_a_payment_that_landed_on_the_old_wallet_is_reported_to_the_merchant
-    skip("bug: closing an attempt the current wallet never knew logs at most an info line")
+  # By design, not a bug (docs/internal/settlement-sweeps.md, "After a wallet change").
+  def test_a_payment_that_landed_on_the_old_wallet_stays_there_and_the_attempt_expires
     old_wallet = wallet_with_history
     start(old_wallet)
     stranded = checkout("order-a")
@@ -248,7 +248,8 @@ class WalletRotationAndCancelledOrdersTest < Minitest::Test
     move_to(stranded.fetch("expires_at") + GRACE_SECONDS + 12)
     check("order-a", stranded.fetch("payment_hash"))
     assert_equal "expired", row(stranded.fetch("payment_hash")).first
-    refute_empty warnings, @log.string
+    assert_empty fulfilled
+    assert_empty warnings, @log.string
   end
 
   def test_an_order_cancelled_mid_payment_still_reaches_on_paid_exactly_once

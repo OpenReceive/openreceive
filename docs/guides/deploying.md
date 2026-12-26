@@ -111,6 +111,14 @@ Grav's scheduler runs the pass every five minutes once its own cron line is in
 place; see [its quickstart](quickstart-grav.md#visitors-who-leave-the-page).
 The BTCPay Server plugin listens for wallet notifications itself.
 
+## When you change wallets
+
+OpenReceive watches the wallet whose code it has now. An invoice made before the
+change still pays the old wallet: OpenReceive does not see that payment, and the
+order is not marked paid. So change wallets when no checkout is open; an invoice
+nobody paid closes by itself. If a customer says they paid around that time, look in the
+old wallet. A new code for the same wallet changes nothing.
+
 ## Worker topology
 
 No background process is required. You can optionally add one:

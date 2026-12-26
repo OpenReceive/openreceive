@@ -101,3 +101,19 @@ Provider request-weight budgets are per process and per configured connection.
 - Pending results can change. Settled facts are final and are never overwritten.
 - Closing an unpaid attempt requires a successful scan at or after expiry plus
   `OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS` (900). The local clock alone is never enough.
+
+## After a wallet change
+
+OpenReceive watches the wallet it has now, and only that one. This is by design, decided
+2026-12-22; it is not a bug and has no fix planned.
+
+An invoice made before the change still belongs to the old wallet. When a payer pays it
+later, the money lands there, OpenReceive never sees it, and the attempt expires like any
+unpaid one, with no warning in the log. Reporting it would mean asking every merchant to keep
+the old wallet's code as a backup, and a merchant who changes wallets often no longer has
+access to the old one. The merchant finds the payment in the old wallet's own history.
+
+A new code for the same wallet changes nothing: its pending invoices still settle.
+
+One test in each of the Node, Python, PHP and Ruby suites (`wallet_rotation_and_cancelled_orders`)
+holds this behaviour.

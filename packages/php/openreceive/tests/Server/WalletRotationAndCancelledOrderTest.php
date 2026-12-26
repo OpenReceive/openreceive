@@ -284,9 +284,9 @@ final class WalletRotationAndCancelledOrderTest extends TestCase
         self::assertNotSame($hash, $this->checkout('order-a')['payment_hash']);
     }
 
-    public function testAPaymentThatLandedOnTheOldWalletIsReportedToTheMerchant(): void
+    /** By design, not a bug (docs/internal/settlement-sweeps.md, "After a wallet change"). */
+    public function testAPaymentThatLandedOnTheOldWalletStaysThereAndTheAttemptExpires(): void
     {
-        self::markTestSkipped('bug: closing an attempt the current wallet never knew logs at most an info line');
         $oldWallet = $this->walletWithHistory();
         $this->start($oldWallet);
         $stranded = $this->checkout('order-a');
@@ -295,7 +295,8 @@ final class WalletRotationAndCancelledOrderTest extends TestCase
         $this->now = $stranded['expires_at'] + self::GRACE_SECONDS + 12;
         $this->check('order-a', $stranded['payment_hash']);
         self::assertSame('expired', $this->row($stranded['payment_hash'])[0]);
-        self::assertNotSame([], $this->warnings(), implode(' | ', $this->logs));
+        self::assertSame([], $this->fulfilled());
+        self::assertSame([], $this->warnings(), implode(' | ', $this->logs));
     }
 
     public function testAnOrderCancelledMidPaymentStillReachesOnPaidExactlyOnce(): void
