@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.15 - Unreleased
+
+### Fixed
+
+- **Ruby: a checkout no longer hangs when a wallet scan reaches its time
+  limit.** A checkout and a payment check first read the wallet's recent
+  payments, for at most 10 seconds. Reaching that limit while a relay
+  connection was in use could leave the request waiting forever: the payer saw
+  no answer, and the web server lost that thread until a restart. A slow or
+  recovering relay makes it likelier: in a stress test, 8 of 582 scans cut
+  short never returned. The scan now ends at its limit every time. This affects
+  Rails and Rack shops up to 0.6.14. A Rails shop updates with
+  `bundle update openreceive-rails`.
+
 ## 0.6.14 - 2026-12-20
 
 ### Added

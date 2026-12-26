@@ -64,9 +64,7 @@ module OpenReceive
                    remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
                    raise Timeout::Error, "Wallet history scan deadline exceeded." unless remaining.positive?
 
-                   # Bound only wallet I/O. The gem closes its per-call socket in
-                   # ensure; no database transaction or fulfillment is interrupted.
-                   Timeout.timeout(remaining) { @client.list_transactions(**params) }
+                   list_transactions_within(remaining, deadline, params)
                  end
       OpenReceive.normalize_list_transactions_response(response)
     end
@@ -101,6 +99,40 @@ module OpenReceive
     end
 
     private
+
+    # One history page, cut at `deadline`. Bounds only wallet I/O: no database
+    # transaction or fulfillment is interrupted. nwc-ruby gets the time left as
+    # its own budget, never a Timeout.timeout around it: that raises into the
+    # gem's Async reactor from outside, and when it lands while a socket is in
+    # use the closing reactor waits for that socket forever, so the payer's
+    # request never answers. Any other client is cut by Timeout.
+    def list_transactions_within(remaining, deadline, params)
+      client = nwc_ruby_client_with_budget(remaining)
+      return Timeout.timeout(remaining) { @client.list_transactions(**params) } if client.nil?
+
+      begin
+        client.list_transactions(**params)
+      rescue ::NwcRuby::NotSentError, ::NwcRuby::TimeoutError
+        raise if Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+
+        raise Timeout::Error, "Wallet history scan deadline exceeded."
+      ensure
+        # The copy may have read the wallet's info event; the next page reuses it.
+        info = client.instance_variable_get(:@info)
+        @client.instance_variable_set(:@info, info) unless info.nil?
+      end
+    end
+
+    # A copy of the nwc-ruby client whose calls take at most `seconds`; nil for
+    # any other client. The gem sets its budget per client, not per call.
+    def nwc_ruby_client_with_budget(seconds)
+      return nil unless defined?(::NwcRuby::Client) && @client.is_a?(::NwcRuby::Client)
+
+      budget = @client.instance_variable_get(:@request_timeout)
+      @client.dup.tap do |copy|
+        copy.instance_variable_set(:@request_timeout, [seconds, budget].compact.min)
+      end
+    end
 
     def symbolize_keys(value)
       value.each_pair.each_with_object({}) do |(key, item), result|
