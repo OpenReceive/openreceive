@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BTCPayServer.Plugins.OpenReceive.Controllers;
 
 [AllowAnonymous]
+[CrashGuard]
 public sealed class OpenReceiveRecoveryController : Controller
 {
     private readonly SwapService _swaps;

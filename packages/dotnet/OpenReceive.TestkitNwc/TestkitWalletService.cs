@@ -173,6 +173,11 @@ public sealed class TestkitWalletService
         return info;
     }
 
+    private int _unreadableInvoices;
+
+    /// <summary>The next <c>make_invoice</c> answers with a string no BOLT11 reader accepts.</summary>
+    public void MakeNextInvoiceUnreadable() => Interlocked.Exchange(ref _unreadableInvoices, 1);
+
     private async Task<JsonObject> MakeInvoiceAsync(JsonObject p, CancellationToken ct)
     {
         if (Int64(p["amount"]) is not { } amountMsats)
@@ -184,6 +189,7 @@ public sealed class TestkitWalletService
             lock (_gate) _metadataByHash[invoice.PaymentHash] = metadata.DeepClone().AsObject();
         var minted = Transaction(invoice);
         if (Options.OmitMintCreatedAt) minted.Remove("created_at");
+        if (Interlocked.Exchange(ref _unreadableInvoices, 0) == 1) minted["invoice"] = InMemoryWalletBackend.PlaceholderBolt11(_backend.Network, amountMsats, invoice.PaymentHash);
         return Nip47Json.Result("make_invoice", minted);
     }
 

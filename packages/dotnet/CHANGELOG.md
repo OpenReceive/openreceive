@@ -1,5 +1,19 @@
 # BTCPay Server plugin changelog
 
+## Unreleased
+
+- **One unreadable Lightning invoice no longer switches the plugin off for the
+  whole server.** The checkout page read the invoice BTCPay shows without
+  allowing for one it could not read, on every store with Lightning, whether
+  or not that store uses OpenReceive. The page ended in the plugin's error,
+  and BTCPay answers that by disabling the plugin for all stores and
+  restarting. Such an invoice now simply offers no swaps.
+- **No other error of the plugin's reaches BTCPay's off switch either.** What
+  the plugin adds to BTCPay's checkout and invoice pages is left out of the
+  page when it fails, for example while the database is away, and the plugin's
+  own pages and routes answer 503. The server log has the cause as
+  `request.failed`, without wallet or swap codes.
+
 ## 0.4.14 — 2026-12-17
 
 - Tested on BTCPay Server 2.5.1 with the plugin's full browser suite. The

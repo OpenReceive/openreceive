@@ -7,7 +7,7 @@
 @inject BtcPayInvoiceSource InvoiceSource
 @{
     var availability = await CheckoutAvailability.ForRequestAsync(Context, Model.InvoiceId, InvoiceSource, SwapService);
-    var recovery = await SwapService.RecoveryAsync(Model.InvoiceId, null, 1, Context.RequestAborted);
+    var recovery = await CheckoutAvailability.RecoveryForRequestAsync(Context, Model.InvoiceId, SwapService);
 }
 @if (recovery?.Attempts.Count > 0)
 {

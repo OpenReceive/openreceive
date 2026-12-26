@@ -23,6 +23,7 @@ namespace BTCPayServer.Plugins.OpenReceive.Controllers;
 [ApiController]
 [Authorize(AuthenticationSchemes = AuthenticationSchemes.Greenfield)]
 [Route("api/v1/stores/{storeId}/openreceive")]
+[CrashGuard]
 public sealed class GreenfieldOpenReceiveController : ControllerBase
 {
     private readonly OpenReceiveSettingsService _settings;

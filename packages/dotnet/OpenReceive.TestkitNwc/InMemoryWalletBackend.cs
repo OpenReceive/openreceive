@@ -1,15 +1,18 @@
 using System.Security.Cryptography;
+using NBitcoin.Secp256k1;
+using SHA256 = System.Security.Cryptography.SHA256;
 
 namespace OpenReceive.TestkitNwc;
 
 /// <summary>
 /// Deterministic fake invoice store for unit tests: no Lightning node, invoices settle when a test
-/// (or the control API) says so. Bolt11 strings are placeholders that embed the payment hash;
-/// nothing in the testkit ever parses them.
+/// (or the control API) says so. Its BOLT11 strings are signed by a made-up node key: readable,
+/// and payable by nobody (<see cref="Bolt11Invoice"/>).
 /// </summary>
 public sealed class InMemoryWalletBackend : IWalletBackend
 {
     private readonly object _gate = new();
+    private readonly ECPrivKey _nodeKey = ECPrivKey.Create(RandomNumberGenerator.GetBytes(32));
     private readonly List<WalletInvoice> _invoices = []; // insertion order
 
     public InMemoryWalletBackend(string network = "regtest") => Network = network;
@@ -30,7 +33,7 @@ public sealed class InMemoryWalletBackend : IWalletBackend
         var invoice = new WalletInvoice
         {
             PaymentHash = hash,
-            Bolt11 = PlaceholderBolt11(Network, amountMsats, hash),
+            Bolt11 = Bolt11Invoice.Encode(Network, amountMsats, hash, description, descriptionHash, now, expirySeconds ?? 3600, _nodeKey),
             AmountMsats = amountMsats,
             Description = description,
             DescriptionHash = descriptionHash,
@@ -125,7 +128,7 @@ public sealed class InMemoryWalletBackend : IWalletBackend
             ? invoice with { State = InvoiceState.Expired }
             : invoice;
 
-    private static string PlaceholderBolt11(string network, long amountMsats, string paymentHash)
+    internal static string PlaceholderBolt11(string network, long amountMsats, string paymentHash)
     {
         var hrp = network switch
         {

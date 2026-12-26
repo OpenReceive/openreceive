@@ -68,6 +68,14 @@ public class TestkitNwcServiceTests
         Assert.False(made.ContainsKey("preimage"));
         Assert.False(made.ContainsKey("settled_at"));
         Assert.StartsWith("lnbcrt", made["invoice"]!.GetValue<string>());
+        // BTCPay reads the invoice it shows, so the in-memory wallet's is a real, signed one.
+        var readable = BTCPayServer.Lightning.BOLT11PaymentRequest.Parse(made["invoice"]!.GetValue<string>(), NBitcoin.Network.RegTest);
+        Assert.Equal(hash, readable.PaymentHash!.ToString());
+        Assert.Equal(21_000, readable.MinimumAmount.MilliSatoshi);
+        Assert.Equal("coffee", readable.ShortDescription);
+        Assert.Equal(1_700_000_000, readable.Timestamp.ToUnixTimeSeconds());
+        Assert.Equal(1_700_000_600, readable.ExpiryDate.ToUnixTimeSeconds());
+        Assert.True(readable.VerifySignature());
 
         var byHash = ResultOf(await Call(service, "lookup_invoice", new { payment_hash = hash }));
         Assert.Equal(hash, byHash["payment_hash"]!.GetValue<string>());

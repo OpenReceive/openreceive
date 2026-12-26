@@ -46,12 +46,14 @@ public sealed class SwapServiceTests
             Task.FromResult(Invoices.GetValueOrDefault(invoiceId));
     }
 
-    private sealed class AccountRoutingHandler(FakeLscProviderCore primary, FakeLscProviderCore secondary, Func<string?> retryAfter) : HttpMessageHandler
+    private sealed class AccountRoutingHandler(FakeLscProviderCore primary, FakeLscProviderCore secondary, Func<string?> retryAfter, Func<bool> timesOut) : HttpMessageHandler
     {
         private readonly HttpMessageInvoker _primary = new(new FakeLscHttpMessageHandler(primary));
         private readonly HttpMessageInvoker _secondary = new(new FakeLscHttpMessageHandler(secondary));
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            // What HttpClient throws when its own Timeout passes: nobody cancelled the caller's token.
+            if (timesOut()) throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.", new TimeoutException());
             var response = await (request.RequestUri!.Host == "second-lsc.test" ? _secondary : _primary).SendAsync(request, cancellationToken);
             // The fake's 429 names no wait; a test that needs one adds the header a real provider sends.
             if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests && retryAfter() is { } wait)
@@ -69,6 +71,8 @@ public sealed class SwapServiceTests
         public readonly List<string> Log = new();
         /// <summary>The <c>Retry-After</c> a scripted 429 carries; null for the fake's bare 429.</summary>
         public string? RetryAfter;
+        /// <summary>Every provider call runs into the HTTP client's own timeout.</summary>
+        public bool TimesOut;
         public readonly RecordingLogger<SwapService> Logger = new();
         public readonly FakeLscProviderCore Core;
         public readonly FakeLscProviderCore SecondCore;
@@ -91,7 +95,7 @@ public sealed class SwapServiceTests
                 },
             });
             SecondCore = new FakeLscProviderCore(new FakeLscOptions { Clock = () => Now });
-            var factory = new InMemoryHttpClientFactory(new AccountRoutingHandler(Core, SecondCore, () => RetryAfter));
+            var factory = new InMemoryHttpClientFactory(new AccountRoutingHandler(Core, SecondCore, () => RetryAfter, () => TimesOut));
             Pool = new SwapProviderPool(factory, Settings, NullLogger<SwapProviderPool>.Instance, () => Now);
             Service = new SwapService(Store, Pool, Settings, Invoices, Logger, () => Now);
             Invoices.Invoices[InvoiceId] = Invoice();
@@ -158,6 +162,36 @@ public sealed class SwapServiceTests
         Assert.Equal(InvoiceAmountMsats, availability.InvoiceAmountMsats);
         Assert.Equal(FixedFloatCompatibleProvider.DefaultDepositWindowSeconds + FixedFloatCompatibleProvider.DefaultSettlementSlaSeconds + FixedFloatCompatibleProvider.DefaultInvoiceExpiryMarginSeconds,
             availability.MinimumInvoiceSeconds);
+    }
+
+    // BTCPay disables a plugin for the whole server when a request ends in its exception, so
+    // a slow provider must read as an unreachable one, never escape as a cancelled call.
+    [Fact]
+    public async Task A_provider_that_times_out_is_unreachable_not_a_cancelled_request()
+    {
+        var h = new Harness { TimesOut = true };
+
+        var availability = await h.Availability();
+
+        Assert.True(availability.Offered);
+        Assert.All(availability.Assets, offer => Assert.Equal((false, "provider_unreachable"), (offer.Available, offer.Reason)));
+        var refused = await Assert.ThrowsAsync<SwapRequestException>(() => h.Create());
+        Assert.NotEqual(500, refused.Status);
+    }
+
+    [Fact]
+    public async Task A_poll_that_times_out_keeps_the_swap_and_comes_back()
+    {
+        var h = new Harness();
+        var swap = await h.Create();
+        h.TimesOut = true;
+
+        var row = await h.Poll(swap.SwapId);
+
+        Assert.True(row.NextPollAt > h.Now);
+        Assert.False(row.IsTerminal);
+        h.TimesOut = false;
+        Assert.Equal(h.Now + 6, (await h.Poll(swap.SwapId)).LastPolledAt);
     }
 
     [Fact]

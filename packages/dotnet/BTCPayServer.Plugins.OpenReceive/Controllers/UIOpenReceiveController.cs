@@ -25,6 +25,7 @@ namespace BTCPayServer.Plugins.OpenReceive.Controllers;
 [Authorize(AuthenticationSchemes = AuthenticationSchemes.Cookie)]
 [Authorize(Policy = Policies.CanModifyStoreSettings, AuthenticationSchemes = AuthenticationSchemes.Cookie)]
 [Route("plugins/{storeId}/openreceive")]
+[CrashGuard]
 public sealed class UIOpenReceiveController : Controller
 {
     private readonly OpenReceiveSettingsService _settings;

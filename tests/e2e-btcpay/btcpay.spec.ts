@@ -8,6 +8,7 @@ import {
   greenfield,
   invoiceStatus,
   login,
+  nextInvoiceUnreadable,
   payFromCustomer,
   testkitNwcUri,
   watchReloads,
@@ -131,6 +132,35 @@ test("@smoke setup page: paste a receive-only NWC code, test it, make it the sto
   expect((await qr.getAttribute("data-clipboard"))?.toLowerCase()).toContain(
     invoice.bolt11.toLowerCase(),
   );
+});
+
+/**
+ * On 2026-12-23 one such checkout page ended in the plugin's exception, and BTCPay answers
+ * that by disabling the plugin for every store on the server and restarting 3 seconds later.
+ */
+test("@smoke an invoice nobody can read leaves the checkout up and the plugin enabled", async ({
+  page,
+  request,
+}) => {
+  await nextInvoiceUnreadable(request);
+  const invoice = await createInvoice(request, storeId, "0.00001", "BTC");
+  expect(invoice.bolt11).toMatch(/testkit$/);
+  const checkout = await page.goto(`/i/${invoice.id}`);
+  expect(checkout?.ok(), `Checkout document: HTTP ${checkout?.status()}`).toBe(true);
+  await checkoutReady(page);
+  const recovery = await page.request.get(`/plugins/openreceive/invoices/${invoice.id}/recovery`);
+  expect(recovery.ok(), `Recovery page: HTTP ${recovery.status()}`).toBe(true);
+
+  await page.waitForTimeout(8_000);
+  const settings = await greenfield<{ lightningNodeIsOpenReceive: boolean }>(
+    request,
+    "GET",
+    `/api/v1/stores/${storeId}/openreceive/settings`,
+  );
+  expect(settings.lightningNodeIsOpenReceive).toBe(true);
+  const next = await createInvoice(request, storeId, "0.00001", "BTC");
+  expect((await page.goto(`/i/${next.id}`))?.ok()).toBe(true);
+  await checkoutReady(page);
 });
 
 test("setup page: a spend-capable code is refused with the reason, and admitted only with the override", async ({

@@ -359,6 +359,7 @@ wallet is identified by its pubkey.
 | `openreceive.setup.lightning_node_set`, `openreceive.setup.invoice_expiration_raised` | the setup page or API wrote store config |
 | `swap.created`, `swap.state`, `swap.wallet_settled`, `swap.refund.requested` | the swap lifecycle |
 | `swap.create.failed`, `swap.catalog.failed`, `swap.poll.failed`, `swap.provider.down` (warnings) | provider trouble. `swap.provider.down` starts the 60-second backup window. |
+| `request.failed` (error) | the plugin's part of a page or call failed; the page rendered without it, or the call answered 503 |
 | `nwc.preflight.spend_override` (warning) | on every preflight of an overridden connection |
 
 ## Database

@@ -25,6 +25,7 @@ namespace BTCPayServer.Plugins.OpenReceive.Controllers;
 [AllowAnonymous]
 [IgnoreAntiforgeryToken]
 [Route("api/plugins/openreceive/swaps")]
+[CrashGuard]
 public sealed class OpenReceiveSwapApiController : ControllerBase
 {
     private readonly SwapService _swaps;

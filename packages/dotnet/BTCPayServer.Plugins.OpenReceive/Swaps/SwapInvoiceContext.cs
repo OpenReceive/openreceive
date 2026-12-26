@@ -7,6 +7,7 @@ using BTCPayServer.Lightning;
 using BTCPayServer.Plugins.OpenReceive.Settings;
 using BTCPayServer.Services.Invoices;
 using BTCPayServer.Services.Stores;
+using NBitcoin;
 using InvoiceStatus = BTCPayServer.Client.Models.InvoiceStatus;
 
 namespace BTCPayServer.Plugins.OpenReceive.Swaps;
@@ -66,16 +67,8 @@ public sealed class BtcPayInvoiceSource : ISwapInvoiceSource
     public SwapInvoiceContext From(InvoiceEntity invoice, StoreData store)
     {
         var prompt = invoice.GetPaymentPrompt(_settings.LightningPaymentMethodId);
-        string? bolt11 = null;
-        string? paymentHash = null;
-        long amountMsats = 0;
-        if (prompt is { Activated: true } && !string.IsNullOrEmpty(prompt.Destination))
-        {
-            bolt11 = prompt.Destination;
-            var request = BOLT11PaymentRequest.Parse(bolt11, _settings.BitcoinNetwork.NBitcoinNetwork);
-            paymentHash = request.PaymentHash?.ToString();
-            amountMsats = request.MinimumAmount.MilliSatoshi;
-        }
+        var (bolt11, paymentHash, amountMsats) = ReadLightningInvoice(
+            prompt is { Activated: true } ? prompt.Destination : null, _settings.BitcoinNetwork.NBitcoinNetwork);
         return new SwapInvoiceContext(
             invoice.Id,
             store.Id,
@@ -90,5 +83,22 @@ public sealed class BtcPayInvoiceSource : ISwapInvoiceSource
             _settings.GetConnection(store) is not null,
             invoice.Price,
             invoice.Currency ?? string.Empty);
+    }
+
+    /// <summary>
+    /// The Lightning invoice BTCPay shows, or nothing when there is none or this server
+    /// cannot read it. Any Lightning node on the server can have made it, OpenReceive or not,
+    /// and the checkout page reads it: a string no reader accepts means "no swaps for this
+    /// invoice", never an exception, because BTCPay disables a plugin that throws there.
+    /// </summary>
+    public static (string? Bolt11, string? PaymentHash, long AmountMsats) ReadLightningInvoice(string? destination, Network network)
+    {
+        if (string.IsNullOrEmpty(destination) ||
+            !BOLT11PaymentRequest.TryParse(destination, out var request, network) ||
+            request?.PaymentHash is not { } hash)
+        {
+            return (null, null, 0);
+        }
+        return (destination, hash.ToString(), request.MinimumAmount.MilliSatoshi);
     }
 }

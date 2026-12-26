@@ -4,9 +4,12 @@
 @model BTCPayServer.Models.InvoicingModels.InvoiceDetailsModel
 @inject SwapService SwapService
 @{
-    var swaps = await SwapService.ForInvoiceAsync(Model.Id, Context.RequestAborted);
+    // Everything that can fail is read here, inside the guard; a failure leaves this section out of the page.
+    var swaps = await CrashGuard.TryAsync(Context, "invoice swaps", async () =>
+        (await SwapService.ForInvoiceAsync(Model.Id, Context.RequestAborted))
+            .Select(row => (Row: row, Asset: OpenReceiveTables.SwapAssetInfo[row.PayInAsset], Copy: SwapStateCopy.For(row.State))).ToList());
 }
-@if (swaps.Count > 0)
+@if (swaps?.Count > 0)
 {
     <h3 class="mt-4 mb-3">OpenReceive swaps</h3>
     <a href="@Url.Content("~/plugins/openreceive/invoices/" + Model.Id + "/recovery")">Payment status and refunds</a>
@@ -23,10 +26,8 @@
                 </tr>
             </thead>
             <tbody>
-            @foreach (var swap in swaps)
+            @foreach (var (swap, asset, copy) in swaps)
             {
-                var asset = OpenReceiveTables.SwapAssetInfo[swap.PayInAsset];
-                var copy = SwapStateCopy.For(swap.State);
                 <tr>
                     <td>@asset.Label · @asset.NetworkLabel</td>
                     <td>

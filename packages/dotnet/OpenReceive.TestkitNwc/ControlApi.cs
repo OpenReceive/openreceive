@@ -34,6 +34,12 @@ public static class ControlApi
             return Results.NoContent();
         });
 
+        app.MapPost("/next-invoice/unreadable", () =>
+        {
+            service.MakeNextInvoiceUnreadable();
+            return Results.NoContent();
+        });
+
         app.MapPost("/settle/{paymentHash}", async (string paymentHash) =>
         {
             if (backend is not InMemoryWalletBackend memory)

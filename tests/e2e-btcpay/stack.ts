@@ -142,6 +142,12 @@ export async function testkitNwcUri(
   return (await response.text()).trim();
 }
 
+/** The wallet's next invoice is a string no BOLT11 reader accepts. */
+export async function nextInvoiceUnreadable(request: APIRequestContext): Promise<void> {
+  const response = await request.post(`${stack.testkit}/next-invoice/unreadable`);
+  expect(response.ok(), `next-invoice/unreadable: HTTP ${response.status()}`).toBe(true);
+}
+
 export async function fakeLscUri(request: APIRequestContext): Promise<string> {
   const response = await request.get(
     `${stack.fakeLsc}/__testkit/lsc-uri?host=${encodeURIComponent(stack.fakeLscHost)}`,
