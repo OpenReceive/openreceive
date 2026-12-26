@@ -2,11 +2,12 @@ name: Live Wallet Gate
 
 # The one workflow that talks to a real wallet and a real swap provider. It
 # runs `npm run test:live:gate`, the command a maintainer runs before
-# `npm run release:stamp`: every engine makes an invoice on the wallet in
-# NWC_URI and finds it through the production reconcile path, every engine
-# asks the swap provider in LSC_URI_PRIMARY for its coin list and one price
-# (never an order), and a brand-new WordPress shop saves a wallet code, on
-# that wallet and on the strict test wallet.
+# `npm run release:stamp`: the wallet in NWC_URI must be a receive-only Rizful
+# wallet, every engine makes an invoice on it and finds it through the
+# production reconcile path, every engine asks the swap provider in
+# LSC_URI_PRIMARY for its coin list and one price (never an order), and a
+# brand-new WordPress shop saves a wallet code, on that wallet and on the
+# strict test wallet, which every engine also runs against.
 #
 # Every other workflow runs against a test wallet and a test swap provider
 # written in this repository, and holds no wallet or swap code
@@ -16,7 +17,7 @@ name: Live Wallet Gate
 # The codes live in the `live-wallet` environment, which admits v* tags and
 # master only, so a pull request can never read them. They are receive-only
 # and belong to a test wallet and a test swap account. The gate makes about
-# five small invoices that are never paid, so it runs once per release tag
+# six small invoices that are never paid, so it runs once per release tag
 # (called by release.yml) and by hand, never per push.
 
 on:

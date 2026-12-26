@@ -104,14 +104,20 @@ version is independent of the npm/gem release version. A source version bump
 does not authorize submitting a Plugin Builder build or publishing the plugin;
 do either only when the user explicitly requests a BTCPay release.
 
-Before `npm run release:stamp`, run `npm run test:live:gate`: every engine's
-live smoke against the real wallet in `NWC_URI`, every engine's read-only call
-to the real swap provider in `LSC_URI_PRIMARY` (the coin list and one price,
-never an order), a brand-new WordPress shop on the real wallet, then a second
-new shop against the strict test wallet, which refuses a malformed request
-that a real wallet may accept. The **Live Wallet Gate** workflow runs the same
+Before `npm run release:stamp`, run `npm run test:live:gate`. It first proves
+that the wallet in `NWC_URI` is a receive-only Rizful wallet: the test wallet
+answers on Rizful's relay too, and a run on it proves nothing about Rizful.
+Then: every engine's live smoke against that wallet (Node, Ruby, Python, PHP,
+.NET), every engine's read-only call to the real swap provider in
+`LSC_URI_PRIMARY` (the coin list and one price, never an order), every engine
+against the strict test wallet, which refuses a malformed request that a real
+wallet may accept, a brand-new WordPress shop on the real wallet, and a second
+one on the strict wallet. A new engine gets a wallet step and a swap step in
+`tools/live-nwc-test/gate-steps.mjs` before its first release. The **Live Wallet Gate** workflow runs the same
 command on every release tag, with the codes from the `live-wallet`
-environment; no other workflow may hold a wallet or swap code.
+environment; no other workflow may hold a wallet or swap code. The strict test
+wallet makes its own code, so every engine also runs against it on every push
+(CI's `strict-wallet` job, `npm run test:strict-wallet`).
 `release:stamp` refuses without its record for this version and this source.
 Do not pass `--skip-live-gate` to get a release out; it is for a wallet or
 relay that is down, with the reason written in the release notes.

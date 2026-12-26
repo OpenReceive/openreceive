@@ -1,4 +1,3 @@
-import { expect, type Page, test } from "./page-checks.ts";
 import {
   addButtonToCart,
   type CheckoutFramework,
@@ -13,6 +12,7 @@ import {
   startCheckout,
   stepTestkitSwap,
 } from "./helpers.ts";
+import { expect, type Page, test } from "./page-checks.ts";
 
 // Desktop viewport on purpose: a demo that loads its own sheet after the
 // checkout styles can hide the >=640px network-selector panel, so running the
@@ -63,6 +63,16 @@ async function startUsdtTronSwap(
   return attempt;
 }
 
+/**
+ * The swap panel's title for the step on screen. The screen-reader announcer
+ * repeats the same words, so a bare getByText finds two elements.
+ */
+async function expectSwapStep(page: Page, title: string) {
+  await expect(
+    page.locator('[data-openreceive-step^="swap-"]').filter({ hasText: title }),
+  ).toBeVisible();
+}
+
 test("USDT on Tron: deposit expiry keeps monitoring until wallet settlement", async ({ page }) => {
   await page.clock.install();
   const attempt = await startUsdtTronSwap(page);
@@ -79,13 +89,13 @@ test("USDT on Tron: deposit expiry keeps monitoring until wallet settlement", as
   // Advance the provider: awaiting_deposit → confirming → completed. The page
   // learns each step from its own status polling.
   await stepTestkitSwap(page, selector, "confirming");
-  await expect(page.getByText("Confirming payment")).toBeVisible();
+  await expectSwapStep(page, "Confirming payment");
   // The browser instruction clock closes at ten minutes. The server wallet
   // remains authoritative; its testkit payout below is made before invoice expiry.
   await page.clock.setSystemTime(new Date(Date.now() + 26 * 60 * 1000));
   await expect(page.getByRole("textbox", { name: "Address", exact: true })).toHaveCount(0);
   await stepTestkitSwap(page, selector, "completed");
-  await expect(page.getByText("Finalizing checkout")).toBeVisible();
+  await expectSwapStep(page, "Finalizing checkout");
 
   // The provider "paid" the shadow Lightning invoice: settle it in the wallet.
   await settleTestkitInvoice(page, attempt.paymentHash);
@@ -101,10 +111,10 @@ test("USDT on Tron refund path: refund_required → validated address → confir
   await expect(page.getByText(USDT_DEPOSIT_INSTRUCTION)).toBeVisible();
 
   await page.clock.setSystemTime(new Date(Date.now() + 16 * 60 * 1000));
-  await expect(page.getByText("Payment window closed")).toBeVisible();
+  await expectSwapStep(page, "Payment window closed");
   await expect(page.getByRole("textbox", { name: "Address", exact: true })).toHaveCount(0);
   await stepTestkitSwap(page, selector, "refund_required");
-  await expect(page.getByText("Refund needed")).toBeVisible();
+  await expectSwapStep(page, "Refund needed");
 
   // Submit a checksum-valid Tron address; the first submit stages it for review.
   const addressInput = page.getByPlaceholder("Tron refund address");
@@ -115,7 +125,7 @@ test("USDT on Tron refund path: refund_required → validated address → confir
   // Confirming sends the refund request to the provider; the testkit provider
   // flips the order to refund_pending, which the next status poll renders.
   await page.getByRole("button", { name: "Confirm refund" }).click();
-  await expect(page.getByText("Refund pending")).toBeVisible();
+  await expectSwapStep(page, "Refund pending");
   await expect(page.getByText("Your refund request has been sent.")).toBeVisible();
 
   // The provider really received the confirmed, validated address.

@@ -15,11 +15,15 @@
 // `retries` is how many times a step may run again after a failure. Only the
 // swap steps have one: they change nothing at the provider, so a second try
 // costs nothing. A wallet step is never repeated; each try is an invoice.
+
+/** Text as a pattern: ".NET" holds the one character a proof line must not read as a wildcard. */
+const literal = (text) => text.replaceAll(".", "\\.");
+
 const walletStep = (name, script, label) => [
   name,
   "npm",
   ["run", "-s", script],
-  new RegExp(`^Initial ${label}: pending$`, "m"),
+  new RegExp(`^Initial ${literal(label)}: pending$`, "m"),
   0,
 ];
 
@@ -28,13 +32,14 @@ const swapStep = (engine, script) => [
   "npm",
   ["run", "-s", script],
   new RegExp(
-    `^Swap service answered the ${engine} engine: \\d+ provider\\(s\\), no order made\\.$`,
+    `^Swap service answered the ${literal(engine)} engine: \\d+ provider\\(s\\), no order made\\.$`,
     "m",
   ),
   1,
 ];
 
-export const LIVE_GATE_STEPS = [
+/** One step per engine. The strict wallet step runs every engine listed here too. */
+export const ENGINE_WALLET_STEPS = [
   walletStep("Node engine", "test:live:nwc", "payment status"),
   walletStep("Ruby engine", "test:live:ruby:nwc", "Ruby payment status via production reconcile"),
   walletStep(
@@ -43,10 +48,35 @@ export const LIVE_GATE_STEPS = [
     "Python payment status via production reconcile",
   ),
   walletStep("PHP engine", "test:live:php:nwc", "PHP payment status via production reconcile"),
+  walletStep(".NET engine", "test:live:dotnet:nwc", ".NET payment status via production reconcile"),
+];
+
+export const LIVE_GATE_STEPS = [
+  // First, before any invoice is made. The test wallet answers on Rizful's relay
+  // too, so with its code every step after this one would pass and prove nothing.
+  [
+    "The wallet is a Rizful wallet",
+    "npm",
+    ["run", "-s", "test:live:identity"],
+    /^Wallet identity: a receive-only Rizful wallet on mainnet\.$/m,
+    0,
+  ],
+  ...ENGINE_WALLET_STEPS,
   swapStep("Node", "test:live:swap"),
   swapStep("Ruby", "test:live:ruby:swap"),
   swapStep("Python", "test:live:python:swap"),
   swapStep("PHP", "test:live:php:swap"),
+  swapStep(".NET", "test:live:dotnet:swap"),
+  [
+    "Every engine on the strict test wallet",
+    "npm",
+    ["run", "-s", "test:live:engines:strict"],
+    new RegExp(
+      `^Strict test wallet: all ${ENGINE_WALLET_STEPS.length} engines made an invoice and found it\\.$`,
+      "m",
+    ),
+    0,
+  ],
   [
     "A new WordPress shop",
     "bash",

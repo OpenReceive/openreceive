@@ -57,6 +57,9 @@ const requiredWorkflows = {
     // The PHP engine (packages/php/openreceive): PHPUnit on 8.2 and 8.4 with
     // Postgres and MySQL service containers, plus the conformance harness.
     "tools/ci/php-tests.sh",
+    // Every engine's wallet client against a wallet that refuses a malformed
+    // request (the 0.6.8 to 0.6.10 defect), on a relay inside the job.
+    "npm run test:strict-wallet",
     // Advisories against the packages the PHP ZIPs bundle.
     "tools/ci/php-bundled-audit.sh",
   ],

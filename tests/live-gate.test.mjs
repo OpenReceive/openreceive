@@ -9,7 +9,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { LIVE_GATE_CHECKS, LIVE_GATE_STEPS } from "../tools/live-nwc-test/gate-steps.mjs";
+import {
+  ENGINE_WALLET_STEPS,
+  LIVE_GATE_CHECKS,
+  LIVE_GATE_STEPS,
+} from "../tools/live-nwc-test/gate-steps.mjs";
+import { walletIdentityProblem } from "../tools/live-nwc-test/wallet-identity-rule.mjs";
 import {
   LIVE_GATE_SOURCE,
   liveGateProblem,
@@ -22,7 +27,50 @@ const WALLET_LINES = {
   "Ruby engine": "Initial Ruby payment status via production reconcile",
   "Python engine": "Initial Python payment status via production reconcile",
   "PHP engine": "Initial PHP payment status via production reconcile",
+  ".NET engine": "Initial .NET payment status via production reconcile",
 };
+
+test("every engine in the repository has a wallet step, and a swap step", () => {
+  // The five engines (docs/internal/conformance.md). The gate ran four of them
+  // until 0.6.14: nothing had said that .NET was missing.
+  const engines = ["Node", "Ruby", "Python", "PHP", ".NET"];
+  assert.deepEqual(
+    ENGINE_WALLET_STEPS.map(([name]) => name),
+    engines.map((engine) => `${engine} engine`),
+  );
+  for (const engine of engines) {
+    assert.ok(LIVE_GATE_CHECKS.includes(`Swap service, ${engine} engine`), engine);
+  }
+});
+
+test("the gate first proves that the wallet is a receive-only Rizful wallet", () => {
+  assert.equal(LIVE_GATE_CHECKS[0], "The wallet is a Rizful wallet");
+
+  const rizful = {
+    alias: "A node",
+    network: "mainnet",
+    lud16: "shop@rizful.com",
+    methods: ["get_info", "make_invoice", "list_transactions"],
+  };
+  assert.equal(walletIdentityProblem(rizful), null);
+
+  // What the testkit wallet service answers, on Rizful's own relay.
+  const testkit = { alias: "OpenReceive testkit", network: "mainnet", methods: rizful.methods };
+  assert.match(walletIdentityProblem(testkit), /not a Rizful wallet's code.*OpenReceive testkit/);
+
+  for (const lud16 of ["shop@rizful.com.example", "shop@example.com", "@rizful.com", "", null]) {
+    assert.match(walletIdentityProblem({ ...rizful, lud16 }), /not a Rizful wallet's code/);
+  }
+  assert.match(walletIdentityProblem({ ...rizful, network: "regtest" }), /not mainnet/);
+  assert.match(walletIdentityProblem({ ...rizful, methods: undefined }), /names no methods/);
+  for (const spend of ["pay_invoice", "pay_keysend", "multi_pay_invoice"]) {
+    const methods = [...rizful.methods, spend];
+    assert.match(walletIdentityProblem({ ...rizful, methods }), /can spend/);
+  }
+  // The address is the merchant's, so no message prints it.
+  assert.ok(!walletIdentityProblem({ ...rizful, network: "regtest" }).includes("shop@"));
+  assert.match(walletIdentityProblem(undefined), /not a Rizful wallet's code/);
+});
 
 test("a wallet step's proof is `pending`: a scan that did not finish is not a pass", () => {
   for (const [name, line] of Object.entries(WALLET_LINES)) {

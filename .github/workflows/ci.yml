@@ -745,6 +745,48 @@ jobs:
       # one entrypoint, shared with `npm run test:php`.
       - run: ./tools/ci/php-tests.sh
 
+  # Every engine against a strict test wallet, the way a shop reaches a real
+  # one: over a relay, encrypted, through the client that ships. 0.6.8 to 0.6.10
+  # passed every other job here while no PHP shop could save a Rizful code; this
+  # wallet refuses the malformed request they sent. The relay runs in the job
+  # and the wallet makes its own throwaway code, so it needs no secret and no
+  # public relay.
+  strict-wallet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NWC_URI: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
+        with:
+          php-version: "8.3"
+          extensions: gmp, sodium, mbstring
+          coverage: none
+          tools: composer:v2
+      - uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
+        with:
+          ruby-version: "3.4"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: packages/python/openreceive/uv.lock
+      - run: npm ci
+      - run: npm run build:packages
+      - name: Install the PHP engine's dependencies
+        working-directory: packages/php/openreceive
+        run: composer install --no-interaction --no-progress
+      - name: Install the Ruby wallet client at its locked version
+        run: |
+          version="$(sed -n 's/^    nwc-ruby (\([0-9][^)]*\))$/\1/p' Gemfile.lock | head -n 1)"
+          [ -n "$version" ] || { echo "Gemfile.lock names no nwc-ruby version." >&2; exit 1; }
+          gem install nwc-ruby -v "$version" --no-document
+      - run: npm run test:strict-wallet
+
   # The ZIPs that bundle the PHP engine ship what their lockfiles pin, and a
   # merchant cannot update what is inside a ZIP. An advisory against a bundled
   # package fails here, the way the example lockfiles' audits do.

@@ -297,9 +297,13 @@ Run from the repo root on a clean, current `master`.
    git push origin master && git push origin v<x.y.z>
    ```
 
-   `test:live:gate` runs every engine's live smoke against the wallet in
-   `NWC_URI` (the environment or the root `.env`), each making an invoice and
-   looking for it through the production reconcile path. It then has every
+   `test:live:gate` first asks the wallet in `NWC_URI` (the environment or the
+   root `.env`) who it is (`npm run test:live:identity`): it must be a Rizful
+   wallet on mainnet, and its code receive-only. The testkit wallet answers on
+   Rizful's relay as well, so a relay address does not show which wallet a run
+   used. The gate then runs every engine's live smoke against that wallet
+   (Node, Ruby, Python, PHP and .NET), each making an invoice and looking for
+   it through the production reconcile path. It then has every
    engine ask the swap provider in `LSC_URI_PRIMARY` (and `LSC_URI_BACKUP`)
    for its coin list and one price (`tools/live-nwc-test/swap-service.*`):
    two read-only calls, never an order. Those steps may run a second time
@@ -313,6 +317,9 @@ Run from the repo root on a clean, current `master`.
    (`tools/live-nwc-test/wordpress-strict-wallet.sh`, also `npm run
    test:live:wordpress:strict`): the testkit wallet service built from
    `packages/dotnet`, which refuses a request a real wallet may let through.
+   All five engines' smokes run against a strict wallet of their own as well
+   (`npm run test:live:engines:strict`, under a minute, no code needed): the
+   0.6.10 PHP client fails there in nine seconds, and 0.6.7 passes.
    Rizful has accepted the `"params":[]` of 0.6.8 through 0.6.10 since
    2026-12-16, so the shop on the real wallet no longer fails on that defect;
    the shop on the strict wallet does, at the save, after 8 seconds. That step
@@ -345,7 +352,7 @@ Run from the repo root on a clean, current `master`.
    `npm run check:workflows` requires the line there and refuses it anywhere
    else. The codes are the test wallet's receive-only code and the
    test swap account's; rotate them there with `gh secret set <NAME> --env
-   live-wallet`. It makes about five small invoices that are never paid, which
+   live-wallet`. It makes about six small invoices that are never paid, which
    is why it runs once per tag and not per push. To run it by hand: Actions,
    Live Wallet Gate, Run workflow, on `master`.
 

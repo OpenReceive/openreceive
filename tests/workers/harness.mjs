@@ -1,10 +1,10 @@
-import { execFileSync, spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
-import tls from "node:tls";
 import { fileURLToPath } from "node:url";
+import { makeCertificates, startTlsFront } from "../../tools/live-nwc-test/tls-front.mjs";
 import { startFakeWallet } from "./fake-wallet.mjs";
 
 // What every Workers test needs: a receive-only wallet on the local relay,
@@ -28,77 +28,6 @@ export async function freePort() {
   const port = await listen(server);
   await new Promise((resolve) => server.close(resolve));
   return port;
-}
-
-/** A CA and a localhost certificate it signed, made fresh with openssl. */
-function makeCertificates(directory) {
-  const file = (name) => path.join(directory, name);
-  const openssl = (...args) => execFileSync("openssl", args, { stdio: "pipe" });
-  const ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"];
-  openssl(
-    "req",
-    "-x509",
-    ...ec,
-    "-days",
-    "1",
-    "-subj",
-    "/CN=OpenReceive workers test CA",
-    "-addext",
-    "basicConstraints=critical,CA:TRUE",
-    "-addext",
-    "keyUsage=critical,keyCertSign",
-    "-keyout",
-    file("ca.key"),
-    "-out",
-    file("ca.pem"),
-  );
-  openssl(
-    "req",
-    ...ec,
-    "-subj",
-    "/CN=localhost",
-    "-keyout",
-    file("relay.key"),
-    "-out",
-    file("relay.csr"),
-  );
-  writeFileSync(
-    file("relay.ext"),
-    "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n",
-  );
-  openssl(
-    "x509",
-    "-req",
-    "-in",
-    file("relay.csr"),
-    "-CA",
-    file("ca.pem"),
-    "-CAkey",
-    file("ca.key"),
-    "-CAcreateserial",
-    "-days",
-    "1",
-    "-extfile",
-    file("relay.ext"),
-    "-out",
-    file("relay.pem"),
-  );
-  return {
-    ca: file("ca.pem"),
-    key: readFileSync(file("relay.key")),
-    cert: readFileSync(file("relay.pem")),
-  };
-}
-
-/** wss:// in front of the plain relay: TLS ends here, bytes pass through. */
-async function startTlsFront({ key, cert }, upstream) {
-  const server = tls.createServer({ key, cert }, (socket) => {
-    const relay = net.connect(Number(upstream.port), upstream.hostname);
-    socket.pipe(relay).pipe(socket);
-    socket.on("error", () => relay.destroy());
-    relay.on("error", () => socket.destroy());
-  });
-  return { server, port: await listen(server) };
 }
 
 async function waitForWorker(worker, base, output) {

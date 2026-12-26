@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The .NET engine's live smokes. Built and run by ../dotnet-smoke.sh in the .NET SDK
+       container, from a copy of this folder and of packages/dotnet/OpenReceive. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../packages/dotnet/OpenReceive/OpenReceive.csproj" />
+  </ItemGroup>
+
+</Project>
