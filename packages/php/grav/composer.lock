@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5d7dff34f0ae968627445a4e1a94060d",
+    "content-hash": "8a5dc1d01b21c31ad0d767ce689ea999",
     "packages": [
         {
             "name": "bitwasp/bech32",
@@ -706,11 +706,11 @@
         },
         {
             "name": "openreceive/openreceive",
-            "version": "0.6.14",
+            "version": "0.6.15",
             "dist": {
                 "type": "path",
                 "url": "../openreceive",
-                "reference": "83064341fe66430db1a8bce4c780f4706c2575bc"
+                "reference": "277137d31e79eb6a6fef019c485c266b670f5991"
             },
             "require": {
                 "brick/math": "^0.14.2 || ^0.15 || ^0.16 || ^0.17 || ^0.18 || ^0.19 || ^0.20 || ^1.0",
@@ -1335,16 +1335,16 @@
         },
         {
             "name": "phrity/websocket",
-            "version": "4.1.0",
+            "version": "4.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/sirn-se/websocket-php.git",
-                "reference": "24b0b4b97b9d7b0e5f0852908ba077a8acbdbd79"
+                "reference": "f0d6589f282803212acb757db0c89b71f8c8d5cc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/sirn-se/websocket-php/zipball/24b0b4b97b9d7b0e5f0852908ba077a8acbdbd79",
-                "reference": "24b0b4b97b9d7b0e5f0852908ba077a8acbdbd79",
+                "url": "https://api.github.com/repos/sirn-se/websocket-php/zipball/f0d6589f282803212acb757db0c89b71f8c8d5cc",
+                "reference": "f0d6589f282803212acb757db0c89b71f8c8d5cc",
                 "shasum": ""
             },
             "require": {
@@ -1398,9 +1398,9 @@
             ],
             "support": {
                 "issues": "https://github.com/sirn-se/websocket-php/issues",
-                "source": "https://github.com/sirn-se/websocket-php/tree/4.1.0"
+                "source": "https://github.com/sirn-se/websocket-php/tree/4.1.1"
             },
-            "time": "2026-10-25T12:50:33+00:00"
+            "time": "2026-12-26T13:42:40+00:00"
         },
         {
             "name": "psr/http-client",

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.15 - 2026-12-26
+
+### Fixed
+
+- A checkout no longer hangs when a wallet scan reaches its time limit. The
+  scan runs for at most 10 seconds; reaching that limit while a relay
+  connection was in use could leave the request waiting forever, and the web
+  server lost that thread until a restart. The scan now ends at its limit every
+  time.
+
 ## 0.6.14 - 2026-12-20
 
 Release with the complete 0.6.14 package family. No Ruby runtime changes

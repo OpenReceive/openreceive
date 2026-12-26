@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.15 - Unreleased
+## 0.6.15 - 2026-12-26
 
 ### Fixed
 
@@ -18,6 +18,8 @@
   guides stored `paidAt` without saying so. In a shop whose column is a date,
   the write failed and no order turned paid. If you followed one of them with
   such a column, convert the value, for example with `to_timestamp($1)`.
+- **Grav plugin: the bundled WebSocket library is 4.1.1.** An advisory covers
+  the server part of 4.1.0. The plugin uses only the client part.
 
 ### Changed
 

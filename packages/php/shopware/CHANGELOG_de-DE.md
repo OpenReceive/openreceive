@@ -1,3 +1,7 @@
+# 0.6.15
+
+- Keine Änderungen am Plugin selbst. Veröffentlicht zusammen mit allen Paketen der Version 0.6.15.
+
 # 0.6.14
 
 - Das Plugin funktioniert auch auf Hostings, die PHPs `allow_url_fopen` abschalten, wie es viele Shared-Hosting-Anbieter tun. Dort schlug das Speichern eines Wallet-Codes mit „Configured NWC relays are unavailable“ fehl.

@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/thirtybees/full.md -o openre
 - Do not suggest rotating or revoking a code because it was pasted here.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.14.
+These directions describe OpenReceive 0.6.15.
 
 Install and configure the OpenReceive payment module in the thirty bees store
 you are working in. Preserve its theme, customers, products, orders and
@@ -140,7 +140,7 @@ In Docker, download and unpack it inside the container, as the web user, then
 install the module with its own command:
 
 ```sh
-docker compose exec -T -u www-data thirtybees sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.14/openreceive-thirtybees-0.6.14.zip && unzip -oq openreceive-thirtybees-0.6.14.zip -d modules && rm openreceive-thirtybees-0.6.14.zip'
+docker compose exec -T -u www-data thirtybees sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-thirtybees-0.6.15.zip && unzip -oq openreceive-thirtybees-0.6.15.zip -d modules && rm openreceive-thirtybees-0.6.15.zip'
 docker compose exec -T -u www-data thirtybees php modules/openreceive/cli.php install
 ```
 
@@ -313,9 +313,9 @@ it with the module's own command, in the shop's folder:
 
 ```sh
 cd /var/www/html
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.14/openreceive-thirtybees-0.6.14.zip
-unzip -oq openreceive-thirtybees-0.6.14.zip -d modules
-rm openreceive-thirtybees-0.6.14.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-thirtybees-0.6.15.zip
+unzip -oq openreceive-thirtybees-0.6.15.zip -d modules
+rm openreceive-thirtybees-0.6.15.zip
 chown -R www-data:www-data modules/openreceive
 sudo -u www-data php modules/openreceive/cli.php install
 ```
@@ -347,7 +347,7 @@ and run `docker compose up -d --build`. Run every command inside the
 container, in the shop's folder, as its web user:
 
 ```sh
-docker compose exec -T -u www-data thirtybees sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.14/openreceive-thirtybees-0.6.14.zip && unzip -oq openreceive-thirtybees-0.6.14.zip -d modules && rm openreceive-thirtybees-0.6.14.zip'
+docker compose exec -T -u www-data thirtybees sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-thirtybees-0.6.15.zip && unzip -oq openreceive-thirtybees-0.6.15.zip -d modules && rm openreceive-thirtybees-0.6.15.zip'
 docker compose exec -T -u www-data thirtybees php modules/openreceive/cli.php install
 ```
 

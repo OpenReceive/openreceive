@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.15 - 2026-12-26
+
+Release with the complete 0.6.15 package family. No changes in this gem's own
+code. The `openreceive` gem it requires fixes a checkout that could hang when a
+wallet scan reached its time limit.
+
 ## 0.6.14 - 2026-12-20
 
 Release with the complete 0.6.14 package family. No Ruby runtime changes

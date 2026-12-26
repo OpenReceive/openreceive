@@ -1,4 +1,4 @@
-# OpenReceive agent directions: TanStack Start (0.6.14)
+# OpenReceive agent directions: TanStack Start (0.6.15)
 
 These directions are 44 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.15 - 2026-12-26
+
+- No changes to the plugin's own code. Released with the complete 0.6.15
+  package family.
+
 ## 0.6.14 - 2026-12-20
 
 - No changes to the plugin's own code. Released with the complete 0.6.14

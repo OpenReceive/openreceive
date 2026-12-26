@@ -1,4 +1,4 @@
-# OpenReceive agent directions: nopCommerce (0.6.14)
+# OpenReceive agent directions: nopCommerce (0.6.15)
 
 These directions are 19 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

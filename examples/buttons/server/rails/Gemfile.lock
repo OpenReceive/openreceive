@@ -1,22 +1,22 @@
 PATH
   remote: ../../../../packages/ruby/openreceive-rails
   specs:
-    openreceive-rails (0.6.14)
+    openreceive-rails (0.6.15)
       nwc-ruby (~> 0.5)
-      openreceive (= 0.6.14)
-      openreceive-server (= 0.6.14)
+      openreceive (= 0.6.15)
+      openreceive-server (= 0.6.15)
       rails (>= 8.0)
 
 PATH
   remote: ../../../../packages/ruby/openreceive-server
   specs:
-    openreceive-server (0.6.14)
-      openreceive (= 0.6.14)
+    openreceive-server (0.6.15)
+      openreceive (= 0.6.15)
 
 PATH
   remote: ../../../../packages/ruby/openreceive
   specs:
-    openreceive (0.6.14)
+    openreceive (0.6.15)
       bigdecimal
 
 GEM
@@ -243,7 +243,7 @@ GEM
     protocol-url (0.18.0)
     protocol-websocket (0.21.1)
       protocol-http (~> 0.2)
-    puma (8.1.2)
+    puma (8.2.1)
       nio4r (~> 2.0)
     racc (1.8.1)
     rack (3.2.9)
@@ -297,7 +297,7 @@ GEM
       mini_portile2 (~> 2.8)
       pkg-config (~> 1.5)
       rubyzip (~> 3.4)
-    rdoc (8.0.0)
+    rdoc (8.2.0)
       erb
       prism (>= 1.6.0)
       rbs (>= 4.0.0)
