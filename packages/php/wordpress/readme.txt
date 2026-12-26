@@ -13,6 +13,8 @@ Accept crypto in WooCommerce or Easy Digital Downloads: Bitcoin, USDT, USDC, ETH
 == Description ==
 OpenReceive adds a Bitcoin Lightning payment method to WooCommerce and to Easy Digital Downloads. Customers pay a Lightning invoice, and the payment lands directly in a wallet you control. There is no OpenReceive account, no sign-up, and no processor in the middle.
 
+Try it first: https://woo-demo.openreceive.org is a live WooCommerce store that runs this plugin unmodified. Items start at 10 cents over Lightning, and at $5 in USDT or USDC. Payments are real, and nothing ships.
+
 The plugin connects to your wallet with a receive-only Nostr Wallet Connect (NWC) code. That code can create invoices and read incoming payments; it cannot spend. The plugin refuses to save a code that can send payments unless you explicitly override that check.
 
 Optional swaps let customers pay with USDT, USDC, SOL, and ETH through your configured provider. You receive BTC over Lightning in your connected wallet. Available assets and networks depend on the provider; Lightning checkout works without swaps.

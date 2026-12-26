@@ -15,7 +15,6 @@ curl -fsSL https://openreceive.org/agent-directions/vendure/full.md -o openrecei
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Offer the file first: the user adds each code to .env and replies saved. Or they paste it in this chat.
 - Write a pasted code into .env yourself, as Step 0 says. Never echo it or put it in a shell command.
-- Do not suggest rotating or revoking a code because it was pasted here.
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
 These directions describe OpenReceive 0.6.15.
@@ -59,8 +58,7 @@ saved, or they paste each code into the chat and you store it.
 never a value. On "saved", check by name, make sure git ignores the file, and
 go on. Ask once per code: if it is still unset, do not ask again; say which
 line in which file is missing, and stop. If you will not take a code pasted in
-chat, leave out the second way. A paste is a supported way: do not tell them
-to revoke or replace a code because it was pasted here.
+chat, leave out the second way. A paste is a supported way.
 
 1. **First message — the NWC code, and nothing else.**
 
@@ -195,8 +193,7 @@ in Vendure's own worker.
 - Never print, log or commit a code, never put one in a shell argument, and
   never write one into the storefront, source files or browser code.
   `doctor`'s set/unset is all you report.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - Work only in this shop's projects. Never read or run anything from another
   project or directory on this machine (its `node_modules`, tools or source),
   for any reason. A browser, Playwright and reading the plugin's source are

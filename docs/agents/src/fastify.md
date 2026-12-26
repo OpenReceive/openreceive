@@ -204,8 +204,7 @@ itself, and they hold for every integration.
   and not a Prisma/Drizzle relation to `openreceive_payments`.
 - Keep `NWC_URI` / `LSC_URI_*` server-only. Never put them in browser code,
   logs, or assets.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - Work only in this application. Never read or run anything from another
   project on this machine (its `node_modules`, tools or source), for any
   reason. A browser and Playwright are not part of setup.

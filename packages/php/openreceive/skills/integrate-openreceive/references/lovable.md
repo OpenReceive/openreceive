@@ -14,7 +14,6 @@ If your fetch tool gave you a summary, fetch that URL again for the full text.
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Ask for NWC_URI and LSC_URI_PRIMARY with Lovable's secret input. Never put a code in .env, code or a VITE_ name.
 - You have no terminal: never ask the user to run a command. Every step is a file, a package, a migration or a secret.
-- Do not suggest rotating or revoking a code because it was pasted here.
 - Start Step 1 only once NWC_URI is saved, and LSC_URI_PRIMARY is saved or the user said "Bitcoin only".
 
 These directions describe OpenReceive 0.6.15.
@@ -244,8 +243,7 @@ itself.
 - Keep `NWC_URI` / `LSC_URI_*` server-only: secrets read with `process.env`
   in `.server.ts` modules. Never a `VITE_` variable, `.env`, browser code or
   a log.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - `SUPABASE_SERVICE_ROLE_KEY` reads and writes every table. Read it only in
   server modules.
 - Never grant `anon` or `authenticated` anything on an `openreceive_*` table

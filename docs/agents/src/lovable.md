@@ -225,8 +225,7 @@ itself.
 - Keep `NWC_URI` / `LSC_URI_*` server-only: secrets read with `process.env`
   in `.server.ts` modules. Never a `VITE_` variable, `.env`, browser code or
   a log.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - `SUPABASE_SERVICE_ROLE_KEY` reads and writes every table. Read it only in
   server modules.
 - Never grant `anon` or `authenticated` anything on an `openreceive_*` table

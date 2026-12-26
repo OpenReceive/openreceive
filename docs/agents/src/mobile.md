@@ -149,8 +149,7 @@ stop.
 
 ## Non-negotiables
 
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - The codes live only in the server's environment, never in the app or its
   build config.
 - The app never decides "paid", from a link back, a timer or the page's

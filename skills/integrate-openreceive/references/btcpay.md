@@ -16,7 +16,6 @@ curl -fsSL https://openreceive.org/agent-directions/btcpay/full.md -o openreceiv
 - Save it via Store → OpenReceive or the Greenfield API, never BTCPay's Lightning node screen. Never echo it.
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Never tick the spend-capable override to make a save succeed.
-- Do not suggest rotating or revoking a code because it was pasted here.
 
 These directions describe OpenReceive 0.6.15.
 
@@ -168,8 +167,7 @@ instead of setting the override.
   database like every other BTCPay credential; never copy them into
   screenshots, tickets, browser code or logs. The provider's order token never
   leaves the server.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - BTCPay's `LightningListener` is the settlement authority. Provider
   `completed` is not payment; only the wallet reporting the Lightning invoice
   settled is. Do not build anything that fulfils on a provider state.

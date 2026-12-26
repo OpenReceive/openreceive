@@ -12,6 +12,11 @@ in **Plugins → Add New**, search for **OpenReceive**, then install and
 activate it. With WP-CLI, run `wp plugin install openreceive --activate`.
 WordPress offers each new release as an ordinary plugin update.
 
+To see the checkout before you install anything, open our
+[live demo store](https://woo-demo.openreceive.org). It runs the plugin from
+WordPress.org unmodified. Items start at 10 cents over Lightning, and at $5 in
+USDT or USDC. Payments there are real, and nothing ships.
+
 Requirements: WordPress 6.6+, WooCommerce 9+, 64-bit PHP 8.2+ with GMP and sodium,
 and MySQL 8 or MariaDB 10.5+. When you activate the plugin, it creates tables for
 payment attempts in your existing WordPress database. You do not need a separate

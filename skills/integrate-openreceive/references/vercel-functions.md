@@ -15,7 +15,6 @@ curl -fsSL https://openreceive.org/agent-directions/vercel-functions/full.md -o 
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - The user adds NWC_URI and LSC_URI_PRIMARY in Vercel's Environment Variables. Never in .env, vercel.json or code.
 - Never run vercel env pull or vercel env ls, and never print the environment.
-- Do not suggest rotating or revoking a code because it was pasted here.
 - Start Step 1 only once NWC_URI is saved, and LSC_URI_PRIMARY is saved or the user said "Bitcoin only".
 
 These directions describe OpenReceive 0.6.15.
@@ -96,7 +95,7 @@ Ask one question per message, and never repeat a code back.
 2. **If the user pastes a code into the chat** instead, do not write it into
    any file, code or log: `.env`, `vercel.json` and the repository all travel
    with the project. Thank them, and ask them to add it in Vercel with that
-   value. Do not suggest replacing the code.
+   value.
 3. **Second message — swaps.** If the user asked for stablecoins, USDT, USDC,
    ETH, SOL, altcoins or "crypto" (as in "Bitcoin and stablecoin payments"),
    this message IS the walkthrough below: send it as it is, and do not ask yes
@@ -271,8 +270,8 @@ itself, and they hold for every integration.
 - Keep `NWC_URI` / `LSC_URI_*` in Vercel's environment variables, read from
   `process.env` in the function. Never in `vercel.json`, a committed file,
   browser code, logs or assets.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; ask the user to save it as a secret instead.
+- If a code is pasted into this chat, ask the user to save it as a secret
+  instead.
 - One function, `api/openreceive.js`, behind the rewrite
   `/openreceive/:path*` → `/api/openreceive`. Never
   `api/openreceive/[...path].js`: outside Next.js it matches one path

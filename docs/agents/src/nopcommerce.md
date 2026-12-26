@@ -53,8 +53,7 @@ not into this chat. Ask one question per message.
 
 2. **If the user pastes a code into the chat** instead, do not repeat it and
    do not write it into any file, setting or log. Thank them, and say they
-   will paste it on the Configure page in Step 2. Do not suggest replacing
-   the code.
+   will paste it on the Configure page in Step 2.
 3. **Second message — swaps.** If the user asked for stablecoins, USDT, USDC,
    ETH, SOL or coins other than Bitcoin (as in "Bitcoin and stablecoin
    payments"), this message IS the walkthrough below: do not skip it, and do
@@ -154,8 +153,8 @@ or scheduled jobs yourself. Send nothing after it.
 - Never print, log or commit a code, and never write one into source files,
   configuration files, the database or browser code. The Configure page's
   saved or not saved is all anyone reports.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; ask the merchant to paste it on the Configure page instead.
+- If a code is pasted into this chat, ask the merchant to paste it on the
+  Configure page instead.
 - Work only in this store. Never read or run anything from another project or
   directory on this machine. A browser, Playwright, hand-made calls to the
   checkout's routes, database queries and reading the plugin's source are not

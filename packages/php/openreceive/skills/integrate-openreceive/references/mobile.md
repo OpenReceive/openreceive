@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (mobile apps)
 
 ```sh
-# READ THIS FIRST: this file is 27 KB and a summary drops required steps. Save it whole, then read it:
+# READ THIS FIRST: this file is 26 KB and a summary drops required steps. Save it whole, then read it:
 curl -fsSL https://openreceive.org/agent-directions/mobile/full.md -o openreceive-directions.md
 # A web fetch gives a summary and a shell cuts long output: read openreceive-directions.md in parts; delete it at the end.
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -16,7 +16,6 @@ curl -fsSL https://openreceive.org/agent-directions/mobile/full.md -o openreceiv
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Each code goes in the server's env file: the user adds it, or pastes it here and you do. Never into the app.
 - The app never decides paid: it asks the server. A link back to the app is navigation only.
-- Do not suggest rotating or revoking a code because it was pasted here.
 
 These directions describe OpenReceive 0.6.15.
 
@@ -169,8 +168,7 @@ stop.
 
 ## Non-negotiables
 
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - The codes live only in the server's environment, never in the app or its
   build config.
 - The app never decides "paid", from a link back, a timer or the page's

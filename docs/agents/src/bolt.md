@@ -76,8 +76,7 @@ Ask one question per message, and never repeat a code back.
 
 2. **If the user pastes a code into the chat** instead, do not write it into
    any file, code or log: you have no place to keep it. Thank them, and ask
-   them to create the secret with that value in Secrets. Do not suggest
-   replacing the code.
+   them to create the secret with that value in Secrets.
 3. **Second message — swaps.** If the user asked for stablecoins, USDT, USDC,
    ETH, SOL, altcoins or "crypto" (as in "Bitcoin and stablecoin payments"),
    this message IS the walkthrough below: send it as it is, and do not ask yes
@@ -238,8 +237,8 @@ itself.
 - OpenReceive never owns orders, users, prices, or fulfillment.
 - Keep `NWC_URI` / `LSC_URI_*` in Bolt's Secrets, read with `Deno.env.get` in
   the server function. Never a `VITE_` variable, `.env`, page code or a log.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; ask the user to save it as a secret instead.
+- If a code is pasted into this chat, ask the user to save it as a secret
+  instead.
 - `SUPABASE_SERVICE_ROLE_KEY` reads and writes every table. Use it only in
   the server function, never in the page.
 - Never grant `anon` or `authenticated` anything on an `openreceive_*` table

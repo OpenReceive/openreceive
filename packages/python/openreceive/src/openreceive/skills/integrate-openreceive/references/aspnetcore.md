@@ -15,7 +15,6 @@ curl -fsSL https://openreceive.org/agent-directions/aspnetcore/full.md -o openre
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Offer the file first: the user adds each code to user-secrets or .env and replies saved. Or they paste it in this chat.
 - Write a pasted code into user-secrets or .env yourself, as Step 0 says. Never echo it or put it in a shell command.
-- Do not suggest rotating or revoking a code because it was pasted here.
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
 These directions describe OpenReceive 0.6.15.
@@ -240,8 +239,7 @@ itself, and they hold for every integration.
   and not an EF Core entity over `openreceive_payments`.
 - Keep `NWC_URI` / `LSC_URI_*` server-only. Never put them in browser code,
   logs, assets, `appsettings*.json` or `launchSettings.json`.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - Work only in this application. Never read or run anything from another
   project on this machine (its `node_modules`, tools or source), for any
   reason. A browser and Playwright are not part of setup.

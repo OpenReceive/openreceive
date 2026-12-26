@@ -15,7 +15,6 @@ curl -fsSL https://openreceive.org/agent-directions/sylius/full.md -o openreceiv
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Offer the private file first (Step 0), then a paste in this chat. The user runs no command and opens no admin page.
 - Store each code yourself as Step 2 says. Never put a code in a shell command.
-- Do not suggest rotating or revoking a code because it was pasted here.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
 These directions describe OpenReceive 0.6.15.
@@ -68,8 +67,7 @@ Only this account can read that folder. On "saved", check the file with
 per code: if the file is still empty after their reply, do not ask again; say
 which file is empty, and stop. If you will not take a code pasted in chat,
 leave out the second way. A paste is a supported way: do not ask the user to
-run the save command themselves, and do not tell them to revoke or replace a
-code because it was pasted here.
+run the save command themselves.
 
 1. **First message — the NWC code, and nothing else.**
 
@@ -204,8 +202,7 @@ Otherwise, for the web user's crontab:
 - Never print, log or commit a code, never put one in a shell argument, and
   never write one into source files, `.env` files, the database or browser
   code. Doctor's set/unset is all you report.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - Work only in this shop. Never read or run anything from another project or
   directory on this machine (its `node_modules`, tools or source), for any
   reason. A browser, Playwright, hand-made calls to the checkout's routes,
