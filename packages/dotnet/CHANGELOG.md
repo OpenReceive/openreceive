@@ -1,6 +1,6 @@
 # BTCPay Server plugin changelog
 
-## Unreleased
+## 0.4.15 — 2026-12-26
 
 - **One unreadable Lightning invoice no longer switches the plugin off for the
   whole server.** The checkout page read the invoice BTCPay shows without

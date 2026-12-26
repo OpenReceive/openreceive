@@ -13,6 +13,22 @@
   short never returned. The scan now ends at its limit every time. This affects
   Rails and Rack shops up to 0.6.14. A Rails shop updates with
   `bundle update openreceive-rails`.
+- **Guides and agent directions: a payment time is Unix seconds.** The Astro,
+  SvelteKit, Nuxt, React Router, TanStack Start, NestJS, FastAPI and Lovable
+  guides stored `paidAt` without saying so. In a shop whose column is a date,
+  the write failed and no order turned paid. If you followed one of them with
+  such a column, convert the value, for example with `to_timestamp($1)`.
+
+### Changed
+
+- **Agent directions offer the `.env` file first for wallet and swap codes**,
+  tell the agent to rebuild the running shop and check that one, and keep
+  helper functions out of Laravel's route files.
+- **BTCPay Server plugin 0.4.15.** The plugin keeps its own version and
+  changelog (`packages/dotnet/CHANGELOG.md`). One Lightning invoice it could
+  not read no longer makes BTCPay switch the plugin off for the whole server.
+  It reaches the BTCPay plugin directory through Plugin Builder, apart from
+  this release.
 
 ## 0.6.14 - 2026-12-20
 
