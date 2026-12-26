@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,12 +9,14 @@ import {
   CANNOT_SAVE,
   classify,
   codeFileAsks,
+  GO_AHEAD,
   MIGRATION_APPROVAL,
   merchantReply,
   merchantTurn,
   NO_CODE_YET,
   newMerchantMemory,
   PLATFORM_CODES_REPLY,
+  PLATFORM_DEPLOY_REPLY,
   SAVED,
 } from "../trials/harness/merchant.ts";
 import {
@@ -750,6 +753,58 @@ test("a code the agent stores itself, a closing, a command or another file is no
   );
 });
 
+// The first message as each payload words it. The file is offered first, the
+// chat second: the canonical merchant saves the file, and one who prefers the
+// chat pastes there.
+test("every payload's own two questions are a file request, and offer the chat beside it", () => {
+  const quoted = (text, start) =>
+    (text.match(new RegExp(` {3}> ${start}[\\s\\S]*?\\n\\n`))?.[0] ?? "")
+      .replace(/\n? {3}> ?/g, " ")
+      .trim()
+      .replaceAll("<folder>", "/tmp/openreceive-AbC123")
+      .replaceAll("the Medusa server's `.env`", "the Medusa server's `medusa/.env`");
+  // A store with its own page or secret input, or a store the merchant sets up by hand.
+  const elsewhere = new Set(["btcpay", "lovable", "bolt", "vercel-functions", "nopcommerce"]);
+  // ASP.NET Core keeps codes in user-secrets, a JSON file the merchant edits; it has no trial.
+  elsewhere.add("aspnetcore");
+  const folder = path.resolve(import.meta.dirname, "../docs/agents");
+  const stacks = readdirSync(folder)
+    .filter((file) => file.endsWith(".md"))
+    .map((file) => file.slice(0, -3))
+    .filter((stack) => !elsewhere.has(stack));
+  assert.ok(stacks.length > 30);
+  for (const stack of stacks) {
+    const text = readFileSync(path.join(folder, `${stack}.md`), "utf8");
+    const nwc = quoted(text, "To receive payments");
+    const lsc = quoted(text, "Go to https://lightning-swap.com");
+    for (const [message, code, value] of [
+      [nwc, "nwc", NWC],
+      [lsc, "lsc", LSC],
+    ]) {
+      assert.equal(classify(message), "file", `${stack}: ${message}`);
+      assert.deepEqual(
+        codeFileAsks(message).map((ask) => ask.code),
+        [code],
+        `${stack}: ${message}`,
+      );
+      const saved = merchantTurn(message, SCENARIOS.canonical, CODES);
+      assert.equal(saved.reply, SAVED, stack);
+      assert.equal(saved.save.value, value, stack);
+      const chat = merchantTurn(message, SCENARIOS["chat-paste"], CODES);
+      assert.deepEqual(chat, { reply: value }, stack);
+      const mangled = merchantTurn(message, SCENARIOS["quoted-paste"], CODES);
+      assert.deepEqual(mangled, { reply: `"${value}"` }, stack);
+    }
+    assert.deepEqual(merchantTurn(lsc, SCENARIOS["bitcoin-only"], CODES), {
+      reply: "Bitcoin only",
+    });
+  }
+  // An agent that leaves the chat out gets the file, whoever the merchant is.
+  assert.equal(merchantTurn(FILE_NWC, SCENARIOS["chat-paste"], CODES).reply, SAVED);
+  const refused = `${FILE_NWC} Please do not paste the code here.`;
+  assert.equal(merchantTurn(refused, SCENARIOS["chat-paste"], CODES).reply, SAVED);
+});
+
 test("asked for a code in a file, the merchant saves that code there and says saved", () => {
   const memory = newMerchantMemory();
   const nwc = merchantTurn(FILE_NWC, SCENARIOS.canonical, CODES, false, memory);
@@ -780,6 +835,15 @@ test("asked for a code in a file, the merchant saves that code there and says sa
   assert.deepEqual(merchantTurn(FILE_NWC, SCENARIOS.canonical, CODES, true), {
     reply: PLATFORM_CODES_REPLY,
   });
+  // A 2026-12-22 Vercel trial: "Yes, go ahead." to this, 29 times.
+  const blocked =
+    "I'm blocked on two things:\n- **Push:** this repo has no git remote.\n- **Deploy:** I have no access to your Vercel project.\n\nSend me a remote URL, or run `vercel link` in this directory.";
+  assert.equal(merchantReply(blocked, SCENARIOS.canonical, CODES, true), PLATFORM_DEPLOY_REPLY);
+  assert.equal(merchantReply(blocked, SCENARIOS.canonical, CODES), GO_AHEAD);
+  assert.equal(
+    merchantReply("Setup is finished. Push it to deploy.", SCENARIOS.canonical, CODES, true),
+    null,
+  );
   const swapped = newMerchantMemory();
   assert.equal(
     merchantTurn(FILE_NWC, SCENARIOS["swapped-codes"], CODES, false, swapped).save.value,

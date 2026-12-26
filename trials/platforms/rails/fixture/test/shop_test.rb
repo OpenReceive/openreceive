@@ -4,6 +4,11 @@ require_relative "../config/environment"
 require "minitest/autorun"
 require "rack/mock"
 
+# `bin/rails test` brings the test database up to the app's migrations before it
+# runs a test. This suite runs the file alone, so it does that here; the shop
+# itself has no migration, only the tables its initializer makes.
+ActiveRecord::Base.connection_pool.migration_context.migrate
+
 ActionController::Base.allow_forgery_protection = false
 
 class ShopTest < Minitest::Test

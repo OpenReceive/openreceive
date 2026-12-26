@@ -17,7 +17,7 @@ WORKDIR /var/www/html
 ENV COMPOSER_ALLOW_SUPERUSER=1
 RUN rm -rf /var/www/html/* \
   && composer create-project --no-interaction --no-progress \
-    --repository-url=https://repo.mage-os.org/ mage-os/project-community-edition . \
+    --repository-url=https://repo.mage-os.org/ mage-os/project-community-edition=4.2.0 . \
   && composer require --no-interaction --no-progress btcpayserver/magento2-btcpay-module:2.0.12 \
   && chown -R www-data:www-data /var/www/html
 COPY --chmod=755 install.sh /usr/local/bin/install-store

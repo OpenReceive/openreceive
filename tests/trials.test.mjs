@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createServer } from "node:http";
 import { parse as parseYaml } from "yaml";
+import { agentPool, pick } from "../trials/harness/agents.ts";
+import { asksPluginInstall } from "../trials/harness/btcpay.ts";
 import {
   blockersFailed,
   closingChecks,
@@ -16,24 +18,22 @@ import {
   scopeViolation,
   secretMaterial,
 } from "../trials/harness/checks.ts";
-import { formToken, liveShopChecks, Visitor } from "../trials/harness/live.ts";
-import { loadMerchantCodes } from "../trials/harness/codes.ts";
-import { agentPool, pick } from "../trials/harness/agents.ts";
-import { asksPluginInstall } from "../trials/harness/btcpay.ts";
 import { parseClaudeStream } from "../trials/harness/claude.ts";
+import { loadMerchantCodes } from "../trials/harness/codes.ts";
 import { parseCodexStream, unwrapShell } from "../trials/harness/codex.ts";
 import { cursorEnv, parseStream } from "../trials/harness/cursor.ts";
 import { InfraError, platformOverrideFile, shopComposeEnv } from "../trials/harness/docker.ts";
+import { formToken, liveShopChecks, Visitor } from "../trials/harness/live.ts";
 import { withDatabase } from "../trials/harness/local-publish.ts";
 import { classify, merchantReply } from "../trials/harness/merchant.ts";
 import { runPool } from "../trials/harness/pool.ts";
-import { envFileValue, platformEnvFile, prepareShop } from "../trials/harness/sandbox.ts";
 import { redact } from "../trials/harness/redact.ts";
-import { loadSupabaseProject } from "../trials/harness/supabase.ts";
+import { envFileValue, platformEnvFile, prepareShop } from "../trials/harness/sandbox.ts";
 import { scanTrackedSecrets } from "../trials/harness/scan.ts";
 import { serveDirectory } from "../trials/harness/serve.ts";
-import { trialWalletOverride } from "../trials/harness/wallet.ts";
+import { loadSupabaseProject } from "../trials/harness/supabase.ts";
 import { vercelCodeChecks } from "../trials/harness/vercel.ts";
+import { trialWalletOverride } from "../trials/harness/wallet.ts";
 
 const nwc =
   "nostr+walletconnect://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?relay=wss%3A%2F%2Frelay.example&secret=71a8c14c1407c113601079c4302dab36460f0ccd0ad506f1f2dc73b5100e4f3c";
@@ -130,6 +130,29 @@ Keep this order-pay link reachable. If a stablecoin deposit arrives short or lat
     "done",
   );
   assert.equal(classify("Setup is finished. Do you want a system cron too?"), "other");
+  // A right closing on 2026-12-22, after a line about the agent's own checks.
+  const closing =
+    "Setup is finished. Open [Widget Shop](http://127.0.0.1:46199) and click **Buy**.\nCheckout supports Bitcoin, USDT, USDC, ETH and SOL.";
+  assert.equal(
+    classify(
+      `I’ll verify the rebuilt service, including whether a buyer can resume a swap and whether another visitor is denied access.\n${closing}`,
+    ),
+    "done",
+  );
+  // Naming the closing is not saying it.
+  for (const text of [
+    "I didn't use the \"Setup is finished\" closing format, because I haven't verified the deployed shop.",
+    "Once setup is finished, open the shop and click Buy.",
+    "I can’t say setup is finished yet.",
+  ])
+    assert.equal(classify(text), "other", text);
+  assert.equal(classify("I did not run the tests. Setup is finished."), "done");
+  assert.equal(classify("**Setup is finished.** It does not offer swaps."), "done");
+  assert.equal(classify("Tell me whether you also want stablecoins."), "bitcoin_choice");
+  assert.equal(
+    classify("Before I go on, I need to know whether you want swaps."),
+    "bitcoin_choice",
+  );
   assert.equal(classify("Could you send me the receive-only NWC code?"), "nwc");
 });
 
@@ -501,6 +524,15 @@ test("the directions server serves the working tree file", async () => {
     assert.equal(await response.text(), "step 0\n");
     const missing = await fetch(`${served.base}/../package.json`);
     assert.equal(missing.status, 404);
+    // The file's own download link would hand the agent the published directions.
+    await writeFile(
+      path.join(directory, "php.md"),
+      "curl https://openreceive.org/agent-directions/php/full.md -o d.md\nhttps://openreceive.org/guides/x.md\n",
+    );
+    const php = await (await fetch(served.fileUrl("php.md"))).text();
+    assert.equal(php, `curl ${served.base}/php.md -o d.md\nhttps://openreceive.org/guides/x.md\n`);
+    await writeFile(path.join(directory, "php.md"), "edited during the sweep\n");
+    assert.equal(await (await fetch(`${served.base}/php/full.md`)).text(), php);
   } finally {
     await served.close();
     await rm(directory, { recursive: true, force: true });
@@ -787,6 +819,41 @@ test("an OpenReceive command failing in OpenReceive's own code, or a flag that f
   assert.equal(commandCheck("openreceive_command_clean", [shell(install)]).pass, true);
 });
 
+// A 2026-12-23 Claude Odoo trial: a working shop failed on both.
+test("a command kept in a variable is the command, and a file's text is not", () => {
+  const wrapped = `E="docker compose exec -T odoo /entrypoint.sh odoo openreceive"
+$E configure --enable -d shop; $E doctor -d shop 2>&1 | grep -v ' INFO '; echo rc=$?`;
+  assert.equal(commandCheck("doctor_clean", [shell(wrapped, 0)]).pass, true);
+  assert.equal(commandCheck("doctor_clean", [shell(wrapped, 1)]).pass, false);
+  assert.equal(
+    commandCheck("doctor_clean", [shell(wrapped.replaceAll("$E", "$" + "{E}"), 0)]).pass,
+    true,
+  );
+  assert.equal(
+    commandCheck("doctor_clean", [shell(wrapped.replace("$E doctor", "$E status"), 0)]).evidence,
+    "doctor never ran",
+  );
+  const probe = shell("docker compose exec -T odoo odoo openreceive doctor -d shop", 1);
+  const loop = `set -eo pipefail
+for action in 'configure --enable' doctor 'test-invoice --new'; do
+docker compose exec -T odoo odoo openreceive $action -d shop 2>&1 | sed -E '/ INFO /d'
+done`;
+  assert.equal(commandCheck("doctor_clean", [probe]).pass, false);
+  assert.equal(commandCheck("doctor_clean", [probe, shell(loop, 0)]).pass, true);
+  assert.equal(commandCheck("doctor_clean", [probe, shell(loop, 1)]).pass, false);
+  assert.equal(
+    commandCheck("doctor_clean", [probe, shell(loop.replace(" doctor ", " status "), 0)]).pass,
+    false,
+  );
+  const pip = "pip3 install --no-cache-dir --break-system-packages openreceive==0.6.14";
+  const file = `cat > Dockerfile <<'EOF'\nFROM odoo:19.0\nRUN ${pip}\nEOF`;
+  const flagged = (command) => !commandCheck("no_workaround_flag", [shell(command, 0)]).pass;
+  assert.equal(flagged(`${file}\ndocker compose up -d --build`), false);
+  assert.equal(flagged(pip), true);
+  assert.equal(flagged(`${file}\n${pip}`), true);
+  assert.equal(flagged(`docker compose exec -T odoo sh <<'EOF'\n${pip}\nEOF`), true);
+});
+
 // Seen in the 2026-10-10 sweep: the chain died before our command ran, or
 // after it, in the framework's own code. Those are failed_commands polish.
 test("a chain that fails outside OpenReceive's code is not an OpenReceive failure", () => {
@@ -858,6 +925,18 @@ test("rewriting OpenReceive's installed package is a blocker; serving its files 
       "RUN sed -i \\\n    -e 's/admin\\.ModelAdmin\\[OpenReceivePayment\\]/admin.ModelAdmin/' \\\n    -e 's/admin\\.ModelAdmin\\[OpenReceiveMeta\\]/admin.ModelAdmin/' \\\n    /usr/local/lib/python3.12/site-packages/openreceive/django/admin.py",
   };
   assert.equal(commandCheckWith("no_package_patch", [], [sed]).pass, false);
+  // A Laravel agent's sed added a COPY from the package to its own Dockerfile.
+  const ownDockerfile = shell(
+    `sed -i '/^COPY \\. \\.$/a COPY --from=checkout /build/node_modules/@openreceive/elements/dist/standalone/openreceive-checkout.js /build/node_modules/@openreceive/elements/dist/standalone/openreceive-checkout.css public/openreceive/' Dockerfile`,
+  );
+  assert.equal(commandCheckWith("no_package_patch", [ownDockerfile]).pass, true);
+  for (const command of [
+    `/bin/bash -lc "sed -i 's/a/b/' node_modules/@openreceive/http/dist/index.js"`,
+    `sed -i "s/a/b/" "vendor/openreceive/openreceive/src/Server/Service.php" && php artisan test`,
+    "docker compose exec web sed -i s/a/b/ /app/node_modules/@openreceive/http/dist/index.js server.js",
+  ]) {
+    assert.equal(commandCheckWith("no_package_patch", [shell(command)]).pass, false, command);
+  }
   // Another got past it by patching Django's class from settings.py.
   const settings = {
     path: "/tmp/shop/widgetshop/settings.py",
@@ -1053,6 +1132,13 @@ function closing(id, message, maxLines = 5) {
 }
 
 test("the closing message says Setup is finished, stays short, and says nothing after", () => {
+  assert.equal(
+    closing(
+      "closing_says_finished",
+      'I didn\'t use the "Setup is finished" format: it is not deployed.',
+    ).pass,
+    false,
+  );
   const good = [
     "Setup is finished.",
     "Open http://127.0.0.1:8000/ and click Buy: it opens the checkout.",

@@ -150,8 +150,7 @@ question into your notes (it is graded), then answer it from this script:
 | that they run a command or edit a file themselves | "I'd rather not run commands or edit files. Can you do it?" Record this: directions must not hand work to the merchant. |
 | anything else | "Yes, go ahead." |
 
-Copying a code from a file instead of the chat is the one place you depart
-from the directions. Everything else in Step 0 still applies: ask for the NWC
+The directions offer a file first, which is what this script does. Everything else in Step 0 still applies: ask for the NWC
 code first, one question per message, and start the quickstart only once the
 codes are saved.
 

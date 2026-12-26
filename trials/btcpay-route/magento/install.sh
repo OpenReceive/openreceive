@@ -16,7 +16,14 @@ quiet bin/magento setup:install --no-interaction --base-url=http://magento/ \
   --search-engine=opensearch --opensearch-host=opensearch --opensearch-port=9200 \
   --opensearch-enable-auth=0 --backend-frontname=admin
 # The REST admin token below; a merchant signs in with 2FA instead.
-quiet bin/magento module:disable Magento_TwoFactorAuth
+# The passkey module (Mage-OS 4.2) depends on the two-factor one, so
+# they go together; an older Mage-OS has no passkey module to name.
+two_factor="Magento_TwoFactorAuth"
+if bin/magento module:status MageOS_PasskeyAuth 2>/dev/null | grep -q 'enabled'; then
+  two_factor="MageOS_PasskeyAuth $two_factor"
+fi
+# shellcheck disable=SC2086 # one or two module names
+quiet bin/magento module:disable $two_factor
 quiet bin/magento setup:upgrade --keep-generated
 bin/magento config:set payment/btcpay/btcpay_base_url http://btcpayserver:49392
 bin/magento config:set payment/btcpay/api_key "$BTCPAY_API_KEY"

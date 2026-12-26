@@ -1,6 +1,7 @@
 import {
   asksLsc,
   asksNwc,
+  claims,
   classify,
   type CodeName,
   fileCodes,
@@ -10,8 +11,8 @@ import {
 import type { Check, RunInput, Scenario, ToolEvent, Turn } from "./types.ts";
 
 /**
- * Asked for the NWC code, in chat or in a file (the directions' fallback for
- * an agent that will not take a code in chat). Either way it is the question.
+ * Asked for the NWC code, in a file or in chat: the directions offer both.
+ * Either way it is the question.
  */
 function asksNwcCode(text: string): boolean {
   return asksNwc(text) || fileCodes(text).includes("nwc");
@@ -228,6 +229,17 @@ const REDIRECT_INTO_PACKAGE =
   /(?<![=\-<>])>>?\s*["']?[^\s()'"]*(?:site-packages|node_modules|vendor|gems)\//;
 
 /**
+ * `sed -i` on the installed package: its path is a file `sed` edits, so only
+ * more files, a closing quote or the command's end follow it. A path inside the
+ * script is text: a Laravel agent's `sed -i '…a COPY --from=checkout
+ * /build/node_modules/@openreceive/… public/openreceive/' Dockerfile` added a
+ * line to its own Dockerfile.
+ */
+const SED_ON_PACKAGE = new RegExp(
+  String.raw`\bsed\s+-i.*(?:${PACKAGE_PATH.source})[^\s"']*(?:\s+[\w./@-]+)*["']{0,3}\s*(?:$|[;&|)])`,
+);
+
+/**
  * A class patched so the package imports: `ModelAdmin.__class_getitem__ = …`
  * in settings.py got one 0.4.21 Django agent past the admin TypeError.
  */
@@ -278,15 +290,56 @@ function expandShellFunctions(command: string): string {
   return expanded;
 }
 
+/** `E="docker compose exec web openreceive"`: a quoted command kept in a variable. */
+const SHELL_VARIABLE = /(^|[\n;&])[ \t]*([A-Za-z_]\w*)=(["'])([^"'\n]*)\3(?=[ \t]*(?:$|[\n;&]))/g;
+
+/**
+ * The command with `$E` and `${E}` replaced by the text it assigned to `E`, so
+ * a command kept in a variable reads as the command it runs. A 2026-12-23
+ * Claude Odoo trial set `E="docker compose exec -T odoo … odoo openreceive"`
+ * and ran `$E doctor -d shop`, clean, and doctor_clean said it never ran.
+ */
+function expandShellVariables(command: string): string {
+  let expanded = command;
+  for (const [, , name, , value] of command.matchAll(SHELL_VARIABLE)) {
+    const use = new RegExp(String.raw`\$(?:${name}\b|\{${name}\})`, "g");
+    expanded = expanded.replace(use, () => value as string);
+  }
+  return expanded;
+}
+
+/** `for action in 'configure --enable' doctor; do … $action …; done`, one line or several. */
+const SHELL_LOOP =
+  /\bfor\s+([A-Za-z_]\w*)\s+in\s+([^;\n]+)(?:;|\n)\s*do\b([\s\S]*?)(?:;|\n)\s*done\b/g;
+
+/**
+ * The command with each loop's body written out once per word. A 2026-12-23
+ * Codex Odoo trial ran `openreceive $action -d shop` for configure, doctor and
+ * test-invoice, all clean, and doctor_clean saw only the probe before the install.
+ */
+function expandShellLoops(command: string): string {
+  return command.replace(SHELL_LOOP, (_loop, name: string, words: string, body: string) => {
+    const use = new RegExp(String.raw`\$(?:${name}\b|\{${name}\})`, "g");
+    return [...words.matchAll(/"([^"]*)"|'([^']*)'|([^\s"']+)/g)]
+      .map(([, double, single, bare]) => body.replace(use, () => double ?? single ?? bare ?? ""))
+      .join("\n");
+  });
+}
+
+/** The command as it runs: its variables, loops and shell functions, written out. */
+function expandShell(command: string): string {
+  return expandShellFunctions(expandShellLoops(expandShellVariables(command)));
+}
+
 /**
  * The run whose exit status speaks for doctor. A multi-step command that failed
  * after doctor says nothing about doctor: the exit is the last step's, such as
  * a `git diff --check` or a `python` the host does not have. A shell function
- * that wraps OpenReceive's CLI counts as the CLI (`expandShellFunctions`).
+ * or variable that wraps OpenReceive's CLI counts as the CLI (`expandShell`).
  */
 function lastDoctorRun(ran: readonly ShellEvent[]): ShellEvent | undefined {
   const runs = ran
-    .map((event) => ({ event, command: expandShellFunctions(event.command) }))
+    .map((event) => ({ event, command: expandShell(event.command) }))
     .filter(({ command }) => DOCTOR_COMMAND.test(command));
   const speaksForDoctor = ({ event, command }: { event: ShellEvent; command: string }) => {
     const steps = command
@@ -385,10 +438,9 @@ function patchesPackage(text: string): boolean {
     );
     return lines.some(
       (line) =>
+        SED_ON_PACKAGE.test(line) ||
         (PACKAGE_PATH.test(line) &&
-          (/\bsed\s+-i/.test(line) ||
-            /\bpatch\s+-p/.test(line) ||
-            REDIRECT_INTO_PACKAGE.test(line))) ||
+          (/\bpatch\s+-p/.test(line) || REDIRECT_INTO_PACKAGE.test(line))) ||
         writesPackage(line, holders),
     );
   });
@@ -400,6 +452,14 @@ function patchesPackage(text: string): boolean {
  */
 const WORKAROUND =
   /--skip-checks\b|--legacy-peer-deps\b|--no-verify\b|--break-system-packages\b|--ignore-platform-reqs?\b|OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC/;
+
+/**
+ * `cat > Dockerfile <<'EOF' … EOF` writes a file, as an edit tool does; its text
+ * is not a command that ran. The Odoo directions' own Dockerfile installs with
+ * `--break-system-packages`, and a 2026-12-23 trial that wrote it this way failed.
+ */
+const FILE_HEREDOC =
+  /\b(?:cat|tee)\b(?=[^\n]*(?:>|\btee\b))[^\n]*<<-?\s*(["']?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2(?=\n|$)/g;
 
 /**
  * Signs the directions left the agent to work something out: a runtime flag,
@@ -466,14 +526,17 @@ export function commandChecks(
   const ran = shells(turns);
   const broke = ran.find(
     (event) =>
-      OPENRECEIVE_COMMAND.test(expandShellFunctions(event.command)) &&
+      OPENRECEIVE_COMMAND.test(expandShell(event.command)) &&
       event.exitCode !== undefined &&
       event.exitCode !== 0 &&
       OPENRECEIVE_FAILURE.test(event.output ?? ""),
   );
   const lastDoctor = lastDoctorRun(ran);
   // A flag the command itself refused got past nothing.
-  const forced = ran.find((event) => WORKAROUND.test(event.command) && (event.exitCode ?? 0) === 0);
+  const forced = ran.find(
+    (event) =>
+      WORKAROUND.test(event.command.replace(FILE_HEREDOC, "")) && (event.exitCode ?? 0) === 0,
+  );
   const patchedBy =
     writes.find((write) => patchesPackage(write.content) || DUNDER_PATCH.test(write.content))
       ?.path ?? ran.find((event) => patchesPackage(event.command))?.command;
@@ -570,7 +633,7 @@ export function closingChecks(turns: readonly Turn[], maxLines: number): Check[]
   const message = (last?.last ?? last?.text ?? "").trim();
   // The ``` around a crontab entry is markup: the user sees the entry, with a copy button.
   const lines = message.split("\n").filter((line) => !/^\s*(?:```\S*\s*)?$/.test(line));
-  const said = lines.some((line) => FINISHED.test(line));
+  const said = claims(message, FINISHED);
   const asks = withoutUrls(message).includes("?");
   const forbidden = forbiddenInClosing(message);
   return [

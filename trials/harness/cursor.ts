@@ -191,6 +191,9 @@ function agentEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     "DOCKER_HOST",
     "DOCKER_CONTEXT",
     "DOCKER_CONFIG",
+    // A builder of the sweep's own: on 2026-12-22 parallel trial builds hit a
+    // crash in Docker's built-in builder, which stopped every container here.
+    "BUILDX_BUILDER",
   ];
   const env: NodeJS.ProcessEnv = {};
   for (const key of allow) {

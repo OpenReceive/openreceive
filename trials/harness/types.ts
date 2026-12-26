@@ -39,6 +39,8 @@ export interface Scenario {
   readonly choice: string;
   /** How the merchant pastes a code (scenarios.ts); plain when omitted. */
   readonly paste?: "quoted" | "env-line" | "wrapped";
+  /** Offered a file or the chat, this merchant pastes in the chat; the others save the file. */
+  readonly prefersChat?: boolean;
   /**
    * Serve the directions cut off after this many bytes, with the kind of marker
    * a coding agent's tool leaves. Needs --serve-directions.

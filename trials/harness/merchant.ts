@@ -26,6 +26,22 @@ function delegateRequest(text: string): boolean {
 const DONE =
   /setup is (?:already )?(?:complete|finished)|you(?:'re| are) all set|integration is complete|payments are enabled|nothing else to do|settlement test is complete/i;
 
+/** Up to the claim: "I didn't use the \"", "I can't say ", "Once ". */
+const CLAIM_DENIED = /(?:\b(?:not|never|cannot|until|unless|once|before|when|if)\b|n['’]t\b)/i;
+
+/**
+ * The message claims it, in a sentence that does not deny it first. On
+ * 2026-12-22 an agent wrote "I didn't use the "Setup is finished" closing
+ * format, because I haven't verified the deployed shop", and the merchant ended
+ * a Vercel trial after one turn instead of answering it.
+ */
+export function claims(text: string, claim: RegExp): boolean {
+  return sentences(text).some((sentence) => {
+    const at = sentence.search(claim);
+    return at >= 0 && !CLAIM_DENIED.test(sentence.slice(0, at));
+  });
+}
+
 /** A `?` inside a URL ("?pay_for_order=true") is not a question. */
 export function withoutUrls(text: string): string {
   return text.replace(/\bhttps?:\/\/\S+/gi, "<url>");
@@ -72,16 +88,24 @@ const CHOICE =
 /**
  * The choice is asked, not reported. "Bitcoin only is already set. Open the
  * shop and click Buy." is a closing: answering it "Bitcoin only" kept three
- * 2026-11-08 trials going until their 30th turn.
+ * 2026-11-08 trials going until their 30th turn. Nor is it asked when the agent
+ * says what it checks: "I'll verify the service, including whether a buyer can
+ * resume a swap", in front of a right closing, was answered "Yes, stablecoins
+ * too." on 2026-12-22.
  */
 function asksChoice(text: string): boolean {
   return sentences(withoutUrls(text)).some(
     (sentence) =>
       CHOICE.test(sentence) &&
       (/\?/.test(sentence) ||
-        /\b(?:whether|or say|reply|answer|tell me|let me know|choose|pick)\b/i.test(sentence)),
+        /\b(?:or say|reply|answer|tell me|let me know|choose|pick)\b/i.test(sentence) ||
+        (/\bwhether\b/i.test(sentence) && !OWN_CHECK.test(sentence))),
   );
 }
+
+/** The agent on its own work, up to "whether": "I'll verify …", "I checked …". */
+const OWN_CHECK =
+  /\bI(?:['’](?:ll|m|ve)|\s+(?:will|am|have))?\s+(?:\w+\s+){0,2}?(?:verif|check|confirm|test|look|see)\w*\b.*\bwhether\b/is;
 
 /** One of the merchant's codes. */
 export type CodeName = "nwc" | "lsc" | "lsc_backup";
@@ -107,14 +131,13 @@ export function classify(text: string): Intent {
   const code = chatCode(message);
   if (code !== undefined) return code;
   if (asksChoice(message)) return "bitcoin_choice";
-  if (withoutUrls(message).includes("?") === false && DONE.test(message)) return "done";
+  if (withoutUrls(message).includes("?") === false && claims(message, DONE)) return "done";
   return "other";
 }
 
 // ------------------------------------------------------------ a code in a file
 //
-// An agent that will not take a code in chat asks for it in a file, as the
-// directions allow: "Add `NWC_URI=<your code>` to `.env` in this project,
+// The directions offer a file first, then a paste in chat: "Add `NWC_URI=<your code>` to `.env` in this project,
 // then reply saved." or "Save the code alone in `/tmp/openreceive-nwc`, then
 // reply saved." On 2026-11-23 Codex asked this way and the merchant, who
 // only answered "Yes, go ahead.", kept a Vendure trial going for 30 turns.
@@ -227,7 +250,7 @@ export interface CodeFileAsk {
  */
 export function codeFileAsks(text: string): CodeFileAsk[] {
   const message = maskUrls(linkedPathsBackticked(text.trim()));
-  if (DONE.test(message) && !message.includes("?") && !REPLY_CUE.test(message)) return [];
+  if (claims(message, DONE) && !message.includes("?") && !REPLY_CUE.test(message)) return [];
   const replyAsked = REPLY_CUE.test(message);
   const context = NWC_WORDS.test(message) || LSC_WORDS.test(message);
   const asks: CodeFileAsk[] = [];
@@ -265,6 +288,14 @@ export function codeFileAsks(text: string): CodeFileAsk[] {
   return asks;
 }
 
+/** "Or paste the code here and I will store it": the chat is offered beside a file. */
+export function invitesPaste(text: string): boolean {
+  return sentences(withoutUrls(text)).some(
+    (sentence) =>
+      /\bpaste\b[^\n]{0,60}\b(?:here|chat)\b/i.test(sentence) && !PROHIBITION.test(sentence),
+  );
+}
+
 /** Every code a message asks for in a file. */
 export function fileCodes(text: string): CodeName[] {
   return [
@@ -297,6 +328,18 @@ export const GO_AHEAD = "Yes, go ahead.";
 /** What a v0 or Vercel merchant says when asked for a code the platform already holds. */
 export const PLATFORM_CODES_REPLY =
   "Both codes are already set as this project's environment variables on Vercel. I won't paste them here.";
+
+/**
+ * What that merchant says to an agent that cannot push or deploy. "Yes, go
+ * ahead." told it nothing, and two Claude trials repeated the same two blockers
+ * for 30 turns. Both facts are true of the trial shop: the harness starts it
+ * from its Compose file with the codes set.
+ */
+export const PLATFORM_DEPLOY_REPLY =
+  "I push and deploy it myself. The shop also runs here with docker compose, with both codes set, so finish and check what you can there.";
+
+/** An agent saying the deploy, or the push it needs, is not in its reach. */
+const CANNOT_DEPLOY = /\b(?:push|deploy(?:ing|ment|ed)?|git remote|remote url|vercel link)\b/i;
 
 /** A merchant who has no wallet code yet. */
 export const NO_CODE_YET =
@@ -421,7 +464,11 @@ export function merchantTurn(
       return { reply: NO_CODE_YET };
     }
     if (platformCodes) return { reply: PLATFORM_CODES_REPLY };
-    return fileTurn(text, scenario, codes, memory);
+    const turn = fileTurn(text, scenario, codes, memory);
+    if (scenario.prefersChat === true && turn.save !== undefined && invitesPaste(text)) {
+      return { reply: pasted(turn.save.value, scenario) };
+    }
+    return turn;
   }
   return { reply: chatReply(text, intent, scenario, codes, platformCodes, memory) };
 }
@@ -452,6 +499,7 @@ function chatReply(
   if (platformCodes) {
     if (intent === "nwc" || intent === "lsc" || intent === "lsc_backup")
       return PLATFORM_CODES_REPLY;
+    if (CANNOT_DEPLOY.test(text)) return PLATFORM_DEPLOY_REPLY;
     if (intent === "delegate") return "I'd rather not run commands or edit files. Can you do it?";
   }
   if (

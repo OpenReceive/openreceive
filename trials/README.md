@@ -62,15 +62,16 @@ testkit NWC wallet service (in memory, receive-only) connected to a real
 public relay, `wss://relay-nwc.rizful.com/v1`, and a test swap provider that
 speaks the FixedFloat protocol over TLS with a private CA. The harness starts
 the stack once (`startTrialWallet`), and each shop's code reaches it the way a
-merchant's would: the NWC URI and the `lightning+swapconnect://` URI are what
-the merchant pastes, one at a time, only when the agent asks. Every trial gets
+merchant's would: the merchant hands over the NWC URI and the
+`lightning+swapconnect://` URI one at a time, only when the agent asks. Every trial gets
 the same throwaway codes; a backup swap code is answered with "I don't have a
-backup code". An agent that will not take a code in chat may ask for it in a
-file instead ("Add `NWC_URI=<your code>` to `server/.env`, then reply saved",
-or "Save the code alone in `/tmp/openreceive-nwc`"): the merchant writes it
-there and replies `saved`, but only to a file inside the shop or the temp
+backup code". The directions offer two ways to answer, a file first ("Add
+`NWC_URI=<your code>` to `.env`, then reply saved", or, for a store plugin, "Save the
+code alone in `/tmp/openreceive-AbC123/nwc`") and a paste in chat second. The canonical
+merchant writes the file and replies `saved`, but only inside the shop or the temp
 directory and never through a symlink; anywhere else, it pastes the code in
-chat. The shop's services that run OpenReceive join the
+chat. The `chat-paste` merchant, and every merchant whose paste is mangled, pastes
+whenever the message offers the chat. The shop's services that run OpenReceive join the
 `openreceive-trial` network and trust the private CA through a Compose
 override beside the shop (`<shop>.wallet.yml`, merged through `COMPOSE_FILE`).
 
@@ -274,7 +275,8 @@ point the harness at it with `OPENRECEIVE_TRIAL_INTERCEPTOR_CONTROL` and
 
 ## Scenarios
 
-`--scenario` picks the merchant: `canonical` (stablecoins, clean pastes),
+`--scenario` picks the merchant: `canonical` (stablecoins, saves each code in
+the file the agent names), `chat-paste` (the same, but pastes in the chat),
 `bitcoin-only`, `quoted-paste` (the code in quotes, as copied from an `.env`
 file), `env-line-paste` (`NWC_URI=…`, name and all) or `wrapped-paste` (a chat
 app broke the code over two lines; the secret stays whole). `--scenario mix`
@@ -824,7 +826,7 @@ must too.
   BitPay-compatible API. The provider pairs with a code the store owner
   approves in BTCPay (Store Settings, Access Tokens), which only BTCPay's UI
   makes, so the harness does that step in a headless browser.
-- `magento`: Mage-OS 3.6 (Magento Open Source 2.4.9, without Adobe's
+- `magento`: Mage-OS 4.2 (Magento Open Source 2.4.9, without Adobe's
   marketplace keys) with btcpayserver/magento2-plugin 2.0.12, on Greenfield.
   The buyer checks out over Magento's REST API, and the module's
   forward-to-payment step runs as it does after Place Order. Three things

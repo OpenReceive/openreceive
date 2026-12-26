@@ -865,6 +865,33 @@ export async function decodeQr(browser: Browser, png: Buffer): Promise<string | 
   }
 }
 
+/**
+ * What the QR code on the screen holds. jsQR misses about a third of the codes of
+ * 69 modules at the checkout's 200 px on a plain screen (2026-12-23: 40 of 60),
+ * and reads all of them larger, while ZBar reads every one at any size. So a
+ * miss is looked at again closer up, as a payer's phone would.
+ */
+export async function readQr(browser: Browser, qr: Locator): Promise<string | undefined> {
+  const seen = await decodeQr(browser, await qr.screenshot());
+  if (seen !== undefined) return seen;
+  const drawing = await qr.evaluate((element) => {
+    const image = element.matches("svg, img") ? element : element.querySelector("svg, img");
+    return image?.outerHTML;
+  });
+  if (drawing === undefined) return undefined;
+  const page = await browser.newPage({ viewport: { width: 800, height: 800 } });
+  try {
+    await page.setContent(`<body style="margin:0;background:#fff">${drawing}</body>`);
+    const image = page.locator("svg, img").first();
+    await image.evaluate((element) => {
+      element.setAttribute("style", "display:block;width:770px;height:770px");
+    });
+    return await decodeQr(browser, await image.screenshot());
+  } finally {
+    await page.close().catch(() => undefined);
+  }
+}
+
 // ------------------------------------------------------------------ the steps
 
 const IDS = {
@@ -937,7 +964,7 @@ async function happyPath(browser: Browser, target: PayerTarget, walk: Walk): Pro
         `memo ${JSON.stringify(memo ?? "")}${problems.length === 0 ? "" : `: ${problems.join("; ")}`}`,
       );
       stage = "the invoice's QR code";
-      const decoded = await decodeQr(browser, await invoiceQr(page).first().screenshot());
+      const decoded = await readQr(browser, invoiceQr(page).first());
       const expected = call.body?.match(/"bolt11"\s*:\s*"(ln[a-z0-9]+)"/i)?.[1];
       outcome.record(
         IDS.qr,

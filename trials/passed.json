@@ -12,21 +12,21 @@
     },
     {
       "trial": "node",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "66285d856e3d"
+      "agents": ["claude/claude-sonnet-5-5"],
+      "mode": "candidate",
+      "directions": "ec0d64f05c74"
     },
     {
       "trial": "fastify",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "3566f2accaca"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "4be1154e8141"
     },
     {
       "trial": "next",
@@ -39,30 +39,30 @@
     },
     {
       "trial": "rails",
-      "date": "2026-10-16",
-      "release": "0.4.27",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default"],
-      "mode": "released",
-      "directions": "a5251dc6896f"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "57a4d2031936"
     },
     {
       "trial": "php",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "4a39c0e756a4"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "2d02f449c789"
     },
     {
       "trial": "fastapi",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "2229652ed598"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "80453aead511"
     },
     {
       "trial": "django",
@@ -75,21 +75,21 @@
     },
     {
       "trial": "laravel",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "c3440fb7f50a"
+      "agents": ["codex/default"],
+      "mode": "candidate",
+      "directions": "c60ef85e312c"
     },
     {
       "trial": "vercel",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default"],
-      "mode": "released",
-      "directions": "9dff017be130"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "f1971a44010f"
     },
     {
       "trial": "vercel-functions",
@@ -102,12 +102,12 @@
     },
     {
       "trial": "btcpay",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "215116e74c8b"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "72a71f61d1f5"
     },
     {
       "trial": "lovable",
@@ -120,12 +120,12 @@
     },
     {
       "trial": "bolt",
-      "date": "2026-10-16",
-      "release": "0.4.27",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["claude/claude-opus-5-5", "codex/default"],
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
       "mode": "candidate",
-      "directions": "5a507e9e1e98"
+      "directions": "adacb77a378a"
     },
     {
       "trial": "replit",
@@ -147,30 +147,30 @@
     },
     {
       "trial": "flask",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "9922066691c0"
+      "agents": ["codex/default"],
+      "mode": "candidate",
+      "directions": "828f84f3c6f8"
     },
     {
       "trial": "nestjs",
-      "date": "2026-10-16",
-      "release": "0.4.27",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["claude/claude-opus-5-5", "codex/default"],
-      "mode": "released",
-      "directions": "15937afee58f"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "2230d38fe722"
     },
     {
       "trial": "sveltekit",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["cursor/grok-4.7-medium-fast"],
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
       "mode": "candidate",
-      "directions": "83e5f0180a09"
+      "directions": "8074902a2f4a"
     },
     {
       "trial": "nuxt",
@@ -183,35 +183,35 @@
     },
     {
       "trial": "astro",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["cursor/grok-4.7-medium-fast"],
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
       "mode": "candidate",
-      "directions": "fa46f433c684"
+      "directions": "be3f519cccdf"
     },
     {
       "trial": "react-router",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
       "mode": "candidate",
-      "directions": "ca332430a9f2"
+      "directions": "1c5f52ed2138"
     },
     {
       "trial": "tanstack-start",
-      "date": "2026-10-14",
-      "release": "0.4.26",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
       "mode": "candidate",
-      "directions": "d3c59ced4fa6"
+      "directions": "65e70e32efb1"
     },
     {
       "trial": "odoo",
-      "date": "2026-10-15",
-      "release": "0.4.13",
+      "date": "2026-12-23",
+      "release": "0.4.14",
       "runs": 1,
       "mode": "btcpay-route",
       "store": "Odoo 19 Community with btcpayserver/odoo 19.0.1.1",
@@ -219,17 +219,17 @@
     },
     {
       "trial": "magento",
-      "date": "2026-10-15",
-      "release": "0.4.13",
+      "date": "2026-12-23",
+      "release": "0.4.14",
       "runs": 1,
       "mode": "btcpay-route",
-      "store": "Mage-OS 3.6 (Magento 2.4.9) with btcpayserver/magento2-plugin 2.0.12",
+      "store": "Mage-OS 4.2 (Magento 2.4.9) with btcpayserver/magento2-plugin 2.0.12",
       "btcpay": "2.4.5"
     },
     {
       "trial": "prestashop",
-      "date": "2026-10-15",
-      "release": "0.4.13",
+      "date": "2026-12-23",
+      "release": "0.4.14",
       "runs": 1,
       "mode": "btcpay-route",
       "store": "PrestaShop 9.2.0 with btcpayserver/prestashop-plugin 6.3.3",
@@ -264,48 +264,48 @@
     },
     {
       "trial": "edd",
-      "date": "2026-11-08",
-      "release": "0.4.32",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default"],
-      "mode": "released",
-      "directions": "2d163647ad27"
+      "agents": ["claude/claude-sonnet-5-5"],
+      "mode": "candidate",
+      "directions": "4661478942ee"
     },
     {
       "trial": "medusa",
-      "date": "2026-11-08",
-      "release": "0.4.32",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "d35c8f025bdc"
+      "agents": ["codex/default"],
+      "mode": "candidate",
+      "directions": "bdfff2950ade"
     },
     {
       "trial": "prestashop",
-      "date": "2026-11-08",
-      "release": "0.4.32",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "fef7478a0f46"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "68b8432cab23"
     },
     {
       "trial": "odoo",
-      "date": "2026-11-08",
-      "release": "0.4.32",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["codex/default", "cursor/grok-4.7-medium-fast"],
-      "mode": "released",
-      "directions": "f5e2e3be0a00"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "01f3ef43082d"
     },
     {
       "trial": "vendure",
-      "date": "2026-10-19",
-      "release": "0.4.30",
+      "date": "2026-12-23",
+      "release": "0.6.14",
       "runs": 3,
-      "agents": ["claude/claude-opus-5-5", "codex/default"],
-      "mode": "released",
-      "directions": "f1cc6ca5bd4b"
+      "agents": ["claude/claude-sonnet-5-5", "codex/default"],
+      "mode": "candidate",
+      "directions": "1173a925742c"
     },
     {
       "trial": "grav",

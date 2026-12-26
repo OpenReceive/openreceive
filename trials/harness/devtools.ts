@@ -253,7 +253,10 @@ ENVFILE`,
       env: { APP_ENV: "testing" },
     },
     workers: {
-      start: `PHP_CLI_SERVER_WORKERS=${WORKER_COUNT} exec php artisan serve --host=0.0.0.0 --port=$PORT`,
+      // Without --no-reload, `artisan serve` starts one server whatever
+      // PHP_CLI_SERVER_WORKERS says, and hides the container's environment from it:
+      // a shop whose code comes from Compose's env_file then answers 500 here only.
+      start: `PHP_CLI_SERVER_WORKERS=${WORKER_COUNT} exec php artisan serve --no-reload --host=0.0.0.0 --port=$PORT`,
       process: /php|artisan/,
     },
     sqlite: "php",
@@ -404,7 +407,11 @@ async function runOwnTests(
     "-v",
     `${testsPath(target, relative)}:${APP_DIR}/${relative}:ro`,
   ]);
-  const removeCodes = withCodes ? "" : "rm -f .env .env.local .env.production .env.development; ";
+  // Only the codes go: the same file can hold what the shop needs to start, such
+  // as Laravel's APP_KEY, and a merchant's CI sets that.
+  const removeCodes = withCodes
+    ? ""
+    : `for file in .env .env.local .env.production .env.development; do if [ -f "$file" ]; then sed -i -E '/^[[:space:]]*(export[[:space:]]+)?(NWC_URI|LSC_URI_[A-Z]+)[[:space:]]*=/d' "$file"; fi; done; `;
   try {
     const { stdout, stderr } = await execFileAsync(
       "docker",

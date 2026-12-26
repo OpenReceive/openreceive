@@ -2,23 +2,23 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { acquireLiveWalletLock, loadMerchantCodes, type MerchantCodes } from "./codes.ts";
 import { agentPool, pick } from "./agents.ts";
 import { startTrialChain } from "./chain.ts";
+import { acquireLiveWalletLock, loadMerchantCodes, type MerchantCodes } from "./codes.ts";
 import { dockerAvailable, InfraError } from "./docker.ts";
 import type { LoopResult } from "./loop.ts";
 import { renderSummary, runDirections } from "./loop.ts";
 import type { Job } from "./pool.ts";
 import { runPool } from "./pool.ts";
 import { platformSummaryMarkdown } from "./report.ts";
-import { spendCapableCode, startTrialWallet, type TrialWallet } from "./wallet.ts";
-import { ensureTreeBuild } from "./tree-build.ts";
-import { patchShopForTree, startTreeRegistry, type TreeRegistry } from "./tree-registry.ts";
 import { inspectShop, prepareShop, shopChecks, startShop } from "./sandbox.ts";
 import { scenarioFor } from "./scenarios.ts";
 import { serveDirectory } from "./serve.ts";
 import { loadSupabaseProject, resetSupabase } from "./supabase.ts";
+import { ensureTreeBuild } from "./tree-build.ts";
+import { patchShopForTree, startTreeRegistry, type TreeRegistry } from "./tree-registry.ts";
 import type { Check, Platform } from "./types.ts";
+import { spendCapableCode, startTrialWallet, type TrialWallet } from "./wallet.ts";
 
 const trialsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(trialsRoot, "..");
@@ -71,11 +71,12 @@ Wallet codes are redacted there as <NWC> and <LSC>.
 }
 
 /** The directions file as an agent would fetch it, hashed, so a badge can name what it tested. */
-async function directionsHash(url: string): Promise<string> {
+/** The hash a badge records: of the file itself, which the local server changes the links of. */
+async function directionsHash(url: string, source?: string): Promise<string> {
   const response = await fetch(url);
   if (!response.ok) throw new InfraError(`${url} answered ${response.status}`);
   return createHash("sha256")
-    .update(await response.text())
+    .update(source === undefined ? await response.text() : await readFile(source, "utf8"))
     .digest("hex")
     .slice(0, 12);
 }
@@ -255,7 +256,12 @@ async function main(): Promise<void> {
         directionsFor.set(platform.slug, {
           url: directionsUrl,
           mode,
-          sha256: await directionsHash(directionsUrl),
+          sha256: await directionsHash(
+            directionsUrl,
+            mode === "candidate" && served !== undefined && explicitUrl === undefined
+              ? path.resolve(trialsRoot, "../docs/agents", `${directionsSlug}.md`)
+              : undefined,
+          ),
         });
       }
       for (let index = 0; index < runs; index += 1) {

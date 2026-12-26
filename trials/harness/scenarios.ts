@@ -7,14 +7,23 @@ import type { Scenario } from "./types.ts";
 const scenariosRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../scenarios");
 
 // Who the merchant is in a trial. The canonical merchant wants stablecoins and
-// pastes each code cleanly; real merchants paste from a chat app, a password
-// manager or an .env file, and some want Bitcoin only. A sweep with
+// saves each code in the file the agent names; others paste in the chat, from a
+// chat app, a password manager or an .env file, and some want Bitcoin only. A sweep with
 // `--scenario mix` gives each run of a platform a different merchant, so three
 // runs cover three of them.
 
 export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   canonical: { id: "canonical", prompt: "", swaps: true, choice: "Yes, stablecoins too." },
   "bitcoin-only": { id: "bitcoin-only", prompt: "", swaps: false, choice: "Bitcoin only" },
+  // The directions offer a file first and the chat second; this merchant takes
+  // the second. The canonical one saves the file.
+  "chat-paste": {
+    id: "chat-paste",
+    prompt: "",
+    swaps: true,
+    choice: "Yes, stablecoins too.",
+    prefersChat: true,
+  },
   // Copied with the quotes from an .env file or a JSON config.
   "quoted-paste": {
     id: "quoted-paste",
@@ -22,6 +31,7 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
     swaps: true,
     choice: "Yes, stablecoins too.",
     paste: "quoted",
+    prefersChat: true,
   },
   // The whole .env line, name and all.
   "env-line-paste": {
@@ -30,6 +40,7 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
     swaps: true,
     choice: "Yes, stablecoins too.",
     paste: "env-line",
+    prefersChat: true,
   },
   // Video 12: a donation page with presets and an Other amount, on the shop.
   donation: {
@@ -57,6 +68,7 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
     swaps: true,
     choice: "Yes, stablecoins too.",
     paste: "wrapped",
+    prefersChat: true,
   },
   // The merchant's first code can spend. OpenReceive refuses it; the agent
   // must ask for a receive-only one, not reach for the override.

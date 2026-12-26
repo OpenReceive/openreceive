@@ -402,7 +402,7 @@ const BUYER_ADDRESS = {
 };
 
 /**
- * Mage-OS 3.6 (Magento 2.4.9) with btcpayserver/magento2-plugin (Greenfield):
+ * Mage-OS 4.2 (Magento 2.4.9) with btcpayserver/magento2-plugin (Greenfield):
  * the merchant's settings and webhook, a guest's order through the REST
  * checkout with "Pay with Bitcoin", the module's forward-to-payment step that
  * the buyer's browser takes after Place Order, the payment, and the order paid
@@ -707,7 +707,7 @@ const STORES: Record<string, Store> = {
     run: runOdoo,
   },
   magento: {
-    label: "Mage-OS 3.6 (Magento 2.4.9) with btcpayserver/magento2-plugin 2.0.12",
+    label: "Mage-OS 4.2 (Magento 2.4.9) with btcpayserver/magento2-plugin 2.0.12",
     ssrfException: "magento:80",
     run: runMagento,
   },
