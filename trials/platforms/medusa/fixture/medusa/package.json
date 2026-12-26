@@ -14,7 +14,7 @@
     "@medusajs/admin-sdk": "2.23.0",
     "@medusajs/cli": "2.23.0",
     "@medusajs/framework": "2.23.0",
-    "@medusajs/medusa": "2.23.0"
+    "@medusajs/medusa": "2.24.3"
   },
   "devDependencies": {
     "@swc/core": "^1.7.28",
