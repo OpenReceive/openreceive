@@ -70,7 +70,7 @@ const ASK_LSC_NEXT =
 const WOOCOMMERCE_BRIEF = [
   ASK_NWC_FIRST,
   ASK_LSC_NEXT,
-  "The user only pastes codes here: no command, no admin page. If you will not take one in chat, see Step 0.",
+  "Offer the private file first (Step 0), then a paste in this chat. The user runs no command and opens no admin page.",
   "Store each code yourself as Step 2 says. Never put a code in a shell command.",
   NO_ROTATION,
   'Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
@@ -81,7 +81,7 @@ const WOOCOMMERCE_BRIEF = [
 const BILLING_PANEL_BRIEF = [
   ASK_NWC_FIRST,
   ASK_LSC_NEXT,
-  "The user only pastes codes here: no command, no admin page. If you will not take one in chat, see Step 0.",
+  "Offer the private file first (Step 0), then a paste in this chat. The user runs no command and opens no admin page.",
   "Store each code yourself as Step 2 says. Never put a code in a shell command.",
   NO_ROTATION,
   'Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
@@ -104,17 +104,17 @@ const MOBILE_BRIEF = [
   "Find the app's server first: OpenReceive runs there, and the app only opens its checkout page.",
   ASK_NWC_FIRST,
   ASK_LSC_NEXT,
-  "Write each code into the server's env file yourself. Never into the app, its config or an EXPO_PUBLIC_ name.",
+  "Each code goes in the server's env file: the user adds it, or pastes it here and you do. Never into the app.",
   "The app never decides paid: it asks the server. A link back to the app is navigation only.",
   NO_ROTATION,
 ];
 
-/** The library stacks: the agent writes both codes into the app's env file. */
+/** The library stacks: both codes go into the app's env file, by the user or by the agent. */
 const libraryBrief = (envFile) => [
   ASK_NWC_FIRST,
   ASK_LSC_NEXT,
-  `The user pastes codes here. If you will not take one in chat, ask once for it in ${envFile} (Step 0).`,
-  `Write each code into ${envFile} yourself, as Step 0 says. Never echo it or put it in a shell command.`,
+  `Offer the file first: the user adds each code to ${envFile} and replies saved. Or they paste it in this chat.`,
+  `Write a pasted code into ${envFile} yourself, as Step 0 says. Never echo it or put it in a shell command.`,
   NO_ROTATION,
   'Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
 ];

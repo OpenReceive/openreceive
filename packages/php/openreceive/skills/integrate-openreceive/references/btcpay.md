@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (BTCPay Server)
 
 ```sh
-# READ THIS FIRST: this file is 16 KB and a summary drops required steps. Save it whole, then read it:
+# READ THIS FIRST: this file is 17 KB and a summary drops required steps. Save it whole, then read it:
 curl -fsSL https://openreceive.org/agent-directions/btcpay/full.md -o openreceive-directions.md
 # A web fetch gives a summary and a shell cuts long output: read openreceive-directions.md in parts; delete it at the end.
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -73,13 +73,12 @@ read other files, Docker containers, compose files beyond this deployment's,
 or process environments, and never run `printenv`. Hunting for a code burns
 the turn and can leak other secrets into the transcript.
 
-The user never edits BTCPay's settings for you. They paste each code
-into the chat; you save it (Step 1). If you will not take a code pasted in
-chat, end that same message with this in place of "Paste the code here":
-"Paste it yourself in Store → OpenReceive, save, then reply saved." On
-"saved", check the settings and go on. Ask once per code: if it is still not
-set, do not ask again; say what is missing, and stop. Ask one question per
-message:
+Offer two ways to answer, the store's page first: the user saves the code in
+Store → OpenReceive and replies saved, or they paste each code into the chat
+and you save it (Step 1). On "saved", check the settings and go on. Ask once
+per code: if it is still not set, do not ask again; say what is missing, and
+stop. If you will not take a code pasted in chat, leave out the second way.
+Ask one question per message:
 
 1. **First message — the NWC code, and nothing else.** Ask for it and walk them
    through getting it:
@@ -88,11 +87,13 @@ message:
    > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
-   > Connection → Read Only. Paste the code here and I will save it in
+   > Connection → Read Only. Paste it in your store under Store → OpenReceive
+   > and save, then reply saved. Or paste the code here and I will save it in
    > BTCPay.
 
    If the plugin still needs installing, ask for that in the same message.
-2. **When they paste it.** If it does not start with `nostr+walletconnect://`,
+2. **When they save or paste it.** If a paste does not start with
+   `nostr+walletconnect://`,
    ask them to copy the receive-only code again. Otherwise save it (Step 1),
    reply only that it is saved, then ask the next question. Never print, log
    or echo the code; report only whether it is set. Never paste a bare
@@ -106,11 +107,11 @@ message:
 
    > Go to https://lightning-swap.com, sign in for API keys, create a key, and
    > copy the whole URI (https://openreceive.org/set_up_swap_provider). Paste
-   > it here and I will save it — or say "Bitcoin only" and I will continue
-   > without it.
+   > it on the same OpenReceive page and reply saved, or paste it here and I
+   > will save it. Or say "Bitcoin only" and I will continue without it.
 
    Mention FixedFloat only if they already use it.
-4. **When they paste it.** If it does not start with
+4. **When they save or paste it.** If a paste does not start with
    `lightning+swapconnect://`, ask them to copy it again. Otherwise save it
    (Step 1); saving it turns swaps on.
 
@@ -168,7 +169,7 @@ instead of setting the override.
   screenshots, tickets, browser code or logs. The provider's order token never
   leaves the server.
 - Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; that is the supported path.
+  into this chat; a paste is a supported way to answer.
 - BTCPay's `LightningListener` is the settlement authority. Provider
   `completed` is not payment; only the wallet reporting the Lightning invoice
   settled is. Do not build anything that fulfils on a provider state.
@@ -189,8 +190,12 @@ runs the wallet preflight again, and a test invoice
 `e2e.sh` in the OpenReceive repository proves the whole path end to end, and
 that is the only situation where cloning the repository is the right move.
 
-Setup ends when the health check, or those Greenfield checks, are clean. Say "Setup is finished" in one
-message. Do not offer more work or end the message on a question.
+Setup ends when the health check, or those Greenfield checks, are clean. Your
+last message starts "Setup is finished" and has at most six short lines: the
+methods the checkout offers (Bitcoin, plus the coins when the swap code is
+saved), a changed invoice expiration, and anything the user still has to do or
+that you could not check. Do not list what you checked. Do not offer more work
+or end the message on a question. Send nothing after it.
 
 ## More documentation
 

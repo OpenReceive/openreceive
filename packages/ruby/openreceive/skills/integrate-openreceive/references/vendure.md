@@ -13,8 +13,8 @@ curl -fsSL https://openreceive.org/agent-directions/vendure/full.md -o openrecei
 
 - Before installing or editing anything, ask the user for a receive-only NWC code. One question per message.
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
-- The user pastes codes here. If you will not take one in chat, ask once for it in .env (Step 0).
-- Write each code into .env yourself, as Step 0 says. Never echo it or put it in a shell command.
+- Offer the file first: the user adds each code to .env and replies saved. Or they paste it in this chat.
+- Write a pasted code into .env yourself, as Step 0 says. Never echo it or put it in a shell command.
 - Do not suggest rotating or revoking a code because it was pasted here.
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
@@ -52,16 +52,15 @@ edit the shop or search anywhere else before asking it. Do not read deploy
 config, Docker containers or process environments looking for a code, and
 never run `printenv`: a new shop has neither code yet.
 
-Ask the user to paste each code into this chat; you store it. That is the
-supported path: do not tell them to revoke or replace a
-code because it was pasted here. Ask one question per message.
-
-If you will not take a code pasted in chat, end that same message with this in
-place of "Paste the code here": "Add `NWC_URI=<your code>` to the Vendure
-server's `.env`, then reply saved." (`LSC_URI_PRIMARY` for the swap code.) Name
-the real path and a placeholder, never a value. On "saved", check by name and
+Ask one question per message, and offer two ways to answer, the file first:
+the user adds `NWC_URI=<your code>` to the Vendure server's `.env` and replies
+saved, or they paste each code into the chat and you store it.
+(`LSC_URI_PRIMARY` for the swap code.) Name the real path and a placeholder,
+never a value. On "saved", check by name, make sure git ignores the file, and
 go on. Ask once per code: if it is still unset, do not ask again; say which
-line in which file is missing, and stop.
+line in which file is missing, and stop. If you will not take a code pasted in
+chat, leave out the second way. A paste is a supported way: do not tell them
+to revoke or replace a code because it was pasted here.
 
 1. **First message — the NWC code, and nothing else.**
 
@@ -69,9 +68,12 @@ line in which file is missing, and stop.
    > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
-   > Connection → Read Only. Paste the code here and I will store it.
+   > Connection → Read Only. Add the line `NWC_URI=<your code>` to the Vendure
+   > server's `.env`, then reply saved. Or paste the code here and I will
+   > store it.
 
-2. **When they paste it.** If it does not start with `nostr+walletconnect://`,
+2. **When they save or paste it.** If a paste does not start with
+   `nostr+walletconnect://`,
    ask them to copy the receive-only code again. Otherwise write
    `NWC_URI=<paste>` into the Vendure server's `.env` with your file-editing
    tool. Never write it with a shell command (`echo`, `printf`, a heredoc): the
@@ -85,12 +87,13 @@ line in which file is missing, and stop.
    USDT, USDC, ETH or SOL, then give the walkthrough. The walkthrough:
 
    > Go to https://lightning-swap.com, sign in for API keys, create a key, and
-   > copy the whole URI (https://openreceive.org/set_up_swap_provider). Paste
-   > it here and I will store it — or say "Bitcoin only" and I will continue
-   > without it.
+   > copy the whole URI (https://openreceive.org/set_up_swap_provider). Add
+   > the line `LSC_URI_PRIMARY=<your code>` to the same `.env` and reply
+   > saved, or paste it here and I will store it. Or say "Bitcoin only" and I
+   > will continue without it.
 
    Mention FixedFloat only if they already use it.
-4. **When they paste it.** If it does not start with
+4. **When they save or paste it.** If a paste does not start with
    `lightning+swapconnect://`, ask them to copy it again. Otherwise add
    `LSC_URI_PRIMARY=<paste>` to the same `.env` with the file-editing tool.
    Swaps are now on, so keep the route back (the swap non-negotiable below).
@@ -193,7 +196,7 @@ in Vendure's own worker.
   never write one into the storefront, source files or browser code.
   `doctor`'s set/unset is all you report.
 - Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; that is the supported path.
+  into this chat; a paste is a supported way to answer.
 - Work only in this shop's projects. Never read or run anything from another
   project or directory on this machine (its `node_modules`, tools or source),
   for any reason. A browser, Playwright and reading the plugin's source are

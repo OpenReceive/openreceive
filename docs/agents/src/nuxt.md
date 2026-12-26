@@ -71,13 +71,14 @@ Two server-only URIs are needed before the quickstart:
   `lightning+swapconnect://…`. Required for USDT, USDC, ETH and SOL. Skip it
   only when the user says they want Bitcoin alone.
 
-Ask the user to paste each code into the chat, and store it yourself. Ask one
-question per message. If you will not take a code pasted in chat, end that same
-message with this in place of "Paste the code here": "Add `NWC_URI=<your code>`
-to `.env` in this project, then reply saved." (`LSC_URI_PRIMARY` for the swap
-code.) Name the real path and a placeholder, never a value. On "saved", check
-by name and go on. Ask once per code: if it is still unset, do not ask again;
-say which line in which file is missing, and stop.
+Ask one question per message, and offer two ways to answer, the file first:
+the user adds `NWC_URI=<your code>` to `.env` in this project and replies
+saved, or they paste each code into the chat and you store it.
+(`LSC_URI_PRIMARY` for the swap code.) Name the real path and a placeholder,
+never a value. On "saved", check by name, make sure git ignores the file, and
+go on. Ask once per code: if it is still unset, do not ask again; say which
+line in which file is missing, and stop. If you will not take a code pasted in
+chat, leave out the second way.
 
 1. **First message — the NWC code, and nothing else.** Ask for it and walk them
    through getting it:
@@ -86,11 +87,12 @@ say which line in which file is missing, and stop.
    > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
-   > Connection → Read Only. Paste the code here and I will store it.
+   > Connection → Read Only. Add the line `NWC_URI=<your code>` to `.env` in
+   > this project (make the file if there is none), then reply saved. Or paste
+   > the code here and I will store it.
 
-   Do not mention `.env`, exports, or "tell me when it's set", except as the
-   fallback above says.
-2. **When they paste it.** If it does not start with `nostr+walletconnect://`,
+2. **When they save or paste it.** If a paste does not start with
+   `nostr+walletconnect://`,
    ask them to copy the receive-only code again. Otherwise write
    `NWC_URI=<paste>` into the project's `.env` with your file-editing
    tool, creating the file if needed. Never write it with a shell command
@@ -104,19 +106,22 @@ say which line in which file is missing, and stop.
    USDT, USDC, ETH or SOL, then give the walkthrough. The walkthrough:
 
    > Go to https://lightning-swap.com, sign in for API keys, create a key, and
-   > copy the whole URI (https://openreceive.org/set_up_swap_provider). Paste
-   > it here and I will store it — or say "Bitcoin only" and I will continue
-   > without it.
+   > copy the whole URI (https://openreceive.org/set_up_swap_provider). Add
+   > the line `LSC_URI_PRIMARY=<your code>` to `.env` and reply saved, or
+   > paste it here and I will store it. Or say "Bitcoin only" and I will
+   > continue without it.
 
    Mention FixedFloat only if they already use it.
-4. **When they paste it.** If it does not start with
-   `lightning+swapconnect://`, ask them to copy it again. Otherwise add
-   `LSC_URI_PRIMARY=<paste>` to the same `.env` with the file-editing tool,
-   never a shell command. Swaps are now on, so build the refund route back (the
-   swap non-negotiable below) as part of this integration. A guest shop also
-   needs a secret to sign the payer's long-lived cookie: if `.env` sets no
-   `SESSION_SECRET` (check by name), add one with
-   `printf '\nSESSION_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env`, which
+4. **When they save or paste it.** If a paste does not start with
+   `lightning+swapconnect://`, ask them to copy it again. Otherwise edit
+   `.env` with the file-editing tool again: put the line
+   `LSC_URI_PRIMARY=<paste>` under `NWC_URI`. Never append it in a shell
+   (`>> .env`): the command line shows the code. Swaps are now on, so build
+   the refund route back (the swap non-negotiable below) as part of this
+   integration. A guest shop also needs a secret to sign the payer's
+   long-lived cookie: if `.env` sets no `SESSION_SECRET` (check by name), add
+   one in a separate command, with no code in it:
+   `printf '\nSESSION_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env`. That
    makes it in the shell and never shows it. An app that already signs its
    cookies keeps its own secret. If they chose Bitcoin only, leave
    `LSC_URI_PRIMARY` unset and skip that route.
@@ -156,6 +161,17 @@ check and exits nonzero; fix it before going on.
 Doctor reads `.env` itself. Never source it into a shell: the `&` in a
 code splits the value and prints the pieces.
 
+Check the app the user runs, not a copy you started. If a compose file or
+Dockerfile builds it, rebuild it after your last edit
+(`docker compose up -d --build`), run doctor inside that service, and open the
+checkout page on its published port. A pass in your own virtualenv, or on
+another port, says nothing about the shop. In the service, let its own shell
+fill in the database address, so nothing prints it:
+`sh -c 'npx openreceive doctor --db "$DATABASE_URL" --url <app url>'`. To try
+a route yourself, POST `{"reference": "<order id>"}` as JSON to
+`/openreceive/checkouts/prepare` with the buyer's cookie: it returns the
+amount and makes no invoice.
+
 Give the user that checkout link. The browser check of that page
 (payment-method icons, wallet logos, a pay tutorial) is theirs: name it in one
 line of your closing message, and do not run it yourself.
@@ -166,10 +182,16 @@ test endpoint, another wallet). If the user wants a real settlement test, they
 pay on that link from their own wallet, and `onPaid` marks the order paid.
 
 Setup ends here. Your last message starts "Setup is finished" and has at most
-five short lines (about 80 characters each): the link, the methods it offers,
-and one line of what to look at. Send nothing after it. Do not list what
-changed, copy out the quickstart's browser checklist, offer more work, or end
-the message on a question.
+five short lines (about 80 characters each), like this:
+
+> Setup is finished. Open <shop url> and click Buy: it opens the checkout.
+> It offers Bitcoin, USDT, USDC, ETH and SOL.
+> Check that the payment icons and wallet logos show.
+> Limits per payer on coin payments are yours to add: https://openreceive.org/guides/rate-limiting#if-you-take-coin-payments
+
+A fifth line is only for something that does not work. Send nothing after it.
+Do not list what changed, copy out the quickstart's browser checklist, offer
+more work, or end the message on a question.
 
 - The link is to a real unpaid order. Keep that order; do not delete it.
 - When this app's orders belong to a session or cookie, the user's browser
@@ -179,10 +201,8 @@ the message on a question.
 - Name the methods it offers: Bitcoin, plus USDT, USDC, ETH and SOL when
   `LSC_URI_PRIMARY` is saved. Do not mention minimums, and never say a coin
   will not work or will not be offered.
-- When an `LSC_URI_*` code is saved, one line sends the user to
-  https://openreceive.org/guides/rate-limiting#if-you-take-coin-payments:
-  limits per payer on coin payments are their app's to add from it. Do not
-  build them.
+- The limits line is only for a saved `LSC_URI_*` code. Those limits are their
+  app's to add; do not build them.
 
 ## Non-negotiables
 
@@ -196,7 +216,7 @@ itself, and they hold for every integration.
   logs, or assets.
 - After a production build, run `npx openreceive doctor --scan-build .output/public`. Never grep a build for a code.
 - Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; that is the supported path.
+  into this chat; a paste is a supported way to answer.
 - Work only in this application. Never read or run anything from another
   project on this machine (its `node_modules`, tools or source), for any
   reason. A browser and Playwright are not part of setup.
@@ -324,7 +344,8 @@ products, and you do not join them.
   coming back to pay or for a refund, only while the order is unpaid. When it
   settles on the page, update the page's status line from `@settled` on
   `<Checkout>`: `onPaid` has already marked the order paid. Keep that checkout
-  mounted: it is the payer's receipt.
+  mounted: it is the payer's receipt. Never reload the page from that handler:
+  a paid order settles again at once, so the page reloads forever.
 - **Pass this app's `db` handle.** Do not add a Prisma/Drizzle relation from
   Order to `openreceive_payments`, and do not implement `PaymentRepository`
   unless no supported handle can reach this database. `reference` is not unique

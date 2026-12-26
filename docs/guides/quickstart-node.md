@@ -329,7 +329,8 @@ returns after the swap's half hour would land on the payment methods with the
 refund off-screen ([Swap refunds](swap-refunds.md)).
 
 On the element, the same props are the `resumable` and `resume-payment-hash`
-attributes and the `openreceive-state` event
+attributes and the `openreceive-state` event, whose state is at
+`event.detail.state`
 ([Frontend checkout](frontend-checkout.md#the-way-back-to-a-refund)).
 <!-- shared:end swap-way-back -->
 

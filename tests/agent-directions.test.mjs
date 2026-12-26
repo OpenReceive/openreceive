@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 // The payloads are prompts: a coding agent follows Step 0 literally. These are
@@ -158,7 +158,7 @@ test("every payload has a cover: one curl line to its full.md and nothing else t
   }
 });
 
-test("every payload's Non-negotiables call the chat paste the supported path", () => {
+test("every payload's Non-negotiables call the chat paste a supported way to answer", () => {
   for (const { stack, text } of payloads) {
     if (SECRETS_TAB_ONLY.has(stack)) {
       assert.match(
@@ -178,7 +178,7 @@ test("every payload's Non-negotiables call the chat paste the supported path", (
     }
     assert.match(
       text,
-      /^- Do not suggest rotating, revoking or replacing a code because it was pasted\n {2}into this chat; that is the supported path\.$/m,
+      /^- Do not suggest rotating, revoking or replacing a code because it was pasted\n {2}into this chat; a paste is a supported way to answer\.$/m,
       stack,
     );
   }
@@ -191,7 +191,23 @@ test("every payload makes the first question a hard rule", () => {
     if (SECRETS_TAB_ONLY.has(stack)) assert.match(step, /Only the user can add a secret/, stack);
     else if (ADMIN_PAGE_ONLY.has(stack))
       assert.match(step, /only the merchant can save a code/, stack);
-    else assert.match(step, /paste each code\s+into (the|this) chat/, stack);
+    // Lovable has no file to offer: its own secret input is the private place.
+    else if (stack === "lovable")
+      assert.match(step, /Paste it into the secret input for\s+NWC_URI/, stack);
+    else {
+      // A file on the user's own machine first, the chat second: of 22 trials on
+      // 2026-12-21, about ten agents said a code pasted in chat should not be
+      // the default.
+      assert.match(step, /two ways to\s+answer, the (file|store's page)\s+first/, stack);
+      assert.match(step, /paste each\s+code\s+into\s+(the|this) chat/, stack);
+      const ask =
+        step.match(/ {3}> To receive payments[\s\S]*?\n\n/)?.[0].replace(/\n {3}>/g, "") ?? "";
+      assert.ok(ask.indexOf("reply saved") > 0, `${stack}: the first message offers no file`);
+      assert.ok(
+        ask.indexOf("reply saved") < ask.indexOf("paste the code here"),
+        `${stack}: the first message offers the chat before the file`,
+      );
+    }
     assert.match(step, /stablecoins/, `${stack}: Step 0 never mentions stablecoins`);
   }
 });
@@ -217,7 +233,10 @@ test("the WooCommerce payload names the pinned install, configure and test-invoi
   assert.match(step, /this message IS the walkthrough/);
   assert.match(text, /Do not report setup as complete until the NWC code is saved/);
   // The chat paste is the supported path; storing goes through a file, not argv.
-  assert.match(step, /do not tell them to revoke or replace a\s+code because it was pasted here/);
+  assert.match(
+    step,
+    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
+  );
   assert.match(text, /file-editing tool, not a shell command/);
 });
 
@@ -314,15 +333,90 @@ test("every library payload ends with setup finished and keeps the agent in the 
       stack,
     );
     assert.match(ending, /Send nothing after it\./, stack);
-    assert.match(ending, /copy out the quickstart's browser checklist/, stack);
-    assert.match(ending, /offer more work, or end\s+the message on a question/, stack);
+    assert.match(ending, /copy out the quickstart's\s+browser checklist/, stack);
+    // Three trials on 2026-12-22 sent six lines: a caveat came on top of the five.
+    assert.match(
+      ending,
+      /like this:\n\n> Setup is finished\. Open <shop url>[^\n]*\n(?:> [^\n]*\n){3}\n/,
+      stack,
+    );
+    assert.match(
+      ending,
+      /offer\s+more\s+work,\s+or\s+end\s+the\s+message\s+on\s+a\s+question/,
+      stack,
+    );
     assert.match(ending, /Keep that order; do not delete it/, stack);
     assert.match(ending, /never say a coin\s+will not work or will not be\s+offered/, stack);
     assert.match(text, /Never read or run anything from another\s+project/, stack);
     assert.match(text, /A browser and Playwright are not part of setup/, stack);
   }
   const btcpay = payloads.find(({ stack }) => stack === "btcpay").text;
-  assert.match(btcpay, /Say "Setup is finished" in one\s+message/);
+  assert.match(
+    btcpay,
+    /last\s+message starts "Setup is finished" and has at most\s+six short lines/,
+  );
+});
+
+// On 2026-12-22 three of six pasted swap codes went into a shell command. The
+// same step told the agent to append SESSION_SECRET with printf, so it did both
+// in one command line.
+test("a pasted swap code never shares a command with the session secret", () => {
+  const generated = payloads.filter(({ text }) => /\\nSESSION_SECRET=%s/.test(text));
+  assert.equal(generated.length, 12);
+  for (const { stack, text } of generated) {
+    assert.match(text, /Never\s+append\s+it\s+in\s+a\s+shell\s+\(`>> \.env`\)/, stack);
+    assert.match(
+      text,
+      /add\s+one\s+in\s+a\s+separate\s+command,\s+with\s+no\s+code\s+in\s+it:/,
+      stack,
+    );
+  }
+});
+
+// The 2026-12-23 BTCPay trial closed in six lines and failed on a limit of five
+// that its directions never named. Stores say six and their trials accept eight.
+test("directions name a closing length their trial accepts", () => {
+  const words = { four: 4, five: 5, six: 6, seven: 7 };
+  let seen = 0;
+  for (const slug of readdirSync(new URL("../trials/platforms/", import.meta.url))) {
+    const file = new URL(`../trials/platforms/${slug}/platform.json`, import.meta.url);
+    const payload = payloads.find(({ stack }) => stack === slug);
+    if (payload === undefined || !existsSync(file)) continue;
+    seen += 1;
+    const limit = /at\s+most\s+(four|five|six|seven)\s+short\s+lines/.exec(payload.text)?.[1];
+    assert.ok(limit !== undefined, `${slug} names no limit`);
+    const accepted = JSON.parse(readFileSync(file, "utf8")).closing_max_lines ?? 5;
+    assert.ok(words[limit] <= accepted, `${slug}: ${limit}, its trial accepts ${accepted}`);
+  }
+  assert.ok(seen >= 25, `${seen} platforms`);
+});
+
+// On 2026-12-23 an agent copied `paid_at = $1` into a shop whose column was a
+// timestamptz: every settlement failed on the bare number, and no order turned paid.
+test("a snippet that stores the payment time says it is Unix seconds", () => {
+  const writes = /paid_at = (?:\$1|\?)|claim_paid\(settlement\.reference, settlement\.paid_at\)/g;
+  let seen = 0;
+  for (const { stack, text } of payloads) {
+    for (const { index } of text.matchAll(writes)) {
+      seen += 1;
+      const near = text.slice(Math.max(0, index - 700), index + 200);
+      assert.match(near, /Unix seconds|gmdate\('Y-m-d H:i:s'/, stack);
+    }
+  }
+  assert.ok(seen >= 12, `${seen} snippets`);
+});
+
+// Two agents read DATABASE_URL out of the service with printenv for doctor's --db.
+test("the Node libraries let the service's shell fill in doctor's database address", () => {
+  const stacks = payloads.filter(({ text }) => /doctor --db <file-or-url>/.test(text));
+  assert.ok(stacks.length >= 9);
+  for (const { stack, text } of stacks) {
+    assert.match(
+      text,
+      /sh -c 'npx openreceive doctor --db "\$DATABASE_URL(?:_UNPOOLED)?" --url/,
+      stack,
+    );
+  }
 });
 
 // On 0.4.21 one Fastify agent of three answered "Enable Bitcoin and stablecoin
@@ -499,7 +593,10 @@ test("the Paymenter payload pins the release ZIP, runs artisan as the web user a
   assert.match(text, /docker compose exec -T -u nginx paymenter php artisan/);
   assert.match(text, /Run `php artisan` as the web server's user, never as root\./);
   assert.match(step, /this message IS the walkthrough/);
-  assert.match(step, /do not tell them to revoke or replace a\s+code because it was pasted here/);
+  assert.match(
+    step,
+    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
+  );
   assert.match(stepThree, /php artisan openreceive:test-invoice --new/);
   assert.match(stepThree, /You cannot pay the invoice/);
   assert.match(stepThree, /Setup ends here\./);
@@ -766,7 +863,10 @@ test("the FOSSBilling payload pins the release ZIP, adds GMP, activates the modu
   assert.match(text, /docker compose exec -T -u www-data fossbilling php console\.php/);
   assert.match(text, /Run `php` as the web server's user, never as root\./);
   assert.match(step, /this message IS the walkthrough/);
-  assert.match(step, /do not tell them to revoke or replace a\s+code because it was pasted here/);
+  assert.match(
+    step,
+    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
+  );
   assert.match(stepThree, /php console\.php openreceive:test-invoice --new/);
   assert.match(stepThree, /signed in\s+to FOSSBilling's admin area/);
   assert.match(stepThree, /You cannot pay the invoice/);
@@ -792,7 +892,10 @@ test("the Medusa payload installs the plugin, offers it in the regions, proves t
   assert.match(step, /with your file-editing\s+tool/);
   assert.match(step, /Never write it with a shell command/);
   assert.match(step, /this message IS the walkthrough/);
-  assert.match(step, /do not tell them to revoke or replace a\s+code because it was pasted here/);
+  assert.match(
+    step,
+    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
+  );
   assert.match(text, /npm install @openreceive\/medusa/);
   assert.match(text, /@openreceive\/medusa\/providers\/openreceive/);
   assert.match(text, /npx medusa db:migrate/);
@@ -830,7 +933,10 @@ test("the Vendure payload installs the plugin, creates the method, proves the ro
   assert.match(step, /with your file-editing\s+tool/);
   assert.match(step, /Never write it with a shell command/);
   assert.match(step, /this message IS the walkthrough/);
-  assert.match(step, /do not tell them to revoke or replace a\s+code because it was pasted here/);
+  assert.match(
+    step,
+    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
+  );
   assert.match(text, /npm install @openreceive\/vendure/);
   assert.match(text, /import \{ OpenReceivePlugin \} from "@openreceive\/vendure\/plugin"/);
   assert.match(text, /node node_modules\/@openreceive\/vendure\/dist\/enable-openreceive\.js/);

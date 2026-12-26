@@ -245,7 +245,7 @@ itself.
   in `.server.ts` modules. Never a `VITE_` variable, `.env`, browser code or
   a log.
 - Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; that is the supported path.
+  into this chat; a paste is a supported way to answer.
 - `SUPABASE_SERVICE_ROLE_KEY` reads and writes every table. Read it only in
   server modules.
 - Never grant `anon` or `authenticated` anything on an `openreceive_*` table
@@ -385,6 +385,8 @@ export async function handleOpenReceive(request: Request): Promise<Response> {
       db: pool,
       // Runs once, inside the transaction that records the payment.
       onPaid: async ({ reference, paidAt, query }) => {
+        // `paidAt` is Unix seconds. If your column is a date (timestamptz), write
+        // `paid_at = to_timestamp($1)`: the bare number fails, and no order turns paid.
         await query(
           "UPDATE orders SET state = 'paid', paid_at = $1 WHERE id = $2 AND state = 'awaiting_payment'",
           [paidAt, reference],

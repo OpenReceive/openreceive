@@ -10,7 +10,7 @@ or pricing.
 
 Do not clone the OpenReceive repository into this app, and do not copy a demo's models (`ShopOrder`, `ShopUser`, a visitor table) over
 tables that already exist. Find this application's order, product, and user
-models — whatever they are actually named — and map the three hooks onto
+models — whatever they are named — and map the three hooks onto
 those.
 
 Keep this application's view layer, its authentication (Identity, a cookie
@@ -76,14 +76,13 @@ Two server-only URIs are needed before the quickstart:
   `lightning+swapconnect://…`. Required for USDT, USDC, ETH and SOL. Skip it
   only when the user says they want Bitcoin alone.
 
-Ask the user to paste each code into the chat, and store it yourself. Ask one
-question per message. If you will not take a code pasted in chat, end that same
-message with this in place of "Paste the code here": "Run
-`dotnet user-secrets set NWC_URI \"<your code>\"` in this project, then reply
-saved." (a Compose app: "Add `NWC_URI=<your code>` to `.env`…";
-`LSC_URI_PRIMARY` for the swap code.) Never name a value. On "saved", check by
-name and go on. Ask once per code: if it is still unset, do not ask again;
-say which setting in which store is missing, and stop.
+Ask one question per message, and offer two ways to answer, the file first:
+the user saves the code in that store and replies saved, or they paste each
+code into the chat and you store it. Name the real file, never a
+value. On "saved", check by name and go on. Ask once per code: if it
+is still unset, do not ask again; say which setting in which store is missing,
+and stop. If you will not take a pasted code, leave out the second way. If the `.csproj` has no `UserSecretsId`, run `dotnet user-secrets init`
+before you ask, so the file has a path.
 
 1. **First message — the NWC code, and nothing else.** Ask for it and walk them
    through getting it:
@@ -92,20 +91,20 @@ say which setting in which store is missing, and stop.
    > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
-   > Connection → Read Only. Paste the code here and I will store it.
+   > Connection → Read Only. Add it to `<secrets.json>` as
+   > `{ "NWC_URI": "<your code>" }` (a Compose app: the line
+   > `NWC_URI=<your code>` in `.env`), then reply saved. Or paste the code
+   > here and I will store it.
 
-   Do not mention user-secrets, `.env`, exports, or "tell me when it's set",
-   except as the fallback above says.
-2. **When they paste it.** If it does not start with `nostr+walletconnect://`,
+2. **When they save or paste it.** If a paste does not start with
+   `nostr+walletconnect://`,
    ask them to copy the receive-only code again. Otherwise store it
-   with your file-editing tool. For user-secrets, run `dotnet user-secrets init`
-   first if the `.csproj` has no `UserSecretsId` (it takes no secret), then
-   write `{ "NWC_URI": "<paste>" }` into that `secrets.json`, creating it if
-   needed. For Compose, write `NWC_URI=<paste>` into `.env` and make sure
+   with your file-editing tool. For user-secrets, write `{ "NWC_URI": "<paste>" }`
+   into that `secrets.json`, creating it if needed; for Compose, write `NWC_URI=<paste>` into `.env` and make sure
    `.gitignore` covers it (and `.dockerignore`).
    Never write it with a shell command (`dotnet user-secrets set`, `echo`, a
-   heredoc): the command line shows the code. Never put it in `appsettings*.json` or
-   `launchSettings.json`, echo it, commit it, or put it in client code. Reply
+   heredoc): the command line shows the code. Never echo it, commit it, or put it in
+   `appsettings*.json`, `launchSettings.json` or client code. Reply
    only that it is saved, then ask the next question.
 3. **Second message — swaps.** If the user asked for stablecoins, USDT, USDC,
    ETH, SOL, altcoins or "crypto" (as in "Bitcoin and stablecoin payments"),
@@ -114,12 +113,13 @@ say which setting in which store is missing, and stop.
    USDT, USDC, ETH or SOL, then give the walkthrough. The walkthrough:
 
    > Go to https://lightning-swap.com, sign in for API keys, create a key, and
-   > copy the whole URI (https://openreceive.org/set_up_swap_provider). Paste
-   > it here and I will store it — or say "Bitcoin only" and I will continue
-   > without it.
+   > copy the whole URI (https://openreceive.org/set_up_swap_provider). Add it
+   > to the same file as `LSC_URI_PRIMARY` and reply saved, or paste it here
+   > and I will store it. Or say "Bitcoin only" and I will continue without
+   > it.
 
    Mention FixedFloat only if they already use it.
-4. **When they paste it.** If it does not start with
+4. **When they save or paste it.** If a paste does not start with
    `lightning+swapconnect://`, ask them to copy it again. Otherwise add
    `LSC_URI_PRIMARY` to the same store with the file-editing tool, never a
    shell command. Swaps are now on, so build the refund route back (the swap
@@ -135,7 +135,7 @@ say which setting in which store is missing, and stop.
    writing the codes; under Compose, recreate the container with
    `docker compose up -d`: `docker compose restart` keeps its old environment.
 
-Do not invent placeholder URIs. Start the quickstart only once `NWC_URI` is
+Never invent a URI. Start the quickstart only once `NWC_URI` is
 saved and `LSC_URI_PRIMARY` is saved or explicitly declined. The first boot
 runs the receive-only preflight: if it reports spend methods such as
 `pay_invoice`, remove `NWC_URI` from the store and ask for a receive-only code
@@ -161,9 +161,9 @@ installed here, run the doctor (an install from before the `openreceive`
 commands has no `TryRunOpenReceiveCommandAsync` line: add it), then check `OpenReceive.AspNetCore`
 (`dotnet list package`) and `@openreceive/browser` against the release named
 at the top of this file: older versions lack the headless display models
-below, and the first tile click throws with nothing saying why. Upgrade first,
+below. Upgrade first,
 with the standalone files in `wwwroot/openreceive-checkout/`, and rebuild any
-container image (`docker compose up -d --build`).
+container image.
 
 Only then start the quickstart.
 
@@ -172,6 +172,10 @@ Only then start the quickstart.
 The quickstart is done when the doctor is clean and this app serves the
 checkout page for one of its orders. Doctor names any failed check; fix it
 before going on.
+
+Check the app the user runs, not a copy you started. Under Compose, rebuild it
+after your last edit (`docker compose up -d --build`), then run doctor inside
+that service and open the checkout page on its published port.
 
 Give the user that checkout link. The browser check in the quickstart's
 "Render the checkout" section (payment-method icons, wallet logos, a pay
@@ -184,26 +188,27 @@ test endpoint, another wallet). If the user wants a real settlement test, they
 pay on that link from their own wallet, and `OnPaidAsync` marks the order paid.
 
 Setup ends here. Your last message starts "Setup is finished" and has at most
-five short lines (about 80 characters each): the link, the methods it offers,
-and one line of what to look at. Send nothing after it. Do not list what
-changed, copy out the quickstart's browser checklist, offer more work, or end
-the message on a question.
+five short lines (about 80 characters each), like this:
+
+> Setup is finished. Open <shop url> and click Buy: it opens the checkout.
+> It offers Bitcoin, USDT, USDC, ETH and SOL.
+> Check that the payment icons and wallet logos show.
+> Limits per payer on coin payments are yours to add: https://openreceive.org/guides/rate-limiting#if-you-take-coin-payments
+
+Send nothing after it. Do not list what changed, copy out the quickstart's
+browser checklist, offer more work, or end the message on a question.
 
 - The link is to a real unpaid order. Keep that order; do not delete it.
 - When this app's orders belong to a session or cookie, the user's browser
-  cannot open the order you made. Then the link is the shop's own page:
-  "Open <shop url> and click Buy: it opens the checkout." Do not explain order
-  ownership or mention your test order.
+  cannot open the order you made. Then the link is the shop's own page, as
+  above. Do not explain order ownership or mention your test order.
 - Name the methods it offers: Bitcoin, plus USDT, USDC, ETH and SOL when
   `LSC_URI_PRIMARY` is saved. Do not mention minimums, and never say a coin
   will not work or will not be offered.
-- When the codes are in user-secrets, one line says production needs them as
-  environment variables (`NWC_URI`, plus `LSC_URI_PRIMARY` when saved) on the
-  server.
-- When an `LSC_URI_*` code is saved, one line sends the user to
-  https://openreceive.org/guides/rate-limiting#if-you-take-coin-payments:
-  limits per payer on coin payments are their app's to add from it. Do not
-  build them.
+- When the codes are in user-secrets, a fifth line says production needs them
+  as environment variables on the server.
+- The limits line is only for a saved `LSC_URI_*` code. Do not build those
+  limits.
 
 ## Non-negotiables
 
@@ -216,7 +221,7 @@ itself, and they hold for every integration.
 - Keep `NWC_URI` / `LSC_URI_*` server-only. Never put them in browser code,
   logs, assets, `appsettings*.json` or `launchSettings.json`.
 - Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; that is the supported path.
+  into this chat; a paste is a supported way to answer.
 - Work only in this application. Never read or run anything from another
   project on this machine (its `node_modules`, tools or source), for any
   reason. A browser and Playwright are not part of setup.
@@ -233,12 +238,11 @@ itself, and they hold for every integration.
   not a port you pick.
 - Run commands where the app runs. When a compose file builds it, run the
   doctor inside that service (`docker compose exec`), and rebuild the image
-  after adding a package or migration (`docker compose up -d --build`): the
-  runtime image has no SDK. This machine's SDK and database path are not the
-  app's; check `global.json` and the connection string the app uses.
+  after adding a package or migration: the runtime image has no SDK. This machine's SDK
+  and database path are not the app's.
   `openreceive install` writes source files, so run it with the SDK in the
   project folder (`dotnet run -- openreceive install`), never in a runtime
-  container, whose files the next build would lose.
+  container.
 - To check that the running app sees the codes, run doctor: it reports each
   one as present or missing and never prints a value. Never print the
   environment (`printenv`, `env`, `docker compose config`,

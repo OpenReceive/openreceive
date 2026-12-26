@@ -1,6 +1,6 @@
 # OpenReceive agent directions: PHP (0.6.14)
 
-These directions are 46 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
+These directions are 47 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 
     curl -fsSL https://openreceive.org/agent-directions/php/full.md -o openreceive-directions.md
 

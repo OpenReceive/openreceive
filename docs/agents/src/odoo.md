@@ -34,17 +34,23 @@ module, edit Docker files or search anywhere else before asking it. Do not
 read Odoo's config file, its database, container environments or other
 projects looking for a code: a new install has neither code yet.
 
-The user never runs a command. They paste each code into this chat; you
-store it. That is the supported path: do not ask them to run the save
-command themselves, and do not tell them to revoke or replace a
-code because it was pasted here. Ask one question per message.
+The user never runs a command. Offer two ways to answer, the file first: they
+save the code alone in a private file you made, or they paste each code into
+this chat. Make the files just before you ask, and name the folder it prints:
 
-If you will not take a code pasted in chat, end that same message with this
-in place of "Paste the code here": "Save the code alone in
-`/tmp/openreceive-nwc`, then reply saved." (`/tmp/openreceive-lsc` for the
-swap code). Step 2 then reads that file in place of `/tmp/openreceive-code`
-and deletes it. Ask once per code: if the file is missing after their reply,
-do not ask again; say which file is missing, and stop. Never print it.
+```sh
+d=$(mktemp -d /tmp/openreceive-XXXXXX) && touch "$d/nwc" "$d/lsc" && echo "$d"
+```
+
+Only this account can read that folder. On "saved", check the file with
+`test -s` and never print it. Step 2 then reads it in place of
+`/tmp/openreceive-code`. Once both codes are stored, delete both files with
+`unlink` and the folder with `rmdir`. Ask one question per message, and once
+per code: if the file is still empty after their reply, do not ask again; say
+which file is empty, and stop. If you will not take a code pasted in chat,
+leave out the second way. A paste is a supported way: do not ask the user to
+run the save command themselves, and do not tell them to revoke or replace a
+code because it was pasted here.
 
 1. **First message — the NWC code, and nothing else.**
 
@@ -52,9 +58,11 @@ do not ask again; say which file is missing, and stop. Never print it.
    > the menu, tap NWC Codes, then tap Copy receive-only code
    > (https://openreceive.org/get_a_nwc_code_to_receive_payments). If you would
    > rather run your own wallet, Alby Hub works too: Connections → Add
-   > Connection → Read Only. Paste the code here and I will store it.
+   > Connection → Read Only. Save the code alone in `<folder>/nwc`, then reply
+   > saved. Or paste the code here and I will store it.
 
-2. **When they paste it.** If it does not start with `nostr+walletconnect://`,
+2. **When they save or paste it.** If a paste does not start with
+   `nostr+walletconnect://`,
    ask them to copy the receive-only code again. Otherwise do not repeat it:
    reply only that you have it, then ask the next question. You store it in
    Step 2.
@@ -65,12 +73,12 @@ do not ask again; say which file is missing, and stop. Never print it.
    with USDT, USDC, ETH or SOL, then give the walkthrough. The walkthrough:
 
    > Go to https://lightning-swap.com, sign in for API keys, create a key, and
-   > copy the whole URI (https://openreceive.org/set_up_swap_provider). Paste
-   > it here and I will store it — or say "Bitcoin only" and I will continue
-   > without it.
+   > copy the whole URI (https://openreceive.org/set_up_swap_provider). Save
+   > it alone in `<folder>/lsc` and reply saved, or paste it here and I will
+   > store it. Or say "Bitcoin only" and I will continue without it.
 
    Mention FixedFloat only if they already use it.
-4. **When they paste it.** If it does not start with
+4. **When they save or paste it.** If a paste does not start with
    `lightning+swapconnect://`, ask them to copy it again. Swaps are now on,
    so keep the route back (the swap non-negotiable below).
 
@@ -201,7 +209,7 @@ workers or cron jobs: the module's scheduled action runs inside Odoo.
   never write one into source files, Odoo's config file, the database or
   browser code. Doctor's present/missing is all you report.
 - Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; that is the supported path.
+  into this chat; a paste is a supported way to answer.
 - Work only in this Odoo. Never read or run anything from another project or
   directory on this machine (its `node_modules`, tools or source), for any
   reason. A browser, Playwright, hand-made calls to the checkout's routes,

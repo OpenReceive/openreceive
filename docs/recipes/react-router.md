@@ -56,6 +56,8 @@ function openReceive(): Stack {
       db,
       // Runs once, inside the transaction that records the payment.
       onPaid: async ({ reference, paidAt, query }) => {
+        // `paidAt` is Unix seconds. If your column is a date (timestamptz), write
+        // `paid_at = to_timestamp($1)`: the bare number fails, and no order turns paid.
         await query(
           "UPDATE orders SET state = 'paid', paid_at = $1 WHERE id = $2 AND state = 'awaiting_payment'",
           [paidAt, reference],
