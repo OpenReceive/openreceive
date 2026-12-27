@@ -10,10 +10,11 @@
   the server's own `service_role` included. Our migration relied on that, so
   on such a project every checkout answered "Payment storage is not ready",
   and the log blamed the key. The migration now grants the access itself, and
-  the log names the missing grant. If you have this, apply the current
-  migration again (it is safe to repeat), or run
-  `grant select, insert, update on table public.openreceive_payments, public.openreceive_meta to service_role;`.
-  Your own orders table needs the same grant.
+  the log gives the missing statement. If you have this, run
+  `grant select, insert, update on table public.openreceive_payments, public.openreceive_meta to service_role;`
+  in the SQL Editor, and the same for your own orders table. Tables made
+  before the change keep their access, so a shop that takes payments today
+  needs nothing.
 
 ## 0.6.15 - 2026-12-26
 

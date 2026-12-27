@@ -193,7 +193,8 @@ grant select, insert, update on table public.orders to service_role;
 ```
 
 Keep the `grant`: Supabase no longer gives a new table to `service_role` by
-itself.
+itself. If the server reads prices from another table through `supabaseAdmin`,
+grant `select` on that table too.
 
 It runs inside the transaction that records the payment, for the order's
 first settled payment only. If it raises, nothing is recorded, and the next

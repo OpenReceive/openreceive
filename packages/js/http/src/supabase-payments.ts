@@ -652,13 +652,19 @@ function diagnose(error: unknown): string {
   if (error.code === "PGRST202" || error.code === "PGRST205" || error.code === "42P01")
     return `OpenReceive's tables or functions are not in this database. ${MIGRATE}`;
   // Supabase stopped granting new tables to service_role in 2026, and the
-  // migration before 0.6.16 relied on it. The key is right; the grant is missing.
+  // migration before 0.6.16 relied on it. The key is right; the grant is
+  // missing. `supabase db push` skips a migration it already applied, so the
+  // fix is the statement itself, not the migration again.
   if (error.code === "42501" && /for table/.test(error.detail))
-    return `The server key may not use OpenReceive's tables in this database. Apply the current migration again. ${MIGRATE}`;
+    return (
+      "The server key may not use OpenReceive's tables in this database. Run this in the SQL " +
+      "Editor, or in a new migration: grant select, insert, update on table " +
+      "public.openreceive_payments, public.openreceive_meta to service_role;"
+    );
   if (error.code === "42501")
     return (
-      "The key reached Supabase but may not call OpenReceive's functions: use the secret key " +
-      "(sb_secret_…) or the service_role key, not the anon or publishable key."
+      `The key reached Supabase but may not call OpenReceive's functions (${error.detail}): use the ` +
+      "secret key (sb_secret_…) or the service_role key, not the anon or publishable key."
     );
   if (error.status === 401 || error.status === 403 || error.code?.startsWith("PGRST3"))
     return (

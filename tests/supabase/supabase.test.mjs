@@ -709,8 +709,9 @@ test("storage refuses to serve until the database is safe and fulfills", { skip 
   // to 0.6.15 relied on that. The log must name the grant, not blame the key.
   await refuses(
     "revoke all on openreceive_payments, openreceive_meta from service_role",
-    /server key may not use OpenReceive's tables.*Apply the current migration again/,
-    supabasePaymentsMigrationSql(),
+    /server key may not use OpenReceive's tables.*grant select, insert, update on table public\.openreceive_payments, public\.openreceive_meta to service_role;/,
+    // The statement the message gives, run as it stands.
+    "grant select, insert, update on table public.openreceive_payments, public.openreceive_meta to service_role;",
   );
   await refuses(
     "update openreceive_meta set value = '2' where key = 'schema_version'",

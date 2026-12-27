@@ -526,7 +526,7 @@
       "slug": "supabase-edge-functions-recipe",
       "title": "Supabase Edge Functions Recipe",
       "category": "recipe",
-      "bytes": 11475
+      "bytes": 11784
     },
     {
       "path": "/guides/sveltekit-recipe",
@@ -726,7 +726,7 @@
       "slug": "agent-directions-lovable",
       "title": "Agent Directions: Lovable",
       "category": "agent-directions",
-      "bytes": 29588
+      "bytes": 29693
     },
     {
       "path": "/guides/agent-directions-bolt",
@@ -736,7 +736,7 @@
       "slug": "agent-directions-bolt",
       "title": "Agent Directions: Bolt",
       "category": "agent-directions",
-      "bytes": 29282
+      "bytes": 29591
     },
     {
       "path": "/guides/agent-directions-vercel-functions",
@@ -1832,7 +1832,7 @@
       "kind": "agent-directions-payload",
       "stack": "lovable",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 29588,
+      "bytes": 29693,
       "copy_button": true,
       "self_contained": true
     },
@@ -1979,7 +1979,7 @@
       "kind": "agent-directions-payload",
       "stack": "bolt",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 29282,
+      "bytes": 29591,
       "copy_button": true,
       "self_contained": true
     },

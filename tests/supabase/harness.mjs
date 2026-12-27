@@ -75,6 +75,7 @@ $$;
  * Supabase's default since 2026: a table or function made in `public` is
  * granted to no API role, service_role included, until a migration grants it.
  * https://supabase.com/changelog/45329
+ * The same as pg_default_acl on a project made in December 2026.
  */
 const NO_AUTOMATIC_GRANTS = `
 alter default privileges for role postgres in schema public
