@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
@@ -109,6 +110,27 @@ test("every payload opens with the download block, then Step 0 in brief", () => 
       text.indexOf("**Step 0 in brief**") < text.indexOf("These directions describe OpenReceive"),
       `${stack}: prose before the brief`,
     );
+  }
+});
+
+// On 2026-12-27 a Supabase trial agent read lines 1-70 and listed the
+// environment in the command that read on; the rule was on line 76. An agent
+// that looks early needs both the rule and the safe way in the first lines.
+test("every payload that forbids printenv says so in the brief, with a check that prints no value", () => {
+  const forbidding = payloads.filter(({ text }) => /never run\s+`printenv`/.test(text));
+  assert.ok(forbidding.length >= 20, `only ${forbidding.length} payloads forbid printenv`);
+  for (const { stack, text } of forbidding) {
+    const rule = opening(text).brief.find((line) => /printenv/.test(line));
+    assert.ok(rule, `${stack}: the brief never mentions printenv`);
+    assert.match(rule, /^Never list the environment/, stack);
+    const line = text.split("\n").indexOf(`- ${rule}`) + 1;
+    assert.ok(line > 0 && line <= 25, `${stack}: the rule is on line ${line}`);
+    const command = rule.match(/`([^`]+)`/)?.[1];
+    assert.ok(command, `${stack}: the rule gives no command`);
+    const run = (env) => spawnSync("sh", ["-c", command], { env, encoding: "utf8" }).stdout;
+    assert.equal(run({ NAME: "a-secret-value" }), "set\n", stack);
+    assert.equal(run({ NAME: "" }), "", stack);
+    assert.equal(run({}), "", stack);
   }
 });
 

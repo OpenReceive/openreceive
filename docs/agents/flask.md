@@ -15,6 +15,7 @@ curl -fsSL https://openreceive.org/agent-directions/flask/full.md -o openreceive
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Offer the file first: the user adds each code to .env and replies saved. Or they paste it in this chat.
 - Write a pasted code into .env yourself, as Step 0 says. Never echo it or put it in a shell command.
+- Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
 These directions describe OpenReceive 0.6.16.
