@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ce456290ccff9ebd24b3ae11d8cb330e",
+    "content-hash": "92630a577ec212ea3512bb791a96a02f",
     "packages": [
         {
             "name": "bitwasp/bech32",
@@ -1334,16 +1334,16 @@
         },
         {
             "name": "phrity/websocket",
-            "version": "3.8.1",
+            "version": "3.8.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/sirn-se/websocket-php.git",
-                "reference": "674caab6f35bfc476a75ec0748adca3fd6a2282a"
+                "reference": "b222c6cdf1f747df1e223ca8a0730dfd8310d5e7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/sirn-se/websocket-php/zipball/674caab6f35bfc476a75ec0748adca3fd6a2282a",
-                "reference": "674caab6f35bfc476a75ec0748adca3fd6a2282a",
+                "url": "https://api.github.com/repos/sirn-se/websocket-php/zipball/b222c6cdf1f747df1e223ca8a0730dfd8310d5e7",
+                "reference": "b222c6cdf1f747df1e223ca8a0730dfd8310d5e7",
                 "shasum": ""
             },
             "require": {
@@ -1354,7 +1354,8 @@
                 "phrity/net-uri": "^2.1",
                 "psr/http-factory": "^1.0",
                 "psr/http-message": "^1.1 || ^2.0",
-                "psr/log": "^1.0 || ^2.0 || ^3.0"
+                "psr/log": "^1.0 || ^2.0 || ^3.0",
+                "symfony/polyfill-php82": "^1.0"
             },
             "require-dev": {
                 "phpstan/phpstan": "^2.0",
@@ -1394,9 +1395,9 @@
             ],
             "support": {
                 "issues": "https://github.com/sirn-se/websocket-php/issues",
-                "source": "https://github.com/sirn-se/websocket-php/tree/3.8.1"
+                "source": "https://github.com/sirn-se/websocket-php/tree/3.8.3"
             },
-            "time": "2026-08-15T14:09:44+00:00"
+            "time": "2026-12-26T14:19:23+00:00"
         },
         {
             "name": "psr/http-client",
