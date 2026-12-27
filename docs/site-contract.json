@@ -155,7 +155,7 @@
       "slug": "supabase",
       "title": "Bitcoin Checkout with Supabase",
       "category": "guide",
-      "bytes": 17866
+      "bytes": 18442
     },
     {
       "path": "/guides/supabase-migration",
@@ -165,7 +165,7 @@
       "slug": "supabase-migration",
       "title": "Supabase Migration",
       "category": "reference",
-      "bytes": 11384
+      "bytes": 11568
     },
     {
       "path": "/guides/serverless",
@@ -516,7 +516,7 @@
       "slug": "tanstack-start-recipe",
       "title": "TanStack Start Recipe",
       "category": "recipe",
-      "bytes": 12442
+      "bytes": 12589
     },
     {
       "path": "/guides/supabase-edge-functions-recipe",
@@ -726,7 +726,7 @@
       "slug": "agent-directions-lovable",
       "title": "Agent Directions: Lovable",
       "category": "agent-directions",
-      "bytes": 29043
+      "bytes": 29588
     },
     {
       "path": "/guides/agent-directions-bolt",
@@ -736,7 +736,7 @@
       "slug": "agent-directions-bolt",
       "title": "Agent Directions: Bolt",
       "category": "agent-directions",
-      "bytes": 29049
+      "bytes": 29282
     },
     {
       "path": "/guides/agent-directions-vercel-functions",
@@ -796,7 +796,7 @@
       "slug": "agent-directions-tanstack-start",
       "title": "Agent Directions: TanStack Start",
       "category": "agent-directions",
-      "bytes": 44023
+      "bytes": 44170
     },
     {
       "path": "/guides/agent-directions-mobile",
@@ -1832,7 +1832,7 @@
       "kind": "agent-directions-payload",
       "stack": "lovable",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 29043,
+      "bytes": 29588,
       "copy_button": true,
       "self_contained": true
     },
@@ -1937,7 +1937,7 @@
       "kind": "agent-directions-payload",
       "stack": "tanstack-start",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 44023,
+      "bytes": 44170,
       "copy_button": true,
       "self_contained": true
     },
@@ -1979,7 +1979,7 @@
       "kind": "agent-directions-payload",
       "stack": "bolt",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 29049,
+      "bytes": 29282,
       "copy_button": true,
       "self_contained": true
     },

@@ -75,6 +75,9 @@ begin
      and status = 'pending';
 end
 $$;
+
+-- It runs as the server key, which needs access to your own table too.
+grant select, insert, update on table public.orders to service_role;
 \`\`\`
 
 It runs inside the settlement transaction, for the first settled attempt for

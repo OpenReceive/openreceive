@@ -187,7 +187,13 @@ begin
      and status = 'awaiting_payment';
 end
 $$;
+
+-- It runs as the server key, which needs access to this app's own table too.
+grant select, insert, update on table public.orders to service_role;
 ```
+
+Keep the `grant`: Supabase no longer gives a new table to `service_role` by
+itself.
 
 It runs inside the transaction that records the payment, for the order's
 first settled payment only. If it raises, nothing is recorded, and the next

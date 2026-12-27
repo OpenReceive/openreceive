@@ -147,6 +147,8 @@ npm install @openreceive/http @openreceive/react
       where id = p_reference::uuid and status = 'awaiting_payment'; -- your unpaid status
    end
    $$;
+   -- It runs as the server key, which needs access to your own table too.
+   grant select, insert, update on table public.orders to service_role;
    ```
 
 3. Write the route's server module:

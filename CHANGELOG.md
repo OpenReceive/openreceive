@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Supabase over HTTPS: checkouts work with Supabase's new defaults.**
+  On new projects since 30 May 2026, and on all projects since 30 October 2026,
+  Supabase [stopped giving its API roles access to new tables](https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically),
+  the server's own `service_role` included. Our migration relied on that, so
+  on such a project every checkout answered "Payment storage is not ready",
+  and the log blamed the key. The migration now grants the access itself, and
+  the log names the missing grant. If you have this, apply the current
+  migration again (it is safe to repeat), or run
+  `grant select, insert, update on table public.openreceive_payments, public.openreceive_meta to service_role;`.
+  Your own orders table needs the same grant.
+
 ## 0.6.15 - 2026-12-26
 
 ### Fixed

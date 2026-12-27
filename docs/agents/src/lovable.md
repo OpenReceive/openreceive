@@ -169,7 +169,13 @@ begin
      and status = 'awaiting_payment';  -- this app's own unpaid status
 end
 $$;
+
+-- It runs as the server key, which needs access to this app's own table too.
+grant select, insert, update on table public.orders to service_role;
 ```
+
+Keep the `grant`: Supabase no longer gives a new table to `service_role` by
+itself.
 
 It runs inside the transaction that records the payment, for the order's
 first settled payment only. If it raises, nothing is recorded, and the next
@@ -186,7 +192,9 @@ exactly as the recipe's "On Supabase (Lovable)" section shows:
 - No `onPaid` and no `db`: `openreceive_on_paid` is the fulfillment.
 - `findOrder` reads the order with `supabaseAdmin`; `authorize` compares the
   request's `buyer` cookie with the order's `buyer_token`.
-- Build the stack inside each request and close it in `finally`.
+- Build the stack inside each request and close it in `finally`. Never keep it
+  in a module variable: a Worker cannot use a connection an earlier request
+  opened, so the first request works and every invoice after it times out.
 - Import the server module only inside the route's handlers, so it never
   reaches the browser bundle.
 

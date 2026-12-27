@@ -651,6 +651,10 @@ function diagnose(error: unknown): string {
     return `Supabase could not be reached: ${error instanceof Error ? error.message : String(error)}`;
   if (error.code === "PGRST202" || error.code === "PGRST205" || error.code === "42P01")
     return `OpenReceive's tables or functions are not in this database. ${MIGRATE}`;
+  // Supabase stopped granting new tables to service_role in 2026, and the
+  // migration before 0.6.16 relied on it. The key is right; the grant is missing.
+  if (error.code === "42501" && /for table/.test(error.detail))
+    return `The server key may not use OpenReceive's tables in this database. Apply the current migration again. ${MIGRATE}`;
   if (error.code === "42501")
     return (
       "The key reached Supabase but may not call OpenReceive's functions: use the secret key " +
