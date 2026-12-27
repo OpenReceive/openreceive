@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (Symfony)
 
 ```sh
-# READ THIS FIRST: this file is 50 KB and a summary drops required steps. Save it whole, then read it:
+# READ THIS FIRST: this file is 51 KB and a summary drops required steps. Save it whole, then read it:
 curl -fsSL https://openreceive.org/agent-directions/symfony/full.md -o openreceive-directions.md
 # A web fetch gives a summary and a shell cuts long output: read openreceive-directions.md in parts; delete it at the end.
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -15,6 +15,7 @@ curl -fsSL https://openreceive.org/agent-directions/symfony/full.md -o openrecei
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Offer the file first: the user adds each code to .env.local and replies saved. Or they paste it in this chat.
 - Write a pasted code into .env.local yourself, as Step 0 says. Never echo it or put it in a shell command.
+- Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
 These directions describe OpenReceive 0.6.16.

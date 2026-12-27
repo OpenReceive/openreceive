@@ -16,6 +16,7 @@ curl -fsSL https://openreceive.org/agent-directions/btcpay/full.md -o openreceiv
 - Save it via Store → OpenReceive or the Greenfield API, never BTCPay's Lightning node screen. Never echo it.
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Never tick the spend-capable override to make a save succeed.
+- Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`
 
 These directions describe OpenReceive 0.6.16.
 
