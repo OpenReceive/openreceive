@@ -20,6 +20,12 @@
   out the `symfony/polyfill-php82` it now asks for: they need PHP 8.2 anyway,
   and prefixing that package breaks PHP's own `Random` classes.
 
+### Changed
+
+- **Agent directions: the rule against listing the environment is in the first
+  lines**, with a safe way to check that one name is set. An agent that read
+  only the first part missed it.
+
 ## 0.6.16 - 2026-12-27
 
 ### Fixed
