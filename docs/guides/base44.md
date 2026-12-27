@@ -10,7 +10,8 @@ What we tested, and what we didn't:
 
 - **Tested.** On 2026-12-27 a shop that Base44's own AI built on the Free plan
   took a real Lightning payment on its public `base44.app` address. The order
-  turned to paid by itself, in the same second.
+  turned to paid by itself, in the same second. The prompt below then built a
+  second shop, from nothing to a real invoice, with no corrections.
 - **Not tested.** Swaps on Base44, custom domains, and Base44's default kind
   of web app, a Vite single-page app with backend functions. This guide is for
   TanStack Start apps. If Base44 does something this guide does not describe,
@@ -26,8 +27,8 @@ What we tested, and what we didn't:
   It can create invoices and read payments, but it cannot spend.
 - Message credits. Base44's Free plan gives
   [5 a day, up to 25 a month](https://docs.base44.com/Account-and-billing/Credits).
-  Our shop and its checkout, built from nothing, used up one day's credits and
-  part of the next.
+  Our second shop and its checkout, built from nothing in two messages, used
+  4.7 of one day's 5.
 
 ## Add checkout to your Base44 app
 
@@ -52,6 +53,8 @@ Add Bitcoin Lightning checkout to this TanStack Start app with OpenReceive. Fetc
 ```
 <!-- platform-prompt:end -->
 
+   Base44 stops and asks before it installs `@openreceive/http` and
+   `@openreceive/react`. Click **Approve**.
 4. Base44 writes two or three SQL files. In Supabase, open **SQL Editor**,
    paste each file in order, and run it. One creates your orders, one is
    OpenReceive's own, and `openreceive_on_paid` marks an order paid.
@@ -75,7 +78,9 @@ If something fails:
   app kept one wallet connection for every request. A Cloudflare Worker cannot
   use a connection that another request opened. Tell Base44: "Build the
   OpenReceive stack inside each request, and close it in a finally block."
-- **The checkout has no styles.** Tell Base44 to serve
+- **The checkout's buttons look plain.** Base44's own stylesheet can take
+  priority over ours for buttons. They still work.
+- **The checkout has no styles at all.** Tell Base44 to serve
   `@openreceive/react`'s stylesheet as a static file and link it from the
   checkout page.
 
