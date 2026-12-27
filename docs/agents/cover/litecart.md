@@ -1,4 +1,4 @@
-# OpenReceive agent directions: LiteCart (0.6.15)
+# OpenReceive agent directions: LiteCart (0.6.16)
 
 These directions are 28 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

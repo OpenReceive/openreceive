@@ -16,7 +16,7 @@ If your fetch tool gave you a summary, fetch that URL again for the full text.
 - Never ask the user to run a command. Every step is a file, a package, a migration, a function or a secret.
 - Start Step 1 only once NWC_URI is saved, and LSC_URI_PRIMARY is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.15.
+These directions describe OpenReceive 0.6.16.
 
 Add OpenReceive to this Bolt app: a Vite React app on Bolt Cloud, with Bolt
 Database or a connected Supabase project as its database, and Supabase Edge
@@ -121,8 +121,8 @@ explicitly declined.
 
 ## Step 1 — the packages
 
-Add `@openreceive/react` at 0.6.15 or newer to the app's
-`package.json`. The function imports `npm:@openreceive/http@^0.6.15`
+Add `@openreceive/react` at 0.6.16 or newer to the app's
+`package.json`. The function imports `npm:@openreceive/http@^0.6.16`
 and `npm:@supabase/supabase-js@2` directly; add nothing else. (The recipe
 below writes `^0.4.27`, the oldest release with the `cors` option; both
 resolve to the newest 0.4.x.) No `pg`, no

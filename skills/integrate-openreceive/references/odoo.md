@@ -17,7 +17,7 @@ curl -fsSL https://openreceive.org/agent-directions/odoo/full.md -o openreceive-
 - Store each code yourself as Step 2 says. Never put a code in a shell command.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.15.
+These directions describe OpenReceive 0.6.16.
 
 Install and configure the OpenReceive payment provider in the Odoo you are
 working in. Preserve its website, customers, products, orders, invoices and
@@ -116,7 +116,7 @@ manager, so build an image that adds it:
    FROM odoo:<tag>
    USER root
    RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed typing_extensions h11 \
-    && pip3 install --no-cache-dir --break-system-packages openreceive==0.6.15
+    && pip3 install --no-cache-dir --break-system-packages openreceive==0.6.16
    USER odoo
    ```
 
@@ -127,9 +127,9 @@ manager, so build an image that adds it:
    (the folder that holds the Dockerfile). Change nothing else in the file.
 3. Run `docker compose up -d --build`.
 
-On a server, install `openreceive==0.6.15` with the pip of the Python
+On a server, install `openreceive==0.6.16` with the pip of the Python
 that runs Odoo (its virtualenv when it has one). On Odoo.sh, add
-`openreceive==0.6.15` to the repository's `requirements.txt`. If you
+`openreceive==0.6.16` to the repository's `requirements.txt`. If you
 cannot tell which Python runs Odoo, say so and stop.
 
 The module is the ZIP attached to this GitHub release, with its folder,
@@ -140,8 +140,8 @@ folder on the config file's `addons_path`. Never install the GitHub
 source-code ZIP or a ZIP from an older release.
 
 ```sh
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-odoo-0.6.15.zip
-unzip -oq openreceive-odoo-0.6.15.zip -d <that folder> && rm openreceive-odoo-0.6.15.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.16/openreceive-odoo-0.6.16.zip
+unzip -oq openreceive-odoo-0.6.16.zip -d <that folder> && rm openreceive-odoo-0.6.16.zip
 ```
 
 Then install it into the database and restart Odoo:
@@ -295,16 +295,16 @@ from a terminal:
 
 ```sh
 cd /path/to/your/addons
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-odoo-0.6.15.zip
-unzip -oq openreceive-odoo-0.6.15.zip && rm openreceive-odoo-0.6.15.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.16/openreceive-odoo-0.6.16.zip
+unzip -oq openreceive-odoo-0.6.16.zip && rm openreceive-odoo-0.6.16.zip
 odoo -d <database> -i payment_openreceive --stop-after-init
 ```
 
 How the Python package gets in depends on how Odoo runs:
 
 - **Odoo.sh**: commit the `payment_openreceive` folder to your repository and
-  add `openreceive==0.6.15` to the repository's `requirements.txt`.
-- **A source install with a virtualenv**: `pip install openreceive==0.6.15`
+  add `openreceive==0.6.16` to the repository's `requirements.txt`.
+- **A source install with a virtualenv**: `pip install openreceive==0.6.16`
   in Odoo's virtualenv.
 - **Odoo's Docker image** or **its Debian package**: see below.
 
@@ -324,7 +324,7 @@ manager. Build your own image on top of it: put this `Dockerfile` next to your
 FROM odoo:19.0
 USER root
 RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed typing_extensions h11 \
- && pip3 install --no-cache-dir --break-system-packages openreceive==0.6.15
+ && pip3 install --no-cache-dir --break-system-packages openreceive==0.6.16
 USER odoo
 ```
 

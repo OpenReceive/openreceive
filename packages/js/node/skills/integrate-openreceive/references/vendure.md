@@ -17,7 +17,7 @@ curl -fsSL https://openreceive.org/agent-directions/vendure/full.md -o openrecei
 - Write a pasted code into .env yourself, as Step 0 says. Never echo it or put it in a shell command.
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.15.
+These directions describe OpenReceive 0.6.16.
 
 Add OpenReceive to the Vendure shop you are working in: a Vendure server with
 its worker, and usually a storefront in its own project (Vendure's Next.js

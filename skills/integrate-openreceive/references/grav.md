@@ -17,7 +17,7 @@ curl -fsSL https://openreceive.org/agent-directions/grav/full.md -o openreceive-
 - Store each code yourself as Step 2 says. Never put a code in a shell command.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.15.
+These directions describe OpenReceive 0.6.16.
 
 Install and configure the OpenReceive plugin in the Grav site you are working
 in. Preserve its theme, pages, accounts and settings. The plugin is a ZIP that
@@ -135,7 +135,7 @@ file. Never install the GitHub source-code ZIP or a ZIP from an older release.
 In Docker, download and unpack it inside the container, as the web user:
 
 ```sh
-docker compose exec -T -u www-data grav sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-grav-0.6.15.zip && unzip -oq openreceive-grav-0.6.15.zip -d user/plugins && unlink openreceive-grav-0.6.15.zip && bin/grav clearcache'
+docker compose exec -T -u www-data grav sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.16/openreceive-grav-0.6.16.zip && unzip -oq openreceive-grav-0.6.16.zip -d user/plugins && unlink openreceive-grav-0.6.16.zip && bin/grav clearcache'
 ```
 
 On a server, run the same commands in the site's folder, as the site's user.
@@ -322,9 +322,9 @@ folder:
 
 ```sh
 cd /var/www/html
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-grav-0.6.15.zip
-unzip -oq openreceive-grav-0.6.15.zip -d user/plugins
-rm openreceive-grav-0.6.15.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.16/openreceive-grav-0.6.16.zip
+unzip -oq openreceive-grav-0.6.16.zip -d user/plugins
+rm openreceive-grav-0.6.16.zip
 chown -R www-data:www-data user/plugins/openreceive
 sudo -u www-data bin/grav clearcache
 ```
@@ -354,7 +354,7 @@ and run `docker compose up -d --build`. Run every command inside the
 container, in the site's folder, as its web user:
 
 ```sh
-docker compose exec -T -u www-data grav sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-grav-0.6.15.zip && unzip -oq openreceive-grav-0.6.15.zip -d user/plugins && rm openreceive-grav-0.6.15.zip && bin/grav clearcache'
+docker compose exec -T -u www-data grav sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.16/openreceive-grav-0.6.16.zip && unzip -oq openreceive-grav-0.6.16.zip -d user/plugins && rm openreceive-grav-0.6.16.zip && bin/grav clearcache'
 ```
 
 Keep the site's `user` folder in a volume, as for any Grav site: it holds the

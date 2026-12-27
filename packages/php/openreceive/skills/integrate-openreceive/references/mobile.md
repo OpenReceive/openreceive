@@ -17,7 +17,7 @@ curl -fsSL https://openreceive.org/agent-directions/mobile/full.md -o openreceiv
 - Each code goes in the server's env file: the user adds it, or pastes it here and you do. Never into the app.
 - The app never decides paid: it asks the server. A link back to the app is navigation only.
 
-These directions describe OpenReceive 0.6.15.
+These directions describe OpenReceive 0.6.16.
 
 Add Bitcoin checkout, with optional USDT, USDC, ETH and SOL, to a mobile app:
 React Native or Expo, Flutter, Swift or Kotlin. OpenReceive has no mobile SDK

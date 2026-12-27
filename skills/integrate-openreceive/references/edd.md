@@ -17,7 +17,7 @@ curl -fsSL https://openreceive.org/agent-directions/edd/full.md -o openreceive-d
 - Store each code yourself as Step 2 says. Never put a code in a shell command.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.15.
+These directions describe OpenReceive 0.6.16.
 
 Install and configure the OpenReceive payment gateway in the Easy Digital
 Downloads (EDD) store you are working in. Preserve its theme, checkout,
@@ -111,7 +111,7 @@ is saved or the user said "Bitcoin only". Never invent a placeholder code.
 Install this release from the WordPress.org plugin directory:
 
 ```sh
-wp plugin install openreceive --version=0.6.15 --activate
+wp plugin install openreceive --version=0.6.16 --activate
 ```
 
 If that fails because WordPress.org does not have this version yet, install
@@ -119,7 +119,7 @@ the ZIP attached to the same GitHub release. Never install the GitHub
 source-code ZIP or a ZIP from an older release:
 
 ```sh
-wp plugin install https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-wordpress-0.6.15.zip --activate
+wp plugin install https://github.com/OpenReceive/openreceive/releases/download/v0.6.16/openreceive-wordpress-0.6.16.zip --activate
 ```
 
 It needs Easy Digital Downloads active, and PHP 8.2+ with GMP and sodium in
@@ -272,7 +272,7 @@ activate it. With WP-CLI, run `wp plugin install openreceive --activate`.
 
 Each GitHub release also attaches the plugin as a ZIP, for a site that cannot
 reach WordPress.org:
-[openreceive-wordpress-0.6.15.zip](https://github.com/OpenReceive/openreceive/releases/download/v0.6.15/openreceive-wordpress-0.6.15.zip).
+[openreceive-wordpress-0.6.16.zip](https://github.com/OpenReceive/openreceive/releases/download/v0.6.16/openreceive-wordpress-0.6.16.zip).
 Install it through **Plugins → Add New → Upload Plugin**. The GitHub
 source-code ZIP is not an installable plugin.
 

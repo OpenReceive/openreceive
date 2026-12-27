@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.16 - 2026-12-27
 
 ### Fixed
 
@@ -15,6 +15,15 @@
   in the SQL Editor, and the same for your own orders table. Tables made
   before the change keep their access, so a shop that takes payments today
   needs nothing.
+
+### Changed
+
+- **Agent directions for Lovable, Bolt and TanStack Start** grant the server
+  key access to the app's own orders table, and say why a Cloudflare Worker
+  builds the payment stack in each request: a wallet connection kept from an
+  earlier request times out.
+- **Agent directions no longer tell an agent to stay silent about a wallet
+  code pasted into a chat.** Whether to replace it is the owner's choice.
 
 ## 0.6.15 - 2026-12-26
 

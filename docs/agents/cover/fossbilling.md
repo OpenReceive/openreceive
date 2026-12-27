@@ -1,4 +1,4 @@
-# OpenReceive agent directions: FOSSBilling (0.6.15)
+# OpenReceive agent directions: FOSSBilling (0.6.16)
 
 These directions are 27 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

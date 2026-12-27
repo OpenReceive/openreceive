@@ -1,3 +1,7 @@
+# 0.6.16
+
+- Keine Änderungen am Plugin selbst. Veröffentlicht zusammen mit allen Paketen der Version 0.6.16.
+
 # 0.6.15
 
 - Keine Änderungen am Plugin selbst. Veröffentlicht zusammen mit allen Paketen der Version 0.6.15.

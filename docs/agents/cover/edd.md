@@ -1,4 +1,4 @@
-# OpenReceive agent directions: WordPress + Easy Digital Downloads (0.6.15)
+# OpenReceive agent directions: WordPress + Easy Digital Downloads (0.6.16)
 
 These directions are 22 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Bolt (0.6.15)
+# OpenReceive agent directions: Bolt (0.6.16)
 
 These directions are 30 KB. Fetch the full file and follow it from Step 0:
 

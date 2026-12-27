@@ -17,7 +17,7 @@ curl -fsSL https://openreceive.org/agent-directions/next/full.md -o openreceive-
 - Write a pasted code into .env.local yourself, as Step 0 says. Never echo it or put it in a shell command.
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.15.
+These directions describe OpenReceive 0.6.16.
 
 Add OpenReceive to a Next.js App Router application — the app you are already
 working in. You do not need a copy of the OpenReceive source: the packages are
