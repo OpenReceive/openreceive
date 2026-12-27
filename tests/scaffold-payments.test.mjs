@@ -601,7 +601,7 @@ test("--supabase writes one Supabase migration and its guide, once", async () =>
     for (const required of [
       "enable row level security",
       "from public, anon, authenticated",
-      "to service_role",
+      "grant select, insert, update on table public.openreceive_payments, public.openreceive_meta to service_role;",
       "create or replace function public.openreceive_commit_attempt",
       "create or replace function public.openreceive_record_settlement",
       "perform public.openreceive_on_paid(",

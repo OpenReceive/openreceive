@@ -56,6 +56,8 @@ INSERT INTO openreceive_meta (key, value, rev) VALUES ('schema_version', '1', 0)
 alter table public.openreceive_payments enable row level security;
 alter table public.openreceive_meta enable row level security;
 revoke all on table public.openreceive_payments, public.openreceive_meta from public, anon, authenticated;
+-- Supabase no longer grants the server key access to new tables by itself.
+grant select, insert, update on table public.openreceive_payments, public.openreceive_meta to service_role;
 
 create or replace function public.openreceive_reference_snapshot(p_reference text)
 returns jsonb language sql stable set search_path = '' as $$

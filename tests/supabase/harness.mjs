@@ -58,6 +58,7 @@ const HOST_SQL = `
 create table shop_orders (id text primary key, state text not null default 'awaiting_payment');
 create table shop_fulfillments (reference text not null, payment_hash text not null, paid_at bigint not null);
 revoke all on table shop_orders, shop_fulfillments from anon, authenticated;
+grant select, insert, update on table shop_orders, shop_fulfillments to service_role;
 create or replace function public.openreceive_on_paid(p_reference text, p_payment_hash text, p_paid_at bigint)
 returns void language plpgsql as $$
 begin
@@ -70,6 +71,21 @@ end
 $$;
 `;
 
+/**
+ * Supabase's default since 2026: a table or function made in `public` is
+ * granted to no API role, service_role included, until a migration grants it.
+ * https://supabase.com/changelog/45329
+ * The same as pg_default_acl on a project made in December 2026.
+ */
+const NO_AUTOMATIC_GRANTS = `
+alter default privileges for role postgres in schema public
+  revoke select, insert, update, delete on tables from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public
+  revoke usage, select on sequences from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public
+  revoke execute on functions from anon, authenticated, service_role;
+`;
+
 /** Drop everything OpenReceive and the host made, then migrate from scratch. */
 export async function freshDatabase({ host = true } = {}) {
   const functions = await sql(
@@ -80,6 +96,7 @@ export async function freshDatabase({ host = true } = {}) {
     "drop table if exists openreceive_payments, openreceive_meta, shop_orders, shop_fulfillments;",
   ];
   await sql(drops.join("\n"));
+  await sql(NO_AUTOMATIC_GRANTS);
   await sql(supabasePaymentsMigrationSql());
   if (host) await sql(HOST_SQL);
   await reloadSchema();

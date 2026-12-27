@@ -64,7 +64,13 @@ begin
      and status = 'awaiting_payment';
 end
 $$;
+
+-- It runs as the server key, which needs access to your own table too.
+grant select, insert, update on table public.orders to service_role;
 ```
+
+Keep the `grant`: Supabase no longer gives a new table to `service_role` by
+itself.
 
 It runs for the order's first settled payment only, inside the transaction
 that records it, so a failure here records nothing and the next request
@@ -134,11 +140,12 @@ Deno.serve(async (request) => {
     auth: { persistSession: false },
   });
   const findOrder = async (id: string) => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("orders")
       .select("id, user_id, status, title, currency, total::text")
       .eq("id", id)
       .maybeSingle();
+    if (error) throw error; // a missing grant, say: never "no such order"
     return data;
   };
 

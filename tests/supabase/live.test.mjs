@@ -89,6 +89,7 @@ async function reloadSchema() {
       ...old.rows.map((row) => `drop function ${row.signature};`),
       `create function public.${marker}() returns int language sql as 'select 1';`,
       `revoke all on function public.${marker}() from public, anon, authenticated;`,
+      `grant execute on function public.${marker}() to service_role;`,
       "notify pgrst, 'reload schema';",
     ].join("\n"),
   );
@@ -125,6 +126,7 @@ before(async () => {
 create table live_orders (id text primary key, status text not null default 'pending', fulfilled integer not null default 0);
 alter table live_orders enable row level security;
 revoke all on table live_orders from anon, authenticated;
+grant select, insert, update on table live_orders to service_role;
 create or replace function public.openreceive_on_paid(p_reference text, p_payment_hash text, p_paid_at bigint)
 returns void language plpgsql as $$
 begin

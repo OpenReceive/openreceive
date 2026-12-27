@@ -282,7 +282,14 @@ begin
      and status = 'awaiting_payment';  -- your order's own unpaid status
 end
 $$;
+
+-- It runs as the server key, which needs access to your own table too.
+grant select, insert, update on table public.orders to service_role;
 ```
+
+Keep the `grant`. Since 2026 Supabase gives a new table to none of its API
+roles, `service_role` included, until a migration grants it
+([Supabase's notice](https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically)).
 
 It runs inside the transaction that records the payment, for the first
 settled attempt for a reference only. If it raises, nothing is recorded: the
@@ -317,7 +324,9 @@ const stack = createStack({
   anon key are refused.
 - On Cloudflare Workers, build the stack inside the request handler and
   close it when the response is done, as the
-  [TanStack Start recipe](../recipes/tanstack-start.md) shows.
+  [TanStack Start recipe](../recipes/tanstack-start.md) shows. A Worker cannot
+  use a connection that an earlier request opened: a stack kept in a module
+  variable answers the first request, and then every invoice times out.
 
 ### What the server checks
 
