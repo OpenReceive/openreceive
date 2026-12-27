@@ -20,6 +20,9 @@ create table public.orders (
 alter table public.products enable row level security;
 alter table public.orders enable row level security;
 
+grant select on public.products to anon, authenticated, service_role;
+grant select, insert, update, delete on public.orders to service_role;
+
 create policy "Anyone can read the catalog" on public.products for select using (true);
 
 insert into public.products (name, price, currency) values

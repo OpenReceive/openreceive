@@ -31,6 +31,10 @@ create table if not exists public.orders (
 alter table public.products enable row level security;
 alter table public.orders enable row level security;
 
+grant select on public.products to anon, authenticated, service_role;
+grant select, insert on public.orders to authenticated;
+grant select, insert, update, delete on public.orders to service_role;
+
 create policy "Anyone can view products"
   on public.products for select
   to anon, authenticated
