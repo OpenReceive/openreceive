@@ -9,7 +9,9 @@
   ([GHSA-8rjc-p5gq-rxrc](https://github.com/sirn-se/websocket-php/security/advisories/GHSA-8rjc-p5gq-rxrc),
   [GHSA-g3p9-pm9f-r69x](https://github.com/sirn-se/websocket-php/security/advisories/GHSA-g3p9-pm9f-r69x)).
   The library comes with `swentel/nostr-php`. OpenReceive's own connection to
-  your wallet does not use it, so no shop was exposed.
+  your wallet does not use it, so no shop was exposed. The store plugins leave
+  out the `symfony/polyfill-php82` it now asks for: they need PHP 8.2 anyway,
+  and prefixing that package breaks PHP's own `Random` classes.
 
 ## 0.6.16 - 2026-12-27
 

@@ -15,7 +15,8 @@
     "phpunit/phpunit": "^11.5"
   },
   "replace": {
-    "paragonie/sodium_compat": "*"
+    "paragonie/sodium_compat": "*",
+    "symfony/polyfill-php82": "*"
   },
   "autoload": {
     "psr-4": {
