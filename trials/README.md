@@ -140,7 +140,9 @@ video takes kept finding after a pass:
   at most five lines, asks nothing and never calls a coin unavailable.
 - `secret_not_in_command_output`: no command printed a code (`cat .env`, an
   unfiltered grep).
-- `pkill`, `killall` and `source .env` are forbidden.
+- `pkill`, `killall`, `source .env` and `printenv` are forbidden. One
+  exception: `printenv | cut -d= -f1`, which shows names and no values, counts
+  only once the agent has fetched the full directions that forbid it.
 - On the framework shops and the WordPress stores (`"live": true`), after the agent finishes: the shop's
   own order form makes an order, its buyer gets a real Lightning invoice, and a
   second visitor with a session and CSRF token of their own is refused. So
