@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **PHP: `phrity/websocket` 3.8.3** in our PHP packages and store plugins, for
+  two advisories
+  ([GHSA-8rjc-p5gq-rxrc](https://github.com/sirn-se/websocket-php/security/advisories/GHSA-8rjc-p5gq-rxrc),
+  [GHSA-g3p9-pm9f-r69x](https://github.com/sirn-se/websocket-php/security/advisories/GHSA-g3p9-pm9f-r69x)).
+  The library comes with `swentel/nostr-php`. OpenReceive's own connection to
+  your wallet does not use it, so no shop was exposed.
+
 ## 0.6.16 - 2026-12-27
 
 ### Fixed
