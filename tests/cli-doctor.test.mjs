@@ -288,6 +288,63 @@ test("doctor --db reports migrated tables and missing ones", async () => {
   }
 });
 
+// The guide gives the app Supabase's certificate as SUPABASE_CA_CERT. Doctor
+// connected without it, so a Codex trial (2026-12-26) replaced Node's
+// certificates with it and doctor could no longer reach the wallet.
+test("doctor --db verifies Supabase with SUPABASE_CA_CERT, as the app does", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "openreceive-doctor-supabase-"));
+  const connect = async (url, env = {}) => {
+    globalThis.doctorPgOptions = undefined;
+    const run = await doctor({
+      argv: ["--offline", "--db", url],
+      env: { NWC_URI: VALID_NWC, ...env },
+      cwd: dir,
+    });
+    assert.match(run.out, /database: openreceive_payments and openreceive_meta present/);
+    assert.doesNotMatch(run.out, /CERTIFICATE|hunter2/);
+    return globalThis.doctorPgOptions;
+  };
+  try {
+    await mkdir(path.join(dir, "node_modules/pg"), { recursive: true });
+    await writeFile(path.join(dir, "node_modules/pg/package.json"), '{"main":"index.js"}');
+    await writeFile(
+      path.join(dir, "node_modules/pg/index.js"),
+      `exports.Client = class {
+        constructor(options) { globalThis.doctorPgOptions = options; }
+        async connect() {}
+        async query() { return { rows: [{ a: "yes", b: "yes" }] }; }
+        async end() {}
+      };`,
+    );
+    const ca = "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----\n";
+    const pooler =
+      "postgresql://postgres.ref:hunter2@aws-0-us-east-1.pooler.supabase.com:6543/postgres";
+
+    const verified = await connect(`${pooler}?sslmode=require&application_name=shop`, {
+      SUPABASE_CA_CERT: ca,
+    });
+    assert.deepEqual(verified.ssl, { ca });
+    // The URL's sslmode would win over the certificate.
+    assert.equal(verified.connectionString, `${pooler}?application_name=shop`);
+
+    // Without the certificate, and on another host, the URL is used as given.
+    const plain = await connect(`${pooler}?sslmode=require`);
+    assert.equal(plain.connectionString, `${pooler}?sslmode=require`);
+    assert.equal(plain.ssl, undefined);
+    const elsewhere = "postgres://shop:hunter2@db.example.com/shop?sslmode=require";
+    const other = await connect(elsewhere, { SUPABASE_CA_CERT: ca });
+    assert.equal(other.connectionString, elsewhere);
+    assert.equal(other.ssl, undefined);
+
+    // An app that keeps the certificate in .env gets the same check.
+    await writeFile(path.join(dir, ".env"), `SUPABASE_CA_CERT="${ca}"\n`);
+    assert.deepEqual((await connect(pooler)).ssl, { ca });
+  } finally {
+    delete globalThis.doctorPgOptions;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 // Video 12 (2026-11-06): on Node 22.12 node:sqlite sits behind a flag, so an
 // app there uses better-sqlite3, and doctor failed a check the app passed.
 // Doctor reads the file with the app's own better-sqlite3 instead. Node

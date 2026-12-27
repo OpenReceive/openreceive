@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`openreceive doctor --db` verifies Supabase with `SUPABASE_CA_CERT`**, from
+  the environment or an env file, the way the Supabase guide has your app do
+  it. It used to fail with `self-signed certificate in certificate chain` on a
+  URL with `sslmode=require`.
+
 ## 0.6.16 - 2026-12-27
 
 ### Fixed

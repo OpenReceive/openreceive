@@ -302,7 +302,12 @@ async function runDiagnostics(input: {
       "database: skipped — pass --db <sqlite file | postgres:// | mysql:// URL> to check the payment tables exist",
     );
   } else {
-    const database = await checkDatabaseMigrated({ ...flags, db: flags.db, cwd: input.cwd });
+    const database = await checkDatabaseMigrated({
+      ...flags,
+      db: flags.db,
+      cwd: input.cwd,
+      supabaseCa: env.SUPABASE_CA_CERT,
+    });
     failed = failed || !database.ok;
     lines.push(...database.lines);
   }
@@ -337,6 +342,7 @@ const DOCTOR_ENV_NAMES = new Set<string>([
   "NWC_URI",
   ...LSC_ENV_NAMES,
   "OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC",
+  "SUPABASE_CA_CERT",
 ]);
 
 /**
@@ -490,6 +496,7 @@ async function probeWallet(input: {
  */
 async function checkDatabaseMigrated(input: {
   readonly db: string;
+  readonly supabaseCa: string | undefined;
   readonly cwd: string;
   readonly tableName: string;
   readonly metaTableName: string;
@@ -515,8 +522,25 @@ async function checkDatabaseMigrated(input: {
   }
 }
 
+/**
+ * Supabase signs its database certificate with an authority Node does not
+ * know, so the Supabase guide has the app pass SUPABASE_CA_CERT to `pg`.
+ * Doctor connects the same way. The URL's sslmode would win over `ssl`.
+ */
+function postgresConnection(
+  db: string,
+  supabaseCa: string | undefined,
+): { readonly connectionString: string; readonly ssl?: { readonly ca: string } } {
+  if (!supabaseCa || !URL.canParse(db)) return { connectionString: db };
+  const url = new URL(db);
+  if (!/\.supabase\.(?:co|com)$/i.test(url.hostname)) return { connectionString: db };
+  url.searchParams.delete("sslmode");
+  return { connectionString: url.toString(), ssl: { ca: supabaseCa } };
+}
+
 async function listPresentTables(input: {
   readonly db: string;
+  readonly supabaseCa: string | undefined;
   readonly cwd: string;
   readonly tableName: string;
   readonly metaTableName: string;
@@ -533,7 +557,7 @@ async function listPresentTables(input: {
       };
     }>("pg", input.cwd);
     const client = new pg.Client({
-      connectionString: input.db,
+      ...postgresConnection(input.db, input.supabaseCa),
       connectionTimeoutMillis: HTTP_PROBE_TIMEOUT_MS,
     });
     await client.connect();
