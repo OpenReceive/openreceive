@@ -61,7 +61,6 @@ const BUDGET_BYTES = 52_000;
 // stays under 120 characters, short enough to be quoted rather than
 // paraphrased; tests/agent-directions.test.mjs holds that line. The full Step 0
 // in each source still governs: change it there first, then here.
-const NO_ROTATION = "Do not suggest rotating or revoking a code because it was pasted here.";
 const ASK_NWC_FIRST =
   "Before installing or editing anything, ask the user for a receive-only NWC code. One question per message.";
 const ASK_LSC_NEXT =
@@ -72,7 +71,6 @@ const WOOCOMMERCE_BRIEF = [
   ASK_LSC_NEXT,
   "Offer the private file first (Step 0), then a paste in this chat. The user runs no command and opens no admin page.",
   "Store each code yourself as Step 2 says. Never put a code in a shell command.",
-  NO_ROTATION,
   'Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
 ];
 
@@ -83,7 +81,6 @@ const BILLING_PANEL_BRIEF = [
   ASK_LSC_NEXT,
   "Offer the private file first (Step 0), then a paste in this chat. The user runs no command and opens no admin page.",
   "Store each code yourself as Step 2 says. Never put a code in a shell command.",
-  NO_ROTATION,
   'Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
 ];
 
@@ -94,7 +91,6 @@ const NOPCOMMERCE_BRIEF = [
   "Next ask about the LSC code. If the user wants stablecoins, USDT, USDC, ETH or SOL, do not ask yes/no first.",
   "The merchant pastes each code on the plugin's Configure page in the admin, not in this chat.",
   "Never write a code into appsettings.json, the database, nopCommerce's settings or any file.",
-  NO_ROTATION,
   'Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
 ];
 
@@ -106,7 +102,6 @@ const MOBILE_BRIEF = [
   ASK_LSC_NEXT,
   "Each code goes in the server's env file: the user adds it, or pastes it here and you do. Never into the app.",
   "The app never decides paid: it asks the server. A link back to the app is navigation only.",
-  NO_ROTATION,
 ];
 
 /** The library stacks: both codes go into the app's env file, by the user or by the agent. */
@@ -115,7 +110,6 @@ const libraryBrief = (envFile) => [
   ASK_LSC_NEXT,
   `Offer the file first: the user adds each code to ${envFile} and replies saved. Or they paste it in this chat.`,
   `Write a pasted code into ${envFile} yourself, as Step 0 says. Never echo it or put it in a shell command.`,
-  NO_ROTATION,
   'Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
 ];
 
@@ -126,7 +120,6 @@ const LOVABLE_BRIEF = [
   ASK_LSC_NEXT,
   "Ask for NWC_URI and LSC_URI_PRIMARY with Lovable's secret input. Never put a code in .env, code or a VITE_ name.",
   "You have no terminal: never ask the user to run a command. Every step is a file, a package, a migration or a secret.",
-  NO_ROTATION,
   'Start Step 1 only once NWC_URI is saved, and LSC_URI_PRIMARY is saved or the user said "Bitcoin only".',
 ];
 
@@ -137,7 +130,6 @@ const BOLT_BRIEF = [
   ASK_LSC_NEXT,
   "The user adds NWC_URI and LSC_URI_PRIMARY in Bolt's Secrets tab. Never put a code in .env, code or a VITE_ name.",
   "Never ask the user to run a command. Every step is a file, a package, a migration, a function or a secret.",
-  NO_ROTATION,
   'Start Step 1 only once NWC_URI is saved, and LSC_URI_PRIMARY is saved or the user said "Bitcoin only".',
 ];
 
@@ -148,7 +140,6 @@ const VERCEL_FUNCTIONS_BRIEF = [
   ASK_LSC_NEXT,
   "The user adds NWC_URI and LSC_URI_PRIMARY in Vercel's Environment Variables. Never in .env, vercel.json or code.",
   "Never run vercel env pull or vercel env ls, and never print the environment.",
-  NO_ROTATION,
   'Start Step 1 only once NWC_URI is saved, and LSC_URI_PRIMARY is saved or the user said "Bitcoin only".',
 ];
 
@@ -160,7 +151,6 @@ const BTCPAY_BRIEF = [
   "Save it via Store → OpenReceive or the Greenfield API, never BTCPay's Lightning node screen. Never echo it.",
   ASK_LSC_NEXT,
   "Never tick the spend-capable override to make a save succeed.",
-  NO_ROTATION,
 ];
 
 const STACKS = [

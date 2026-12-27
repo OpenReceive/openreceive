@@ -15,7 +15,6 @@ curl -fsSL https://openreceive.org/agent-directions/woocommerce/full.md -o openr
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Offer the private file first (Step 0), then a paste in this chat. The user runs no command and opens no admin page.
 - Store each code yourself as Step 2 says. Never put a code in a shell command.
-- Do not suggest rotating or revoking a code because it was pasted here.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
 These directions describe OpenReceive 0.6.15.
@@ -71,8 +70,7 @@ Only this account can read that folder. On "saved", check the file with
 per code: if the file is still empty after their reply, do not ask again; say
 which file is empty, and stop. If you will not take a code pasted in chat,
 leave out the second way. A paste is a supported way: do not ask the user to
-run the save command themselves, and do not tell them to revoke or replace a
-code because it was pasted here.
+run the save command themselves.
 
 1. **First message — the NWC code, and nothing else.**
 
@@ -210,8 +208,7 @@ question.
 - Never print, log or commit a code, never put one in a shell argument, and
   never write one into source files, wp-config.php or browser code. Doctor's
   set/unset is all you report.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - Work only in this store. Never read or run anything from another project or
   directory on this machine (its `node_modules`, tools or source), for any
   reason. A browser, Playwright, hand-made calls to the checkout's REST routes
@@ -265,6 +262,11 @@ Activate WooCommerce first. Then install OpenReceive from the
 in **Plugins → Add New**, search for **OpenReceive**, then install and
 activate it. With WP-CLI, run `wp plugin install openreceive --activate`.
 WordPress offers each new release as an ordinary plugin update.
+
+To see the checkout before you install anything, open our
+[live demo store](https://woo-demo.openreceive.org). It runs the plugin from
+WordPress.org unmodified. Items start at 10 cents over Lightning, and at $5 in
+USDT or USDC. Payments there are real, and nothing ships.
 
 Requirements: WordPress 6.6+, WooCommerce 9+, 64-bit PHP 8.2+ with GMP and sodium,
 and MySQL 8 or MariaDB 10.5+. When you activate the plugin, it creates tables for

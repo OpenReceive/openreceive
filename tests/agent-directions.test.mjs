@@ -102,8 +102,8 @@ test("every payload opens with the download block, then Step 0 in brief", () => 
       `${stack}: brief never asks for LSC`,
     );
     assert.ok(
-      brief.includes("Do not suggest rotating or revoking a code because it was pasted here."),
-      `${stack}: brief allows a rotation suggestion`,
+      !brief.some((rule) => /rotat|revok/i.test(rule)),
+      `${stack}: brief argues against replacing a code`,
     );
     assert.ok(
       text.indexOf("**Step 0 in brief**") < text.indexOf("These directions describe OpenReceive"),
@@ -163,7 +163,7 @@ test("every payload's Non-negotiables call the chat paste a supported way to ans
     if (SECRETS_TAB_ONLY.has(stack)) {
       assert.match(
         text,
-        /^- Do not suggest rotating, revoking or replacing a code because it was pasted\n {2}into this chat; ask the user to save it as a secret instead\.$/m,
+        /^- If a code is pasted into this chat, ask the user to save it as a secret\n {2}instead\.$/m,
         stack,
       );
       continue;
@@ -171,14 +171,22 @@ test("every payload's Non-negotiables call the chat paste a supported way to ans
     if (ADMIN_PAGE_ONLY.has(stack)) {
       assert.match(
         text,
-        /^- Do not suggest rotating, revoking or replacing a code because it was pasted\n {2}into this chat; ask the merchant to paste it on the Configure page instead\.$/m,
+        /^- If a code is pasted into this chat, ask the merchant to paste it on the\n {2}Configure page instead\.$/m,
         stack,
       );
       continue;
     }
-    assert.match(
+    assert.match(text, /^- A code pasted into this chat is a supported way to answer\.$/m, stack);
+  }
+});
+
+// Whether to replace a code that was shown somewhere is the owner's call, not
+// ours, so no payload argues against it.
+test("no payload tells the agent to keep quiet about replacing a code", () => {
+  for (const { stack, text } of payloads) {
+    assert.doesNotMatch(
       text,
-      /^- Do not suggest rotating, revoking or replacing a code because it was pasted\n {2}into this chat; a paste is a supported way to answer\.$/m,
+      /do\s+not\s+(?:suggest|tell\s+them\s+to)\s+(?:rotat|revok|replac)/i,
       stack,
     );
   }
@@ -233,10 +241,7 @@ test("the WooCommerce payload names the pinned install, configure and test-invoi
   assert.match(step, /this message IS the walkthrough/);
   assert.match(text, /Do not report setup as complete until the NWC code is saved/);
   // The chat paste is the supported path; storing goes through a file, not argv.
-  assert.match(
-    step,
-    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
-  );
+  assert.match(step, /A paste is a supported way/);
   assert.match(text, /file-editing tool, not a shell command/);
 });
 
@@ -593,10 +598,7 @@ test("the Paymenter payload pins the release ZIP, runs artisan as the web user a
   assert.match(text, /docker compose exec -T -u nginx paymenter php artisan/);
   assert.match(text, /Run `php artisan` as the web server's user, never as root\./);
   assert.match(step, /this message IS the walkthrough/);
-  assert.match(
-    step,
-    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
-  );
+  assert.match(step, /A paste is a supported way/);
   assert.match(stepThree, /php artisan openreceive:test-invoice --new/);
   assert.match(stepThree, /You cannot pay the invoice/);
   assert.match(stepThree, /Setup ends here\./);
@@ -863,10 +865,7 @@ test("the FOSSBilling payload pins the release ZIP, adds GMP, activates the modu
   assert.match(text, /docker compose exec -T -u www-data fossbilling php console\.php/);
   assert.match(text, /Run `php` as the web server's user, never as root\./);
   assert.match(step, /this message IS the walkthrough/);
-  assert.match(
-    step,
-    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
-  );
+  assert.match(step, /A paste is a supported way/);
   assert.match(stepThree, /php console\.php openreceive:test-invoice --new/);
   assert.match(stepThree, /signed in\s+to FOSSBilling's admin area/);
   assert.match(stepThree, /You cannot pay the invoice/);
@@ -892,10 +891,7 @@ test("the Medusa payload installs the plugin, offers it in the regions, proves t
   assert.match(step, /with your file-editing\s+tool/);
   assert.match(step, /Never write it with a shell command/);
   assert.match(step, /this message IS the walkthrough/);
-  assert.match(
-    step,
-    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
-  );
+  assert.match(step, /A paste is a supported way/);
   assert.match(text, /npm install @openreceive\/medusa/);
   assert.match(text, /@openreceive\/medusa\/providers\/openreceive/);
   assert.match(text, /npx medusa db:migrate/);
@@ -933,10 +929,7 @@ test("the Vendure payload installs the plugin, creates the method, proves the ro
   assert.match(step, /with your file-editing\s+tool/);
   assert.match(step, /Never write it with a shell command/);
   assert.match(step, /this message IS the walkthrough/);
-  assert.match(
-    step,
-    /do\s+not\s+tell\s+them\s+to\s+revoke\s+or\s+replace\s+a\s+code\s+because\s+it\s+was\s+pasted\s+here/,
-  );
+  assert.match(step, /A paste is a supported way/);
   assert.match(text, /npm install @openreceive\/vendure/);
   assert.match(text, /import \{ OpenReceivePlugin \} from "@openreceive\/vendure\/plugin"/);
   assert.match(text, /node node_modules\/@openreceive\/vendure\/dist\/enable-openreceive\.js/);

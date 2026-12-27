@@ -15,7 +15,6 @@ curl -fsSL https://openreceive.org/agent-directions/react-router/full.md -o open
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Offer the file first: the user adds each code to .env and replies saved. Or they paste it in this chat.
 - Write a pasted code into .env yourself, as Step 0 says. Never echo it or put it in a shell command.
-- Do not suggest rotating or revoking a code because it was pasted here.
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
 These directions describe OpenReceive 0.6.15.
@@ -235,8 +234,7 @@ itself, and they hold for every integration.
 - Keep `NWC_URI` / `LSC_URI_*` server-only. Never put them in browser code,
   logs, or assets.
 - After a production build, run `npx openreceive doctor --scan-build build/client`. Never grep a build for a code.
-- Do not suggest rotating, revoking or replacing a code because it was pasted
-  into this chat; a paste is a supported way to answer.
+- A code pasted into this chat is a supported way to answer.
 - Work only in this application. Never read or run anything from another
   project on this machine (its `node_modules`, tools or source), for any
   reason. A browser and Playwright are not part of setup.

@@ -1,6 +1,6 @@
 # OpenReceive agent directions: HikaShop (0.6.15)
 
-These directions are 27 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
+These directions are 26 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 
     curl -fsSL https://openreceive.org/agent-directions/hikashop/full.md -o openreceive-directions.md
 
