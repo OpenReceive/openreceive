@@ -31,7 +31,10 @@ What we tested, and what we didn't:
 
 ## Add checkout to your Base44 app
 
-1. In your app, open **Dashboard** → **Secrets** → **Add Secret**. Add:
+1. **New shop?** First tell Base44 what to build, and ask for a TanStack Start
+   app. If it offers to connect **Base44 Payments**, its own card processor,
+   click **Reject**: Bitcoin checkout does not need it.
+2. In your app, open **Dashboard** → **Secrets** → **Add Secret**. Add:
 
    | Secret | Value |
    | --- | --- |
@@ -41,8 +44,7 @@ What we tested, and what we didn't:
 
    Secrets reach your app's server code and never the browser. Do not paste a
    code or a key into the chat.
-2. Send Base44 this prompt. For a new shop, first say what to build, and ask
-   for a TanStack Start app:
+3. Send Base44 this prompt:
 
 <!-- platform-prompt:begin -->
 ```text
@@ -50,10 +52,10 @@ Add Bitcoin Lightning checkout to this TanStack Start app with OpenReceive. Fetc
 ```
 <!-- platform-prompt:end -->
 
-3. Base44 writes two or three SQL files. In Supabase, open **SQL Editor**,
+4. Base44 writes two or three SQL files. In Supabase, open **SQL Editor**,
    paste each file in order, and run it. One creates your orders, one is
    OpenReceive's own, and `openreceive_on_paid` marks an order paid.
-4. Click **Publish**. The free `base44.app` address is enough.
+5. Click **Publish**. The free `base44.app` address is enough.
 
 ## Check it
 

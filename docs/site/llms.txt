@@ -97,6 +97,8 @@ The index is [/guides.md](https://openreceive.org/guides.md).
 - [Bitcoin Checkout on Replit](https://openreceive.org/guides/replit.md)
 - [Bitcoin Checkout on Lovable](https://openreceive.org/guides/lovable.md)
 - [Bitcoin Checkout on Bolt](https://openreceive.org/guides/bolt.md)
+- [Bitcoin Checkout on Base44](https://openreceive.org/guides/base44.md)
+- [Bitcoin Checkout on Emergent](https://openreceive.org/guides/emergent.md)
 - [Bitcoin Checkout with Supabase](https://openreceive.org/guides/supabase.md)
 - [Supabase Migration](https://openreceive.org/guides/supabase-migration.md)
 - [Bitcoin Checkout on Serverless Hosts](https://openreceive.org/guides/serverless.md)
