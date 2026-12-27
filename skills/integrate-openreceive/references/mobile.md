@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (mobile apps)
 
 ```sh
-# READ THIS FIRST: this file is 26 KB and a summary drops required steps. Save it whole, then read it:
+# READ THIS FIRST: this file is 27 KB and a summary drops required steps. Save it whole, then read it:
 curl -fsSL https://openreceive.org/agent-directions/mobile/full.md -o openreceive-directions.md
 # A web fetch gives a summary and a shell cuts long output: read openreceive-directions.md in parts; delete it at the end.
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -15,6 +15,7 @@ curl -fsSL https://openreceive.org/agent-directions/mobile/full.md -o openreceiv
 - Before installing or editing anything, ask the user for a receive-only NWC code. One question per message.
 - Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.
 - Each code goes in the server's env file: the user adds it, or pastes it here and you do. Never into the app.
+- Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`
 - The app never decides paid: it asks the server. A link back to the app is navigation only.
 
 These directions describe OpenReceive 0.6.16.

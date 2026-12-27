@@ -66,6 +66,13 @@ const ASK_NWC_FIRST =
 const ASK_LSC_NEXT =
   "Next ask for the LSC code. If the user wants stablecoins, USDT, USDC, ETH, SOL or crypto, do not ask yes/no first.";
 
+// A Supabase trial agent (2026-12-27) read the first 70 lines, then listed the
+// environment in the same command that read on: the rule sat on line 76. So it
+// rides at the top too, with the safe way to answer the question that made the
+// agent look: does the host set DATABASE_URL?
+const NEVER_LIST_ENVIRONMENT =
+  'Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`';
+
 const WOOCOMMERCE_BRIEF = [
   ASK_NWC_FIRST,
   ASK_LSC_NEXT,
@@ -101,6 +108,7 @@ const MOBILE_BRIEF = [
   ASK_NWC_FIRST,
   ASK_LSC_NEXT,
   "Each code goes in the server's env file: the user adds it, or pastes it here and you do. Never into the app.",
+  NEVER_LIST_ENVIRONMENT,
   "The app never decides paid: it asks the server. A link back to the app is navigation only.",
 ];
 
@@ -110,6 +118,7 @@ const libraryBrief = (envFile) => [
   ASK_LSC_NEXT,
   `Offer the file first: the user adds each code to ${envFile} and replies saved. Or they paste it in this chat.`,
   `Write a pasted code into ${envFile} yourself, as Step 0 says. Never echo it or put it in a shell command.`,
+  NEVER_LIST_ENVIRONMENT,
   'Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".',
 ];
 
@@ -151,6 +160,7 @@ const BTCPAY_BRIEF = [
   "Save it via Store → OpenReceive or the Greenfield API, never BTCPay's Lightning node screen. Never echo it.",
   ASK_LSC_NEXT,
   "Never tick the spend-capable override to make a save succeed.",
+  NEVER_LIST_ENVIRONMENT,
 ];
 
 const STACKS = [

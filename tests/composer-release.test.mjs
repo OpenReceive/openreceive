@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -238,4 +247,26 @@ test("Composer build refuses a standalone checkout from another version", (t) =>
       ),
     (error) => /is version 1\.2\.2, not 1\.2\.3/.test(String(error.stderr)),
   );
+});
+
+// phrity/websocket 3.8.3 (2026-12-26) requires symfony/polyfill-php82, whose
+// stubs declare the namespace Random for older PHP. Strauss prefixes every
+// namespace a bundled package declares, so it also rewrote PHP's own
+// Random\Randomizer in our wallet connection, and no new shop could save its
+// code. A plugin that requires PHP 8.2 never needs that polyfill: `replace`
+// keeps it out.
+test("no prefixed plugin bundles a polyfill that declares PHP's own namespaces", () => {
+  const packages = new URL("../packages/php/", import.meta.url);
+  const prefixed = readdirSync(packages).filter((name) => {
+    const manifest = new URL(`${name}/composer.json`, packages);
+    return existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).extra?.strauss;
+  });
+  assert.ok(prefixed.length >= 9, `only ${prefixed.length} prefixed plugins`);
+  for (const name of prefixed) {
+    const lock = JSON.parse(readFileSync(new URL(`${name}/composer.lock`, packages), "utf8"));
+    const polyfills = lock.packages
+      .map((entry) => entry.name)
+      .filter((entry) => /^symfony\/polyfill-php(8[2-9]|9\d)$/.test(entry));
+    assert.deepEqual(polyfills, [], `packages/php/${name}: add it to "replace" in composer.json`);
+  }
 });

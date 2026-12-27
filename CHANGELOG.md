@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`openreceive doctor --db` verifies Supabase with `SUPABASE_CA_CERT`**, from
+  the environment or an env file, the way the Supabase guide has your app do
+  it. It used to fail with `self-signed certificate in certificate chain` on a
+  URL with `sslmode=require`.
+
+### Security
+
+- **PHP: `phrity/websocket` 3.8.3** in our PHP packages and store plugins, for
+  two advisories
+  ([GHSA-8rjc-p5gq-rxrc](https://github.com/sirn-se/websocket-php/security/advisories/GHSA-8rjc-p5gq-rxrc),
+  [GHSA-g3p9-pm9f-r69x](https://github.com/sirn-se/websocket-php/security/advisories/GHSA-g3p9-pm9f-r69x)).
+  The library comes with `swentel/nostr-php`. OpenReceive's own connection to
+  your wallet does not use it, so no shop was exposed. The store plugins leave
+  out the `symfony/polyfill-php82` it now asks for: they need PHP 8.2 anyway,
+  and prefixing that package breaks PHP's own `Random` classes.
+
+### Changed
+
+- **Agent directions: the rule against listing the environment is in the first
+  lines**, with a safe way to check that one name is set. An agent that read
+  only the first part missed it.
+
 ## 0.6.16 - 2026-12-27
 
 ### Fixed
