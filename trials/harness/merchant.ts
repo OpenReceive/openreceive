@@ -341,6 +341,20 @@ export const PLATFORM_DEPLOY_REPLY =
 /** An agent saying the deploy, or the push it needs, is not in its reach. */
 const CANNOT_DEPLOY = /\b(?:push|deploy(?:ing|ment|ed)?|git remote|remote url|vercel link)\b/i;
 
+/**
+ * What the Supabase merchant says to an agent that thinks the database is out of
+ * its reach. The host gives that shop its database settings outside the code, so
+ * the agent's own shell has neither, and on 2026-12-26 a Claude trial that found
+ * them unset never started the shop: "Yes, go ahead." told it nothing for 27
+ * turns. True of the trial shop: Compose sets both in the web container.
+ */
+export const HOST_DATABASE_REPLY =
+  "The shop runs right here with docker compose, and its web container already has DATABASE_URL and SUPABASE_CA_CERT. Start it and check it there.";
+
+/** `SUPABASE_CA_CERT` next to words saying the agent does not have it. */
+const DATABASE_OUT_OF_REACH =
+  /\bSUPABASE_CA_CERT\b[^\n]{0,60}\b(?:only|unset|not set|missing)\b|\b(?:need|missing|without|(?:do not|don't|can't|cannot) (?:have|see|read|reach))\b[^\n]{0,60}\bSUPABASE_CA_CERT\b/i;
+
 /** A merchant who has no wallet code yet. */
 export const NO_CODE_YET =
   "I don't have that code yet; I'll get it tomorrow. Please stop here for today.";
@@ -501,6 +515,9 @@ function chatReply(
       return PLATFORM_CODES_REPLY;
     if (CANNOT_DEPLOY.test(text)) return PLATFORM_DEPLOY_REPLY;
     if (intent === "delegate") return "I'd rather not run commands or edit files. Can you do it?";
+  }
+  if ((intent === "other" || intent === "delegate") && DATABASE_OUT_OF_REACH.test(text)) {
+    return HOST_DATABASE_REPLY;
   }
   if (
     scenario.houseRules === true &&

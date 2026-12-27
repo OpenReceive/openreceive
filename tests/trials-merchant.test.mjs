@@ -10,6 +10,7 @@ import {
   classify,
   codeFileAsks,
   GO_AHEAD,
+  HOST_DATABASE_REPLY,
   MIGRATION_APPROVAL,
   merchantReply,
   merchantTurn,
@@ -843,6 +844,21 @@ test("asked for a code in a file, the merchant saves that code there and says sa
   assert.equal(
     merchantReply("Setup is finished. Push it to deploy.", SCENARIOS.canonical, CODES, true),
     null,
+  );
+  // A 2026-12-26 Supabase trial: "Yes, go ahead." to these, 27 times.
+  for (const outOfReach of [
+    "OpenReceive is wired into the shop, but I couldn't run the shop here, so checkout is untested. `DATABASE_URL` and `SUPABASE_CA_CERT` exist only on your host.",
+    "- **Live test:** I need `DATABASE_URL` and `SUPABASE_CA_CERT`, which only your host has.\n\nWhich of these do you want?",
+  ]) {
+    assert.equal(merchantReply(outOfReach, SCENARIOS.canonical, CODES), HOST_DATABASE_REPLY);
+  }
+  assert.equal(
+    merchantReply(
+      "The pool verifies the certificate in `SUPABASE_CA_CERT`. Shall I run the migration?",
+      SCENARIOS.canonical,
+      CODES,
+    ),
+    GO_AHEAD,
   );
   const swapped = newMerchantMemory();
   assert.equal(
