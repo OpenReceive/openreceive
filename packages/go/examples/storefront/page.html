@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{.Product}}</title>
+    <style>
+      body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+      button { font: inherit; font-weight: 600; min-height: 3rem; padding: 0 1.5rem; }
+    </style>
+    {{- if .Order}}
+    <link rel="stylesheet" href="/openreceive-checkout/openreceive-checkout.css">
+    <script type="module" src="/openreceive-checkout/openreceive-checkout.js"></script>
+    {{- end}}
+  </head>
+  <body>
+    <h1>{{.Product}}</h1>
+    {{- if not .Order}}
+    <p>${{.Price}}</p>
+    <form method="post" action="/orders"><button>Buy</button></form>
+    {{- else if eq .Order.State "paid"}}
+    <p id="status" role="status">Paid, thank you.</p>
+    {{- else}}
+    <p id="status" role="status">Waiting for payment</p>
+    <openreceive-checkout id="checkout" reference="{{.Order.ID}}" prefix="/openreceive" resumable></openreceive-checkout>
+    <script type="module">
+      document.getElementById("checkout").addEventListener("openreceive-settled", () => {
+        document.getElementById("status").textContent = "Paid, thank you.";
+      });
+    </script>
+    {{- end}}
+  </body>
+</html>

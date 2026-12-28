@@ -93,8 +93,8 @@ type Options struct {
 	// LeaveWalletToWorker stops requests from looking at the wallet. Set it only
 	// when [openreceive.Engine.Run] is always running.
 	LeaveWalletToWorker bool
-	// Logger receives unexpected errors with the request id the payer saw. The
-	// default is slog.Default().
+	// Logger receives failed requests, with their cause and the request id the
+	// payer saw. The default is slog.Default().
 	Logger *slog.Logger
 }
 

@@ -10,6 +10,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -20,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -53,7 +55,18 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	db, err := sql.Open("sqlite", "file:orders.db?_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(5000)")
+	file := "orders.db"
+	if os.Getenv("NWC_URI") == "" {
+		// The pretend wallet forgets its invoices when it stops, so its orders
+		// are not kept either.
+		folder, err := os.MkdirTemp("", "orders")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(folder)
+		file = filepath.Join(folder, file)
+	}
+	db, err := sql.Open("sqlite", "file:"+file+"?_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return err
 	}
@@ -79,14 +92,15 @@ func run() error {
 	worker := make(chan error, 1)
 	go func() { worker <- shop.engine.Run(ctx) }()
 
-	server := &http.Server{Addr: "localhost:8080", Handler: shop.routes(), ReadHeaderTimeout: 5 * time.Second}
+	address := cmp.Or(os.Getenv("ADDR"), "localhost:8080")
+	server := &http.Server{Addr: address, Handler: shop.routes(), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		ending, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = server.Shutdown(ending)
 	}()
-	log.Print("POST http://localhost:8080/orders")
+	log.Printf("POST http://%s/orders", address)
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

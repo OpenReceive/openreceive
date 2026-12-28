@@ -33,6 +33,21 @@ const (
 	Attention Status = payments.Attention
 )
 
+// Values of [Attempt.StatusReason] that an application may want to act on.
+// Every OpenReceive engine stores the same ones, so they do not change.
+const (
+	// ReasonDuplicateSettlement marks a settled attempt of an order that another
+	// attempt had already paid. The money arrived, OnPaid did not run for it, and
+	// the payer may want it back.
+	ReasonDuplicateSettlement = payments.ReasonDuplicateSettlement
+	// ReasonSuperseded marks a pending attempt that a newer one replaced. It is
+	// not shown to a payer again, and a payment of it still counts.
+	ReasonSuperseded = payments.ReasonSuperseded
+	// ReasonNotFound marks an expired attempt that the wallet's whole history
+	// did not have.
+	ReasonNotFound = payments.ReasonNotFound
+)
+
 // Quote is the exchange rate that turned a price into satoshis.
 type Quote struct {
 	Currency string
@@ -63,7 +78,9 @@ type Attempt struct {
 	// was read back, check that it is Pending and that ExpiresAt is ahead.
 	Bolt11 string
 	Status Status
-	// StatusReason says why an attempt has its status, where that is not plain.
+	// StatusReason says why an attempt has its status, where that is not plain:
+	// ReasonDuplicateSettlement, ReasonSuperseded, ReasonNotFound, or a detail
+	// for an operator.
 	StatusReason string
 	// Original is the price as the application gave it. Compare it with the
 	// order before delivering.

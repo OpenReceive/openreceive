@@ -504,3 +504,18 @@ func TestTheHandlerCanBeMountedAnywhere(t *testing.T) {
 		t.Error("a handler without AmountFor was made")
 	}
 }
+
+func TestAFailedRequestIsLoggedWithItsCause(t *testing.T) {
+	t.Parallel()
+	s := newSite(t)
+	secret := strings.Repeat("c", 64)
+	s.wallet.FailNext("make_invoice", &openreceive.WalletError{Code: openreceive.CodeInternal, Message: "node offline, see nostr+walletconnect://" + secret + "?secret=" + secret})
+	refused := s.must(503, "/checkouts", `{"reference":"order"}`)
+	id, _ := refused["request_id"].(string)
+	if log := s.log.String(); id == "" || !strings.Contains(log, id) || !strings.Contains(log, "node offline") || strings.Contains(log, secret) {
+		t.Errorf("request %s, log %s", id, log)
+	}
+	if strings.Contains(refused["message"].(string), "node offline") {
+		t.Errorf("the payer reads the wallet's own words: %v", refused)
+	}
+}

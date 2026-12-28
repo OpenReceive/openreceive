@@ -117,3 +117,8 @@ packages/python/odoo/docker/wheel/
 # (cd packages/go && go work init . ./integration ./examples). Never committed.
 go.work
 go.work.sum
+
+# What the Go examples leave behind when they run.
+packages/go/examples/*.db
+packages/go/examples/*.db-*
+packages/go/examples/openreceive-checkout/

@@ -388,6 +388,11 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, requestID string,
 		usual := openreceive.NewError(failure.Code, failure.Message)
 		status, retryable = usual.Status, retryable || usual.Retryable
 	}
+	if chosen && status >= 500 && r.Context().Err() == nil {
+		// The payer reads a sentence. Whoever runs the shop needs the cause.
+		h.log.WarnContext(r.Context(), "openreceive: a payment route could not answer", "request_id", requestID, "path", r.URL.Path,
+			"code", failure.Code, "error", redact.Line(failure.Message), "detail", failure.Detail())
+	}
 	if failure.RetryAfter > 0 {
 		seconds := int64((failure.RetryAfter + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.FormatInt(seconds, 10))
