@@ -19,7 +19,7 @@ use OpenReceive\Storage\SqlPaymentRepository;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.16';
+    public const VERSION = '0.6.17';
 
     /** The path the plugin's routes live under, from the site's root. */
     public const PREFIX = '/openreceive';

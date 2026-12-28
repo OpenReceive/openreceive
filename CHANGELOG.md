@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.17 - 2026-12-28
 
 ### Fixed
 
@@ -32,6 +32,9 @@
 - **Agent directions: the rule against listing the environment is in the first
   lines**, with a safe way to check that one name is set. An agent that read
   only the first part missed it.
+- **Two new platform guides: [Base44](docs/guides/base44.md) and
+  [Emergent](docs/guides/emergent.md)**, each from a shop built there that took
+  a real payment.
 
 ## 0.6.16 - 2026-12-27
 

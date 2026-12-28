@@ -23,7 +23,7 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.16';
+    public const VERSION = '0.6.17';
 
     /**
      * The path the engine sees its routes under, and the storefront serves them at.
