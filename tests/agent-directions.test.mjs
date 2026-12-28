@@ -345,7 +345,7 @@ test("every library payload ends with setup finished and keeps the agent in the 
         "mobile",
       ].includes(stack),
   );
-  assert.equal(libraries.length, 18);
+  assert.equal(libraries.length, 19);
   for (const { stack, text } of libraries) {
     const ending = text.match(/^## After the quickstart\b[^\n]*\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
     assert.match(
@@ -492,7 +492,14 @@ test("every library payload's Step 0 sends the swap walkthrough, checks codes by
     assert.match(text, /on the port it already uses/, stack);
     assert.match(text, /Start it the way this project already\s+does/, stack);
     assert.match(text, /Run commands where the app runs/, stack);
-    assert.match(text, /To check that the running app sees the codes, run doctor/, stack);
+    assert.match(
+      text,
+      // The Go module has no command-line tool, so no doctor.
+      stack === "go"
+        ? /To check that the running program sees the codes, start it/
+        : /To check that the running app sees the codes, run doctor/,
+      stack,
+    );
   }
 });
 

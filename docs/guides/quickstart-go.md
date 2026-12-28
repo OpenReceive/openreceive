@@ -136,7 +136,8 @@ func openPayments(ctx context.Context, db *sql.DB) (*openreceive.Engine, error) 
 	return engine, nil
 }
 
-// deliver runs inside the transaction that records the payment.
+// deliver runs inside the transaction that records the payment. PaidAt is a
+// time.Time: write paid.PaidAt.Unix() if your column holds Unix seconds.
 func deliver(ctx context.Context, tx openreceive.Tx, paid openreceive.Attempt) error {
 	_, err := tx.ExecContext(ctx,
 		"UPDATE orders SET state = 'paid', paid_at = $1 WHERE id = $2 AND state = 'awaiting_payment'",

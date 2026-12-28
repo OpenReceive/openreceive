@@ -163,9 +163,9 @@ yourself, POST `{"reference": "<order id>"}` as JSON to
 and makes no invoice. A 403 means that `Authorize` does not see the session, a
 404 that `AmountFor` does not know the order or the handler is not mounted.
 
-Give the user that checkout link. The browser check at the end of the
-quickstart (payment icons and wallet logos) is theirs: name it in one line of
-your closing message, and do not run it yourself.
+Give the user that checkout link. The browser check in the quickstart's
+"Test it" section (payment icons and wallet logos) is theirs: name it in one
+line of your closing message, and do not run it yourself.
 
 You cannot pay the invoice: the code is receive-only. Do not pay, settle or
 mark an order paid, and do not look for a way to (a wallet control port, a
