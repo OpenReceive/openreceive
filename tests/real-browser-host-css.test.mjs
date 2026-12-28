@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { CHECKOUT_CONTROLS } from "../tools/package/host-resets.mjs";
 import { wrapperBundle } from "./helpers/real-browser-bundles.mjs";
 import {
   checkoutTag,
@@ -98,14 +99,46 @@ button { background: none; border: 0; padding: 0; cursor: pointer; color: inheri
 `;
 
 /**
- * `layered`: the host's rules sit in cascade layers, as Tailwind's do. The
+ * What Tailwind 3's preflight does to buttons and fields. Its build writes no
+ * cascade layers, so these are plain rules. The Base44 shop of 2026-12-27 drew
+ * "Copy invoice" and "How To Pay" as bare text because of them. Up to 3.4.1 the
+ * background reset named the type attribute, which is as specific as a class.
+ */
+const tailwind3 = (types) => `
+*, ::before, ::after { box-sizing: border-box; border-width: 0; border-style: solid; border-color: #e5e7eb; }
+html { line-height: 1.5; font-family: ui-sans-serif, system-ui, sans-serif; }
+body { margin: 0; line-height: inherit; }
+h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
+a { color: inherit; text-decoration: inherit; }
+button, input, optgroup, select, textarea { font-family: inherit; font-size: 100%; font-weight: inherit; line-height: inherit; letter-spacing: inherit; color: inherit; margin: 0; padding: 0; }
+button, select { text-transform: none; }
+button, ${types} { -webkit-appearance: button; background-color: transparent; background-image: none; }
+button, [role="button"] { cursor: pointer; }
+`;
+const TAILWIND_3 = tailwind3(
+  "input:where([type='button']), input:where([type='reset']), input:where([type='submit'])",
+);
+const TAILWIND_3_BEFORE_3_4_2 = tailwind3("[type='button'], [type='reset'], [type='submit']");
+
+/** A shop that styles the checkout's buttons on purpose, by class, and has a button of its own. */
+const OWN_BUTTONS = `
+button { padding: 9px; background-color: rgb(9, 9, 9); }
+.btn { padding: 3px 7px; background-color: rgb(1, 2, 3); color: rgb(250, 251, 252); }
+`;
+
+/**
+ * `layered`: the host's rules sit in cascade layers, as Tailwind 4's do. The
  * others are plain, unlayered CSS, and unlayered CSS beats every layered rule
  * whatever its specificity. That is how a React host restyles the checkout on
- * purpose (docs/guides/frontend-checkout.md, "Layout and surface": "write your
- * rule outside any @layer"), so React's light-DOM checkout is expected to take
- * a plain host sheet's `button` or `.btn` rules, and is held only to still
- * working under them. The element is held to looking the same under every
- * host: its shadow root is the boundary.
+ * purpose (docs/guides/frontend-checkout.md, "Layout and surface"), so React's
+ * light-DOM checkout is expected to take a plain host sheet's rules, `.btn`
+ * included, and is held to still working under them. The element is held to
+ * looking the same under every host: its shadow root is the boundary.
+ *
+ * `bareRules`: every rule of the host that reaches a button or a field is a bare
+ * one, naming elements only (`button { … }`, `* { … }`). Those are a site's
+ * reset, not a wish about our checkout, and React's buttons and fields must keep
+ * their own look under them (tools/package/host-resets.mjs).
  *
  * The last two hosts change nothing but the page's root font size. Magento's
  * Luma theme sets it to 62.5%, and `rem` is that size, inside a shadow root
@@ -117,8 +150,27 @@ button { background: none; border: 0; padding: 0; cursor: pointer; color: inheri
 const HOSTS = [
   { name: "a Tailwind v4 host", css: tailwindHost, layered: true },
   { name: "a Bootstrap 5 host", css: bootstrapHost, layered: false },
-  { name: "a WordPress block theme", css: () => WORDPRESS_THEME, layered: false },
-  { name: "a site on a modern CSS reset", css: () => MODERN_RESET, layered: false },
+  {
+    name: "a WordPress block theme",
+    css: () => WORDPRESS_THEME,
+    layered: false,
+    bareRules: true,
+    pageText: true,
+  },
+  {
+    name: "a site on a modern CSS reset",
+    css: () => MODERN_RESET,
+    layered: false,
+    bareRules: true,
+  },
+  { name: "a Tailwind 3 host", css: () => TAILWIND_3, layered: false, bareRules: true },
+  {
+    name: "a Tailwind 3 host before 3.4.2",
+    css: () => TAILWIND_3_BEFORE_3_4_2,
+    layered: false,
+    bareRules: true,
+    takesFills: true,
+  },
   {
     name: "a theme whose root font size is 62.5% (Magento Luma)",
     css: () => "html { font-size: 62.5%; }",
@@ -248,6 +300,8 @@ async function draw(browser, surface, hostCss) {
     await tab.page.mouse.move(0, 0);
     await tab.page.waitForTimeout(400);
     const styles = await tab.page.evaluate(snapshot, surface.root);
+    const drawn =
+      surface.root === "react" ? await tab.page.evaluate(controls, CHECKOUT_CONTROLS) : [];
     // The symptom from the Replit video: USDT pressed, and the network step must appear.
     await scope.getByRole("button", { name: /USDT/ }).first().click();
     const networkStep = await scope
@@ -255,11 +309,69 @@ async function draw(browser, surface, hostCss) {
       .waitFor({ timeout: 5_000 })
       .then(() => true)
       .catch(() => false);
-    return { styles, networkStep, complaints: tab.seen.complaints };
+    if (surface.root === "react") {
+      await tab.page.mouse.move(0, 0);
+      await tab.page.waitForTimeout(400);
+      drawn.push(...(await tab.page.evaluate(controls, CHECKOUT_CONTROLS)));
+    }
+    return { styles, controls: drawn, networkStep, complaints: tab.seen.complaints };
   } finally {
     await tab.close();
     await lab.close();
   }
+}
+
+/**
+ * The checkout's own buttons and fields. `filled` marks a main button: a host's
+ * reset keeps deciding its fill and its text colour together, because Tailwind 3
+ * before 3.4.2 takes the fill with a rule no bare-rule guard can beat, and our
+ * light text without our fill would be unreadable.
+ */
+function controls(covered) {
+  const root = document.querySelector("[data-openreceive-root][data-openreceive-checkout]");
+  return [...root.querySelectorAll("button, input")]
+    .filter((node) => node.getClientRects().length > 0)
+    .map((node) => {
+      const style = getComputedStyle(node);
+      const names = [
+        ...["Top", "Right", "Bottom", "Left"].flatMap((side) => [
+          `padding${side}`,
+          `margin${side}`,
+          `border${side}Width`,
+          `border${side}Style`,
+          `border${side}Color`,
+        ]),
+        ...["borderTopLeftRadius", "fontSize", "fontWeight", "lineHeight", "textTransform"],
+        ...["display", "minHeight", "boxShadow", "cursor", "color", "backgroundColor"],
+      ];
+      return {
+        label: (node.textContent || node.className).trim().replace(/\s+/g, " ").slice(0, 40),
+        covered: node.matches(covered),
+        filled: node.classList.contains("btn-primary"),
+        style: Object.fromEntries(names.map((name) => [name, style[name]])),
+      };
+    });
+}
+
+/**
+ * What a host changed on the checkout's own buttons and fields. `takesFills`:
+ * the host's reset names the type attribute, and every button is transparent.
+ * `pageText`: the page's text size is not the browser's, and a tile's box
+ * inherits it (the words on the tile size themselves).
+ */
+function controlDifferences(bare, hosted, { takesFills = false, pageText = false }) {
+  assert.deepEqual(
+    hosted.map((control) => control.label),
+    bare.map((control) => control.label),
+  );
+  return bare.flatMap(({ label, filled, style }, index) =>
+    Object.entries(style)
+      .filter(([name]) => !(filled && (name === "color" || name === "backgroundColor")))
+      .filter(([name]) => !(takesFills && name === "backgroundColor"))
+      .filter(([name]) => !(pageText && (name === "fontSize" || name === "lineHeight")))
+      .filter(([name, value]) => hosted[index].style[name] !== value)
+      .map(([name, value]) => `${label} ${name}: ${value} -> ${hosted[index].style[name]}`),
+  );
 }
 
 function differences(bare, hosted) {
@@ -307,9 +419,72 @@ for (const engine of requestedEngines()) {
               `${host.name}: the host's CSS changed how ${surface.name} is drawn`,
             );
           }
+          if (surface.root === "react" && host.bareRules) {
+            assert.ok(bare.controls.length > 4, "the checkout must have drawn its buttons");
+            assert.deepEqual(
+              bare.controls.filter((control) => !control.covered).map((control) => control.label),
+              [],
+              "tools/package/host-resets.mjs must name every button and field the checkout draws",
+            );
+            assert.deepEqual(
+              controlDifferences(bare.controls, hosted.controls, host),
+              [],
+              `${host.name}: a bare rule of the host reached the checkout's own buttons or fields`,
+            );
+          }
           assert.deepEqual(hosted.complaints, [], "nothing may reach the console");
         });
       }
     });
   }
+}
+
+for (const engine of requestedEngines()) {
+  test(`${engine}: a shop's own class rules, and its own buttons, win inside React's checkout`, async (t) => {
+    const { browser, skip } = await launchEngine(engine);
+    if (skip !== undefined) {
+      t.skip(skip);
+      return;
+    }
+    const surface = SURFACES.find((candidate) => candidate.root === "react");
+    if (!surface.available()) {
+      if (REQUIRE) assert.fail(surface.unavailable);
+      t.skip(surface.unavailable);
+      return;
+    }
+    const lab = await createLab();
+    lab.stack.addOrder(REFERENCE, 2100);
+    const tab = await openTab(browser, lab, { viewport: { width: 1280, height: 900 } });
+    try {
+      // The shop's sheet comes first: these rules win by weight, not by order.
+      const head = `<style>${OWN_BUTTONS}</style>${await surface.head(lab)}`;
+      await tab.page.goto(lab.page(documentHtml({ head, body: await surface.body(lab) })));
+      const root = tab.page.locator("[data-openreceive-root][data-openreceive-checkout]");
+      await root.getByRole("button", { name: /USDT/ }).first().waitFor({ timeout: 15_000 });
+      const drawn = await root.evaluate((node) => {
+        // What `<Checkout>`'s children may hold: a button the shop drew itself.
+        const own = node.ownerDocument.createElement("button");
+        own.textContent = "Change my order";
+        node.prepend(own);
+        const look = (button) => {
+          const { paddingTop, paddingLeft, backgroundColor } = getComputedStyle(button);
+          return { paddingTop, paddingLeft, backgroundColor };
+        };
+        return { own: look(own), ours: look(node.querySelector("button.btn")) };
+      });
+      assert.deepEqual(drawn.own, {
+        paddingTop: "9px",
+        paddingLeft: "9px",
+        backgroundColor: "rgb(9, 9, 9)",
+      });
+      assert.deepEqual(drawn.ours, {
+        paddingTop: "3px",
+        paddingLeft: "7px",
+        backgroundColor: "rgb(1, 2, 3)",
+      });
+    } finally {
+      await tab.close();
+      await lab.close();
+    }
+  });
 }

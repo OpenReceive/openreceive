@@ -155,7 +155,7 @@
       "slug": "base44",
       "title": "Bitcoin Checkout on Base44",
       "category": "guide",
-      "bytes": 5449
+      "bytes": 5468
     },
     {
       "path": "/guides/emergent",
@@ -366,7 +366,7 @@
       "slug": "frontend-checkout",
       "title": "Frontend Checkout",
       "category": "guide",
-      "bytes": 17144
+      "bytes": 17481
     },
     {
       "path": "/guides/checkout-ux",

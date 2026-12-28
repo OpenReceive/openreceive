@@ -8,6 +8,13 @@
   the environment or an env file, the way the Supabase guide has your app do
   it. It used to fail with `self-signed certificate in certificate chain` on a
   URL with `sslmode=require`.
+- **React: a site's CSS reset no longer strips the checkout's buttons and
+  fields.** On a page with Tailwind 3, or with any plain `button { padding: 0 }`,
+  "Copy invoice" and "How To Pay" came out as bare text. A rule that names
+  elements only no longer changes them. A rule with a class, an attribute or an
+  id still does, so a checkout you styled yourself keeps your styles. The filled
+  main button still takes its fill and text colour from such a reset, because
+  Tailwind 3 before 3.4.2 would otherwise leave white text on white.
 
 ### Security
 

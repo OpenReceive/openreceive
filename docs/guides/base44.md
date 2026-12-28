@@ -78,8 +78,8 @@ If something fails:
   app kept one wallet connection for every request. A Cloudflare Worker cannot
   use a connection that another request opened. Tell Base44: "Build the
   OpenReceive stack inside each request, and close it in a finally block."
-- **The checkout's buttons look plain.** Base44's own stylesheet can take
-  priority over ours for buttons. They still work.
+- **The checkout's buttons look plain.** With OpenReceive 0.6.16 and older,
+  Base44's own button styles win over ours. The buttons still work.
 - **The checkout has no styles at all.** Tell Base44 to serve
   `@openreceive/react`'s stylesheet as a static file and link it from the
   checkout page.
