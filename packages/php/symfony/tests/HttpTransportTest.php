@@ -45,4 +45,44 @@ final class HttpTransportTest extends PHPUnitTestCase
         }
         self::assertLessThan(3.0, microtime(true) - $started);
     }
+
+    /**
+     * A signed swap provider call stays with the provider: a followed 307
+     * repeats the POST with X-API-KEY and X-API-SIGN to whatever address the
+     * answer names. Following is the client's own work, so the server is real:
+     * a PHP of its own that sends every path but /elsewhere there.
+     */
+    public function testARedirectIsAnAnswerAndIsNotFollowed(): void
+    {
+        $code = <<<'PHP'
+            $server = stream_socket_server('tcp://127.0.0.1:0');
+            echo stream_socket_get_name($server, false), "\n";
+            while ($client = @stream_socket_accept($server, 10)) {
+                $line = (string) fgets($client);
+                $length = 0;
+                while (trim($header = (string) fgets($client)) !== '') {
+                    if (stripos($header, 'content-length:') === 0) $length = (int) substr($header, 15);
+                }
+                if ($length > 0) fread($client, $length);
+                $status = str_contains($line, '/elsewhere') ? '403 Forbidden' : '307 Temporary Redirect';
+                fwrite($client, "HTTP/1.1 {$status}\r\nLocation: /elsewhere\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                fclose($client);
+            }
+            PHP;
+        $pipes = [];
+        $server = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($server);
+        try {
+            $url = 'http://' . trim((string) fgets($pipes[1]));
+            $transport = EngineFactory::httpTransport();
+            self::assertNotNull($transport);
+            $headers = ['Content-Type' => 'application/json', 'X-API-KEY' => 'k', 'X-API-SIGN' => 's'];
+            $answer = $transport->request('POST', "{$url}/api/v2/ccies", $headers, '{}', 5000);
+            self::assertSame([307, '/elsewhere'], [$answer['status'], $answer['headers']['location'] ?? null]);
+            self::assertSame(307, $transport->request('GET', "{$url}/rates/fixed.xml", [], null, 5000)['status']);
+        } finally {
+            proc_terminate($server);
+            proc_close($server);
+        }
+    }
 }

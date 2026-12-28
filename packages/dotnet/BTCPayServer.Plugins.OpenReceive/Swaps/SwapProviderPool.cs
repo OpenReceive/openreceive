@@ -22,6 +22,7 @@ namespace BTCPayServer.Plugins.OpenReceive.Swaps;
 /// </summary>
 public sealed class SwapProviderPool
 {
+    internal const string HttpClientName = "openreceive-swap";
     public const int PrimaryDownSeconds = 60;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ISwapSettingsSource _settings;
@@ -60,7 +61,7 @@ public sealed class SwapProviderPool
         var entry = _providers.GetOrAdd(lscUri, key =>
         {
             var connection = LscUri.Parse(key);
-            var client = _httpClientFactory.CreateClient("openreceive-swap");
+            var client = _httpClientFactory.CreateClient(HttpClientName);
             var provider = FixedFloatCompatibleProvider.FromLsc(connection, client, _clock);
             provider.AttachSwapCache(new TransientSwapCache(_clock, (message, error) => _logger.LogWarning("swap.cache.stale provider={Provider} message={Message} error={Error}", provider.Name, message, error)));
             provider.AttachWeightBudget(new SwapProviderWeightBudget(provider.Name, _clock, provider.Limits));

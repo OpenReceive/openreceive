@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **Node, .NET, Laravel and Symfony: a swap provider call no longer follows a
+  redirect.** These clients followed one by default, so a provider host that
+  answered with a redirect could have the signed request, with your API key and
+  its signature, sent on to another address. The redirect is now an error, as
+  it already was in plain PHP, WordPress, Python, Ruby and Go. FixedFloat's own
+  host does not redirect. In .NET, Laravel and Symfony the price feeds use the
+  same client: if you set your own price feed URL, set the one that answers
+  directly. A .NET app that passes its own `HttpClient` in `ServiceOptions.Http`
+  should turn `AllowAutoRedirect` off, and a PHP app with its own PSR-18 client
+  should do the same there. Reported by Ugur Celik (ucsurf).
+
+### Changed
+
+- **BTCPay Server plugin 0.4.16.** The plugin keeps its own version and
+  changelog (`packages/dotnet/CHANGELOG.md`). It has the redirect fix above,
+  and what 0.4.15 was to bring: one Lightning invoice it could not read no
+  longer makes BTCPay switch the plugin off for the whole server. It reaches
+  the BTCPay plugin directory through Plugin Builder, apart from this release.
+
 ## 0.6.18 - 2026-12-28
 
 ### Added

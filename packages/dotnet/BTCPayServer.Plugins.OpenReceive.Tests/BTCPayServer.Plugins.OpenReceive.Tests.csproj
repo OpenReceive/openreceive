@@ -30,6 +30,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../OpenReceive.Tests/Support/RedirectingServer.cs" Link="Fakes/RedirectingServer.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="OpenReceive.Generated" />
     <Using Include="OpenReceive.Nwc" />

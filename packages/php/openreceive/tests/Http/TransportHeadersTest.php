@@ -96,6 +96,8 @@ final class TransportHeadersTest extends TestCase
         $transport->request('GET', 'https://price.test/', [], null, 5000);
         self::assertSame(5.0, $mock->getLastOptions()['timeout']);
         self::assertSame(5.0, $mock->getLastOptions()['connect_timeout']);
+        // Guzzle follows redirects unless told not to; the Laravel and Symfony suites ask a real server.
+        self::assertFalse($mock->getLastOptions()['allow_redirects']);
         // No timeout given: StreamTransport's default, never Guzzle's unbounded 0. A 500 is an answer, not an exception.
         self::assertSame(500, $transport->request('GET', 'https://price.test/')['status']);
         self::assertEquals(StreamTransport::DEFAULT_TIMEOUT_MS / 1000, $mock->getLastOptions()['timeout']);

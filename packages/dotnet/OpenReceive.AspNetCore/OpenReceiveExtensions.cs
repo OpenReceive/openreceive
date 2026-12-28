@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using OpenReceive.Server;
 using OpenReceive.Support;
@@ -25,9 +26,20 @@ public static class OpenReceiveServiceCollectionExtensions
         services.AddOptions<OpenReceiveOptions>().Configure(configure);
         services.AddSingleton(new OpenReceiveHostType(typeof(THost)));
         services.TryAddSingleton<OpenReceiveRuntime>();
+        // Where the app has IHttpClientFactory, the engine's client comes from it. After the app's
+        // own configuration, so its handler (a proxy, say) is kept and only told not to follow.
+        services.PostConfigure<HttpClientFactoryOptions>(OpenReceiveRuntime.HttpClientName, static options =>
+            options.HttpMessageHandlerBuilderActions.Add(static builder => RefuseRedirects(builder.PrimaryHandler)));
         services.AddHostedService<OpenReceiveStartupGate>();
         services.AddHostedService<OpenReceiveWorkerGate>();
         return services;
+    }
+
+    /// <summary>The swap provider's key and signature must not follow a redirect.</summary>
+    private static void RefuseRedirects(HttpMessageHandler handler)
+    {
+        if (handler is SocketsHttpHandler { AllowAutoRedirect: true } sockets) sockets.AllowAutoRedirect = false;
+        else if (handler is HttpClientHandler { AllowAutoRedirect: true } client) client.AllowAutoRedirect = false;
     }
 
     /// <summary>Runs <see cref="OpenReceiveStartup"/> only when EagerStart is on.</summary>

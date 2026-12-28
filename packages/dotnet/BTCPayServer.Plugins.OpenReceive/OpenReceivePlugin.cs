@@ -1,4 +1,5 @@
 using System;
+using System.Net.Http;
 using BTCPayServer.Abstractions.Contracts;
 using BTCPayServer.Abstractions.Extensions;
 using BTCPayServer.Abstractions.Models;
@@ -42,7 +43,10 @@ public class OpenReceivePlugin : BaseBTCPayServerPlugin
         services.AddSingleton<ISwapSettingsSource>(provider => provider.GetRequiredService<OpenReceiveSettingsService>());
         services.AddSingleton<BtcPayInvoiceSource>();
         services.AddSingleton<ISwapInvoiceSource>(provider => provider.GetRequiredService<BtcPayInvoiceSource>());
-        services.AddHttpClient("openreceive-swap", client => client.Timeout = TimeSpan.FromSeconds(30));
+        // No redirects: LocalEndpointErrorAsync checks the host in the LSC code, and a followed
+        // redirect would take the request, its key and its signature to a host nobody checked.
+        services.AddHttpClient(SwapProviderPool.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<SwapProviderPool>();
         services.AddSingleton<ISwapStore, EfSwapStore>();
         services.AddSingleton<SwapService>();

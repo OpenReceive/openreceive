@@ -86,7 +86,8 @@ static async Task<int> Swap(IReadOnlyDictionary<string, string?> codes)
     // A price the provider declined for the amount or the pair is still an answer.
     string[] answeredWithoutAPrice = ["amount_too_small", "amount_too_large", "pair_temporarily_unavailable"];
 
-    using var http = new HttpClient();
+    // As the engine's own client: a provider that answers with a redirect fails here too.
+    using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false });
     var providers = Service.ProvidersFromEnvironment(codes, http);
     if (providers.Count == 0) throw new InvalidOperationException("No swap code reached the .NET smoke.");
     Console.WriteLine(".NET swap service check (read-only: the coin list and one price; no order is made).");

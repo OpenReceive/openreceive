@@ -21,6 +21,11 @@ use Psr\Http\Message\StreamFactoryInterface;
  * HttpClient's `withOptions()`. Any other client must carry its own timeouts,
  * or a slow price feed or swap provider holds the worker for as long as the
  * peer does.
+ *
+ * Both of those clients follow redirects by default, and a followed 307
+ * repeats a signed swap provider call, key and signature included, to whatever
+ * address the answer names. Both are told not to, so a 3xx is the answer, as
+ * it is for StreamTransport. Any other client must not follow them either.
  */
 final class Psr18Transport implements HttpTransport
 {
@@ -62,12 +67,12 @@ final class Psr18Transport implements HttpTransport
         $client = $this->client;
         if ($client instanceof \GuzzleHttp\ClientInterface) {
             // A non-2xx status is an answer here, never an exception.
-            return $client->send($request, ['timeout' => $seconds, 'connect_timeout' => $seconds, 'http_errors' => false]);
+            return $client->send($request, ['timeout' => $seconds, 'connect_timeout' => $seconds, 'http_errors' => false, 'allow_redirects' => false]);
         }
         // Symfony HttpClient is no dependency of this package: matched by name (the class is final).
         if ($client::class === 'Symfony\Component\HttpClient\Psr18Client' && method_exists($client, 'withOptions')) {
             // `timeout` is Symfony's idle timeout; `max_duration` bounds the whole exchange.
-            $bounded = $client->withOptions(['timeout' => $seconds, 'max_duration' => $seconds]);
+            $bounded = $client->withOptions(['timeout' => $seconds, 'max_duration' => $seconds, 'max_redirects' => 0]);
             if ($bounded instanceof ClientInterface) {
                 $client = $bounded;
             }

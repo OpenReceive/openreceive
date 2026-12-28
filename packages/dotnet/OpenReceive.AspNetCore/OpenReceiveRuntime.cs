@@ -28,6 +28,9 @@ public sealed class OpenReceiveRuntime : IAsyncDisposable, IDisposable
         Rates.Rates.PriceFeedPrimaryUrlEnv, Rates.Rates.PriceFeedFallbackUrlEnv, NotificationsWorker.ReconcileIntervalEnv,
     };
 
+    /// <summary>The name under which an app with IHttpClientFactory configures the engine's HTTP client, for a proxy say.</summary>
+    internal const string HttpClientName = "openreceive";
+
     private readonly IServiceProvider _services;
     private readonly OpenReceiveOptions _options;
     private readonly Type _hostType;
@@ -188,7 +191,7 @@ public sealed class OpenReceiveRuntime : IAsyncDisposable, IDisposable
         {
             client = new CachedWalletInfo(client, cache, CachedWalletInfo.KeyFor(env["NWC_URI"]!), _options.WalletInfoCacheTtl, _logger);
         }
-        var http = _services.GetService<IHttpClientFactory>()?.CreateClient("openreceive");
+        var http = _services.GetService<IHttpClientFactory>()?.CreateClient(HttpClientName);
         Service service;
         try
         {

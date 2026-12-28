@@ -67,7 +67,8 @@ export async function fetchFixedFloatRatesIndex(input: {
   try {
     response = await input.fetch(url, {
       method: "GET",
-      redirect: "follow",
+      // A redirect is an answer here, as it is for the signed calls.
+      redirect: "manual",
       signal: controller.signal,
       headers: { Accept: "application/xml, text/xml, */*" },
     });

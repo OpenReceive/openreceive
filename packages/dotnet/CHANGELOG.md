@@ -1,5 +1,16 @@
 # BTCPay Server plugin changelog
 
+## 0.4.16 — 2026-12-28
+
+- **A swap provider call no longer follows a redirect.** On a shared server a
+  store owner may not point the server at a local network address, but only the
+  host in the swap code was checked. A provider host that answered with a
+  redirect could send the server's request on to an HTTPS address inside its
+  network, together with the store's API key and signature, and the setup page
+  showed the status and error message that came back. The redirect is now an
+  error. Every version up to 0.4.15 followed it. Reported by Ugur Celik
+  (ucsurf).
+
 ## 0.4.15 — 2026-12-26
 
 - **One unreadable Lightning invoice no longer switches the plugin off for the

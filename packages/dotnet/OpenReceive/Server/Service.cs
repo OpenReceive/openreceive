@@ -26,7 +26,11 @@ public sealed class ServiceOptions
     /// <summary>NWC_URI, LSC_URI_*, OPENRECEIVE_* settings. Null reads the process environment.</summary>
     public IReadOnlyDictionary<string, string?>? Environment { get; set; }
     public ILogger? Logger { get; set; }
-    /// <summary>Used by the price feed and the swap providers; a shared client by default.</summary>
+    /// <summary>
+    /// Used by the price feed and the swap providers; a shared client by default. Give it a
+    /// handler with <c>AllowAutoRedirect = false</c>: a followed redirect repeats a signed swap
+    /// provider call, key and signature included, to whatever address the answer names.
+    /// </summary>
     public HttpClient? Http { get; set; }
     /// <summary>When set, the wallet's info event is remembered here across instances (see <see cref="CachedWalletInfo"/>).</summary>
     public ISharedCache? WalletInfoCache { get; set; }
@@ -54,7 +58,8 @@ public sealed partial class Service : IAsyncDisposable
     public const string SwapProviderUnreachableMessage = "The swap provider is temporarily unreachable. Please try again shortly.";
     public const int SwapProviderRateLimitLogIntervalSeconds = 60;
 
-    private static readonly HttpClient SharedHttp = new();
+    // The swap provider's key and signature must not follow a redirect.
+    internal static readonly HttpClient SharedHttp = new(new SocketsHttpHandler { AllowAutoRedirect = false });
 
     [GeneratedRegex("^[0-9a-f]{64}$")]
     private static partial Regex LowerHex64();

@@ -139,6 +139,10 @@ export class FixedFloatTransport {
           "X-API-SIGN": createHmac("sha256", this.secret).update(bodyString).digest("hex"),
         },
         body: bodyString,
+        // The key and the signature must not follow a redirect: a followed 307
+        // repeats this request to whatever address the answer names. "manual"
+        // hands the 3xx back as the answer; Workers does not take "error".
+        redirect: "manual",
         signal: controller.signal,
       });
       // Inside the timer: a server that sends headers and then stalls the
