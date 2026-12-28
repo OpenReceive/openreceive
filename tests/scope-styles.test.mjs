@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import postcss from "postcss";
-import { OPENRECEIVE_STYLE_ROOT_ATTRIBUTE } from "../packages/js/browser/src/internal/dom-contract.ts";
 import { compiledStyles } from "../packages/js/browser/src/generated/compiled-styles.ts";
+import { OPENRECEIVE_STYLE_ROOT_ATTRIBUTE } from "../packages/js/browser/src/internal/dom-contract.ts";
+import { hostResetStyles } from "../tools/package/host-resets.mjs";
 import {
   STYLE_ROOT_ATTRIBUTE,
   scopeSelectorList,
@@ -162,6 +163,18 @@ test("the shipped sheets are scoped; the shadow-DOM compile is not", () => {
   // Inside a shadow root the boundary is the scope and the preflight is wanted.
   assert.ok(compiledStyles.includes("*,:after,:before,::backdrop"));
   assert.ok(!compiledStyles.includes(STYLE_ROOT_ATTRIBUTE));
+});
+
+test("the file copies end with the guard against a host's reset, and it only ever reverts", () => {
+  for (const name of ["browser", "elements", "react"]) {
+    const css = readFileSync(`packages/js/${name}/src/styles.css`, "utf8");
+    assert.ok(css.trimEnd().endsWith(hostResetStyles), `${name}: the guard must come last`);
+  }
+  const values = new Set();
+  postcss.parse(hostResetStyles).walkDecls((decl) => values.add(decl.value));
+  assert.deepEqual([...values], ["revert-layer"], "on a page without a reset it changes nothing");
+  // A host's rules never reach a shadow root.
+  assert.ok(!compiledStyles.includes("all:revert-layer"));
 });
 
 test("the shadow sheet starts Tailwind's variables itself: @property does not work in a shadow root", () => {

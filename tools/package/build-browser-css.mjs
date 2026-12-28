@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { root } from "../shared/root.mjs";
 import { fixedLengths, remLengthsLeft } from "./fixed-lengths.mjs";
+import { hostResetStyles } from "./host-resets.mjs";
 import { STYLE_ROOT_ATTRIBUTE, scopeStyles } from "./scope-styles.mjs";
 import { shadowStyles } from "./shadow-styles.mjs";
 
@@ -38,6 +39,8 @@ const generatedTs = path.join(generatedDir, "compiled-styles.ts");
 // paddings and buttons. src/generated/compiled-styles.ts, injected into the
 // custom elements' shadow roots, gets the UNSCOPED compile: there the shadow
 // boundary is the scope and the preflight is wanted. package-smoke pins both.
+// Only the file copies end with host-resets.mjs: a host's rules never reach a
+// shadow root.
 const wrapperCssTargets = [
   path.join(root, "packages/js/elements/src/styles.css"),
   path.join(root, "packages/js/react/src/styles.css"),
@@ -77,7 +80,7 @@ if (left.length > 0) {
   );
   process.exit(1);
 }
-const scopedCss = scopeStyles(css);
+const scopedCss = `${scopeStyles(css).trimEnd()}\n${hostResetStyles}\n`;
 // Every copy carries the same stamp so a hand edit is obvious and a freshness
 // check has something to key on. The package build compiles Tailwind once, here,
 // before tsup; tsup --clean then wipes dist/styles.css and copy-static restores
