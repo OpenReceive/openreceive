@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.19 - 2026-12-28
+
+### Security
+
+- A call to your swap provider no longer follows a redirect. The Node engine
+  behind the plugin did, so a provider host that answered with one could have
+  the signed request, with your API key and its signature, sent on to another
+  address. The plugin's own code is unchanged.
+
 ## 0.6.18 - 2026-12-28
 
 - No changes to the plugin's own code. Released with the complete 0.6.18

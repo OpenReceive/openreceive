@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Symfony (0.6.18)
+# OpenReceive agent directions: Symfony (0.6.19)
 
 These directions are 51 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

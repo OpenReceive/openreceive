@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.19 - 2026-12-28
+
+Release with the complete 0.6.19 package family. No changes in this gem's own
+code; the agent directions it carries are updated.
+
 ## 0.6.18 - 2026-12-28
 
 Release with the complete 0.6.18 package family. No changes in this gem's own

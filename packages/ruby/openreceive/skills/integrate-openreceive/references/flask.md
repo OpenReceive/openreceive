@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/flask/full.md -o openreceive
 - Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.18.
+These directions describe OpenReceive 0.6.19.
 
 Add OpenReceive to a Flask application — the app you are already working in.
 You do not need a copy of the OpenReceive source: the engine is on PyPI
