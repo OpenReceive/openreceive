@@ -56,12 +56,13 @@ type Swap struct {
 	Provider string
 	// ProviderOrderID is what the provider's support asks for.
 	ProviderOrderID string
-	// DepositAddress, DepositMemo and DepositAmount are what the payer needs:
-	// send exactly this amount to this address, with the memo if there is one,
-	// before ExpiresAt. DepositAmount is the only amount to show.
-	DepositAddress string
-	DepositMemo    string
-	DepositAmount  string
+	// DepositAddress, DepositMemo, DepositAmount and DepositExpiresAt are what the
+	// payer needs: send exactly this amount to this address, with the memo if
+	// there is one, before that time. DepositAmount is the only amount to show.
+	DepositAddress   string
+	DepositMemo      string
+	DepositAmount    string
+	DepositExpiresAt time.Time
 	// ProviderState is what the provider said last: awaiting_deposit, confirming,
 	// exchanging, paying_invoice, completed, expired, refund_required,
 	// refund_pending, refunded, attention or failed.
@@ -95,7 +96,8 @@ type SwapFee struct {
 // implements this only for another kind of provider, or to use the scripted one
 // in the testkit package.
 //
-// A call that failed returns a [*SwapProviderError].
+// A call that failed returns a [*SwapProviderError]. Any other error counts as
+// [SwapUnreachable]. Methods are called at the same time from many goroutines.
 type SwapProvider interface {
 	// Name is a short id: lowercase letters, digits, - and _. It is saved with
 	// each order, so it has to stay the same.
@@ -176,6 +178,8 @@ type SwapProviderError struct {
 	Kind       SwapFailure
 	Message    string
 	RetryAfter time.Duration
+
+	local bool // this process stopped the call, and the provider was not asked
 }
 
 func (e *SwapProviderError) Error() string { return string(e.Kind) + ": " + e.Message }

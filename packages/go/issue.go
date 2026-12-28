@@ -89,7 +89,7 @@ func (e *Engine) IssueLightning(ctx context.Context, request LightningRequest) (
 }
 
 func checkoutOf(record payments.Record, reused bool) Checkout {
-	return Checkout{Attempt: attemptOf(record), Bolt11: record.Checkout.Bolt11, Reused: reused}
+	return Checkout{Attempt: attemptOf(record), Reused: reused}
 }
 
 // issuing is one request for a new attempt, on Lightning or through a swap.

@@ -57,7 +57,12 @@ type Attempt struct {
 	// PayInAsset is the asset a swap provider converts, such as USDT_TRON. It is
 	// empty when the payer pays the invoice itself.
 	PayInAsset string
-	Status     Status
+	// Bolt11 is the Lightning invoice, for a QR code or a wallet link. When
+	// PayInAsset is set the swap provider pays it, and a payer should see the
+	// deposit address instead. Before you show the invoice of an attempt that
+	// was read back, check that it is Pending and that ExpiresAt is ahead.
+	Bolt11 string
+	Status Status
 	// StatusReason says why an attempt has its status, where that is not plain.
 	StatusReason string
 	// Original is the price as the application gave it. Compare it with the
@@ -81,8 +86,6 @@ type Attempt struct {
 // Checkout is an invoice that is safe to show: its attempt is in the database.
 type Checkout struct {
 	Attempt
-	// Bolt11 is the Lightning invoice, for a QR code or a wallet link.
-	Bolt11 string
 	// Reused reports that this is the unpaid invoice the order already had.
 	Reused bool
 }
@@ -129,7 +132,7 @@ func originalAmount(checkout payments.Checkout) Amount {
 
 func attemptOf(record payments.Record) Attempt {
 	return Attempt{
-		Reference: record.Reference, PaymentHash: record.PaymentHash, PayInAsset: record.Rail(),
+		Reference: record.Reference, PaymentHash: record.PaymentHash, PayInAsset: record.Rail(), Bolt11: record.Checkout.Bolt11,
 		Status: Status(record.Status), StatusReason: record.StatusReason,
 		Original: originalAmount(record.Checkout), AmountMsats: record.Checkout.AmountMsats, Quote: quoteOf(record.Checkout.FiatQuote),
 		CreatedAt: instant(record.CreatedAt), ExpiresAt: instant(record.ExpiresAt), PaidAt: instant(record.PaidAt),

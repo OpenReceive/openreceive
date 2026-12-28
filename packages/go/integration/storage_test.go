@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -253,11 +254,11 @@ func TestOneConnectionIsEnoughAndIsFreeDuringWalletCalls(t *testing.T) {
 				return tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM deliveries").Scan(&count)
 			}
 		})
-		var asked int
+		var asked atomic.Int64
 		s.wallet.OnCall(func(method string) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			asked++
+			asked.Add(1)
 			if err := one.db.PingContext(ctx); err != nil {
 				t.Errorf("the only connection was in use during %s: %v", method, err)
 				return
@@ -282,8 +283,8 @@ func TestOneConnectionIsEnoughAndIsFreeDuringWalletCalls(t *testing.T) {
 		if pass := one.look(); pass.Settled != 2 || one.deliveries("order-0") != 1 || one.deliveries("order-1") != 1 {
 			t.Errorf("%+v", pass)
 		}
-		if asked < 4 {
-			t.Errorf("the wallet was asked %d times", asked)
+		if asked.Load() < 4 {
+			t.Errorf("the wallet was asked %d times", asked.Load())
 		}
 	})
 }
