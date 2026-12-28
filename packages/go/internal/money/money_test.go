@@ -118,3 +118,19 @@ func FuzzFiatToMsats(f *testing.F) {
 		}
 	})
 }
+
+func TestPlainDecimalNeverWritesAnExponent(t *testing.T) {
+	for number, want := range map[string]string{
+		"5": "5", "5.10": "5.10", "1.2e5": "120000", "1.25E+1": "12.5", "1e-7": "0.0000001",
+		"12.5e-2": "0.125", "-3e2": "-300", "0e5": "0",
+	} {
+		if got, err := PlainDecimal(number); err != nil || got != want {
+			t.Errorf("PlainDecimal(%s) = %q, %v; want %q", number, got, err, want)
+		}
+	}
+	for _, number := range []string{"1e999999999", "1e-41", "1ex"} {
+		if got, err := PlainDecimal(number); err == nil {
+			t.Errorf("PlainDecimal(%s) = %q, want an error", number, got)
+		}
+	}
+}

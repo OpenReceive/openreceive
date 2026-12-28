@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strconv"
 	"strings"
 
 	"github.com/OpenReceive/openreceive/packages/go/internal/generated"
@@ -146,4 +147,40 @@ func digits(text string) bool {
 
 func pow10(exponent int) *big.Int {
 	return new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(exponent)), nil)
+}
+
+// PlainDecimal rewrites a JSON number without an exponent, so that 1.2e5 reads
+// 120000. It refuses exponents no price or amount has.
+func PlainDecimal(number string) (string, error) {
+	mantissa, exponent, scientific := strings.Cut(strings.ToLower(number), "e")
+	if len(mantissa) > maxDecimalLength {
+		return "", fmt.Errorf("%w: the number is too long", ErrRange)
+	}
+	if !scientific {
+		return mantissa, nil
+	}
+	shift, err := strconv.Atoi(exponent)
+	if err != nil || shift < -40 || shift > 40 {
+		return "", fmt.Errorf("%w: the exponent is too large", ErrRange)
+	}
+	sign := ""
+	if strings.HasPrefix(mantissa, "-") {
+		sign, mantissa = "-", mantissa[1:]
+	}
+	whole, fraction, _ := strings.Cut(mantissa, ".")
+	if shift >= 0 {
+		fraction += strings.Repeat("0", max(0, shift-len(fraction)))
+		whole, fraction = whole+fraction[:shift], fraction[shift:]
+	} else {
+		whole = strings.Repeat("0", max(0, -shift-len(whole)+1)) + whole
+		cut := len(whole) + shift
+		whole, fraction = whole[:cut], whole[cut:]+fraction
+	}
+	if whole = strings.TrimLeft(whole, "0"); whole == "" {
+		whole = "0"
+	}
+	if fraction = strings.TrimRight(fraction, "0"); fraction == "" {
+		return sign + whole, nil
+	}
+	return sign + whole + "." + fraction, nil
 }

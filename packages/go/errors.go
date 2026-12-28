@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/OpenReceive/openreceive/packages/go/internal/generated"
+	"github.com/OpenReceive/openreceive/packages/go/internal/redact"
 )
 
 // ErrorCode is one of the closed set of codes every OpenReceive engine uses on
@@ -82,6 +83,8 @@ var (
 	ErrNotMigrated = errors.New("openreceive: the tables have not been migrated")
 	// ErrSchemaTooNew means a newer OpenReceive release wrote the tables.
 	ErrSchemaTooNew = errors.New("openreceive: the tables belong to a newer release")
+	// ErrConfig means [New] was given options it cannot work with.
+	ErrConfig = errors.New("openreceive: invalid configuration")
 	// ErrClosed means the Engine was closed.
 	ErrClosed = errors.New("openreceive: the engine is closed")
 )
@@ -102,12 +105,25 @@ type Error struct {
 	// RetryAfter is how long to wait first, when that is known.
 	RetryAfter time.Duration
 
-	kind  error
-	cause error
+	kind   error
+	cause  error
+	detail string
 }
 
 // Error returns the safe message.
 func (e *Error) Error() string { return "openreceive: " + e.Message }
+
+// Detail says more for an operator's log, such as the wallet's own words or a
+// database error. Connection codes and credentials are taken out of it. Do not
+// show it to a payer.
+func (e *Error) Detail() string { return e.detail }
+
+func (e *Error) because(cause error) *Error {
+	if cause != nil {
+		e.cause, e.detail = cause, redact.Line(cause.Error())
+	}
+	return e
+}
 
 // GoString keeps a private cause out of a %#v print.
 func (e *Error) GoString() string {
@@ -137,7 +153,7 @@ func AsError(err error) *Error {
 	if errors.As(err, &known) {
 		return known
 	}
-	return &Error{Code: CodeInternal, Message: "Internal server error.", Status: http.StatusInternalServerError, cause: err}
+	return newError(CodeInternal, "Internal server error.", nil).because(err)
 }
 
 var statusByCode = map[ErrorCode]int{
@@ -161,8 +177,6 @@ func newError(code ErrorCode, message string, kind error) *Error {
 
 // retryableOutage is the 503 for something that is down rather than wrong.
 func retryableOutage(message string, kind, cause error) *Error {
-	return &Error{
-		Code: CodeInternal, Message: message, Status: http.StatusServiceUnavailable,
-		Retryable: true, kind: kind, cause: cause,
-	}
+	outage := &Error{Code: CodeInternal, Message: message, Status: http.StatusServiceUnavailable, Retryable: true, kind: kind}
+	return outage.because(cause)
 }
