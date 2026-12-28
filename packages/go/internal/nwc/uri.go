@@ -9,6 +9,7 @@ package nwc
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -104,9 +105,17 @@ func ParseURI(uri string) (Connection, error) {
 	return connection, nil
 }
 
+// plainSecret finds the secret of a code that was pasted broken, such as one
+// that lost its question mark.
+var plainSecret = regexp.MustCompile(`(?i)(secret=)[^&#\s]*`)
+
 // RedactURI replaces the value of every query pair whose decoded key is
 // "secret". Every other byte stays as it was.
 func RedactURI(uri string) string {
+	return plainSecret.ReplaceAllString(redactQuery(uri), "${1}[REDACTED]")
+}
+
+func redactQuery(uri string) string {
 	start := strings.IndexByte(uri, '?')
 	if start < 0 {
 		return uri

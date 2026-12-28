@@ -48,6 +48,13 @@
       "exclusions": {
         "provider-route.crypto-usdt": "Provider wizard route data; the wizard is browser-side (@openreceive/provider-data) and the Python engine ships no wizard."
       }
+    },
+    "go": {
+      "roots": ["packages/go"],
+      "extensions": ["_test.go"],
+      "exclusions": {
+        "provider-route.crypto-usdt": "Provider wizard route data; the wizard is browser-side (@openreceive/provider-data) and the Go engine ships no wizard."
+      }
     }
   }
 }

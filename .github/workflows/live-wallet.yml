@@ -17,7 +17,7 @@ name: Live Wallet Gate
 # The codes live in the `live-wallet` environment, which admits v* tags and
 # master only, so a pull request can never read them. They are receive-only
 # and belong to a test wallet and a test swap account. The gate makes about
-# six small invoices that are never paid, so it runs once per release tag
+# seven small invoices that are never paid, so it runs once per release tag
 # (called by release.yml) and by hand, never per push.
 
 on:
@@ -60,6 +60,10 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: packages/python/openreceive/uv.lock
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: packages/go/**/go.sum
       - run: npm ci
       - run: npm run build:packages
       - name: Install the PHP engine's dependencies

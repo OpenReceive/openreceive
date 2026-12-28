@@ -74,6 +74,9 @@ func start(wallet *Wallet, tls bool) *Relay {
 // HTTPClient trusts the relay's certificate.
 func (r *Relay) HTTPClient() *http.Client { return r.server.Client() }
 
+// Certificate is the TLS relay's own, in DER, for a client in another process.
+func (r *Relay) Certificate() []byte { return r.server.Certificate().Raw }
+
 // Close drops every connection and stops the relay.
 func (r *Relay) Close() {
 	r.DropConnections()
