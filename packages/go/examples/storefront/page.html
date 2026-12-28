@@ -22,10 +22,19 @@
     <p id="status" role="status">Paid, thank you.</p>
     {{- else}}
     <p id="status" role="status">Waiting for payment</p>
-    <openreceive-checkout id="checkout" reference="{{.Order.ID}}" prefix="/openreceive" resumable></openreceive-checkout>
+    <openreceive-checkout id="checkout" reference="{{.Order.ID}}" prefix="/openreceive" resumable
+      resume-payment-hash="{{.Order.SwapHash}}"></openreceive-checkout>
     <script type="module">
-      document.getElementById("checkout").addEventListener("openreceive-settled", () => {
+      const checkout = document.getElementById("checkout");
+      checkout.addEventListener("openreceive-settled", () => {
         document.getElementById("status").textContent = "Paid, thank you.";
+      });
+      let saved = checkout.getAttribute("resume-payment-hash");
+      checkout.addEventListener("openreceive-state", ({ detail: { state } }) => {
+        if (state.rail !== "swap" || !state.payment_hash || state.payment_hash === saved) return;
+        saved = state.payment_hash;
+        const body = new URLSearchParams({ payment_hash: saved });
+        fetch(`/orders/${checkout.getAttribute("reference")}/swap`, { method: "POST", body });
       });
     </script>
     {{- end}}

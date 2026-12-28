@@ -397,6 +397,53 @@ func TestEarlyClosuresAreLookedAtOnceMore(t *testing.T) {
 	})
 }
 
+// The quickstart's statement for an operator: a closed attempt is looked at
+// again, and only the wallet can say that it was paid.
+func TestAnOperatorReopensAClosedAttempt(t *testing.T) {
+	t.Parallel()
+	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
+		s := newShop(t, database)
+		reopen := func(hash string) int64 {
+			t.Helper()
+			changed, err := s.db.Exec(database.Bind(`UPDATE openreceive_payments SET status = 'pending', status_reason = 'operator_requeued'
+				WHERE payment_hash = ? AND status IN ('expired', 'attention')`), hash)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows, _ := changed.RowsAffected()
+			return rows
+		}
+		late, never := s.sats("late", 5), s.sats("never", 6)
+		if err := s.wallet.Expire(never.PaymentHash); err != nil {
+			t.Fatal(err)
+		}
+		s.clock.Advance(30 * time.Minute)
+		s.look()
+		for checkout, want := range map[*openreceive.Checkout]openreceive.Status{&late: openreceive.Attention, &never: openreceive.Expired} {
+			if got := s.lookup(checkout.Reference, checkout.PaymentHash); got.Status != want {
+				t.Fatalf("%s is %s", checkout.Reference, got.Status)
+			}
+		}
+		s.settle(late.PaymentHash)
+		if s.look(); s.deliveries("late") != 0 {
+			t.Fatal("a closed attempt was looked at")
+		}
+		if reopen(late.PaymentHash) != 1 || reopen(never.PaymentHash) != 1 {
+			t.Fatal("nothing was reopened")
+		}
+		s.look()
+		if got := s.lookup("late", late.PaymentHash); !got.Paid || s.deliveries("late") != 1 {
+			t.Errorf("late: %s, delivered %d times", got.Status, s.deliveries("late"))
+		}
+		if got := s.lookup("never", never.PaymentHash); got.Paid || got.Status != openreceive.Expired {
+			t.Errorf("never: %s", got.Status)
+		}
+		if reopen(late.PaymentHash) != 0 {
+			t.Error("a paid attempt was reopened")
+		}
+	})
+}
+
 // A row nobody can read must not keep every other order from being paid.
 func TestAnUnreadableAttemptStopsNothingElse(t *testing.T) {
 	t.Parallel()

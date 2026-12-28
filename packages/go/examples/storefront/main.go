@@ -43,7 +43,8 @@ const shopTables = `CREATE TABLE IF NOT EXISTS orders (
 	buyer TEXT NOT NULL,
 	product TEXT NOT NULL,
 	price_usd TEXT NOT NULL,
-	state TEXT NOT NULL DEFAULT 'open'
+	state TEXT NOT NULL DEFAULT 'open',
+	swap_payment_hash TEXT NOT NULL DEFAULT ''
 )`
 
 //go:embed page.html
@@ -57,7 +58,7 @@ type shop struct {
 	payments http.Handler
 }
 
-type order struct{ ID, Buyer, Product, Price, State string }
+type order struct{ ID, Buyer, Product, Price, State, SwapHash string }
 
 func main() {
 	if err := run(); err != nil {
@@ -188,8 +189,8 @@ func (s *shop) deliver(ctx context.Context, tx openreceive.Tx, paid openreceive.
 
 func (s *shop) find(ctx context.Context, id string) (order, error) {
 	var found order
-	err := s.db.QueryRowContext(ctx, "SELECT id, buyer, product, price_usd, state FROM orders WHERE id = ?", id).
-		Scan(&found.ID, &found.Buyer, &found.Product, &found.Price, &found.State)
+	err := s.db.QueryRowContext(ctx, "SELECT id, buyer, product, price_usd, state, swap_payment_hash FROM orders WHERE id = ?", id).
+		Scan(&found.ID, &found.Buyer, &found.Product, &found.Price, &found.State, &found.SwapHash)
 	return found, err
 }
 
@@ -201,6 +202,7 @@ func (s *shop) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /orders", s.buy)
 	mux.HandleFunc("GET /orders/{id}", s.show)
+	mux.HandleFunc("POST /orders/{id}/swap", s.rememberSwap)
 	// A form on another site cannot make an order in a visitor's name.
 	return http.NewCrossOriginProtection().Handler(mux)
 }
@@ -209,7 +211,7 @@ func (s *shop) buy(w http.ResponseWriter, r *http.Request) {
 	id, visitor := rand.Text(), buyer(r)
 	if visitor == "" {
 		visitor = rand.Text()
-		http.SetCookie(w, &http.Cookie{Name: "buyer", Value: visitor, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		http.SetCookie(w, &http.Cookie{Name: "buyer", Value: visitor, Path: "/", MaxAge: 30 * 86_400, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	}
 	if _, err := s.db.ExecContext(r.Context(), "INSERT INTO orders (id, buyer, product, price_usd) VALUES (?, ?, ?, ?)", id, visitor, product, price); err != nil {
 		log.Print(err)
@@ -228,6 +230,28 @@ func (s *shop) show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(w, map[string]any{"Product": found.Product, "Price": found.Price, "Order": found})
+}
+
+// rememberSwap keeps the order's swap, so that a payer whose deposit was short
+// or late finds its refund on a later visit, also from another page.
+func (s *shop) rememberSwap(w http.ResponseWriter, r *http.Request) {
+	id, hash := r.PathValue("id"), r.FormValue("payment_hash")
+	found, err := s.find(r.Context(), id)
+	if err != nil || found.Buyer != buyer(r) {
+		http.NotFound(w, r)
+		return
+	}
+	// The payment has to be one of this order's.
+	if _, err := s.engine.Lookup(r.Context(), id, hash); err != nil {
+		http.Error(w, "The payment is not one of this order.", openreceive.AsError(err).Status)
+		return
+	}
+	if _, err := s.db.ExecContext(r.Context(), "UPDATE orders SET swap_payment_hash = ? WHERE id = ?", hash, id); err != nil {
+		log.Print(err)
+		http.Error(w, "The swap could not be saved.", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func buyer(r *http.Request) string {

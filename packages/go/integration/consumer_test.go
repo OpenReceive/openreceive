@@ -30,6 +30,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"os"
 
 	openreceive "` + library + `"
 	"` + library + `/openreceivehttp"
@@ -44,8 +45,35 @@ func main() {
 	fmt.Println(err)
 	sql, _ := openreceive.Migrations.ReadFile("migrations/postgres.sql")
 	fmt.Println(len(sql) > 500)
+	serve()
+}
+` + server
+
+// server is what such an application has anyway: HTTP in both directions. The
+// baseline is an application with nothing else.
+const (
+	server = `
+func serve() {
+	if len(os.Args) > 1 {
+		_, _ = http.Get(os.Args[1])
+		_ = http.ListenAndServe(os.Args[1], nil)
+	}
 }
 `
+	baseline = `package main
+
+import (
+	"database/sql"
+	"net/http"
+	"os"
+)
+
+func main() {
+	_ = new(sql.DB).Close
+	serve()
+}
+` + server
+)
 
 // TestAnApplicationOutsideTheRepository packs the library the way a module proxy
 // does, serves it from a folder and builds an application on it. The workspace,
@@ -94,13 +122,22 @@ func TestAnApplicationOutsideTheRepository(t *testing.T) {
 	}
 	run(t, app, environment, "go", "get", library+"@"+version)
 	run(t, app, environment, "go", "mod", "tidy")
-	run(t, app, environment, "go", "build", "-trimpath", "-o", "shop", ".")
+	build := func(folder string) float64 {
+		t.Helper()
+		run(t, folder, environment, "go", "build", "-trimpath", "-ldflags=-s -w", "-o", "shop", ".")
+		info, err := os.Stat(filepath.Join(folder, "shop"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return float64(info.Size()) / (1 << 20)
+	}
+	size := build(app)
+	plain := filepath.Join(work, "plain")
+	write(filepath.Join(plain, "main.go"), []byte(baseline))
+	write(filepath.Join(plain, "go.mod"), []byte("module example.com/plain\n\ngo 1.26.0\n"))
+	without := build(plain)
 	if out := run(t, app, environment, filepath.Join(app, "shop")); !regexp.MustCompile(`(?s)^true openreceive: .*\nopenreceive.*\ntrue\n$`).MatchString(out) {
 		t.Errorf("the application says %q", out)
-	}
-	info, err := os.Stat(filepath.Join(app, "shop"))
-	if err != nil {
-		t.Fatal(err)
 	}
 
 	// What an application takes on with the library.
@@ -118,7 +155,7 @@ func TestAnApplicationOutsideTheRepository(t *testing.T) {
 	if regexp.MustCompile(`sqlite|pgx|mysql|/pq|gorm`).MatchString(list) || len(modules) > 9 {
 		t.Errorf("the library brings %s", list)
 	}
-	t.Logf("module %d KB packed, binary %.1f MB, modules: %s", packed.Len()/1024, float64(info.Size())/(1<<20), list)
+	t.Logf("module %d KB packed, stripped binary %.1f MB, %.1f MB without the library, modules: %s", packed.Len()/1024, size, without, list)
 }
 
 func run(t *testing.T, folder string, environment []string, name string, arguments ...string) string {
