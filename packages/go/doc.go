@@ -19,6 +19,11 @@
 // inside the transaction that records the payment, at most once for each order.
 // [Engine.Run] does that in the background, for a process that wants it.
 //
+// With a swap provider in [Options].SwapURIs, a payer can also send USDT, USDC,
+// SOL or ETH. The provider converts it to BTC over Lightning in the same
+// wallet, and decides which assets and networks are available. See
+// [Engine.PaymentMethods] and [Engine.CreateSwap].
+//
 // The tables come from [Migration], which the application applies with its own
 // migration tool. Any database/sql driver for SQLite, PostgreSQL, MySQL or
 // MariaDB works; this module imports none.
@@ -27,4 +32,6 @@
 // an Engine as a standard http.Handler. The testkit package holds a scripted
 // wallet and swap provider, so an application can test its own payment code
 // with no wallet and no network.
+//
+// The guide is at https://openreceive.org/guides/quickstart-go.
 package openreceive

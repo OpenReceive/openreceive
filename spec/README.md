@@ -1,6 +1,6 @@
 # spec/
 
-The normative contract: what every OpenReceive engine (JavaScript, Ruby, Python, PHP, and .NET) must agree
+The normative contract: what every OpenReceive engine (JavaScript, Ruby, Python, PHP, .NET, and Go) must agree
 on. Four version numbers live here, each meaning one thing.
 
 These contracts cover Lightning checkout and optional swaps from USDT, USDC,
@@ -20,8 +20,8 @@ on the provider. The vectors define when wallet settlement is authoritative.
 exempt). `data/` holds canonical provider data, `data/kernel-tables.json` (the one
 hand-edited copy of the vocabularies and numbers every engine shares) and
 `data/swap-state-table.json` (the FixedFloat status → state/reason decision table every
-engine interprets) — `npm run generate:models` renders both into the JS, Ruby, C#, PHP and
-Python engines. Route or schema changes update their vectors in the same change (AGENTS.md),
+engine interprets) — `npm run generate:models` renders both into the JS, Ruby, C#, PHP,
+Python and Go engines. Route or schema changes update their vectors in the same change (AGENTS.md),
 and `npm run check` validates all of it.
 
 ## Upstream specifications

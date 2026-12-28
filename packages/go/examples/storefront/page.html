@@ -17,7 +17,7 @@
     <h1>{{.Product}}</h1>
     {{- if not .Order}}
     <p>${{.Price}}</p>
-    <form method="post" action="/orders"><button>Buy</button></form>
+    <form method="post" action="/orders"><button type="submit">Buy</button></form>
     {{- else if eq .Order.State "paid"}}
     <p id="status" role="status">Paid, thank you.</p>
     {{- else}}

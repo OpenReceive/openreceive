@@ -262,7 +262,8 @@ flow the routes do not offer:
 Try a working shop: add items to a cart, create an order, and pay with
 Lightning or an optional swap. The download unlocks after wallet settlement.
 Examples cover Node.js, Ruby, Python, PHP, and WordPress, with a shared product
-catalog and each framework's own database integration.
+catalog and each framework's own database integration. Go has
+[two small programs of its own](packages/go/examples/README.md).
 
 Run a demo in Docker from the repository root:
 

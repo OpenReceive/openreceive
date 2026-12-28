@@ -108,7 +108,7 @@ Before `npm run release:stamp`, run `npm run test:live:gate`. It first proves
 that the wallet in `NWC_URI` is a receive-only Rizful wallet: the test wallet
 answers on Rizful's relay too, and a run on it proves nothing about Rizful.
 Then: every engine's live smoke against that wallet (Node, Ruby, Python, PHP,
-.NET), every engine's read-only call to the real swap provider in
+.NET, Go), every engine's read-only call to the real swap provider in
 `LSC_URI_PRIMARY` (the coin list and one price, never an order), every engine
 against the strict test wallet, which refuses a malformed request that a real
 wallet may accept, a brand-new WordPress shop on the real wallet, and a second
@@ -178,10 +178,10 @@ Wallet behavior also requires `npm run test:live:nwc`; it must skip clearly when
 configured.
 
 A test wallet refuses what a strict wallet refuses. The scripted wallets in the engine suites
-(PHP `StrictWallet`, Python `fake_relay`, .NET `FakeRelayWallet`) and the testkit wallet service
-the trials use (`OpenReceive.TestkitNwc`) answer a request whose `params` is not a JSON object
-with `INVALID_REQUEST` under `result_type: "error"`, before any method runs. Never loosen one of
-them to make a test pass: a wallet that answered whatever it was sent is how `"params":[]`
+(PHP `StrictWallet`, Python `fake_relay`, .NET `FakeRelayWallet`, Go `internal/nwctest`) and the
+testkit wallet service the trials use (`OpenReceive.TestkitNwc`) answer a request whose `params`
+is not a JSON object with `INVALID_REQUEST` under `result_type: "error"`, before any method runs.
+Never loosen one of them to make a test pass: a wallet that answered whatever it was sent is how `"params":[]`
 shipped in the PHP engine from 0.6.8 through 0.6.10. A change to what an engine puts on the wire
 gets a test that reads the request as the wallet decrypts it.
 
@@ -190,7 +190,7 @@ with no `Accept` header with a 403 HTML page, as FixedFloat's own host does. The
 clients sent none until 0.6.12, and no test saw it, because the provider answered anyway.
 
 A fix to how one engine talks to a wallet, a relay or a swap provider is checked in every
-engine before it is done: Node, PHP, Python, Ruby, .NET, and the BTCPay plugin's own client.
+engine before it is done: Node, PHP, Python, Ruby, .NET, Go, and the BTCPay plugin's own client.
 The PHP and .NET clients were moved from the service-wide info event to `get_info` for the
 method list, and the Python client was left reading the event until 0.6.12: it refused
 receive-only codes from a hub and never sent a request under the code's own secret. The same

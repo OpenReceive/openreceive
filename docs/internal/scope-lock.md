@@ -80,6 +80,28 @@ The Python engine (`packages/python`: one PyPI distribution `openreceive` with `
 Every kernel change is now five implementations plus a vector update. We accept that cost
 knowingly.
 
+The Go engine (`packages/go`: the nested module
+`github.com/OpenReceive/openreceive/packages/go`) is a deliberate sixth settlement engine,
+decided and built 2026-12-27. It reverses the decision of 2026-12-18 to skip Go. It:
+
+- is a library first: one `Engine` over the host's `*sql.DB`, for a web shop, an API, a bot or a
+  program with no web pages. The HTTP routes are an optional package, `openreceivehttp`, which
+  calls only the engine's exported methods.
+- imports no database driver, commits no `replace` directive and no `go.work`, and keeps its
+  database tests and examples in nested modules, so that their drivers are nobody's requirement;
+- keeps the tables in the Node shape (`paymentsDdlStatements`, checked by
+  `tests/go-engine.test.mjs`), with one engine per pair of tables like every other;
+- carries its own NWC transport, like the Python engine. It needs one relay connection, two
+  ciphers and one signature, and takes them from `coder/websocket`, `golang.org/x/crypto` and
+  `btcec`. The official NIP-44 vectors and the strict test wallet, which is separate code,
+  check it.
+- has no interface for a custom repository. `database/sql` already is one, and a repository
+  without the durable gate, the per-reference lock and the callback transaction would lose what
+  the engine promises.
+- starts nothing by itself: no goroutine, connection or migration until the host calls for one.
+
+Every kernel change is now six implementations plus a vector update.
+
 ## Schema internals
 
 The canonical DDL (the table definitions) lives in `@openreceive/core`, as

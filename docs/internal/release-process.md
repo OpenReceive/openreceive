@@ -302,7 +302,7 @@ Run from the repo root on a clean, current `master`.
    wallet on mainnet, and its code receive-only. The testkit wallet answers on
    Rizful's relay as well, so a relay address does not show which wallet a run
    used. The gate then runs every engine's live smoke against that wallet
-   (Node, Ruby, Python, PHP and .NET), each making an invoice and looking for
+   (Node, Ruby, Python, PHP, .NET and Go), each making an invoice and looking for
    it through the production reconcile path. It then has every
    engine ask the swap provider in `LSC_URI_PRIMARY` (and `LSC_URI_BACKUP`)
    for its coin list and one price (`tools/live-nwc-test/swap-service.*`):
@@ -317,7 +317,7 @@ Run from the repo root on a clean, current `master`.
    (`tools/live-nwc-test/wordpress-strict-wallet.sh`, also `npm run
    test:live:wordpress:strict`): the testkit wallet service built from
    `packages/dotnet`, which refuses a request a real wallet may let through.
-   All five engines' smokes run against a strict wallet of their own as well
+   All six engines' smokes run against a strict wallet of their own as well
    (`npm run test:live:engines:strict`, under a minute, no code needed): the
    0.6.10 PHP client fails there in nine seconds, and 0.6.7 passes.
    Rizful has accepted the `"params":[]` of 0.6.8 through 0.6.10 since
@@ -352,7 +352,7 @@ Run from the repo root on a clean, current `master`.
    `npm run check:workflows` requires the line there and refuses it anywhere
    else. The codes are the test wallet's receive-only code and the
    test swap account's; rotate them there with `gh secret set <NAME> --env
-   live-wallet`. It makes about six small invoices that are never paid, which
+   live-wallet`. It makes about seven small invoices that are never paid, which
    is why it runs once per tag and not per push. To run it by hand: Actions,
    Live Wallet Gate, Run workflow, on `master`.
 
@@ -757,6 +757,7 @@ the release ZIP, export `WPORG_SVN_USERNAME=openreceive` and
 | Ruby (core, server, Rails) | RubyGems versions and exact gems | Ruby tests and gem checksums |
 | Python (FastAPI, Django) | PyPI wheel and sdist | Python tests, wheel contents, Twine |
 | PHP and Laravel | Composer split tags indexed by Packagist | PHP tests and both package versions |
+| Go | Nothing yet; see [The Go module](#the-go-module) | Go tests on four databases, an application built outside the repository |
 | WordPress/WooCommerce | WordPress.org plugin directory and the matching ZIP on GitHub | Docker integration, browser checkout, plugin audit, plugin API version |
 | Standalone checkout | Versioned tar.gz on GitHub | Standalone parity and artifact smoke |
 | Docs and skills | Docs bundle, GitHub skill source, ecosystem bundles | Generated-doc checks and packaged skill checks |
@@ -770,6 +771,45 @@ whole versioned family, including the WordPress.org listing once its
 publication run is approved. It does not authorize a BTCPay Plugin Builder
 submission. The private website deployment remains a
 separate step and stays outside this public repository.
+
+## The Go module
+
+The Go module has not been released. This is the proposal for its first
+release. It needs the maintainer's decision, because a Go version can never be
+changed or taken back once a module proxy has served it.
+
+- **There is no registry and no publishing workflow.** Go modules are read from
+  the repository's own tags. A module in a subfolder is tagged with the folder
+  in front: `packages/go/v<x.y.z>`, on the same commit as `v<x.y.z>`.
+- **That tag starts nothing.** The publishing workflows listen for `v*`, which
+  matches no tag with a slash in it. Keep it so.
+- **The version is the general release's.** The module has no version constant,
+  so `release:prepare` and `release:stamp` have nothing to rewrite. Below
+  `v2.0.0` the import path does not change.
+- **Order.** Push the `v<x.y.z>` tag, wait for `CI` and `Release Dry Run` to
+  pass on that commit, and push the Go tag after them:
+
+  ```sh
+  git tag -a packages/go/v<x.y.z> -m "OpenReceive for Go v<x.y.z>" v<x.y.z>^{}
+  git push origin packages/go/v<x.y.z>
+  ```
+
+- **Check it from outside**, in an empty folder:
+
+  ```sh
+  go mod init example.com/check
+  go get github.com/OpenReceive/openreceive/packages/go@v<x.y.z>
+  ```
+
+  The first `go get` makes the version show on
+  [pkg.go.dev](https://pkg.go.dev/github.com/OpenReceive/openreceive/packages/go).
+- **A bad version is retracted, not deleted.** Add a `retract` line to
+  `packages/go/go.mod` and release the next patch.
+- **The nested modules are never tagged.** `packages/go/integration` and
+  `packages/go/examples` have a `go.mod` of their own, so the released module
+  does not contain them.
+- **Sync the site after the tag.** Contract v14 adds the Go page
+  ([site build](site-build.md)).
 
 ## Release checklist
 
@@ -845,10 +885,10 @@ which builds only elements and its workspace dependencies. The release dry run
 no longer builds every package before package smoke builds them again.
 
 `npm run test:ci` keeps every check. It first runs the core gate and the shared
-package build. Then it runs five lanes concurrently: Ruby, Python, PHP, .NET,
+package build. Then it runs six lanes concurrently: Ruby, Python, PHP, .NET, Go,
 and the ordered artifact/demo lane. By default at most four lanes run at once.
 Each lane prints its duration and a separate log path. Any failure fails the
-gate. Set `OPENRECEIVE_CI_JOBS=1` for a serial run, or `5` to run all five lanes
+gate. Set `OPENRECEIVE_CI_JOBS=1` for a serial run, or `6` to run all six lanes
 together. The .NET lane uses the CPU and memory budget Docker assigns.
 
 On a Mac with 16 CPU cores and 64 GB of RAM, start by setting Docker Desktop's

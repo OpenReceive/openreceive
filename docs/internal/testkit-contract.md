@@ -15,9 +15,10 @@ Implementations today:
 | JS (the original) | `packages/js/testkit/src/index.ts` (`TestkitReceiveClient`) | `packages/js/testkit/src/swap-provider.ts` (`TestkitSwapProvider`) | the JS suite under `tests/` |
 | Ruby (Rails demo) | `examples/buttons/server/rails/lib/button_shop/testkit/wallet.rb` | `…/testkit/swap_provider.rb` | `examples/buttons/server/rails/test/lib/testkit_test.rb` |
 | C# (BTCPay docker stack) | `packages/dotnet/OpenReceive.TestkitNwc`: a real NWC wallet service over a relay, with the same fixtures | `packages/dotnet/OpenReceive.FakeLsc` | its xunit tests |
+| Go | `packages/go/testkit/wallet.go` (`testkit.Wallet`) | `packages/go/testkit/swaps.go` (`testkit.SwapProvider`) | `packages/go/testkit/swaps_test.go` |
 
 A new engine ships both fakes in its own test-support module (`Testing\` in
-PHP, `openreceive.testing` in Python), not only inside a demo. That way hosts
+PHP, `openreceive.testing` in Python, `testkit` in Go), not only inside a demo. That way hosts
 can test their hooks without a wallet. [Host testing](../guides/host-testing.md)
 is the integrator-facing side of the same fakes. Every port adds a fixture test
 like the Rails one, which asserts the values below exactly.

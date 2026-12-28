@@ -31,10 +31,12 @@ parallel work. Changes to shared contract files still need the lead to coordinat
 | Laravel adapter (`openreceive/laravel`) | `packages/php/laravel` | Implemented: service provider, artisan commands, migration + Host stubs | Ecosystem lane |
 | WooCommerce plugin | `packages/php/wordpress` | WooCommerce gateway, REST mount, encrypted settings, Action Scheduler and `$wpdb` adapter; consumes the shared PHP engine | Ecosystem lane |
 | Python engine (`openreceive` with `[django]` / `[fastapi]` extras) | `packages/python/openreceive` | Implemented (vector-backed, fifth engine): kernel + framework-free handler + SQLAlchemy and Django ORM repositories + in-repo NWC transport + `openreceive.testing` fakes; `openreceive.django`, `openreceive.fastapi`, the `openreceive` CLI | Ecosystem lane |
+| Go engine (`github.com/OpenReceive/openreceive/packages/go`) | `packages/go`, with the nested modules `integration` and `examples` | Implemented (vector-backed, sixth engine): engine over `database/sql` + in-repo NWC transport + FixedFloat + `openreceivehttp` + `testkit`; not tagged yet | Ecosystem lane |
 
 `packages/dotnet/OpenReceive/Generated/OpenReceiveTables.cs`,
-`packages/php/openreceive/src/Generated/Tables.php` and
-`packages/python/openreceive/src/openreceive/_generated/tables.py` are generated from
+`packages/php/openreceive/src/Generated/Tables.php`,
+`packages/python/openreceive/src/openreceive/_generated/tables.py` and
+`packages/go/internal/generated/tables.go` are generated from
 `spec/data/kernel-tables.json`. They follow the lead-owned contract files, not the engine lanes.
 
 Why there are this many packages: each framework adapter (`express`, `fastify`, `next`,

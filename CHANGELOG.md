@@ -2,7 +2,25 @@
 
 ## Unreleased
 
+### Added
+
+- **Go.** A native engine as a Go module,
+  `github.com/OpenReceive/openreceive/packages/go`, for Go 1.26 and newer: a web
+  shop, an API, a bot, or a program with no web pages. It takes Lightning
+  payments into your own wallet, and optionally USDT, USDC, SOL and ETH, which a
+  swap provider you configure converts to BTC over Lightning. Records go into
+  your own SQLite, PostgreSQL, MySQL or MariaDB database through any
+  `database/sql` driver, and your code marks the order paid in the same
+  transaction. `openreceivehttp` serves the checkout's routes in `net/http`,
+  chi, Gin, Echo and Fiber, and `testkit` has a wallet, a swap provider and a
+  clock for your tests. Start with the
+  [Go quickstart](docs/guides/quickstart-go.md).
+
 ### Fixed
+
+- **Deploying guide: an order in `attention` is not looked at again by itself.**
+  The guide said that the next pass records it. It now links the reviewed
+  requeue that does.
 
 - **`openreceive doctor --db` verifies Supabase with `SUPABASE_CA_CERT`**, from
   the environment or an env file, the way the Supabase guide has your app do

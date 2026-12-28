@@ -12,6 +12,8 @@ Thanks for helping build OpenReceive. The short version:
 - `npm run test:dotnet` builds and tests in Docker; no local .NET SDK is needed.
   Start Docker and initialize the BTCPay submodule as described below. The full
   `npm run test:ci` gate includes this suite and requires those prerequisites.
+- `npm run test:go` tests the Go engine with Go 1.26 or newer, or in Docker when
+  Go is not installed.
 
 ## Repository layout
 
@@ -28,6 +30,8 @@ Thanks for helping build OpenReceive. The short version:
   regtest stack: the third settlement engine. Builds against the pinned
   BTCPay submodule (`git submodule update --init --depth 1
   packages/dotnet/submodules/btcpayserver`) or `BTCPAY_SERVER_ROOT`.
+- `packages/go/` — the Go engine, its `net/http` handler and its test fakes, with
+  the database tests and the examples as nested modules.
 - `examples/buttons/server/` — Express, static HTML, Next.js, and Rails
   demos; demo order models are ordinary application code.
 - `tools/` — validation, conformance, package-smoke, documentation, and
