@@ -149,20 +149,28 @@ func (w nwcWallet) history() (payments.Lister, func()) {
 
 func (w nwcWallet) subscribe(ctx context.Context, handle func(notice)) error {
 	err := w.Subscribe(ctx, func(message nwc.Notification) {
-		if message.Type != generated.NWCNotificationTypes[0] {
-			return
+		if received, ok := noticeOf(message); ok {
+			handle(received)
 		}
-		transaction, err := nwc.ParseTransaction(message.Transaction)
-		if err != nil {
-			transaction = nwc.Transaction{} // still worth a look at the wallet
-		}
-		handle(notice{transaction: transaction, authenticated: true})
 	})
 	var refused *nwc.Error
 	if errors.As(err, &refused) && refused.Code == generated.ErrorCodeUnsupportedMethod {
 		return errNoNotifications
 	}
 	return err
+}
+
+// noticeOf reads a message the wallet signed. One without a readable payment is
+// still worth a look at the wallet.
+func noticeOf(message nwc.Notification) (notice, bool) {
+	if message.Type != generated.NWCNotificationTypes[0] {
+		return notice{}, false
+	}
+	transaction, err := nwc.ParseTransaction(message.Transaction)
+	if err != nil {
+		transaction = nwc.Transaction{}
+	}
+	return notice{transaction: transaction, authenticated: true}, true
 }
 
 type customWallet struct{ Wallet }

@@ -95,9 +95,6 @@ func NewWallet(now func() time.Time) *Wallet {
 }
 
 func (w *Wallet) enter(ctx context.Context, method string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	w.mu.Lock()
 	onCall := w.onCall
 	w.calls[method]++
@@ -108,6 +105,9 @@ func (w *Wallet) enter(ctx context.Context, method string) error {
 	w.mu.Unlock()
 	if onCall != nil {
 		onCall(method)
+	}
+	if ended := ctx.Err(); ended != nil {
+		return ended
 	}
 	return err
 }

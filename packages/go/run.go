@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/OpenReceive/openreceive/packages/go/internal/hook"
 	"github.com/OpenReceive/openreceive/packages/go/internal/nwc"
 	"github.com/OpenReceive/openreceive/packages/go/internal/payments"
 )
@@ -121,4 +122,12 @@ func (e *Engine) notified(ctx context.Context, message notice) {
 		}
 	}
 	_, _ = e.pass(ctx) // logged there
+}
+
+func init() {
+	hook.Notify = func(ctx context.Context, engine any, message nwc.Notification) {
+		if received, ok := noticeOf(message); ok {
+			engine.(*Engine).notified(ctx, received)
+		}
+	}
 }

@@ -129,9 +129,9 @@ type createClaim struct {
 }
 
 // ClaimCreate marks that this process is making an invoice for a reference and
-// rail, so that others wait for it instead of asking the wallet for one more. It
-// saves work and guarantees nothing: Commit decides. An owner that died loses
-// the claim when its lease ends. release is nil when another process holds it.
+// rail, so that others wait for that one. It guarantees nothing: Commit decides.
+// An owner that died loses the claim when its lease ends. release is nil when
+// another process holds it.
 func (s *Store) ClaimCreate(ctx context.Context, reference, rail string, lease time.Duration) (release func(), err error) {
 	digest := sha256.Sum256([]byte(reference + "\x00" + rail))
 	key := "create_claim:" + hex.EncodeToString(digest[:20])

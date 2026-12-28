@@ -235,8 +235,8 @@ func inSats(amount Amount) Amount {
 	return amount
 }
 
-// claim waits until no other caller is making an invoice for this order. It
-// spares the wallet second invoices; the database decides what is offered.
+// claim waits until no other caller is making an invoice for this order, so that
+// both get the same one. The database still decides what is offered.
 func (e *Engine) claim(ctx context.Context, request issuing) (release func(), err error) {
 	for deadline := time.Now().Add(claimWait); ; {
 		release, err := e.store.ClaimCreate(ctx, request.reference, request.rail, request.lease)
