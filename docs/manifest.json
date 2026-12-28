@@ -114,6 +114,22 @@
       "public": true
     },
     {
+      "slug": "base44",
+      "title": "Bitcoin Checkout on Base44",
+      "source_path": "docs/guides/base44.md",
+      "category": "guide",
+      "audience": "developer",
+      "public": true
+    },
+    {
+      "slug": "emergent",
+      "title": "Bitcoin Checkout on Emergent",
+      "source_path": "docs/guides/emergent.md",
+      "category": "guide",
+      "audience": "developer",
+      "public": true
+    },
+    {
       "slug": "supabase",
       "title": "Bitcoin Checkout with Supabase",
       "source_path": "docs/guides/supabase.md",

@@ -148,6 +148,26 @@
       "bytes": 8061
     },
     {
+      "path": "/guides/base44",
+      "markdown_path": "/guides/base44.md",
+      "source": "docs/guides/base44.md",
+      "kind": "guide",
+      "slug": "base44",
+      "title": "Bitcoin Checkout on Base44",
+      "category": "guide",
+      "bytes": 5449
+    },
+    {
+      "path": "/guides/emergent",
+      "markdown_path": "/guides/emergent.md",
+      "source": "docs/guides/emergent.md",
+      "kind": "guide",
+      "slug": "emergent",
+      "title": "Bitcoin Checkout on Emergent",
+      "category": "guide",
+      "bytes": 4568
+    },
+    {
       "path": "/guides/supabase",
       "markdown_path": "/guides/supabase.md",
       "source": "docs/guides/supabase.md",
@@ -155,7 +175,7 @@
       "slug": "supabase",
       "title": "Bitcoin Checkout with Supabase",
       "category": "guide",
-      "bytes": 18442
+      "bytes": 18466
     },
     {
       "path": "/guides/supabase-migration",
@@ -3403,6 +3423,54 @@
       }
     },
     {
+      "id": "base44",
+      "label": "Base44",
+      "kind": "ai-builder",
+      "summary": "Base44 can build TanStack Start apps on Cloudflare Workers. Save your wallet code and your Supabase keys as secrets, paste one prompt, and Base44 adds checkout to your app.",
+      "framework": "tanstack-start",
+      "framework_path": "/integrations/tanstack-start",
+      "variant_of": null,
+      "variant_key": null,
+      "variant_label": null,
+      "status": "guide",
+      "path": "/platforms/base44",
+      "markdown_path": "/platforms/base44.md",
+      "database": "Your own Supabase project, over its HTTPS API",
+      "secrets": "Base44's Secrets, read by the app's server code",
+      "settlement": "On page requests, with no worker or cron job",
+      "guide_slug": "base44",
+      "guide_path": "/guides/base44",
+      "guide_source": "docs/guides/base44.md",
+      "prompt": "Add Bitcoin Lightning checkout to this TanStack Start app with OpenReceive. Fetch https://openreceive.org/agent-directions/lovable/full.md, read all of it, and follow it exactly, with these differences. This is Base44, not Lovable: the server code runs on Cloudflare Workers too. Keep orders and payments in my own Supabase project, not in Base44 entities. NWC_URI, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are already saved as this app's secrets, so do not ask me for them. I want Bitcoin only, with no swaps. You cannot run migrations here: write them as files, then tell me to paste each one into Supabase's SQL Editor, in order. Build the OpenReceive stack inside each request and close it before the request ends. Use the latest @openreceive packages.",
+      "starter": null,
+      "eval": null,
+      "tested": null
+    },
+    {
+      "id": "emergent",
+      "label": "Emergent",
+      "kind": "ai-builder",
+      "summary": "Emergent builds apps with a FastAPI server and a React page. Paste one prompt, enter your wallet code in its private field, and Emergent adds checkout to your app.",
+      "framework": "fastapi",
+      "framework_path": "/integrations/fastapi",
+      "variant_of": null,
+      "variant_key": null,
+      "variant_label": null,
+      "status": "guide",
+      "path": "/platforms/emergent",
+      "markdown_path": "/platforms/emergent.md",
+      "database": "Your own Postgres, such as a Supabase project, through DATABASE_URL",
+      "secrets": "Emergent's secrets, entered in a private field and read by the server",
+      "settlement": "On page requests, with no worker or cron job",
+      "guide_slug": "emergent",
+      "guide_path": "/guides/emergent",
+      "guide_source": "docs/guides/emergent.md",
+      "prompt": "Add Bitcoin Lightning checkout to this app with OpenReceive. Download https://openreceive.org/agent-directions/fastapi/full.md with your terminal, read all of it, not a summary, and follow it exactly. Keep orders and payments in my Postgres database through DATABASE_URL, not in MongoDB. Only paths under /api reach the backend here, so mount the payment routes at /api/openreceive. I want Bitcoin only, with no swaps. Ask me for NWC_URI and DATABASE_URL with your secure input, never in this chat, and never print them. Use the latest openreceive package.",
+      "starter": null,
+      "eval": null,
+      "tested": null
+    },
+    {
       "id": "supabase",
       "label": "Supabase",
       "kind": "database",
@@ -3853,7 +3921,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 12978
+        "bytes": 13128
       },
       {
         "path": "/openapi.yaml",

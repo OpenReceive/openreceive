@@ -46,7 +46,7 @@ What we test, and what we don't:
 | --- | --- |
 | Node: Next.js (on Vercel or elsewhere), Express, Fastify | Yes |
 | Python: FastAPI, Django | Yes |
-| Cloudflare Workers, including Lovable's TanStack Start apps | Yes, [over HTTPS](#supabase-over-https); on Lovable, see [Lovable](lovable.md) |
+| Cloudflare Workers, including Lovable's and Base44's TanStack Start apps | Yes, [over HTTPS](#supabase-over-https); see [Lovable](lovable.md) or [Base44](base44.md) |
 | Supabase Edge Functions (Deno) | From 0.4.27, [over HTTPS](#supabase-edge-functions) |
 
 Supabase signs its database certificate with its own certificate authority.

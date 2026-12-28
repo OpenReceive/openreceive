@@ -515,6 +515,9 @@ const UNLISTED_GUIDES = {
   lovable: "for people who build on Lovable; the Lovable payload links it, not the other stacks",
   "agent-directions-lovable": "this payload's own page",
   bolt: "for people who build on Bolt; the Bolt payload links it, not the other stacks",
+  base44: "for people who hand the Lovable directions to Base44; it links them, not the reverse",
+  emergent:
+    "for people who hand the FastAPI directions to Emergent; it links them, not the reverse",
   "agent-directions-bolt": "this payload's own page",
   "vercel-functions":
     "for people on Vercel with no framework; the Vercel Functions payload links it, not the other stacks",
