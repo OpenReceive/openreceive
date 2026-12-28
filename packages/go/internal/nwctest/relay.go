@@ -31,6 +31,7 @@ type Relay struct {
 	peers  map[*peer]bool
 	opened int
 	silent bool
+	loose  bool
 }
 
 type peer struct {
@@ -90,6 +91,14 @@ func (r *Relay) Silence(silent bool) {
 	r.silent = silent
 }
 
+// IgnoreFilters makes the relay send every event to every subscription. A client
+// cannot rely on a relay to keep other people's events away.
+func (r *Relay) IgnoreFilters() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.loose = true
+}
+
 // Opened counts the connections made so far.
 func (r *Relay) Opened() int {
 	r.mu.Lock()
@@ -140,11 +149,14 @@ func (r *Relay) CloseSubscriptions(reason string) {
 
 // Publish delivers a signed event to every subscription it matches.
 func (r *Relay) Publish(event *nwc.Event) {
+	r.mu.Lock()
+	loose := r.loose
+	r.mu.Unlock()
 	for _, p := range r.snapshot() {
 		p.mu.Lock()
 		var ids []string
 		for id, filters := range p.subscriptions {
-			if slices.ContainsFunc(filters, func(f filter) bool { return f.matches(event) }) {
+			if loose || slices.ContainsFunc(filters, func(f filter) bool { return f.matches(event) }) {
 				ids = append(ids, id)
 			}
 		}

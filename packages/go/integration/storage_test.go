@@ -483,6 +483,33 @@ func TestAnUnreadableWalletRowClosesNothing(t *testing.T) {
 	}
 }
 
+// The wallet's owner can pay an invoice of another wallet, and even their own.
+func TestAnOutgoingPaymentPaysNoOrder(t *testing.T) {
+	t.Parallel()
+	l := newLedger(t, dbtest.SQLite(t), 1000)
+	hash := l.add("order", 1, 1000, 1600, "wallet")
+	kind := "outgoing"
+	l.list = func(_ context.Context, request nwc.HistoryRequest) (any, error) {
+		if request.Offset > 0 {
+			return []any{}, nil
+		}
+		return []any{row{"type": kind, "payment_hash": rawwallet.Hash(1), "settled_at": 1100, "created_at": 1000}}, nil
+	}
+	if _, err := l.scan(); err != nil {
+		t.Fatal(err)
+	}
+	l.wantStatus(hash, payments.Pending, "")
+	if len(l.paid) != 0 {
+		t.Fatal("an outgoing payment delivered an order")
+	}
+	kind = "incoming"
+	l.now += 60
+	if _, err := l.scan(); err != nil {
+		t.Fatal(err)
+	}
+	l.wantStatus(hash, payments.Settled, "")
+}
+
 // A payment read on a good page counts even when the next page fails.
 func TestAPaymentSurvivesALaterBadPage(t *testing.T) {
 	t.Parallel()

@@ -178,6 +178,7 @@ func TestOnlyTheWalletsOwnReplyCounts(t *testing.T) {
 			wallet.Tamper = tamper
 			relay := nwctest.NewRelay(wallet)
 			defer relay.Close()
+			relay.IgnoreFilters()
 			c := client(t, wallet, nil, 300*time.Millisecond, relay.URL)
 			if _, err := c.ListTransactions(t.Context(), nwc.HistoryRequest{Limit: 20}); codeOf(err) != "TIMEOUT" {
 				t.Errorf("got %v, want a timeout", err)
@@ -185,12 +186,14 @@ func TestOnlyTheWalletsOwnReplyCounts(t *testing.T) {
 		})
 	}
 	t.Run("the real reply after forged and unrelated ones", func(t *testing.T) {
-		wallet, _, c := setup(t, history, nil)
+		wallet, relay, c := setup(t, history, nil)
+		relay.IgnoreFilters()
 		wallet.Update(func(w *nwctest.Wallet) {
 			w.Tamper = func(reply *nwc.Event) []*nwc.Event {
 				fake := *reply
 				_ = stranger.Sign(&fake)
-				other := *reply
+				// The wallet's own answer to another call, which would fail this one.
+				other := *rewrite(t, wallet, reply, map[string]any{"result_type": "list_transactions", "result": 5})
 				other.Tags = [][]string{{"p", reply.Tag("p")}, {"e", strings.Repeat("0", 64)}}
 				_ = wallet.Keys().Sign(&other)
 				return []*nwc.Event{&fake, &other, reply, reply}
