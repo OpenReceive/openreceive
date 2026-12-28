@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -198,7 +199,7 @@ func TestReconcileProgressVectors(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			t.Parallel()
 			if c.PagesBeforeDeadline > 0 {
-				for _, source := range append(c.CreatedAtSources, map[bool][]string{true: {"wallet"}}[len(c.CreatedAtSources) == 0]...) {
+				for _, source := range slices.Concat(c.CreatedAtSources, map[bool][]string{true: {"wallet"}}[len(c.CreatedAtSources) == 0]) {
 					t.Run(source, func(t *testing.T) { synctest.Test(t, func(t *testing.T) { deadlineCut(t, c, source) }) })
 				}
 				return
@@ -418,7 +419,7 @@ func seenPending(t *testing.T, l *ledger, c progressCase) {
 func listedByPaymentTime(t *testing.T, database *dbtest.Database, c progressCase) {
 	l := newLedger(t, database, c.ScanAt)
 	var hashes []string
-	for i, paidAt := range append(c.PaidAt, 0) {
+	for i, paidAt := range slices.Concat(c.PaidAt, []int64{0}) {
 		l.now += 100 * int64(min(i, 1))
 		hash := l.add(fmt.Sprintf("order-%d", i), int64(i+1), c.CreatedAt, c.ExpiresAt, "wallet")
 		hashes = append(hashes, hash)
