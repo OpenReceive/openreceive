@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/btcpay/full.md -o openreceiv
 - Never tick the spend-capable override to make a save succeed.
 - Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`
 
-These directions describe OpenReceive 0.6.17.
+These directions describe OpenReceive 0.6.18.
 
 Connect a BTCPay Server store to a receive-only NWC wallet with the OpenReceive
 plugin, and optionally let payers pay BTCPay invoices with USDT, USDC, ETH or

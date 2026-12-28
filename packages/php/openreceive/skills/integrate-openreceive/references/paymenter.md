@@ -17,7 +17,7 @@ curl -fsSL https://openreceive.org/agent-directions/paymenter/full.md -o openrec
 - Store each code yourself as Step 2 says. Never put a code in a shell command.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.17.
+These directions describe OpenReceive 0.6.18.
 
 Install and configure the OpenReceive payment gateway in the Paymenter billing
 panel you are working in. Preserve its theme, clients, products, invoices and
@@ -111,12 +111,12 @@ release. With Paymenter's official Docker image, download and unpack it inside
 the container, as the web user:
 
 ```sh
-docker compose exec -T -u nginx paymenter sh -c 'cd /app/extensions/Gateways && curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.17/openreceive-paymenter-0.6.17.zip && unzip -q openreceive-paymenter-0.6.17.zip && rm openreceive-paymenter-0.6.17.zip'
+docker compose exec -T -u nginx paymenter sh -c 'cd /app/extensions/Gateways && curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.18/openreceive-paymenter-0.6.18.zip && unzip -q openreceive-paymenter-0.6.18.zip && rm openreceive-paymenter-0.6.18.zip'
 docker compose exec -T -u nginx paymenter php artisan app:extension:install gateway OpenReceive
 ```
 
 If the container cannot reach github.com, download the ZIP on the host, copy
-it in with `docker compose cp openreceive-paymenter-0.6.17.zip paymenter:/tmp/`,
+it in with `docker compose cp openreceive-paymenter-0.6.18.zip paymenter:/tmp/`,
 and unzip it from `/tmp` into `/app/extensions/Gateways` as `nginx`.
 
 On a server, unpack it into `<paymenter>/extensions/Gateways/` the same way,
@@ -259,7 +259,7 @@ them. Paymenter's cron job must run, as Paymenter's own install guide sets up.
 
 Each GitHub release attaches the extension as a ZIP that holds one
 `OpenReceive` folder:
-[openreceive-paymenter-0.6.17.zip](https://github.com/OpenReceive/openreceive/releases/download/v0.6.17/openreceive-paymenter-0.6.17.zip).
+[openreceive-paymenter-0.6.18.zip](https://github.com/OpenReceive/openreceive/releases/download/v0.6.18/openreceive-paymenter-0.6.18.zip).
 The GitHub source-code ZIP is not an installable extension.
 
 #### From the admin area
@@ -283,9 +283,9 @@ Stripe and PayPal:
 
 ```sh
 cd /var/www/paymenter
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.17/openreceive-paymenter-0.6.17.zip
-unzip -q openreceive-paymenter-0.6.17.zip -d extensions/Gateways
-rm openreceive-paymenter-0.6.17.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.18/openreceive-paymenter-0.6.18.zip
+unzip -q openreceive-paymenter-0.6.18.zip -d extensions/Gateways
+rm openreceive-paymenter-0.6.18.zip
 chown -R www-data:www-data extensions/Gateways/OpenReceive
 sudo -u www-data php artisan app:extension:install gateway OpenReceive
 ```
@@ -308,7 +308,7 @@ docker compose exec -u nginx paymenter php artisan app:extension:install gateway
 ```
 
 If the container cannot reach github.com, download the ZIP on the host and
-copy it in with `docker compose cp openreceive-paymenter-0.6.17.zip
+copy it in with `docker compose cp openreceive-paymenter-0.6.18.zip
 paymenter:/tmp/`, then unzip it from there.
 
 Always pass `-u nginx`. A command that runs as root can create Paymenter's

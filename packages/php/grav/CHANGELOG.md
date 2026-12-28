@@ -1,3 +1,9 @@
+# v0.6.18
+## 12/28/2026
+
+1. [](#improved)
+    * No changes to the plugin's own code. Released with the complete 0.6.18 package family
+
 # v0.6.17
 ## 12/28/2026
 

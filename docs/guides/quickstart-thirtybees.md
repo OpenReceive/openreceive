@@ -34,9 +34,9 @@ it with the module's own command, in the shop's folder:
 
 ```sh
 cd /var/www/html
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.17/openreceive-thirtybees-0.6.17.zip
-unzip -oq openreceive-thirtybees-0.6.17.zip -d modules
-rm openreceive-thirtybees-0.6.17.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.18/openreceive-thirtybees-0.6.18.zip
+unzip -oq openreceive-thirtybees-0.6.18.zip -d modules
+rm openreceive-thirtybees-0.6.18.zip
 chown -R www-data:www-data modules/openreceive
 sudo -u www-data php modules/openreceive/cli.php install
 ```
@@ -68,7 +68,7 @@ and run `docker compose up -d --build`. Run every command inside the
 container, in the shop's folder, as its web user:
 
 ```sh
-docker compose exec -T -u www-data thirtybees sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.17/openreceive-thirtybees-0.6.17.zip && unzip -oq openreceive-thirtybees-0.6.17.zip -d modules && rm openreceive-thirtybees-0.6.17.zip'
+docker compose exec -T -u www-data thirtybees sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.18/openreceive-thirtybees-0.6.18.zip && unzip -oq openreceive-thirtybees-0.6.18.zip -d modules && rm openreceive-thirtybees-0.6.18.zip'
 docker compose exec -T -u www-data thirtybees php modules/openreceive/cli.php install
 ```
 

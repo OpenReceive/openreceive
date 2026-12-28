@@ -17,7 +17,7 @@ curl -fsSL https://openreceive.org/agent-directions/sylius/full.md -o openreceiv
 - Store each code yourself as Step 2 says. Never put a code in a shell command.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.17.
+These directions describe OpenReceive 0.6.18.
 
 Install and configure the OpenReceive payment plugin in the Sylius 2 shop you
 are working in. Preserve its theme, customers, products, orders and prices.
