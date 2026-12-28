@@ -3493,11 +3493,11 @@
       "starter": null,
       "eval": "supabase",
       "tested": {
-        "date": "2026-10-14",
-        "release": "0.4.26",
+        "date": "2026-12-28",
+        "release": "0.6.16",
         "agents": [
-          "codex/default",
-          "cursor/grok-4.7-medium-fast"
+          "claude/claude-sonnet-5-5",
+          "codex/default"
         ]
       }
     }
