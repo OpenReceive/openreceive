@@ -12,6 +12,8 @@ Thanks for helping build OpenReceive. The short version:
 - `npm run test:dotnet` builds and tests in Docker; no local .NET SDK is needed.
   Start Docker and initialize the BTCPay submodule as described below. The full
   `npm run test:ci` gate includes this suite and requires those prerequisites.
+- `npm run test:go` tests the Go engine with Go 1.26 or newer, or in Docker when
+  Go is not installed.
 
 ## Repository layout
 
@@ -28,6 +30,8 @@ Thanks for helping build OpenReceive. The short version:
   regtest stack: the third settlement engine. Builds against the pinned
   BTCPay submodule (`git submodule update --init --depth 1
   packages/dotnet/submodules/btcpayserver`) or `BTCPAY_SERVER_ROOT`.
+- `packages/go/` — the Go engine, its `net/http` handler and its test fakes, with
+  the database tests and the examples as nested modules.
 - `examples/buttons/server/` — Express, static HTML, Next.js, and Rails
   demos; demo order models are ordinary application code.
 - `tools/` — validation, conformance, package-smoke, documentation, and
@@ -46,8 +50,8 @@ their own file, and none tracks the others.
   second-settlement-engine parity mandate, and the vector-update rule:
   schema or route changes update their spec vectors in the same change).
 - The wire contract is `spec/openapi/openreceive-http.v1.yaml`; shared
-  behavior lives in `spec/test-vectors/` and must stay green in BOTH engines
-  (`tools/conformance/ruby-crosslang.rb` runs the Ruby side).
+  behavior lives in `spec/test-vectors/` and must stay green in every engine
+  (`docs/internal/conformance.md` lists them).
 - Public docs live in `docs/guides/`; contributor/operator docs in
   `docs/internal/` (`docs/internal/README.md` is the index).
 

@@ -2,8 +2,8 @@
 
 This page documents each function of the wallet client, the host, the
 framework adapters, persistence, the CLI, the Rails engine, the Python
-engine (FastAPI and the `openreceive` console script), the PHP engine and the
-.NET engine (ASP.NET Core).
+engine (FastAPI and the `openreceive` console script), the PHP engine, the
+.NET engine (ASP.NET Core) and the Go module.
 
 - `amount` is exactly `{ sats }` or `{ currency, value }`.
 - Public results use `amount_msats` and exact integer or decimal math, never binary floats.
@@ -2658,3 +2658,74 @@ a credential.
 `ISwapProvider`), built on the [testkit contract](../internal/testkit-contract.md),
 plus `OpenReceive.Rates.StaticPriceProvider`. See
 [Testing your integration](host-testing.md#inject-a-fake-wallet-client-net).
+
+## Go
+
+The module `github.com/OpenReceive/openreceive/packages/go` (package
+`openreceive`) needs Go 1.26 or newer. This section says what each part is for;
+the exact types and field comments are in the package's own documentation
+(`go doc`, and pkg.go.dev once a version is tagged). The
+[Go quickstart](quickstart-go.md) is the whole integration.
+
+### openreceive.New
+
+```go
+func New(ctx context.Context, db *sql.DB, options Options) (*Engine, error)
+```
+
+Reads the options, checks that the two tables exist, and makes no network call.
+`Options.WalletURI` (or your own `Wallet`) and `Options.OnPaid` are required; `SwapURIs` turns on
+USDT, USDC, SOL and ETH through a swap provider. An `Engine` is safe for
+concurrent use, and any number of processes can run one over the same database.
+
+- `OnPaid(ctx, tx, attempt) error` runs inside the transaction that records the
+  payment, and commits at most once for each reference. An error rolls the
+  record back, and the next look tries again.
+- `Migration(dialect, paymentsTable, metaTable)` returns the statements for the
+  two tables; `Migrations` holds the same SQL as files. The engine never
+  creates or changes a table.
+- `Sats(n)` and `Fiat("USD", "12.00")` make an `Amount`. A fiat value is a
+  decimal string, never a float.
+
+### Engine
+
+| Method | What it does |
+| --- | --- |
+| `Preflight` | Asks the wallet whether the code can only receive. Call it at start-up. |
+| `Quote`, `Rates` | The price in satoshis, and the exchange rates behind it. |
+| `IssueLightning` | The order's Lightning invoice: a new one, or the one it already has. |
+| `PaymentMethods`, `QuoteSwap` | What a payer can choose now, and one coin's price. |
+| `CreateSwap`, `SwapStatus`, `RefundSwap` | A swap's deposit address, its state, and the way back when it fails. |
+| `Attempts`, `Lookup` | What the database says about an order. No wallet call. |
+| `Check` | `Lookup`, after a look at the wallet when one is due. |
+| `Reconcile` | One bounded look for payments, for a timer or a cron job. |
+| `Run` | The same in the background until its context ends. |
+| `Close` | Ends the wallet connection. The database stays open. |
+
+Errors that a payer may see are an `*openreceive.Error` with a `Code`;
+`AsError` turns any error into one that hides its cause. Match the rest with
+`errors.Is`: `ErrInvalidAmount`, `ErrUnknownReference`, `ErrWalletUnavailable`
+and the others the package lists.
+
+### openreceivehttp.New
+
+```go
+func New(engine *openreceive.Engine, options Options) (http.Handler, error)
+```
+
+The checkout's HTTP routes as a standard handler, mounted at `/openreceive`
+unless `Options.Prefix` says otherwise. Two functions are required:
+
+- `Authorize(r, call) (bool, error)` runs on every route. `call` holds the
+  action, and the reference and payment hash that the payer claims.
+- `AmountFor(ctx, reference) (Order, error)` returns the price from your own
+  records, or `openreceive.ErrUnknownReference`.
+
+`RateLimit`, `ClientIP`, `LeaveWalletToWorker` and `Logger` are optional.
+
+### testkit
+
+`testkit.NewWallet`, `testkit.NewSwapProvider`, `testkit.Prices` and
+`testkit.NewClock` go into `Options` in place of the wallet, the swap provider,
+the exchange rates and the clock. See
+[Testing your integration](host-testing.md).

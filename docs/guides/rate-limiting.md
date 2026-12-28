@@ -186,6 +186,11 @@ The defaults trust a proxy on loopback only. Never clear `KnownProxies` and
 `KnownIPNetworks` on a server the internet reaches directly: any client could
 then name its own address.
 
+**Go** counts the address of the connection (`http.Request.RemoteAddr`). Behind
+a proxy, give `openreceivehttp.Options` a `ClientIP` function that reads the
+header your proxy overwrites, such as `X-Real-IP`. The limit itself is
+`openreceive.Options.MintLimit`.
+
 When a request has no known IP, it is allowed and the row's `client_ip` stays
 null. Rate limiting falls back to off rather than blocking payers. The first
 such request logs a one-time warning. If you see that warning on every request,

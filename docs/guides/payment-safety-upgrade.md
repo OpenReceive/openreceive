@@ -140,6 +140,7 @@ contain provider credentials or wallet connection strings.
 | Python SQL/Django | `repository.maintenance_candidates(limit=100, after=cursor)` | `repository.requeue_reviewed_attempt(candidate, decision_id="ticket-42")` |
 | Rails | `OpenReceivePayment.maintenance_candidates(limit: 100, after: cursor)` | `OpenReceivePayment.requeue_reviewed_attempt!(candidate, decision_id: "ticket-42")` |
 | PHP SQL | `$repository->maintenanceCandidates($cursor, 100)` | `$repository->requeueReviewedAttempt($candidate, 'ticket-42')` |
+| Go | a `SELECT` on `openreceive_payments` | the `UPDATE` in the [Go quickstart](quickstart-go.md#things-an-operator-should-know), which writes no audit entry |
 
 Then:
 

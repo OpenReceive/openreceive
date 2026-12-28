@@ -28,12 +28,13 @@ const WALLET_LINES = {
   "Python engine": "Initial Python payment status via production reconcile",
   "PHP engine": "Initial PHP payment status via production reconcile",
   ".NET engine": "Initial .NET payment status via production reconcile",
+  "Go engine": "Initial Go payment status via production reconcile",
 };
 
 test("every engine in the repository has a wallet step, and a swap step", () => {
-  // The five engines (docs/internal/conformance.md). The gate ran four of them
-  // until 0.6.14: nothing had said that .NET was missing.
-  const engines = ["Node", "Ruby", "Python", "PHP", ".NET"];
+  // The six engines (docs/internal/conformance.md). Until 0.6.14 the gate left
+  // .NET out, and nothing had said that it was missing.
+  const engines = ["Node", "Ruby", "Python", "PHP", ".NET", "Go"];
   assert.deepEqual(
     ENGINE_WALLET_STEPS.map(([name]) => name),
     engines.map((engine) => `${engine} engine`),

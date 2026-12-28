@@ -1,7 +1,7 @@
 # Shared test vectors
 
-Cross-language conformance data for the JavaScript, Ruby, Python, PHP, and
-.NET engines. Each engine consumes its applicable families; [coverage.json](coverage.json)
+Cross-language conformance data for the JavaScript, Ruby, Python, PHP,
+.NET, and Go engines. Each engine consumes its applicable families; [coverage.json](coverage.json)
 records the test roots and explicit exclusions. A schema or route change
 must update its vectors in the same change.
 

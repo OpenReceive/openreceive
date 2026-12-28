@@ -115,5 +115,4 @@ access to the old one. The merchant finds the payment in the old wallet's own hi
 
 A new code for the same wallet changes nothing: its pending invoices still settle.
 
-One test in each of the Node, Python, PHP and Ruby suites (`wallet_rotation_and_cancelled_orders`)
-holds this behaviour.
+One test in each of the Node, Python, PHP, Ruby and Go suites holds this behaviour.

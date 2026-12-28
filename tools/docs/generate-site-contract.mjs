@@ -69,6 +69,7 @@ const AGENT_PAYLOADS = [
     source: "docs/agents/aspnetcore.md",
     stack: "aspnetcore",
   },
+  { path: "/agent-directions/go.md", source: "docs/agents/go.md", stack: "go" },
   { path: "/agent-directions/btcpay.md", source: "docs/agents/btcpay.md", stack: "btcpay" },
   {
     path: "/agent-directions/paymenter.md",
@@ -1010,6 +1011,29 @@ const FRAMEWORKS = [
         "NWC_URI, and LSC_URI_PRIMARY for swaps, in user-secrets, environment variables or .env under Compose, never in appsettings.json or browser code",
     },
   },
+  // Go (the `go` family since contract v14): the native engine, and the
+  // openreceivehttp handler for net/http and the routers on top of it.
+  {
+    id: "go",
+    label: "Go",
+    type: "package",
+    family: "go",
+    quickstart_slug: "quickstart-go",
+    agent_stack: "go",
+    adapter_package: "github.com/OpenReceive/openreceive/packages/go",
+    install: "go get github.com/OpenReceive/openreceive/packages/go",
+    requires:
+      "Go 1.26, and a database/sql driver for PostgreSQL, MySQL, MariaDB or SQLite. The handler mounts in net/http, chi, Gin, Echo and Fiber",
+    demo: null,
+    example_path: "packages/go/examples",
+    video: null,
+    shared_checkout_demo: false,
+    capabilities: {
+      runtime: "Go 1.26 and 1.27",
+      databases: "PostgreSQL, MySQL 8, MariaDB 11 and SQLite",
+      ...SERVER_CAPABILITIES,
+    },
+  },
   {
     id: "php",
     label: "PHP",
@@ -1721,8 +1745,10 @@ const contract = {
   // on v11 would draw two Vercel cards with one logo. v13 adds the `dotnet`
   // family (C# and .NET) to frameworks[], first for nopCommerce; the site
   // groups it under "C# & .NET" and renders `install` verbatim. A bump
-  // because a site on v12 has no group for the new family value.
-  contract_version: 13,
+  // because a site on v12 has no group for the new family value. v14 adds the
+  // `go` family for the Go row, for the same reason: the site needs a "Go"
+  // group before it can place the row.
+  contract_version: 14,
   // The library release this documentation set belongs to. The site publishes
   // one release at a time; `docs_manifest_version` moves only when the shape of
   // the manifest itself changes.

@@ -51,7 +51,7 @@ publish the plugin. A bump to the plugin's source version is not a request to
 publish it. Submit or publish a BTCPay build only when the maintainer explicitly
 asks for a BTCPay release.
 
-Six destinations, six publishers:
+Seven destinations, and who publishes to each:
 
 | Registry | Who publishes | Credential |
 | --- | --- | --- |
@@ -61,6 +61,7 @@ Six destinations, six publishers:
 | NuGet (2 packages: `OpenReceive`, `OpenReceive.AspNetCore`) | GitHub Actions, `.github/workflows/publish-nuget.yml` | none stored: OIDC Trusted Publishing through `NuGet/login`, approved per run in the `nuget` environment |
 | Packagist (5 packages) | GitHub Actions, `.github/workflows/publish-composer.yml`. It pushes the split repositories that Packagist watches. | separate write-enabled deploy keys: `COMPOSER_OPENRECEIVE_SSH_KEY` for `OpenReceive/openreceive-php`, `COMPOSER_LARAVEL_SSH_KEY` for `OpenReceive/openreceive-laravel`, `COMPOSER_SYMFONY_SSH_KEY` for `OpenReceive/openreceive-symfony`, `COMPOSER_SYLIUS_SSH_KEY` for `OpenReceive/openreceive-sylius`, `COMPOSER_SHOPWARE_SSH_KEY` for `OpenReceive/openreceive-shopware`, all in the protected `packagist` environment |
 | Packagist (2 Magento packages) | the maintainer's machine, `npm run release:magento:publish`. It commits the release's two Magento ZIPs to `OpenReceive/openreceive-magento2-engine` and `OpenReceive/openreceive-magento2` and tags them. | the same SSH access that pushes `master` (the host of this checkout's `origin`) |
+| Go (1 module) | the maintainer's machine, `npm run release:go:publish`. It puts the tag `packages/go/v<x.y.z>` on the release commit; Go reads the module from this repository. | the same SSH access that pushes `master`, and the `gh` login to see `CI` and `Release Dry Run` pass |
 | GitHub release | the maintainer's machine, `gh release create` | `gh` login for the OpenReceive account (`GH_CONFIG_DIR` from `.env.release`) |
 | Odoo Apps store (1 module) | the maintainer's machine, `npm run release:odoo-apps:publish`. It pushes the branches of `OpenReceive/odoo` that the store scans. | the same SSH access that pushes `master` (the host of this checkout's `origin`) |
 
@@ -302,7 +303,7 @@ Run from the repo root on a clean, current `master`.
    wallet on mainnet, and its code receive-only. The testkit wallet answers on
    Rizful's relay as well, so a relay address does not show which wallet a run
    used. The gate then runs every engine's live smoke against that wallet
-   (Node, Ruby, Python, PHP and .NET), each making an invoice and looking for
+   (Node, Ruby, Python, PHP, .NET and Go), each making an invoice and looking for
    it through the production reconcile path. It then has every
    engine ask the swap provider in `LSC_URI_PRIMARY` (and `LSC_URI_BACKUP`)
    for its coin list and one price (`tools/live-nwc-test/swap-service.*`):
@@ -317,7 +318,7 @@ Run from the repo root on a clean, current `master`.
    (`tools/live-nwc-test/wordpress-strict-wallet.sh`, also `npm run
    test:live:wordpress:strict`): the testkit wallet service built from
    `packages/dotnet`, which refuses a request a real wallet may let through.
-   All five engines' smokes run against a strict wallet of their own as well
+   All six engines' smokes run against a strict wallet of their own as well
    (`npm run test:live:engines:strict`, under a minute, no code needed): the
    0.6.10 PHP client fails there in nine seconds, and 0.6.7 passes.
    Rizful has accepted the `"params":[]` of 0.6.8 through 0.6.10 since
@@ -352,7 +353,7 @@ Run from the repo root on a clean, current `master`.
    `npm run check:workflows` requires the line there and refuses it anywhere
    else. The codes are the test wallet's receive-only code and the
    test swap account's; rotate them there with `gh secret set <NAME> --env
-   live-wallet`. It makes about six small invoices that are never paid, which
+   live-wallet`. It makes about seven small invoices that are never paid, which
    is why it runs once per tag and not per push. To run it by hand: Actions,
    Live Wallet Gate, Run workflow, on `master`.
 
@@ -587,6 +588,14 @@ Run from the repo root on a clean, current `master`.
    maintainer uploads to Adobe Commerce Marketplace, and the Shopware ZIP is
    what goes to the Shopware Store.
 
+   Then release the Go module, from the same commit:
+
+   ```sh
+   npm run release:go:publish
+   ```
+
+   See [The Go module](#the-go-module).
+
    Registry indexes can lag; retry missing downloads rather than substituting
    a different version or a locally rebuilt registry artifact.
 
@@ -604,6 +613,7 @@ Run from the repo root on a clean, current `master`.
     composer show -a openreceive/shopware-plugin
     composer show -a openreceive/magento2-module
     composer show -a openreceive/magento2-engine
+    curl -s 'https://proxy.golang.org/github.com/!open!receive/openreceive/packages/go/@latest' | jq -r .Version
     gh release view v<x.y.z> --repo OpenReceive/openreceive
     curl -s 'https://api.wordpress.org/plugins/info/1.2/?action=plugin_information&request%5Bslug%5D=openreceive' | jq -r .version
     git ls-remote --heads https://github.com/OpenReceive/odoo
@@ -757,6 +767,7 @@ the release ZIP, export `WPORG_SVN_USERNAME=openreceive` and
 | Ruby (core, server, Rails) | RubyGems versions and exact gems | Ruby tests and gem checksums |
 | Python (FastAPI, Django) | PyPI wheel and sdist | Python tests, wheel contents, Twine |
 | PHP and Laravel | Composer split tags indexed by Packagist | PHP tests and both package versions |
+| Go | The tag `packages/go/v<x.y.z>`, listed on pkg.go.dev ([The Go module](#the-go-module)) | Go tests on four databases, an application built outside the repository before and after the tag |
 | WordPress/WooCommerce | WordPress.org plugin directory and the matching ZIP on GitHub | Docker integration, browser checkout, plugin audit, plugin API version |
 | Standalone checkout | Versioned tar.gz on GitHub | Standalone parity and artifact smoke |
 | Docs and skills | Docs bundle, GitHub skill source, ecosystem bundles | Generated-doc checks and packaged skill checks |
@@ -770,6 +781,39 @@ whole versioned family, including the WordPress.org listing once its
 publication run is approved. It does not authorize a BTCPay Plugin Builder
 submission. The private website deployment remains a
 separate step and stays outside this public repository.
+
+## The Go module
+
+Go has no registry to upload to. A version is a tag of this repository, and a
+module in a subfolder carries the folder in its tag: `packages/go/v<x.y.z>`, on
+the commit of `v<x.y.z>`. [pkg.go.dev](https://pkg.go.dev/github.com/OpenReceive/openreceive/packages/go)
+lists it by itself.
+
+| Command | What it does |
+| --- | --- |
+| `npm run release:go:plan` | Read-only: the tag it would make, and whether the general release and the Go tag exist. |
+| `npm run release:go:rehearse` | Builds and runs a program on the module in an empty project, in Docker, from the pushed commit `HEAD` or the one you name. It makes no tag and tells Go's public proxy nothing. |
+| `npm run release:go:publish` | Makes and pushes the tag, waits for the module proxy, builds the same program on the released version, and looks for the page on pkg.go.dev. |
+
+`publish` refuses when `v<x.y.z>` is not on GitHub, when `CI` or `Release Dry Run`
+has not passed on that commit, when the tagged tree has no module, no license or
+a `replace` directive, and when the Go tag is already on another commit. It can
+run again at any time: a tag that is there is only checked.
+
+- **A version is final.** The module proxy keeps what it read, so never move or
+  delete a Go tag. A bad version is retracted: add a `retract` line to
+  `packages/go/go.mod` and release the next patch.
+- **The version is the general release's.** The module has no version constant,
+  so `release:prepare` and `release:stamp` have nothing to rewrite. A fix for Go
+  alone is a patch release of the whole family. Below `v2.0.0` the import path
+  does not change.
+- **The tag starts no workflow.** The publishing workflows listen for `v*`, which
+  matches no tag with a slash in it. `tests/go-module-release.test.mjs` keeps it so.
+- **The nested modules are never tagged.** `packages/go/integration` and
+  `packages/go/examples` have a `go.mod` of their own, so the released module
+  does not contain them.
+- **The first release is after 0.6.17**, whose commit has no Go module. Sync the
+  site only after it: contract v14 adds the Go page ([site build](site-build.md)).
 
 ## Release checklist
 
@@ -785,6 +829,8 @@ The release owner checks, before tagging:
 - After the GitHub release is published, `npm run release:odoo-apps:publish`
   pushed both Odoo Apps branches, and `npm run release:magento:publish` pushed
   both Magento splits and packagist.org lists them.
+- After the GitHub release is published, `npm run release:go:publish` ended with
+  the pkg.go.dev address.
 - Agent skills describe the current public API. A release that changes the
   public API updates `skills/*/SKILL.md` in the same change. Run
   `npm run generate:skills` so `.agents/skills/` and the four ecosystem bundles
@@ -845,10 +891,10 @@ which builds only elements and its workspace dependencies. The release dry run
 no longer builds every package before package smoke builds them again.
 
 `npm run test:ci` keeps every check. It first runs the core gate and the shared
-package build. Then it runs five lanes concurrently: Ruby, Python, PHP, .NET,
+package build. Then it runs six lanes concurrently: Ruby, Python, PHP, .NET, Go,
 and the ordered artifact/demo lane. By default at most four lanes run at once.
 Each lane prints its duration and a separate log path. Any failure fails the
-gate. Set `OPENRECEIVE_CI_JOBS=1` for a serial run, or `5` to run all five lanes
+gate. Set `OPENRECEIVE_CI_JOBS=1` for a serial run, or `6` to run all six lanes
 together. The .NET lane uses the CPU and memory budget Docker assigns.
 
 On a Mac with 16 CPU cores and 64 GB of RAM, start by setting Docker Desktop's

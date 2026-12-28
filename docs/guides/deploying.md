@@ -90,6 +90,7 @@ If fulfillment should not wait for the next visitor, add one backstop:
 | Plain PHP | cron running a script that calls `$engine->reconcile()` |
 | Django | cron running `manage.py openreceive_reconcile` |
 | FastAPI, Flask | cron running `openreceive reconcile --app main:app` |
+| Go | a command of your own that calls `engine.Reconcile(ctx)` once, or `engine.Run(ctx)` in a process that keeps running |
 | Node on a server | the worker. There is no `npx openreceive reconcile`, because the CLI cannot see your `onPaid` |
 | Serverless | a scheduled function that calls `maybeReconcilePayments({ service, host })` from `@openreceive/http`, with a wallet client and host built from the same code and database as your routes ([createHost](api-reference.md#createhost)). A schedule of once a day, the limit on some free plans, is too slow to help |
 
@@ -140,6 +141,8 @@ No background process is required. You can optionally add one:
   `OpenReceiveApp`. `openreceive
   reconcile --app …` is the one-shot pass. In Django, the same two commands
   are `manage.py openreceive_notifications` / `openreceive_reconcile`.
+- **Go**: `engine.Run(ctx)` in a goroutine of your program. It is safe to run
+  in every instance. `engine.Reconcile(ctx)` is the one-shot pass.
 
 The workers use the same gate and the same write-once settlement path as
 the pass that runs during requests.
@@ -324,6 +327,23 @@ own. Run it in the entrypoint, not at build.
 - The same secret rules as Node apply: never `COPY .env`, never an
   `ENV NWC_URI`. Inject secrets at runtime.
 
+## Go in production
+
+The engine starts no goroutine and opens no connection until you call it, so a
+Go program decides where the worker runs: `go engine.Run(ctx)` beside your
+server, or a second command from the same code.
+
+- Apply the [SQL migration](quickstart-go.md#create-the-two-tables) with your
+  own tool before the new program starts.
+- On shutdown, end `ctx`, wait for `Run` to return, call `engine.Close()`, and
+  close the database last.
+- Leave `http.Server.WriteTimeout` unset or at 60 seconds or more: a payment
+  route can wait for the wallet.
+- A `scratch` or distroless image needs the CA certificates
+  (`ca-certificates`), because the wallet's relay is a TLS connection.
+- Never `COPY .env` and never write `ENV NWC_URI` in the image. Inject secrets
+  at runtime.
+
 ## Operational monitoring
 
 `attention` rows need a person to look at them. Payers never see this
@@ -336,8 +356,11 @@ FROM openreceive_payments
 WHERE status = 'attention';
 ```
 
-Check each one in the wallet. If it actually settled, the next reconcile
-pass records it. If it is stuck, resolve it in the wallet.
+Check each one in the wallet. OpenReceive does not look at it again by itself.
+If the wallet shows that it settled, put it back with the
+[reviewed requeue](payment-safety-upgrade.md#review-and-repair-existing-attempts),
+and the next reconcile pass records it. If it is stuck, resolve it in the
+wallet.
 
 See [Payment storage](storage.md) and [Rate limiting](rate-limiting.md).
 

@@ -49,6 +49,7 @@ export const ENGINE_WALLET_STEPS = [
   ),
   walletStep("PHP engine", "test:live:php:nwc", "PHP payment status via production reconcile"),
   walletStep(".NET engine", "test:live:dotnet:nwc", ".NET payment status via production reconcile"),
+  walletStep("Go engine", "test:live:go:nwc", "Go payment status via production reconcile"),
 ];
 
 export const LIVE_GATE_STEPS = [
@@ -67,6 +68,7 @@ export const LIVE_GATE_STEPS = [
   swapStep("Python", "test:live:python:swap"),
   swapStep("PHP", "test:live:php:swap"),
   swapStep(".NET", "test:live:dotnet:swap"),
+  swapStep("Go", "test:live:go:swap"),
   [
     "Every engine on the strict test wallet",
     "npm",

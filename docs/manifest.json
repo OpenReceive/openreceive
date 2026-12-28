@@ -218,6 +218,22 @@
       "public": true
     },
     {
+      "slug": "quickstart-go",
+      "title": "Go Quickstart",
+      "source_path": "docs/guides/quickstart-go.md",
+      "category": "quickstart",
+      "audience": "developer",
+      "public": true
+    },
+    {
+      "slug": "agent-directions-go",
+      "title": "Agent Directions: Go",
+      "source_path": "docs/agents/go.md",
+      "category": "agent-directions",
+      "audience": "developer",
+      "public": true
+    },
+    {
       "slug": "quickstart-btcpay",
       "title": "BTCPay Server Quickstart",
       "source_path": "docs/guides/quickstart-btcpay.md",

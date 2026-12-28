@@ -33,7 +33,7 @@ a `markdown_path` as well as a `path`, and the directions link the
 
 ## `contract_version`
 
-The contract is at **v13**. A site that reads it should refuse to publish a
+The contract is at **v14**. A site that reads it should refuse to publish a
 version it does not understand, rather than publish part of it. A half-honoured
 contract is how a payload ends up linking a page nobody serves.
 
@@ -159,6 +159,14 @@ contract is how a payload ends up linking a page nobody serves.
   command: render `install` verbatim, as for every family. The version bumps
   because the `family` value is new vocabulary: a site on v12 has no group to
   put the row in.
+- **v14**: `frameworks[]` gains the `go` family, with one row, `go`. Group it
+  under "Go". Its `install` is a `go get` line, and its `adapter_package` is a
+  module path that contains slashes: do not build a registry link from it, and
+  link `https://pkg.go.dev/<adapter_package>` if the page links one. The row
+  shape is unchanged. The version bumps for the same reason as v13. **Do not
+  sync the site with this contract before the module's first tag**
+  ([release process](release-process.md#the-go-module)): until then the
+  install line gives an untagged commit of `master`.
 
 `release_version` changes with every library release and says nothing about the
 shape of this file. `contract_version` changes only when the site has to do
@@ -361,7 +369,7 @@ contract:
 | `agent-directions-cover` | `/agent-directions/<stack>.md` for every payload stack | The URL people paste. About 300 bytes of `text/markdown` whose one instruction is to `curl` the `full_path` (contract v7). |
 | `agent-directions-payload` | `/agent-directions/<stack>/full.md` for every payload stack | The full directions as `text/markdown`: the bytes the copy button copies and the cover's curl fetches. |
 | permanent redirect | `/integrations/wordpress` | `site_redirects[]`: HTTP 301 to `/integrations/woocommerce`, applied before the SPA fallback. |
-| framework page | `/integrations/<id>` | `frameworks[]` (contract v5; `php` and `python` families since v6; `type`, `capabilities` and recipe rows since v9; the `dotnet` family since v13). Not a `publish[]` entry, because the page is the site's own template rendered from the row. The row names which `publish[]` pages it links. |
+| framework page | `/integrations/<id>` | `frameworks[]` (contract v5; `php` and `python` families since v6; `type`, `capabilities` and recipe rows since v9; the `dotnet` family since v13; the `go` family since v14). Not a `publish[]` entry, because the page is the site's own template rendered from the row. The row names which `publish[]` pages it links. |
 | platforms index | `/platforms` | `platforms_index` and `platforms[]` (contract v8). The site's own template: every row, grouped by `kind`. Not a `publish[]` entry. |
 | platform page | `/platforms/<id>` | One page per `platforms[]` row whose `path` is not null: a header rendered from the row, then the guide at `guide_source`, rendered. Its twin `/platforms/<id>.md` serves the guide's raw markdown. |
 | `agents-page` | `/agents` | The entry point for coding agents (`docs/site/agents.md`): skills, install commands, which artifact answers which question. Rendered and twinned like a guide. Worth a link in the docs navigation. |

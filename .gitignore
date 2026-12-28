@@ -112,3 +112,13 @@ packages/python/openreceive/src/openreceive/django/static/
 packages/python/odoo/payment_openreceive/static/lib/
 # The wheel tools/ci/odoo-tests.sh builds for the module's test image.
 packages/python/odoo/docker/wheel/
+
+# The Go workspace that joins the library with its database tests and examples
+# (cd packages/go && go work init . ./integration ./examples). Never committed.
+go.work
+go.work.sum
+
+# What the Go examples leave behind when they run.
+packages/go/examples/*.db
+packages/go/examples/*.db-*
+packages/go/examples/openreceive-checkout/

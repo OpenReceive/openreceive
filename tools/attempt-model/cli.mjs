@@ -4,7 +4,7 @@
 //   --seed <n>       generator seed (default: time-based, printed so a run can be repeated)
 //   --runs <n>       number of sequences (default 100)
 //   --max-steps <n>  longest generated sequence (default 20)
-//   --engines a,b    subset of js,python,php,ruby (default all; an engine whose
+//   --engines a,b    subset of js,python,php,ruby,go (default all; an engine whose
 //                    toolchain is missing is reported as skipped)
 //   --file <path>    replay this vector file instead of generating
 //
@@ -22,7 +22,7 @@ import { generateSequences } from "./generate.mjs";
 import { InvalidSequence, simulate } from "./model.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const ALL_ENGINES = ["js", "python", "php", "ruby"];
+const ALL_ENGINES = ["js", "python", "php", "ruby", "go"];
 const RUBY_DOCKER_IMAGE = "ruby:3.4";
 
 const OP_FIELDS = new Set([
@@ -113,6 +113,13 @@ function runProcess(engine, sequencesFile) {
     );
   }
   if (engine === "ruby") return runRuby(sequencesFile, report);
+  if (engine === "go") {
+    return report(
+      "bash",
+      ["tools/ci/go.sh", "run", "./integration/attemptmodel", sequencesFile],
+      ROOT,
+    );
+  }
   throw new Error(`no runner for ${engine}`);
 }
 
@@ -190,6 +197,8 @@ function availability(engines) {
       !existsSync(path.join(ROOT, "packages/php/openreceive/vendor/autoload.php"))
     ) {
       skipped.php = "run composer install in packages/php/openreceive first";
+    } else if (engine === "go" && !toolAvailable("go", ["version"]) && !toolAvailable("docker")) {
+      skipped.go = "go, or docker, is required";
     } else if (engine === "ruby") {
       if (toolAvailable("ruby") && hasRubyGems()) {
         rubyMode = "local";

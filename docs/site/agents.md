@@ -42,6 +42,7 @@ your agent: [Node (Express)](https://openreceive.org/agent-directions/node/full.
 [Laravel](https://openreceive.org/agent-directions/laravel/full.md) ·
 [Symfony](https://openreceive.org/agent-directions/symfony/full.md) ·
 [ASP.NET Core](https://openreceive.org/agent-directions/aspnetcore/full.md) ·
+[Go](https://openreceive.org/agent-directions/go/full.md) ·
 [Django](https://openreceive.org/agent-directions/django/full.md) ·
 [FastAPI](https://openreceive.org/agent-directions/fastapi/full.md) ·
 [Flask](https://openreceive.org/agent-directions/flask/full.md) ·
@@ -94,7 +95,7 @@ where your agent can discover it:
 These commands write both skills to `.agents/skills/`; add
 `--dir .claude/skills` for Claude Code. Re-running replaces only the two
 OpenReceive skill folders, removing obsolete files and leaving other skills
-alone. Plain PHP, non-Rails Ruby, and WordPress projects can use
+alone. Go, plain PHP, non-Rails Ruby, and WordPress projects can use
 `npx skills add OpenReceive/openreceive`. Installing a library alone does not
 make its bundled skills discoverable.
 

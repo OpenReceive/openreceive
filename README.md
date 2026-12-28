@@ -69,6 +69,7 @@ Each stack has an integration page and a quickstart on openreceive.org:
 | [Laravel](https://openreceive.org/integrations/laravel) | [Laravel quickstart](https://openreceive.org/guides/quickstart-laravel) |
 | [Symfony](https://openreceive.org/integrations/symfony) | [Symfony quickstart](https://openreceive.org/guides/quickstart-symfony) |
 | [ASP.NET Core](https://openreceive.org/integrations/aspnetcore) | [ASP.NET Core quickstart](https://openreceive.org/guides/quickstart-aspnetcore) |
+| [Go](https://openreceive.org/integrations/go) | [Go quickstart](https://openreceive.org/guides/quickstart-go) |
 | [Plain PHP](https://openreceive.org/integrations/php) | [PHP quickstart](https://openreceive.org/guides/quickstart-php) |
 | [BTCPay Server](https://openreceive.org/integrations/btcpay-server) | [BTCPay quickstart](https://openreceive.org/guides/quickstart-btcpay) |
 
@@ -264,7 +265,8 @@ flow the routes do not offer:
 Try a working shop: add items to a cart, create an order, and pay with
 Lightning or an optional swap. The download unlocks after wallet settlement.
 Examples cover Node.js, Ruby, Python, PHP, and WordPress, with a shared product
-catalog and each framework's own database integration.
+catalog and each framework's own database integration. Go has
+[two small programs of its own](packages/go/examples/README.md).
 
 Run a demo in Docker from the repository root:
 

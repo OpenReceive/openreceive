@@ -1,5 +1,5 @@
 {
-  "contract_version": 13,
+  "contract_version": 14,
   "release_version": "0.6.17",
   "docs_manifest_version": "0.2.0",
   "generated_by": "tools/docs/generate-site-contract.mjs",
@@ -13,7 +13,7 @@
       "slug": "guides",
       "title": "OpenReceive Guides",
       "category": "guide",
-      "bytes": 8211
+      "bytes": 8374
     },
     {
       "path": "/guides/quickstart-node",
@@ -278,6 +278,26 @@
       "bytes": 51967
     },
     {
+      "path": "/guides/quickstart-go",
+      "markdown_path": "/guides/quickstart-go.md",
+      "source": "docs/guides/quickstart-go.md",
+      "kind": "guide",
+      "slug": "quickstart-go",
+      "title": "Go Quickstart",
+      "category": "quickstart",
+      "bytes": 19759
+    },
+    {
+      "path": "/guides/agent-directions-go",
+      "markdown_path": "/guides/agent-directions-go.md",
+      "source": "docs/agents/go.md",
+      "kind": "agent-directions",
+      "slug": "agent-directions-go",
+      "title": "Agent Directions: Go",
+      "category": "agent-directions",
+      "bytes": 47129
+    },
+    {
       "path": "/guides/quickstart-btcpay",
       "markdown_path": "/guides/quickstart-btcpay.md",
       "source": "docs/guides/quickstart-btcpay.md",
@@ -356,7 +376,7 @@
       "slug": "rate-limiting",
       "title": "Rate Limiting",
       "category": "security",
-      "bytes": 23992
+      "bytes": 24254
     },
     {
       "path": "/guides/frontend-checkout",
@@ -436,7 +456,7 @@
       "slug": "storage",
       "title": "Payment Storage",
       "category": "operations",
-      "bytes": 9369
+      "bytes": 10726
     },
     {
       "path": "/guides/payment-safety-upgrade",
@@ -446,7 +466,7 @@
       "slug": "payment-safety-upgrade",
       "title": "Payment Safety Upgrade and Repair",
       "category": "guide",
-      "bytes": 10916
+      "bytes": 11078
     },
     {
       "path": "/guides/deploying",
@@ -456,7 +476,7 @@
       "slug": "deploying",
       "title": "Deploying OpenReceive",
       "category": "operations",
-      "bytes": 19505
+      "bytes": 20730
     },
     {
       "path": "/guides/host-testing",
@@ -466,7 +486,7 @@
       "slug": "host-testing",
       "title": "Testing Your OpenReceive Integration",
       "category": "guide",
-      "bytes": 13150
+      "bytes": 15088
     },
     {
       "path": "/guides/api-reference",
@@ -476,7 +496,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 143904
+      "bytes": 147184
     },
     {
       "path": "/guides/security",
@@ -516,7 +536,7 @@
       "slug": "currencies",
       "title": "Currencies",
       "category": "guide",
-      "bytes": 7377
+      "bytes": 7412
     },
     {
       "path": "/guides/react-material-ui-recipe",
@@ -1166,7 +1186,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 143904,
+      "bytes": 147184,
       "alias_of": "/guides/api-reference"
     },
     {
@@ -1177,7 +1197,7 @@
       "slug": "agents",
       "title": "Using OpenReceive with coding agents",
       "category": "agents",
-      "bytes": 6325
+      "bytes": 6390
     },
     {
       "path": "/wordpress",
@@ -1517,6 +1537,27 @@
       "stack": "aspnetcore",
       "content_type": "text/markdown; charset=utf-8",
       "bytes": 51967,
+      "copy_button": true,
+      "self_contained": true
+    },
+    {
+      "path": "/agent-directions/go.md",
+      "source": "docs/agents/cover/go.md",
+      "kind": "agent-directions-cover",
+      "stack": "go",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 345,
+      "copy_button": false,
+      "self_contained": false,
+      "full_path": "/agent-directions/go/full.md"
+    },
+    {
+      "path": "/agent-directions/go/full.md",
+      "source": "docs/agents/go.md",
+      "kind": "agent-directions-payload",
+      "stack": "go",
+      "content_type": "text/markdown; charset=utf-8",
+      "bytes": 47129,
       "copy_button": true,
       "self_contained": true
     },
@@ -3008,6 +3049,35 @@
       "tested": null
     },
     {
+      "id": "go",
+      "label": "Go",
+      "family": "go",
+      "type": "package",
+      "heading": "Accept Bitcoin & Stablecoin Payments With Go",
+      "quickstart_slug": "quickstart-go",
+      "quickstart_path": "/guides/quickstart-go",
+      "quickstart_title": "Go Quickstart",
+      "agent_stack": "go",
+      "agent_payload_path": "/agent-directions/go.md",
+      "agent_full_path": "/agent-directions/go/full.md",
+      "adapter_package": "github.com/OpenReceive/openreceive/packages/go",
+      "install": "go get github.com/OpenReceive/openreceive/packages/go",
+      "requires": "Go 1.26, and a database/sql driver for PostgreSQL, MySQL, MariaDB or SQLite. The handler mounts in net/http, chi, Gin, Echo and Fiber",
+      "example_path": "packages/go/examples",
+      "example_url": "https://github.com/OpenReceive/openreceive/tree/master/packages/go/examples",
+      "demo_port": null,
+      "video": null,
+      "shared_checkout_demo": false,
+      "capabilities": {
+        "runtime": "Go 1.26 and 1.27",
+        "databases": "PostgreSQL, MySQL 8, MariaDB 11 and SQLite",
+        "secrets": "NWC_URI, and LSC_URI_PRIMARY for swaps, in the server's environment or .env file, never in browser code",
+        "refunds": "Refund a settled Lightning payment from your own wallet: the wallet code is receive-only. A swap deposit that never converted goes back to the payer through the checkout's refund form.",
+        "mobile": "No app SDK. A mobile app opens your checkout page in a browser tab, which the app stores allow for physical goods and real-world services; digital goods need a link-out program."
+      },
+      "tested": null
+    },
+    {
       "id": "php",
       "label": "PHP",
       "family": "php",
@@ -3921,7 +3991,7 @@
         "source": "docs/site/llms.txt",
         "content_type": "text/markdown; charset=utf-8",
         "kind": "llms-index",
-        "bytes": 13128
+        "bytes": 13327
       },
       {
         "path": "/openapi.yaml",

@@ -30,6 +30,7 @@ markdown.
 - [Laravel Quickstart](https://openreceive.org/guides/quickstart-laravel.md)
 - [Symfony Quickstart](https://openreceive.org/guides/quickstart-symfony.md)
 - [ASP.NET Core Quickstart](https://openreceive.org/guides/quickstart-aspnetcore.md)
+- [Go Quickstart](https://openreceive.org/guides/quickstart-go.md)
 - [BTCPay Server Quickstart](https://openreceive.org/guides/quickstart-btcpay.md)
 - [Nuxt Quickstart](https://openreceive.org/guides/quickstart-nuxt.md)
 - [WordPress + WooCommerce Quickstart](https://openreceive.org/guides/quickstart-woocommerce.md)
@@ -61,6 +62,7 @@ markdown.
 - [Agent Directions: Laravel](https://openreceive.org/agent-directions/laravel/full.md): self-contained agent directions, quickstart included
 - [Agent Directions: Symfony](https://openreceive.org/agent-directions/symfony/full.md): self-contained agent directions, quickstart included
 - [Agent Directions: ASP.NET Core](https://openreceive.org/agent-directions/aspnetcore/full.md): self-contained agent directions, quickstart included
+- [Agent Directions: Go](https://openreceive.org/agent-directions/go/full.md): self-contained agent directions, quickstart included
 - [Agent Directions: BTCPay Server](https://openreceive.org/agent-directions/btcpay/full.md): self-contained agent directions, quickstart included
 - [Agent directions (WordPress + WooCommerce)](https://openreceive.org/agent-directions/woocommerce/full.md): self-contained agent directions, quickstart included
 - [Agent directions (Easy Digital Downloads)](https://openreceive.org/agent-directions/edd/full.md): self-contained agent directions, quickstart included
