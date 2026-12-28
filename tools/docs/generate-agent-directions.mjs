@@ -373,6 +373,12 @@ const STACKS = [
     brief: libraryBrief("user-secrets or .env"),
   },
   {
+    stack: "go",
+    source: "docs/agents/src/go.md",
+    quickstart: "docs/guides/quickstart-go.md",
+    brief: libraryBrief(".env"),
+  },
+  {
     stack: "btcpay",
     source: "docs/agents/src/btcpay.md",
     quickstart: "docs/guides/quickstart-btcpay.md",
@@ -540,6 +546,7 @@ const UNLISTED_GUIDES = {
   "agent-directions-laravel": "this payload's own page",
   "agent-directions-symfony": "this payload's own page",
   "agent-directions-aspnetcore": "this payload's own page",
+  "agent-directions-go": "this payload's own page",
   "agent-directions-btcpay": "this payload's own page",
   "agent-directions-sveltekit": "this payload's own page",
   "agent-directions-nuxt": "this payload's own page",
@@ -562,6 +569,7 @@ const UNLISTED_GUIDES = {
   "quickstart-laravel": "inlined in full below, or another stack's",
   "quickstart-symfony": "inlined in full below, or another stack's",
   "quickstart-aspnetcore": "inlined in full below, or another stack's",
+  "quickstart-go": "inlined in full below, or another stack's",
   "quickstart-btcpay": "inlined in full below, or another stack's",
   "btcpay-reference":
     "the BTCPay plugin's reference; linked from the BTCPay payload, another stack's otherwise",
@@ -1100,6 +1108,10 @@ const UNLISTED_GUIDES_BY_STACK = {
     serverless: "the serverless guide covers Node and Python servers",
   },
   aspnetcore: {
+    supabase: "the Supabase guide covers Node and Python servers",
+    serverless: "the serverless guide covers Node and Python servers",
+  },
+  go: {
     supabase: "the Supabase guide covers Node and Python servers",
     serverless: "the serverless guide covers Node and Python servers",
   },

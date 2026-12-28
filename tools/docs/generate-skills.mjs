@@ -131,6 +131,7 @@ const GENERATED_REFERENCES = [
     source: "docs/agents/aspnetcore.md",
     target: "skills/integrate-openreceive/references/aspnetcore.md",
   },
+  { source: "docs/agents/go.md", target: "skills/integrate-openreceive/references/go.md" },
   { source: "docs/agents/btcpay.md", target: "skills/integrate-openreceive/references/btcpay.md" },
   {
     source: "docs/agents/lovable.md",

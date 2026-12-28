@@ -52,6 +52,8 @@ export const QUICKSTARTS = [
   "docs/guides/quickstart-nuxt.md",
   // ASP.NET Core carries the credentials block and the reading list.
   "docs/guides/quickstart-aspnetcore.md",
+  // Go carries the credentials block and the reading list.
+  "docs/guides/quickstart-go.md",
 ];
 
 const FENCE = /^<!-- shared:(begin|end) ([a-z0-9-]+) -->$/;

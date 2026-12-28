@@ -29,6 +29,7 @@ optional. The provider decides which assets and networks are available.
 10. [Laravel quickstart](quickstart-laravel.md)
 11. [Symfony quickstart](quickstart-symfony.md)
 12. [ASP.NET Core quickstart](quickstart-aspnetcore.md)
+13. [Go quickstart](quickstart-go.md): `net/http` and every router on top of it, or no web pages at all
 
 Recipes: [React + Material UI](../recipes/react-material-ui.md),
 [TanStack Start](../recipes/tanstack-start.md) (a server route, on Node or Cloudflare Workers),
@@ -123,6 +124,7 @@ matching quickstart, and works pasted into an editor with no network access:
 [Laravel](https://openreceive.org/agent-directions/laravel/full.md),
 [Symfony](https://openreceive.org/agent-directions/symfony/full.md),
 [ASP.NET Core](https://openreceive.org/agent-directions/aspnetcore/full.md),
+[Go](https://openreceive.org/agent-directions/go/full.md),
 [Vercel Functions](https://openreceive.org/agent-directions/vercel-functions/full.md),
 [Lovable](https://openreceive.org/agent-directions/lovable/full.md),
 [Bolt](https://openreceive.org/agent-directions/bolt/full.md),

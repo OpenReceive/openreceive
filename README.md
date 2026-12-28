@@ -69,6 +69,7 @@ Each stack has an integration page and a quickstart on openreceive.org:
 | [Laravel](https://openreceive.org/integrations/laravel) | [Laravel quickstart](https://openreceive.org/guides/quickstart-laravel) |
 | [Symfony](https://openreceive.org/integrations/symfony) | [Symfony quickstart](https://openreceive.org/guides/quickstart-symfony) |
 | [ASP.NET Core](https://openreceive.org/integrations/aspnetcore) | [ASP.NET Core quickstart](https://openreceive.org/guides/quickstart-aspnetcore) |
+| [Go](https://openreceive.org/integrations/go) | [Go quickstart](https://openreceive.org/guides/quickstart-go) |
 | [Plain PHP](https://openreceive.org/integrations/php) | [PHP quickstart](https://openreceive.org/guides/quickstart-php) |
 | [BTCPay Server](https://openreceive.org/integrations/btcpay-server) | [BTCPay quickstart](https://openreceive.org/guides/quickstart-btcpay) |
 

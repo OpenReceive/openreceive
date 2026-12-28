@@ -199,3 +199,30 @@ joined: if your entity owns the transition, read the order with a row lock
 (`FromSql` with `FOR UPDATE`, or `WITH (UPDLOCK, ROWLOCK)` on SQL Server;
 SQLite already holds its one write lock), change it, and save inside that
 transaction. See the [ASP.NET Core quickstart](quickstart-aspnetcore.md).
+
+### Go hosts
+
+The Go module has the same two tables in the Node shape: text columns and Unix
+seconds. Copy the file for your database from
+[`packages/go/migrations`](../../packages/go/migrations) into your own
+migrations, or render the statements with
+`openreceive.Migration(dialect, paymentsTable, metaTable)`. Every change to an
+order's attempts is one transaction that takes that order's lock first:
+
+| Database | Per-reference lock |
+| --- | --- |
+| PostgreSQL | `pg_advisory_xact_lock`, released with the transaction |
+| MySQL 8, MariaDB | a row in `openreceive_meta`, locked until the commit |
+| SQLite | `BEGIN IMMEDIATE` (one writer at a time) |
+
+No transaction is open while the engine waits for the wallet or a provider, so
+a pool of one connection is enough. PostgreSQL transactions run at
+`READ COMMITTED` whatever the server's default, and MySQL's at the server's
+own. On SQLite use WAL mode and `synchronous(FULL)`, and keep the file on a
+local disk of one machine.
+
+`OnPaid` and `OnIssued` get that transaction as an `openreceive.Tx`: the four
+`…Context` methods of `*sql.Tx`, without `Commit` and `Rollback`. Write with
+your driver's own placeholders, `$1` on PostgreSQL and `?` elsewhere. There is
+no interface for a repository of your own: any `database/sql` driver for these
+databases works. See the [Go quickstart](quickstart-go.md).

@@ -143,6 +143,7 @@ name none:
 | PHP and Laravel | the `Service` constructor's `$priceCurrencies`, or `price_currencies` in `config/openreceive.php` |
 | Symfony | `openreceive.price_currencies` |
 | ASP.NET Core | `PriceCurrencies` |
+| Go | `Options.PriceCurrencies` |
 
 Your server passes each order's real currency and total, for example
 `amount: { currency: "AUD", value: "49.95" }`. An order in a currency you did

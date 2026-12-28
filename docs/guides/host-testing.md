@@ -262,6 +262,55 @@ wallet.SettleInvoice(paymentHash);                  // or ExpireInvoice / FailIn
 - Pass a clock (`new FakeWallet(clock: ...)`, `options.Clock`) when a test
   needs to pass the expiry-plus-grace point.
 
+## Inject a fake wallet client (Go)
+
+The Go module ships its fakes in the `testkit` package, on the same testkit
+contract and fixtures as the other engines: `Wallet`, `SwapProvider`, `Prices`
+(BTC/USD `50000.00`, BTC/AUD `80000.00`) and a `Clock` that stands still until
+the test moves it. Your own `OnPaid` runs, inside a real transaction of a test
+database:
+
+```go
+func TestAPaidOrderIsDelivered(t *testing.T) {
+	ctx, db := t.Context(), testDatabase(t) // your tables and the two of openreceive.Migration
+	clock := testkit.NewClock(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC))
+	wallet := testkit.NewWallet(clock.Now)
+	engine, err := openreceive.New(ctx, db, openreceive.Options{
+		Wallet: wallet, PriceSource: testkit.Prices{}, Clock: clock.Now,
+		SwapProviders: []openreceive.SwapProvider{testkit.NewSwapProvider(clock.Now)},
+		OnPaid:        deliver, // yours, unchanged
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+
+	checkout, err := engine.IssueLightning(ctx, openreceive.LightningRequest{
+		Reference: "order-1", Amount: openreceive.Fiat("USD", "12.50"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wallet.Settle(checkout.PaymentHash); err != nil { // the payer pays
+		t.Fatal(err)
+	}
+	if pass, err := engine.Reconcile(ctx); err != nil || pass.Settled != 1 {
+		t.Fatal(pass, err)
+	}
+	// now check your own order row
+}
+```
+
+- Two looks at the wallet are at least 3 seconds apart, so a second
+  `Reconcile` in one test needs `clock.Advance(15 * time.Second)` first.
+- `wallet.Expire`, `wallet.Fail`, `wallet.SetDown(testkit.Unreachable())` and
+  `wallet.FailNext` make things go wrong. `wallet.Notify` sends the message
+  that `engine.Run` listens for.
+- `provider.Script(swap.ProviderOrderID, "confirming", "completed")` and
+  `RequireRefund` move a swap through its states.
+- To test your `Authorize` and `AmountFor`, give the engine to
+  `openreceivehttp.New` and send it requests with `net/http/httptest`.
+
 ## Click through a full checkout with no wallet
 
 Set `DEMO_WALLET=testkit` and every stack of the Buy a Button demo boots

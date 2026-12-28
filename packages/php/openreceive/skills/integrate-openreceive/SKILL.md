@@ -4,7 +4,7 @@ description: >
   Integrate OpenReceive Bitcoin Lightning checkout and optional USDT, USDC,
   SOL, and ETH swaps. Use for Node.js, Express, Fastify, Hono, Next.js, NestJS,
   SvelteKit, Nuxt, Astro, React Router, TanStack Start, Rails,
-  Python, Django, FastAPI, Flask, Laravel, Symfony, plain PHP, ASP.NET Core, WordPress/WooCommerce,
+  Python, Django, FastAPI, Flask, Laravel, Symfony, plain PHP, ASP.NET Core, Go, WordPress/WooCommerce,
   Easy Digital Downloads,
   Paymenter, FOSSBilling, PrestaShop, thirty bees, LiteCart, Magento, Shopware, Sylius, HikaShop (Joomla), Grav, Odoo, Medusa, Vendure, nopCommerce, Lovable, Bolt, Supabase, React, Vue, Svelte, Angular, or plain HTML applications,
   mobile apps (React Native, Expo, Flutter, Swift, Kotlin) through their
@@ -58,6 +58,8 @@ has these guides as web pages for the person you are helping.
    - Laravel: [references/laravel.md](references/laravel.md)
    - Symfony: [references/symfony.md](references/symfony.md)
    - ASP.NET Core: [references/aspnetcore.md](references/aspnetcore.md)
+   - Go (`net/http`, chi, Gin, Echo, Fiber, or a program with no web pages):
+     [references/go.md](references/go.md)
    - WordPress + WooCommerce: [references/woocommerce.md](references/woocommerce.md) — the packaged gateway and merchant settings.
    - WordPress + Easy Digital Downloads: [references/edd.md](references/edd.md) — the same
      WordPress.org plugin, its EDD gateway and WP-CLI setup.
@@ -143,6 +145,7 @@ Django: `pip install "openreceive[django]"`; FastAPI:
 `pip install "openreceive[fastapi]"`; Flask: `pip install "openreceive[sqlalchemy]"`; Laravel: `composer require openreceive/laravel`;
 Symfony: `composer require openreceive/symfony-bundle`;
 ASP.NET Core: `dotnet add package OpenReceive.AspNetCore`;
+Go: `go get github.com/OpenReceive/openreceive/packages/go`;
 plain PHP: `composer require openreceive/openreceive nyholm/psr7 nyholm/psr7-server`.
 
 ## The three server objects
@@ -219,6 +222,7 @@ Generate the two tables in the host's existing database:
 | Laravel | `php artisan openreceive:install && php artisan migrate` |
 | Symfony | `bin/console openreceive:install && bin/console doctrine:migrations:migrate` |
 | ASP.NET Core | `dotnet run -- openreceive install && dotnet ef database update` |
+| Go | Copy the dialect's file from the module's `migrations/`, or render `openreceive.Migration(dialect, "", "")`, into the app's own migration tool |
 | Plain PHP | Use `OpenReceive\Storage\PaymentsSchema::statements($dialect)` in the host's migration workflow, as in the PHP reference |
 
 These emit `openreceive_payments` + `openreceive_meta`. The tables sit beside
@@ -236,6 +240,7 @@ and BTCPay manage installation through their plugins; follow their references.
 | Laravel | `php artisan openreceive:doctor` | Bind `ReceiveNwcClient`, `PriceProvider`, and `OpenReceiveServiceProvider::SWAP_PROVIDERS` in the container |
 | Symfony | `bin/console openreceive:doctor` | Define `openreceive.wallet_client` and `openreceive.price_provider` services, and tag swap providers `openreceive.swap_provider` |
 | ASP.NET Core | `dotnet run -- openreceive doctor` | Set `options.WalletClient` to `OpenReceive.Testing.FakeWallet` and `options.PriceProvider` in `AddOpenReceive` |
+| Go | none: `openreceive.New` checks the tables and codes, `engine.Preflight(ctx)` the wallet | `Wallet`, `PriceSource`, `SwapProviders` and `Clock` in `openreceive.Options`, from the module's `testkit` package |
 | Plain PHP | `php bin/doctor` (host script calling `$engine->doctor()`) | Build `Service` with `OpenReceive\Testing\FakeWallet`, `FakeSwapProvider`, and `OpenReceive\Rates\StaticPriceProvider` |
 | WordPress | `wp openreceive doctor`, then `wp openreceive test-invoice <order id>` for a real invoice | Repository development: the documented Docker `compose.testkit.yml` override |
 | BTCPay | Follow the plugin reference's connection and checkout checks | Use the plugin's Docker test setup in its reference |
