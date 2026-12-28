@@ -476,7 +476,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 143904
+      "bytes": 147184
     },
     {
       "path": "/guides/security",
@@ -1166,7 +1166,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 143904,
+      "bytes": 147184,
       "alias_of": "/guides/api-reference"
     },
     {

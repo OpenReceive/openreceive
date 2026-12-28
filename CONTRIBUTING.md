@@ -50,8 +50,8 @@ their own file, and none tracks the others.
   second-settlement-engine parity mandate, and the vector-update rule:
   schema or route changes update their spec vectors in the same change).
 - The wire contract is `spec/openapi/openreceive-http.v1.yaml`; shared
-  behavior lives in `spec/test-vectors/` and must stay green in BOTH engines
-  (`tools/conformance/ruby-crosslang.rb` runs the Ruby side).
+  behavior lives in `spec/test-vectors/` and must stay green in every engine
+  (`docs/internal/conformance.md` lists them).
 - Public docs live in `docs/guides/`; contributor/operator docs in
   `docs/internal/` (`docs/internal/README.md` is the index).
 
