@@ -10,7 +10,14 @@ import (
 
 // Tx runs statements inside a transaction the Engine owns. It has no Commit and
 // no Rollback: returning nil from the hook commits, returning an error rolls
-// back.
+// back. Rows a hook leaves open are closed when it returns.
+//
+// A hook may ignore a statement's error and go on. If that failure ended the
+// whole transaction, as an interrupted write does in SQLite and a deadlock in
+// MySQL, every later statement fails too and nothing is kept.
+//
+// It has the methods that query builders such as sqlc ask for. Prepared
+// statements are the exception: PrepareContext always returns an error.
 type Tx interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -82,8 +89,9 @@ type Attempt struct {
 	// ReasonDuplicateSettlement, ReasonSuperseded, ReasonNotFound, or a detail
 	// for an operator.
 	StatusReason string
-	// Original is the price as the application gave it. Compare it with the
-	// order before delivering.
+	// Original is the price as the application gave it, except that a price in
+	// BTC, SAT or SATS is kept in satoshis. Compare it with the order before
+	// delivering, with [Amount.Equal].
 	Original Amount
 	// AmountMsats is what the merchant's wallet receives.
 	AmountMsats int64

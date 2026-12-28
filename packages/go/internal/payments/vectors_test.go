@@ -243,7 +243,7 @@ func TestInterval(t *testing.T) {
 func TestOverSeesADeadlineBeforeItsTimer(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Nanosecond))
 	defer cancel()
-	if !over(ctx) || over(context.Background()) {
+	if !Over(ctx) || Over(context.Background()) {
 		t.Error("the deadline was not seen")
 	}
 }

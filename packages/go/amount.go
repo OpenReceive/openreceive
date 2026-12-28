@@ -45,10 +45,12 @@ func (a Amount) Fiat() (currency, value string, ok bool) {
 // IsZero reports whether a is the zero Amount, which no price can be.
 func (a Amount) IsZero() bool { return a == Amount{} }
 
-// Equal reports whether two amounts are the same price in the same unit.
-// Decimal values compare by value, so 5 USD equals 5.00 USD. A price in sats
-// never equals a price in a currency.
+// Equal reports whether two amounts are the same price. Decimal values compare
+// by value, so 5 USD equals 5.00 USD. BTC, SAT, SATS and [Sats] are one unit, so
+// 0.00001 BTC equals Sats(1000). A price in bitcoin never equals a price in a
+// currency.
 func (a Amount) Equal(b Amount) bool {
+	a, b = inSats(a), inSats(b)
 	if a == b {
 		return true
 	}
@@ -61,6 +63,16 @@ func (a Amount) Equal(b Amount) bool {
 	}
 	right, err := money.ParseDecimal(b.value, "value")
 	return err == nil && left.Equal(right)
+}
+
+// inSats rewrites a price in BTC, SAT or SATS the way it is stored.
+func inSats(amount Amount) Amount {
+	if currency, value, fiat := amount.Fiat(); fiat && money.IsBitcoinUnit(currency) {
+		if msats, err := money.BitcoinToMsats(currency, value); err == nil {
+			return Sats(msats / money.MsatsPerSat)
+		}
+	}
+	return amount
 }
 
 // String formats the amount for a log, as "1000 sats" or "5.00 USD".

@@ -265,7 +265,7 @@
       "slug": "quickstart-go",
       "title": "Go Quickstart",
       "category": "quickstart",
-      "bytes": 19595
+      "bytes": 19759
     },
     {
       "path": "/guides/agent-directions-go",
@@ -275,7 +275,7 @@
       "slug": "agent-directions-go",
       "title": "Agent Directions: Go",
       "category": "agent-directions",
-      "bytes": 46965
+      "bytes": 47129
     },
     {
       "path": "/guides/quickstart-btcpay",
@@ -1537,7 +1537,7 @@
       "kind": "agent-directions-payload",
       "stack": "go",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 46965,
+      "bytes": 47129,
       "copy_button": true,
       "self_contained": true
     },

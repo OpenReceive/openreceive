@@ -160,6 +160,9 @@ rolled back and a later look tries again.
 - **Write only through `tx`, and only to the database.** The order's lock is
   held while it runs. With a pool of one connection, using your `*sql.DB` here
   would wait for itself.
+- **Return the error of a failed statement.** Some failures end the whole
+  transaction. The engine then refuses every later statement and tries the
+  order again.
 - **Send emails and webhooks afterwards.** Write an outbox row in `OnPaid` and
   let your own job send it. `Options.AfterPaid` runs after the commit too, but
   a process that stops at that moment never calls it.

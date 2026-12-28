@@ -622,7 +622,9 @@ func TestALostAnswerToCommit(t *testing.T) {
 	if lossy.lose.Load() {
 		t.Fatal("no answer was lost")
 	}
-	// Reported as a failure or not, the next pass must not deliver again.
+	if pass.Settled != 1 || len(pass.Failures) > 0 || len(other.after) != 1 {
+		t.Errorf("%+v, and AfterPaid ran %d times", pass, len(other.after))
+	}
 	other.look()
 	s.look()
 	if s.deliveries("order") != 1 || !s.lookup("order", checkout.PaymentHash).Paid {

@@ -25,7 +25,7 @@ var (
 	ErrNotMigrated  = errors.New("the OpenReceive tables do not exist in this database")
 	ErrSchemaTooNew = errors.New("the OpenReceive tables belong to a newer release")
 	ErrPaid         = errors.New("the reference is already paid")
-	ErrHashTaken    = errors.New("the payment hash belongs to another reference")
+	ErrHashTaken    = errors.New("the payment hash belongs to another attempt")
 )
 
 // LiveError refuses an attempt because the reference already has a live one on
@@ -310,6 +310,8 @@ func (i Insert) expiresAt() int64 {
 // reference's lock it refuses a paid reference with ErrPaid and a second live
 // attempt on one rail with a *LiveError, and marks an attempt that is about to
 // expire as superseded. issued may refuse the attempt; nothing is stored then.
+// A wallet that answers with an invoice it already gave gets ErrHashTaken,
+// unless the attempt that has it is this very one.
 func (s *Store) Commit(ctx context.Context, insert Insert, issued func(context.Context, Tx, payments.Record) error) (payments.Record, error) {
 	reference, hash := insert.Checkout.Reference, strings.ToLower(insert.Checkout.PaymentHash)
 	checkout, err := json.Marshal(insert.Checkout)
@@ -338,7 +340,8 @@ func (s *Store) Commit(ctx context.Context, insert Insert, issued func(context.C
 			return err
 		}
 		if len(same) > 0 {
-			if same[0].Reference != reference {
+			if same[0].Reference != reference || same[0].Rail() != created.Rail() || same[0].StatusReason == payments.ReasonSuperseded ||
+				same[0].Checkout.AmountMsats != insert.Checkout.AmountMsats {
 				return ErrHashTaken
 			}
 			created = same[0]
@@ -367,10 +370,10 @@ func (s *Store) Commit(ctx context.Context, insert Insert, issued func(context.C
 			reference, hash, created.ExpiresAt, created.CreatedAt, now, now, string(checkout), recovery, clientIP); err != nil {
 			return err
 		}
-		if issued != nil {
-			return issued(ctx, tx, created)
+		if issued == nil {
+			return nil
 		}
-		return nil
+		return s.hook(ctx, tx, hash, payments.Pending, func(ctx context.Context, tx Tx) error { return issued(ctx, tx, created) })
 	})
 	if err == nil {
 		return created, nil
@@ -402,23 +405,28 @@ type Outcome struct {
 // later payment of a sibling attempt is recorded with a reason and fulfills
 // nothing. An attempt that is no longer pending is left alone.
 func (s *Store) Settle(ctx context.Context, paymentHash string, paidAt int64, fulfill func(context.Context, Tx, payments.Record) error) (Outcome, error) {
-	known, err := s.Attempt(ctx, paymentHash)
-	if err != nil || known == nil {
+	paymentHash = strings.ToLower(paymentHash)
+	reference, err := s.referenceOf(ctx, paymentHash)
+	if err != nil || reference == "" {
 		return Outcome{}, err
 	}
 	var outcome Outcome
-	err = s.locked(ctx, known.Reference, func(tx Tx) error {
+	err = s.locked(ctx, reference, func(tx Tx) error {
 		outcome = Outcome{}
-		records, err := s.attempts(ctx, tx, known.Reference)
+		records, err := s.records(ctx, tx, "SELECT "+recordColumns+" FROM {payments} WHERE payment_hash = ?", paymentHash)
 		if err != nil {
 			return err
 		}
-		row := payments.Find(records, paymentHash)
-		if row == nil || row.Status != payments.Pending {
-			outcome.Settled = row != nil && row.Status == payments.Settled
+		if len(records) == 0 || records[0].Status != payments.Pending {
+			outcome.Settled = len(records) > 0 && records[0].Status == payments.Settled
 			return nil
 		}
-		first := payments.Paid(records) == nil
+		row := &records[0]
+		paid, err := s.paid(ctx, tx, reference)
+		if err != nil {
+			return err
+		}
+		first := !paid
 		row.Status, row.StatusReason, row.PaidAt = payments.Settled, "", paidAt
 		if !first {
 			row.StatusReason = payments.ReasonDuplicateSettlement
@@ -432,29 +440,71 @@ func (s *Store) Settle(ctx context.Context, paymentHash string, paidAt int64, fu
 			return errors.Join(errors.New("the attempt changed while its settlement was being recorded"), err)
 		}
 		if first {
-			if err := fulfill(ctx, tx, *row); err != nil {
+			if err := s.hook(ctx, tx, row.PaymentHash, payments.Settled, func(ctx context.Context, tx Tx) error { return fulfill(ctx, tx, *row) }); err != nil {
 				return err
 			}
 		}
 		outcome = Outcome{Settled: true, First: first, Record: *row}
 		return nil
 	})
-	if err != nil {
-		return Outcome{}, err
+	if err == nil {
+		return outcome, nil
 	}
-	return outcome, nil
+	var unsure *commitError
+	if errors.As(err, &unsure) {
+		// The answer to COMMIT was lost. The row says whether it happened.
+		check, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
+		defer cancel()
+		if saved, readErr := s.Attempt(check, paymentHash); readErr == nil && saved != nil && saved.Status == payments.Settled {
+			return outcome, nil
+		}
+	}
+	return Outcome{}, err
+}
+
+// referenceOf finds whose attempt a payment hash is, or returns "".
+func (s *Store) referenceOf(ctx context.Context, paymentHash string) (reference string, err error) {
+	err = s.retry(ctx, func() error {
+		return s.db.QueryRowContext(ctx, s.sql("SELECT reference FROM {payments} WHERE payment_hash = ?"), paymentHash).Scan(&reference)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return reference, err
+}
+
+// paid reports whether one of a reference's attempts is settled. It reads plain
+// columns only: a sibling whose saved data is damaged must not keep a payment
+// from being recorded.
+func (s *Store) paid(ctx context.Context, tx queryer, reference string) (bool, error) {
+	rows, err := tx.QueryContext(ctx, s.sql("SELECT reference FROM {payments} WHERE reference = ? AND status = 'settled'"), reference)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var found string
+		if err := rows.Scan(&found); err != nil {
+			return false, err
+		}
+		if found == reference { // see attempts, about case
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 // Close ends an attempt that was not paid. Only a pending one can be closed, so
 // a settled attempt is never overwritten.
 func (s *Store) Close(ctx context.Context, paymentHash, status, reason string, observedAt int64) error {
-	known, err := s.Attempt(ctx, paymentHash)
-	if err != nil || known == nil {
+	paymentHash = strings.ToLower(paymentHash)
+	reference, err := s.referenceOf(ctx, paymentHash)
+	if err != nil || reference == "" {
 		return err
 	}
-	return s.locked(ctx, known.Reference, func(tx Tx) error {
+	return s.locked(ctx, reference, func(tx Tx) error {
 		_, err := tx.ExecContext(ctx, s.sql("UPDATE {payments} SET status = ?, status_reason = ?, updated_at = ? WHERE payment_hash = ? AND status = 'pending'"),
-			status, reason, observedAt, known.PaymentHash)
+			status, reason, observedAt, paymentHash)
 		return err
 	})
 }

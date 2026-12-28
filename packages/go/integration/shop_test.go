@@ -30,6 +30,22 @@ type shop struct {
 	refuse error
 	paid   []openreceive.Attempt
 	after  []openreceive.Attempt
+	// onPaid and onIssued, when set, replace what the shop does.
+	onPaid, onIssued hook
+}
+
+type hook func(context.Context, openreceive.Tx, openreceive.Attempt) error
+
+func (s *shop) setOnPaid(run hook) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onPaid = run
+}
+
+func (s *shop) setOnIssued(run hook) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onIssued = run
 }
 
 var start = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -59,7 +75,24 @@ func (s *shop) start(change ...func(*openreceive.Options)) {
 	s.t.Helper()
 	options := openreceive.Options{
 		Wallet: s.wallet, Clock: s.clock.Now, PriceSource: testkit.Prices{}, Logger: quiet,
-		OnPaid: s.deliver,
+		OnPaid: func(ctx context.Context, tx openreceive.Tx, paid openreceive.Attempt) error {
+			s.mu.Lock()
+			run := s.onPaid
+			s.mu.Unlock()
+			if run == nil {
+				run = s.deliver
+			}
+			return run(ctx, tx, paid)
+		},
+		OnIssued: func(ctx context.Context, tx openreceive.Tx, issued openreceive.Attempt) error {
+			s.mu.Lock()
+			run := s.onIssued
+			s.mu.Unlock()
+			if run == nil {
+				return nil
+			}
+			return run(ctx, tx, issued)
+		},
 		AfterPaid: func(_ context.Context, paid openreceive.Attempt) {
 			s.mu.Lock()
 			defer s.mu.Unlock()

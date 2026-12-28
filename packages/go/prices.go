@@ -2,6 +2,7 @@ package openreceive
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,7 +20,9 @@ import (
 // returns one of the three.
 type PriceSource interface {
 	// BTCPrice returns the price in a currency such as USD, as a plain decimal
-	// string. It must return an error rather than an old price.
+	// string. It must return an error rather than an old price. An error counts
+	// as an outage, and the payer is asked to try again, unless it is
+	// ErrCurrencyUnsupported.
 	BTCPrice(ctx context.Context, currency string) (string, error)
 }
 
@@ -112,7 +115,7 @@ func (p *prices) price(ctx context.Context, currency string) (rates.Price, error
 	switch {
 	case err == nil:
 		return price, nil
-	case !rates.IsQuoted(currency):
+	case p.custom == nil && !rates.IsQuoted(currency), errors.Is(err, ErrCurrencyUnsupported):
 		// Trying again cannot help here.
 		return rates.Price{}, newError(CodeInvalidRequest, "The price feeds do not quote "+currency+
 			", so OpenReceive cannot price an amount in it. Supported currencies: https://openreceive.org/guides/currencies", ErrCurrencyUnsupported).because(err)

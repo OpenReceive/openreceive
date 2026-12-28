@@ -174,7 +174,7 @@ func ScanSlice(scanning context.Context, list Lister, window *Window, now func()
 		return SliceResult{Checks: checks, Complete: complete, Stalled: stalled}, nil
 	}
 
-	for pages := 0; pages < MaxPages && !over(scanning); {
+	for pages := 0; pages < MaxPages && !Over(scanning); {
 		offset := window.Offset
 		replaying := anchor != nil
 		if replaying {
@@ -186,13 +186,13 @@ func ScanSlice(scanning context.Context, list Lister, window *Window, now func()
 		}
 		page, err := list(scanning, request)
 		if err != nil {
-			if !over(scanning) || pages == 0 {
+			if !Over(scanning) || pages == 0 {
 				return SliceResult{}, err
 			}
 			return finish(false, false)
 		}
 		pages++
-		if over(scanning) {
+		if Over(scanning) {
 			return finish(false, false)
 		}
 		overlapOnly = false
@@ -209,7 +209,7 @@ func ScanSlice(scanning context.Context, list Lister, window *Window, now func()
 			if status != Pending {
 				check := Check{PaymentHash: row.PaymentHash, Status: status, Transaction: row, State: row.State, ObservedAt: now()}
 				if status == Settled {
-					check.Delivered = !over(scanning) && deliver(check)
+					check.Delivered = !Over(scanning) && deliver(check)
 				}
 				results[row.PaymentHash] = check
 				if status == Settled && !check.Delivered {
@@ -262,9 +262,9 @@ func (w *Window) sawAll() bool {
 	return true
 }
 
-// over reports whether the scan's time is up, even in the moment before the
+// Over reports whether the scan's time is up, even in the moment before the
 // context's own timer fires.
-func over(ctx context.Context) bool {
+func Over(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		return true
 	}
@@ -340,7 +340,7 @@ func without(wanted map[string]bool, found map[string]nwc.Transaction) map[strin
 func walkView(scanning context.Context, list Lister, request nwc.HistoryRequest, wanted map[string]bool, found map[string]nwc.Transaction, maxPages int) (complete bool, err error) {
 	outstanding, readable, previous := maps.Clone(wanted), true, ""
 	for pages := 0; pages < maxPages; pages++ {
-		if pages > 0 && over(scanning) {
+		if pages > 0 && Over(scanning) {
 			return false, nil
 		}
 		page, err := list(scanning, request)

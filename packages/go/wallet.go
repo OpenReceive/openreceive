@@ -374,9 +374,18 @@ func (g *guard) preflight(ctx context.Context) (nwc.Info, *Error) {
 
 // check asks the wallet. The caller has set g.checking.
 func (g *guard) check(ctx context.Context) (nwc.Info, *Error) {
+	answered := false
+	defer func() {
+		if !answered { // an application's own Wallet panicked: let the next caller ask
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			close(g.checking)
+			g.checking = nil
+		}
+	}()
 	asking, cancel := context.WithTimeout(ctx, walletCheckTime)
+	defer cancel()
 	info, err := g.port.Info(asking)
-	cancel()
 	var failure *Error
 	if err != nil {
 		failure = walletError(err)
@@ -386,6 +395,7 @@ func (g *guard) check(ctx context.Context) (nwc.Info, *Error) {
 
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	answered = true
 	close(g.checking)
 	g.checking = nil
 	switch {

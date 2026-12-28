@@ -11,7 +11,6 @@ import (
 
 	"github.com/OpenReceive/openreceive/packages/go/internal/clientip"
 	"github.com/OpenReceive/openreceive/packages/go/internal/generated"
-	"github.com/OpenReceive/openreceive/packages/go/internal/money"
 	"github.com/OpenReceive/openreceive/packages/go/internal/nwc"
 	"github.com/OpenReceive/openreceive/packages/go/internal/passctx"
 	"github.com/OpenReceive/openreceive/packages/go/internal/payments"
@@ -219,20 +218,10 @@ func (e *Engine) reusable(ctx context.Context, request issuing) (*payments.Recor
 }
 
 func (r issuing) accepts(live payments.Record) error {
-	if r.anyAmount || inSats(r.amount).Equal(originalAmount(live.Checkout)) {
+	if r.anyAmount || r.amount.Equal(originalAmount(live.Checkout)) {
 		return nil
 	}
 	return newError(CodeConflict, "An unpaid checkout for another amount is already in progress for this reference.", ErrAmountChanged)
-}
-
-// inSats rewrites a price in BTC, SAT or SATS the way it is stored.
-func inSats(amount Amount) Amount {
-	if currency, value, fiat := amount.Fiat(); fiat && money.IsBitcoinUnit(currency) {
-		if msats, err := money.BitcoinToMsats(currency, value); err == nil {
-			return Sats(msats / money.MsatsPerSat)
-		}
-	}
-	return amount
 }
 
 // claim waits until no other caller is making an invoice for this order, so that
@@ -338,7 +327,7 @@ func (e *Engine) recordNow(ctx context.Context, targets []payments.Target, now i
 	if err := errors.Join(failures...); err != nil {
 		return settled, err
 	}
-	if !settled && len(checks) < len(targets) && scanning.Err() != nil {
+	if !settled && len(checks) < len(targets) && payments.Over(scanning) {
 		return false, fmt.Errorf("no answer about %d of %d attempts within %d seconds", len(targets)-len(checks), len(targets), payments.ScanSeconds)
 	}
 	return settled, nil

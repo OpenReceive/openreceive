@@ -221,7 +221,11 @@ func (e *Engine) scan(ctx context.Context) (Pass, error) {
 				continue
 			}
 			if err := e.closeAttempt(ctx, check, expires[check.PaymentHash]); err != nil {
-				return result, err
+				// It stays pending and comes round again. One that fails must not
+				// keep the others open.
+				e.log.WarnContext(ctx, "openreceive: an unpaid attempt could not be closed; it will be tried again",
+					"payment_hash", check.PaymentHash, "error", redacted(err))
+				continue
 			}
 		}
 		result.Checks = append(result.Checks, checkOf(check))
