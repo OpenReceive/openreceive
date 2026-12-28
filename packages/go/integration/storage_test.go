@@ -29,6 +29,7 @@ func checkout(reference string, id, createdAt, expiresAt int64) payments.Checkou
 }
 
 func TestAnAttemptIsStoredOnceAndOneIsLive(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		ctx, l := context.Background(), newLedger(t, database, 1000)
 		store := l.store()
@@ -72,6 +73,7 @@ func TestAnAttemptIsStoredOnceAndOneIsLive(t *testing.T) {
 // in, the first one found delivers, and the other is recorded and delivers
 // nothing.
 func TestTwoPaidAttemptsOfOneOrderDeliverOnce(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		for _, order := range [][2]int64{{1, 2}, {2, 1}} {
 			t.Run(fmt.Sprint(order), func(t *testing.T) {
@@ -123,6 +125,7 @@ func TestTwoPaidAttemptsOfOneOrderDeliverOnce(t *testing.T) {
 }
 
 func TestRateLimitWindowVectors(t *testing.T) {
+	t.Parallel()
 	var file struct {
 		Column string `json:"column"`
 		Cases  []struct {
@@ -165,6 +168,7 @@ func TestRateLimitWindowVectors(t *testing.T) {
 }
 
 func TestTheTablesAreChecked(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		ctx, db := context.Background(), database.Open(t)
 		start := func(payments, meta string) error {
@@ -212,6 +216,7 @@ func TestTheTablesAreChecked(t *testing.T) {
 // A database that compares text without regard to case must not give one order
 // the invoice of another.
 func TestReferencesDifferByCase(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		s := newShop(t, database)
 		if database.Dialect == openreceive.MySQL {
@@ -238,6 +243,7 @@ func TestReferencesDifferByCase(t *testing.T) {
 // No transaction may be open while the wallet is asked. With a pool of one
 // connection, a query during a wallet call would wait for ever if one were.
 func TestOneConnectionIsEnoughAndIsFreeDuringWalletCalls(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		s := newShop(t, database)
 		one := &shop{t: t, database: database, clock: s.clock, wallet: s.wallet, db: database.OpenOne(t)}
@@ -285,6 +291,7 @@ func TestOneConnectionIsEnoughAndIsFreeDuringWalletCalls(t *testing.T) {
 // Many buyers, several processes, payments arriving in between: every order is
 // delivered once and none is lost.
 func TestManyOrdersInManyProcesses(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		const orders, processes = 24, 3
 		s := newShop(t, database)
@@ -338,6 +345,7 @@ func TestManyOrdersInManyProcesses(t *testing.T) {
 
 // Attempts an older release closed too early are looked at once more.
 func TestEarlyClosuresAreLookedAtOnceMore(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		const now = 10_000_000
 		ctx, l := context.Background(), newLedger(t, database, now)
@@ -390,6 +398,7 @@ func TestEarlyClosuresAreLookedAtOnceMore(t *testing.T) {
 
 // A row nobody can read must not keep every other order from being paid.
 func TestAnUnreadableAttemptStopsNothingElse(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		s := newShop(t, database)
 		bad := s.sats("bad", 5)
@@ -410,6 +419,7 @@ func TestAnUnreadableAttemptStopsNothingElse(t *testing.T) {
 
 // The scan state of a full batch is larger than MySQL's TEXT type.
 func TestALargeScanStateComesBack(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		ctx, l := context.Background(), newLedger(t, database, 1000)
 		store := l.store()
@@ -441,6 +451,7 @@ func TestALargeScanStateComesBack(t *testing.T) {
 // The row may be a payment this engine is looking for, so nothing is treated as
 // absent while it cannot be read.
 func TestAnUnreadableWalletRowClosesNothing(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		skipped any
 		closes  bool
@@ -473,6 +484,7 @@ func TestAnUnreadableWalletRowClosesNothing(t *testing.T) {
 
 // A payment read on a good page counts even when the next page fails.
 func TestAPaymentSurvivesALaterBadPage(t *testing.T) {
+	t.Parallel()
 	l := newLedger(t, dbtest.SQLite(t), 1000)
 	hash := l.add("order", 1, 1000, 1600, "wallet")
 	l.add("other", 2, 1000, 1600, "wallet")
@@ -493,6 +505,7 @@ func TestAPaymentSurvivesALaterBadPage(t *testing.T) {
 // The caller can vanish at any moment. An invoice the wallet made is saved, and
 // the next request gets that one.
 func TestAnInvoiceIsKeptWhenTheCallerLeaves(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		s := newShop(t, database)
 		ctx, cancel := context.WithCancel(context.Background())
@@ -508,6 +521,7 @@ func TestAnInvoiceIsKeptWhenTheCallerLeaves(t *testing.T) {
 
 // The answer to COMMIT can get lost on the way. The row decides what happened.
 func TestALostAnswerToCommit(t *testing.T) {
+	t.Parallel()
 	database := dbtest.SQLite(t)
 	s := newShop(t, database)
 	lossy := &lossyConnector{inner: s.db.Driver(), dsn: database.DSN}

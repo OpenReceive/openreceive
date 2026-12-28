@@ -182,6 +182,7 @@ func paged(rows []row, request nwc.HistoryRequest, size int) any {
 }
 
 func TestReconcileProgressVectors(t *testing.T) {
+	t.Parallel()
 	var file struct {
 		MaxCohort  int            `json:"max_cohort"`
 		MaxWindows int            `json:"max_windows"`
@@ -484,6 +485,7 @@ func deadlineCut(t *testing.T, c progressCase, source string) {
 
 // A wallet that never answers makes the pass fail, so that it is seen.
 func TestAFirstPageCutByTheDeadlineFailsThePass(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		l := newLedger(t, dbtest.SQLite(t), 100_000)
 		hash := l.add("silent", 1, l.now, l.now+600, "wallet")
@@ -503,6 +505,7 @@ func TestAFirstPageCutByTheDeadlineFailsThePass(t *testing.T) {
 
 // A caller that gives up in the middle of a pass must not cost the next one.
 func TestACancelledPassHandsItsPlaceOn(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		s := newShop(t, database)
 		order := s.sats("order", 5)

@@ -20,6 +20,7 @@ import (
 // payment reported four times over. It ends with one paid attempt and one
 // delivery.
 func TestOneOrderIsPaidAndDeliveredOnce(t *testing.T) {
+	t.Parallel()
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		one := newShop(t, database)
 		two := one.again()
