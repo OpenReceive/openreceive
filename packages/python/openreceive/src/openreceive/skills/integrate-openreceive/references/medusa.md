@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/medusa/full.md -o openreceiv
 - Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.16.
+These directions describe OpenReceive 0.6.17.
 
 Add OpenReceive to the Medusa store you are working in: a Medusa server, and
 usually a storefront in its own project (Medusa's Next.js starter or another).

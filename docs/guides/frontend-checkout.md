@@ -201,13 +201,18 @@ wrapper shell each set that attribute on themselves. Your page keeps its own
 resets, headings, buttons and theme variables, whatever order the stylesheets
 load in.
 
-The other direction is not protected. Every rule in `styles.css` sits in a
-cascade layer, and a plain rule of your page outside any `@layer` (`button
-{ width: 100% }`, `form { display: grid }`, `input { … }`) beats it inside the
-checkout too. The `<openreceive-checkout>` element draws in a shadow root,
-which page rules never reach; the React, Vue, Svelte and Angular components
-and the transaction-details panel draw in the page. Keep your bare element
-rules off them: move them into the `base` layer (`@layer base { button { … }
+The other direction is only partly protected. The styles in `styles.css` sit in
+cascade layers, and a plain rule of your page outside any `@layer` (`form {
+display: grid }`, `* { padding: 0 }`) beats them inside the checkout too. The
+checkout's own buttons and text fields are the exception: a rule that names
+elements only, like the `button { padding: 0 }` of Tailwind 3 and many CSS
+resets, does not change them. The filled main button still takes its fill and
+text colour from such a rule.
+
+The `<openreceive-checkout>` element draws in a shadow root, which page rules
+never reach; the React, Vue, Svelte and Angular components and the
+transaction-details panel draw in the page. Keep your bare element rules off
+them: move them into the `base` layer (`@layer base { button { … }
 }`, the layer name the checkout's own resets use, so the checkout's later
 layers win), scope them to your own containers, or exclude
 `:where([data-openreceive-root], [data-openreceive-root] *)`.
@@ -276,8 +281,9 @@ compatibility.
 Inside the root, rules carry the `[data-openreceive-root]` attribute, one step
 of specificity. A same-named utility from your page's own Tailwind (`.hidden`,
 `.grid`, `.p-3`) cannot rearrange the checkout. To restyle something inside it,
-write your rule outside any `@layer`. Every rule in the sheet sits in a cascade
-layer, and unlayered CSS beats layered CSS whatever the specificity.
+write your rule outside any `@layer`: unlayered CSS beats layered CSS whatever
+the specificity. For a button or a text field, use a class, an attribute or an
+id in the selector (`.btn { … }`, `[data-openreceive-root] button { … }`).
 
 Serve the compiled `styles.css` without Tailwind processing. Import it from
 JavaScript with a CSS-capable bundler, or use a plain `<link rel="stylesheet">`.

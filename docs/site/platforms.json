@@ -107,6 +107,34 @@
       "trial": "bolt"
     },
     {
+      "id": "base44",
+      "label": "Base44",
+      "kind": "ai-builder",
+      "summary": "Base44 can build TanStack Start apps on Cloudflare Workers. Save your wallet code and your Supabase keys as secrets, paste one prompt, and Base44 adds checkout to your app.",
+      "framework": "tanstack-start",
+      "database": "Your own Supabase project, over its HTTPS API",
+      "secrets": "Base44's Secrets, read by the app's server code",
+      "settlement": "On page requests, with no worker or cron job",
+      "guide": "base44",
+      "prompt": true,
+      "starter": null,
+      "trial": null
+    },
+    {
+      "id": "emergent",
+      "label": "Emergent",
+      "kind": "ai-builder",
+      "summary": "Emergent builds apps with a FastAPI server and a React page. Paste one prompt, enter your wallet code in its private field, and Emergent adds checkout to your app.",
+      "framework": "fastapi",
+      "database": "Your own Postgres, such as a Supabase project, through DATABASE_URL",
+      "secrets": "Emergent's secrets, entered in a private field and read by the server",
+      "settlement": "On page requests, with no worker or cron job",
+      "guide": "emergent",
+      "prompt": true,
+      "starter": null,
+      "trial": null
+    },
+    {
       "id": "supabase",
       "label": "Supabase",
       "kind": "database",

@@ -22,10 +22,21 @@
   The guide said that the next pass records it. It now links the reviewed
   requeue that does.
 
+## 0.6.17 - 2026-12-28
+
+### Fixed
+
 - **`openreceive doctor --db` verifies Supabase with `SUPABASE_CA_CERT`**, from
   the environment or an env file, the way the Supabase guide has your app do
   it. It used to fail with `self-signed certificate in certificate chain` on a
   URL with `sslmode=require`.
+- **React: a site's CSS reset no longer strips the checkout's buttons and
+  fields.** On a page with Tailwind 3, or with any plain `button { padding: 0 }`,
+  "Copy invoice" and "How To Pay" came out as bare text. A rule that names
+  elements only no longer changes them. A rule with a class, an attribute or an
+  id still does, so a checkout you styled yourself keeps your styles. The filled
+  main button still takes its fill and text colour from such a reset, because
+  Tailwind 3 before 3.4.2 would otherwise leave white text on white.
 
 ### Security
 
@@ -43,6 +54,9 @@
 - **Agent directions: the rule against listing the environment is in the first
   lines**, with a safe way to check that one name is set. An agent that read
   only the first part missed it.
+- **Two new platform guides: [Base44](docs/guides/base44.md) and
+  [Emergent](docs/guides/emergent.md)**, each from a shop built there that took
+  a real payment.
 
 ## 0.6.16 - 2026-12-27
 

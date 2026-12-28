@@ -20,7 +20,7 @@ use Thirtybees\Core\WorkQueue\ScheduledTask;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.16';
+    public const VERSION = '0.6.17';
 
     /** The module's name: its folder is modules/openreceive. */
     public const MODULE = 'openreceive';

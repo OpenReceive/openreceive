@@ -82,8 +82,11 @@ same web-standard handler:
 
 Building on a platform? See [Vercel](https://openreceive.org/platforms/vercel),
 [v0](https://openreceive.org/platforms/v0),
-[Replit](https://openreceive.org/platforms/replit), or
-[Lovable](https://openreceive.org/platforms/lovable). Coming from Stripe? See
+[Replit](https://openreceive.org/platforms/replit),
+[Lovable](https://openreceive.org/platforms/lovable),
+[Bolt](https://openreceive.org/platforms/bolt),
+[Base44](https://openreceive.org/platforms/base44), or
+[Emergent](https://openreceive.org/platforms/emergent). Coming from Stripe? See
 [OpenReceive + Stripe](https://openreceive.org/processors/stripe).
 
 ## Install

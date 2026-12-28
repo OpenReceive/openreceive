@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Go (0.6.16)
+# OpenReceive agent directions: Go (0.6.17)
 
 These directions are 47 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 
