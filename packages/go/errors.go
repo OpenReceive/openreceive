@@ -94,7 +94,7 @@ var (
 // a provider's own words.
 //
 // An application's own hooks can return an *Error too, to choose the answer the
-// payer gets.
+// payer gets. Make one with [NewError].
 type Error struct {
 	Code    ErrorCode
 	Message string
@@ -141,6 +141,15 @@ func (e *Error) Unwrap() []error {
 		causes = append(causes, e.cause)
 	}
 	return causes
+}
+
+// NewError returns an error for an application's own hook, with the HTTP status
+// that goes with the code. A payer reads the message. See [RateLimited] for a
+// refusal with a time to wait.
+func NewError(code ErrorCode, message string) *Error {
+	made := newError(code, message, nil)
+	made.Retryable = code.Retryable()
+	return made
 }
 
 // AsError returns err as an *Error. An error this module did not make becomes

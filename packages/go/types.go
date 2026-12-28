@@ -75,6 +75,9 @@ type Attempt struct {
 	CreatedAt time.Time
 	// ExpiresAt is until when the payer can pay.
 	ExpiresAt time.Time
+	// InvoiceExpiresAt is when the invoice itself ends. For a swap that is later
+	// than ExpiresAt, so that the provider has time to pay it.
+	InvoiceExpiresAt time.Time
 	// PaidAt is the zero time until the attempt is settled.
 	PaidAt time.Time
 	// PaidAtSource is "settled_at" when the wallet said when it was paid, and
@@ -135,6 +138,6 @@ func attemptOf(record payments.Record) Attempt {
 		Reference: record.Reference, PaymentHash: record.PaymentHash, PayInAsset: record.Rail(), Bolt11: record.Checkout.Bolt11,
 		Status: Status(record.Status), StatusReason: record.StatusReason,
 		Original: originalAmount(record.Checkout), AmountMsats: record.Checkout.AmountMsats, Quote: quoteOf(record.Checkout.FiatQuote),
-		CreatedAt: instant(record.CreatedAt), ExpiresAt: instant(record.ExpiresAt), PaidAt: instant(record.PaidAt),
+		CreatedAt: instant(record.CreatedAt), ExpiresAt: instant(record.ExpiresAt), InvoiceExpiresAt: instant(record.Checkout.ExpiresAt), PaidAt: instant(record.PaidAt),
 	}
 }
