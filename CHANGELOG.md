@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Cloudflare Workers: a shop with a swap provider code now offers USDT, USDC,
+  SOL and ETH.** On Workers the checkout showed Bitcoin only, and neither the
+  payer nor the shop owner saw an error: no request ever reached the swap
+  provider. This affected every JavaScript shop on Workers with
+  `LSC_URI_PRIMARY` set; apps built with Lovable and Base44 run on Workers.
+  Shops on Node were not affected, and Bitcoin payments worked throughout.
+  Update the `@openreceive/*` packages and deploy again; nothing else changes.
+  A shop that passes its own `fetch` as `priceFetch`, or as the `fetch` of a
+  swap provider it builds itself, had the same failure on Workers and is fixed
+  too. Workers refuses a `fetch` that is called as a method of another object,
+  which Node allows, so no test on Node saw it. A Worker in our CI now gets its
+  coin list and a USDT price from a test swap provider on every run.
+
 ## 0.6.19 - 2026-12-28
 
 ### Security

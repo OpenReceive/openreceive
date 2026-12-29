@@ -25,6 +25,8 @@ async function findOrder(pool, id) {
 
 async function openReceive(request, env) {
   const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 1 });
+  // No swap option: as in a shop, the swap provider code is read from
+  // LSC_URI_PRIMARY in process.env, and its calls go out on the Worker's fetch.
   const stack = createStack({
     wallet: { nwc: env.NWC_URI },
     storage: {
@@ -79,10 +81,13 @@ export default {
       if (url.pathname === "/orders" && request.method === "POST") {
         const id = crypto.randomUUID();
         const visitor = crypto.randomUUID();
-        await pool.query(
-          "INSERT INTO worker_orders (id, visitor, amount) VALUES ($1, $2, '2100')",
-          [id, visitor],
-        );
+        // In sats. A swap has a minimum, so swap.test.mjs asks for a larger order.
+        const amount = url.searchParams.get("sats") ?? "2100";
+        await pool.query("INSERT INTO worker_orders (id, visitor, amount) VALUES ($1, $2, $3)", [
+          id,
+          visitor,
+          amount,
+        ]);
         return Response.json({ id, visitor });
       }
       const order = url.pathname.match(/^\/orders\/([^/]+)$/);
