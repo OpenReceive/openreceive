@@ -155,7 +155,7 @@
       "slug": "base44",
       "title": "Bitcoin Checkout on Base44",
       "category": "guide",
-      "bytes": 5468
+      "bytes": 6502
     },
     {
       "path": "/guides/emergent",
@@ -3511,7 +3511,7 @@
       "guide_slug": "base44",
       "guide_path": "/guides/base44",
       "guide_source": "docs/guides/base44.md",
-      "prompt": "Add Bitcoin Lightning checkout to this TanStack Start app with OpenReceive. Fetch https://openreceive.org/agent-directions/lovable/full.md, read all of it, and follow it exactly, with these differences. This is Base44, not Lovable: the server code runs on Cloudflare Workers too. Keep orders and payments in my own Supabase project, not in Base44 entities. NWC_URI, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are already saved as this app's secrets, so do not ask me for them. I want Bitcoin only, with no swaps. You cannot run migrations here: write them as files, then tell me to paste each one into Supabase's SQL Editor, in order. Build the OpenReceive stack inside each request and close it before the request ends. Use the latest @openreceive packages.",
+      "prompt": "Add Bitcoin Lightning checkout to this TanStack Start app with OpenReceive. Fetch https://openreceive.org/agent-directions/lovable/full.md, read all of it, and follow it exactly, with these differences. This is Base44, not Lovable: the server code runs on Cloudflare Workers too. Keep orders and payments in my own Supabase project, not in Base44 entities. NWC_URI, LSC_URI_PRIMARY, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are already saved as this app's secrets, so do not ask me for them. Swaps are on, so build the route back to a refund as the directions say, with a column on the order for the swap's payment hash. You cannot run migrations here: write them as files, then tell me to paste each one into Supabase's SQL Editor, in order. Build the OpenReceive stack inside each request and close it before the request ends. Use the latest @openreceive packages.",
       "starter": null,
       "eval": null,
       "tested": null
