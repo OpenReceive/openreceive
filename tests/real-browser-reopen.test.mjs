@@ -271,6 +271,213 @@ async function failedInvoiceStartsOver(browser, page) {
   }
 }
 
+// ------------------------------------------------------- refunds on a closed order
+//
+// The order is closed, and one of its swap attempts owes the payer a refund:
+// they started a swap, paid by Lightning instead, and the coins for the swap
+// arrived late. The shop's page for a closed order prints a `refund-only`
+// checkout for that attempt. An ordinary checkout cannot serve it: prepare
+// answers a paid order with its receipt.
+
+const TRON_REFUND_ADDRESS = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+
+/** A shop that, like a real one, quotes no price for an order that is paid. */
+async function labWithClosedOrders() {
+  return createLab({
+    prefix: "/pay",
+    walletLatencyMs: WALLET_LATENCY_MS,
+    nullPriceOncePaid: true,
+  });
+}
+
+/** Start a USDT swap for the order on the server, as an earlier visit did. */
+async function startedSwap(lab, reference) {
+  const { swap } = await lab.stack.postJson("/swaps", { reference, pay_in_asset: "USDT_TRON" });
+  return { paymentHash: swap.payment_hash, providerOrderId: swap.provider_order_id };
+}
+
+/** Pay the order by Lightning and wait until the shop was told. */
+async function payByLightning(lab, reference) {
+  const { checkout } = await lab.stack.postJson("/checkouts", { reference });
+  lab.stack.wallet.settleInvoice({ payment_hash: checkout.payment_hash });
+  const deadline = Date.now() + 30_000;
+  while (lab.stack.settlements.length === 0) {
+    assert.ok(Date.now() < deadline, "the shop never learned of the payment");
+    await lab.stack.postJson("/payments/check", { reference, payment_hash: checkout.payment_hash });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+const refundOnlyAttributes = (lab, reference, paymentHash, page) => ({
+  "refund-only": "",
+  // Printed by a server that wants no flash; the element takes it off itself.
+  ...(page.upgradesWithPrefix ? { hidden: "" } : {}),
+  reference,
+  prefix: lab.prefix,
+  resumable: "true",
+  "resume-payment-hash": paymentHash,
+});
+
+/** Every `fetch` the page made, as "METHOD route" with the prefix cut off. */
+async function pageRequests(tab, lab) {
+  return (await tab.fetches()).map(
+    (call) => `${call.method} ${call.path.slice(lab.prefix.length)}`,
+  );
+}
+
+/**
+ * A paid order whose older swap attempt must be refunded, opened where nothing
+ * is remembered. The refund form shows with nothing else around it, the payer
+ * sends the refund, and the order is not touched.
+ */
+async function closedOrderRefund(browser, page) {
+  const lab = await labWithClosedOrders();
+  const provider = lab.stack.swapProvider;
+  try {
+    lab.stack.addOrder(REFERENCE, 2100);
+    const swap = await startedSwap(lab, REFERENCE);
+    await payByLightning(lab, REFERENCE);
+    // The deposit for the swap arrived after all: the provider must return it.
+    provider.forceRefundRequired({ providerOrderId: swap.providerOrderId });
+    const refundsBefore = lab.servedTo("/swaps/refunds").length;
+
+    const tab = await visit(
+      browser,
+      lab,
+      page.html(refundOnlyAttributes(lab, REFERENCE, swap.paymentHash, page)),
+    );
+    try {
+      const element = tab.page.locator("openreceive-checkout");
+      await element
+        .getByText("Refund needed")
+        .first()
+        .waitFor({ state: "visible", timeout: 20_000 });
+      assert.equal(await element.getAttribute("hidden"), null, "the element shows itself");
+      assert.deepEqual(
+        await pageRequests(tab, lab),
+        ["POST /swaps/status"],
+        "one request opens it",
+      );
+      for (const [selector, what] of [
+        [TILE, "method tile"],
+        ["[data-or-method]", "payment method"],
+        ["[data-or-swap-back]", "way back to Lightning"],
+        ["[data-or-breadcrumb]", "breadcrumb"],
+        ['[part="start-over"]', "Start over"],
+        ['[part="qr"]', "QR code"],
+        ['[part="sats-detail"]', "amount"],
+      ]) {
+        assert.equal(
+          await element.locator(selector).count(),
+          0,
+          `a refund-only page has no ${what}`,
+        );
+      }
+      assert.equal(await element.getByText(PAID).count(), 0, "and not the order's receipt");
+
+      await element.getByPlaceholder("Tron refund address").fill(TRON_REFUND_ADDRESS);
+      await element.getByRole("button", { name: "Review refund address" }).click();
+      await element
+        .getByText(`Confirm refund to ${TRON_REFUND_ADDRESS}.`)
+        .waitFor({ state: "visible", timeout: 20_000 });
+      assert.equal(provider.refundCalls.length, 0, "a review sends nothing to the provider");
+      await element.getByRole("button", { name: "Confirm refund" }).click();
+      // Well inside the 15 seconds between two polls: the confirm brings it.
+      await element
+        .getByText("Refund pending")
+        .first()
+        .waitFor({ state: "visible", timeout: 8_000 });
+      assert.equal(
+        await element.getByRole("button", { name: /Review refund address|Confirm refund/ }).count(),
+        0,
+        "no second refund can be sent",
+      );
+      assert.deepEqual(
+        provider.refundCalls,
+        [{ providerOrderId: swap.providerOrderId, refundAddress: TRON_REFUND_ADDRESS }],
+        "the provider was asked once, for the address the payer confirmed",
+      );
+      assert.equal(lab.servedTo("/swaps/refunds").length - refundsBefore, 1);
+
+      const routes = new Set(await pageRequests(tab, lab));
+      assert.deepEqual(
+        [...routes].sort(),
+        ["POST /swaps/refunds", "POST /swaps/status"],
+        "the page asked the swap routes and no other",
+      );
+      assert.equal(await tab.page.evaluate(() => window.settledEvents), 0, "settled never fires");
+      assert.equal(lab.stack.settlements.length, 1, "the order was paid once, before this visit");
+      assert.equal(lab.stack.wallet.listInvoices().length, 2, "and no invoice was minted for it");
+      assertCleanVisit(tab, "the refund visit");
+    } finally {
+      await tab.close();
+    }
+  } finally {
+    await lab.close();
+  }
+}
+
+/**
+ * A closed order whose swap was never used: the payer asked for a deposit
+ * address and sent nothing, and it expired. There is no refund, so the page
+ * must look as if the element were not on it.
+ */
+async function closedOrderNothingOwed(browser, page) {
+  const lab = await labWithClosedOrders();
+  const provider = lab.stack.swapProvider;
+  const reference = "order-unused-swap";
+  try {
+    lab.stack.addOrder(reference, 2100);
+    const swap = await startedSwap(lab, reference);
+    await payByLightning(lab, reference);
+    provider.script({ providerOrderId: swap.providerOrderId }, ["expired"]);
+
+    const tab = await visit(
+      browser,
+      lab,
+      page.html(refundOnlyAttributes(lab, reference, swap.paymentHash, page)),
+    );
+    try {
+      const element = tab.page.locator("openreceive-checkout");
+      await element.waitFor({ state: "attached", timeout: 20_000 });
+      const deadline = Date.now() + 20_000;
+      while ((await tab.fetches("/swaps/status")).every((call) => call.outcome === "pending")) {
+        assert.ok(Date.now() < deadline, "the page never asked for the swap's status");
+        await tab.page.waitForTimeout(50);
+      }
+      // Long enough for a screen, an error panel or a second request to show up.
+      await tab.page.waitForTimeout(500);
+      assert.equal(await element.getAttribute("hidden"), "", "the element hides itself");
+      assert.equal(await element.isVisible(), false);
+      assert.equal(await element.boundingBox(), null, "and takes no room on the page");
+      assert.equal(
+        await element.evaluate((node) => node.shadowRoot?.childElementCount ?? 0),
+        0,
+        "with nothing inside it",
+      );
+      assert.equal(
+        // biome-ignore lint/performance/useDomNodeTextContent: what the payer sees is the rendered text.
+        (await tab.page.locator("body").innerText()).trim(),
+        "",
+        "the page shows nothing",
+      );
+      assert.deepEqual(
+        await pageRequests(tab, lab),
+        ["POST /swaps/status"],
+        "one request, no retry",
+      );
+      assert.equal(provider.refundCalls.length, 0);
+      assert.equal(await tab.page.evaluate(() => window.settledEvents), 0, "settled never fires");
+      assert.equal(lab.stack.settlements.length, 1, "the order is as it was");
+      assertCleanVisit(tab, "the visit");
+    } finally {
+      await tab.close();
+    }
+  } finally {
+    await lab.close();
+  }
+}
+
 for (const engine of requestedEngines()) {
   test(`${engine}: a returning payer meets the order as the server has it`, {
     concurrency: 4,
@@ -294,6 +501,13 @@ for (const engine of requestedEngines()) {
         t.test(
           `an invoice the wallet reported failed ends in Start over and a fresh invoice (${page.name})`,
           () => failedInvoiceStartsOver(browser, page),
+        ),
+        t.test(
+          `a paid order whose older swap must be refunded shows the refund form, and the refund goes out (${page.name})`,
+          () => closedOrderRefund(browser, page),
+        ),
+        t.test(`a closed order whose swap was never used shows nothing (${page.name})`, () =>
+          closedOrderNothingOwed(browser, page),
         ),
       );
     }
