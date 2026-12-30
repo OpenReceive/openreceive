@@ -211,6 +211,13 @@ attempt's identifying facts (`providerOrderId`, `depositTxId`,
 `resumeSwapAttempt`. The drop-in stacks pass `resumePaymentHash`. The storage
 code is in `examples/buttons/shared/checkout-resume.ts`.
 
+The WooCommerce and Easy Digital Downloads plugins need nothing from you.
+While an order can still be paid, the payer finds the refund screen on the
+order's pay page (in Easy Digital Downloads, its receipt). After the order is
+cancelled, or paid by a later payment, it is on the order's own page: the pay
+link, the order-received page and the order under My Account in WooCommerce,
+and the receipt in Easy Digital Downloads.
+
 ## Related
 
 - [Headless checkout → Refunds](headless-checkout.md#refunds)
