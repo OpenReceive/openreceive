@@ -22,6 +22,7 @@ import {
   STANDALONE_SCRIPT,
 } from "./helpers/real-browser-lab.mjs";
 import { KNOWN_OPEN, whileOpen } from "./helpers/known-issues.mjs";
+import { wrapperBundle } from "./helpers/real-browser-bundles.mjs";
 
 process.env.LOG_LEVEL ??= "error";
 test.after(closeEngines);
@@ -478,6 +479,164 @@ async function closedOrderNothingOwed(browser, page) {
   }
 }
 
+// ------------------------------------------------ the checkout inside a page's form
+//
+// Some shops print the payment block inside a form of their own: HikaShop's
+// order page wraps everything in `<form id="adminForm">`. A browser that parses
+// HTML for a place inside a form drops every `<form>` tag in it, so the refund
+// form lost its `<form>`, its button had nothing to submit, and "Review refund
+// address" did nothing (Chromium and WebKit). The payer's coins were at the
+// swap provider with no way to ask for them back.
+
+/**
+ * A shop page whose own form wraps the checkout. `hostSubmits` counts that
+ * form being submitted; `hostHeard` counts every submit event that reached it,
+ * the checkout's own included.
+ */
+function pageWithHostForm(checkout, script) {
+  return documentHtml({
+    body: `<form id="adminForm" method="post" action="/lab/host-form-submitted">
+<input type="hidden" name="task" value="order">
+<div class="payment">${checkout}</div>
+<button type="submit" id="host-save">Save</button>
+</form>
+<script>
+window.hostSubmits = 0;
+window.hostHeard = 0;
+document.getElementById("adminForm").addEventListener("submit", (event) => {
+  window.hostHeard += 1;
+  if (event.target === event.currentTarget) window.hostSubmits += 1;
+});
+</script>
+${script}`,
+  });
+}
+
+/** The surfaces a refund form is drawn by, each inside the shop's form. */
+const HOST_FORM_SURFACES = {
+  element: {
+    scope: "openreceive-checkout",
+    html: (attributes) =>
+      pageWithHostForm(
+        checkoutTag(attributes),
+        `<script type="module" src="${STANDALONE_SCRIPT}"></script>`,
+      ),
+  },
+  // Vue stands for the wrappers that mount the element (Svelte and Angular
+  // mount the same one).
+  Vue: { scope: "openreceive-checkout", bundle: "vue" },
+  // React draws its own forms in the page's DOM, with no HTML string for a
+  // parser to cut: a form nested in the shop's form. The browsers keep such a
+  // form's submit events from the form around it.
+  React: { scope: "#app", bundle: "react" },
+};
+
+async function hostFormPage(lab, surface, props) {
+  if (surface.bundle === undefined) {
+    return surface.html({
+      ...(props.refundOnly ? { "refund-only": "" } : {}),
+      reference: props.reference,
+      prefix: props.prefix,
+      ...(props.resumable ? { resumable: "true" } : {}),
+      "resume-payment-hash": props.resumePaymentHash,
+    });
+  }
+  const script = lab.asset(`${surface.bundle}.js`, await wrapperBundle(surface.bundle));
+  return pageWithHostForm(
+    '<div id="app"></div>',
+    `<script type="module">
+import "${script}";
+await window.mountCheckout(${JSON.stringify(props)}, { strict: false });
+</script>`,
+  );
+}
+
+/**
+ * The refund form inside a host form: it is a form, Enter in its field and its
+ * buttons work, the refund goes out, and the shop's own form is never
+ * submitted. `refundOnly` is the closed-order page; otherwise an open order's
+ * checkout reopened on the swap that must be refunded.
+ */
+async function refundInsideHostForm(browser, { refundOnly, surface }) {
+  const lab = refundOnly ? await labWithClosedOrders() : await labWithOrder();
+  const provider = lab.stack.swapProvider;
+  try {
+    if (refundOnly) lab.stack.addOrder(REFERENCE, 2100);
+    const swap = await startedSwap(lab, REFERENCE);
+    if (refundOnly) await payByLightning(lab, REFERENCE);
+    provider.forceRefundRequired({ providerOrderId: swap.providerOrderId });
+
+    const tab = await visit(
+      browser,
+      lab,
+      await hostFormPage(lab, surface, {
+        reference: REFERENCE,
+        prefix: lab.prefix,
+        resumePaymentHash: swap.paymentHash,
+        // A refund-only checkout is on the order's own page: it says nothing
+        // about `resumable` and still tells the payer to bookmark the page.
+        ...(refundOnly ? { refundOnly: true } : { resumable: true }),
+      }),
+    );
+    try {
+      const url = tab.page.url();
+      const checkout = tab.page.locator(surface.scope);
+      await checkout
+        .getByText("Refund needed")
+        .first()
+        .waitFor({ state: "visible", timeout: 20_000 });
+      const field = checkout.getByPlaceholder("Tron refund address");
+      const ownForm = (control) =>
+        control.form !== null && control.form !== document.getElementById("adminForm");
+      assert.equal(
+        await field.evaluate(ownForm),
+        true,
+        "the refund field sits in a form of the checkout's own",
+      );
+      assert.equal(
+        await checkout.getByRole("button", { name: "Review refund address" }).evaluate(ownForm),
+        true,
+        "and so does its button",
+      );
+      await checkout
+        .getByText("Bookmark this page, or copy its URL.", { exact: false })
+        .first()
+        .waitFor({ state: "visible", timeout: 5_000 });
+
+      // The keyboard's way to send a form, then the button's.
+      await field.fill(TRON_REFUND_ADDRESS);
+      await field.press("Enter");
+      await checkout
+        .getByText(`Confirm refund to ${TRON_REFUND_ADDRESS}.`)
+        .waitFor({ state: "visible", timeout: 20_000 });
+      assert.equal(provider.refundCalls.length, 0, "a review sends nothing to the provider");
+      await checkout.getByRole("button", { name: "Confirm refund" }).click();
+      await checkout
+        .getByText("Refund pending")
+        .first()
+        .waitFor({ state: "visible", timeout: 20_000 });
+      assert.deepEqual(
+        provider.refundCalls,
+        [{ providerOrderId: swap.providerOrderId, refundAddress: TRON_REFUND_ADDRESS }],
+        "the provider was asked once, for the address the payer confirmed",
+      );
+
+      const host = await tab.page.evaluate(() => ({
+        submits: window.hostSubmits,
+        heard: window.hostHeard,
+      }));
+      assert.equal(host.submits, 0, "the shop's form was never submitted");
+      assert.equal(tab.page.url(), url, "and the page went nowhere");
+      assert.equal(host.heard, 0, "no submit of the checkout's reached the shop's form");
+      assertCleanVisit(tab, "the visit");
+    } finally {
+      await tab.close();
+    }
+  } finally {
+    await lab.close();
+  }
+}
+
 for (const engine of requestedEngines()) {
   test(`${engine}: a returning payer meets the order as the server has it`, {
     concurrency: 4,
@@ -508,6 +667,16 @@ for (const engine of requestedEngines()) {
         ),
         t.test(`a closed order whose swap was never used shows nothing (${page.name})`, () =>
           closedOrderNothingOwed(browser, page),
+        ),
+      );
+    }
+    for (const [name, surface] of Object.entries(HOST_FORM_SURFACES)) {
+      cases.push(
+        t.test(`an open order's refund form works inside the shop page's own form (${name})`, () =>
+          refundInsideHostForm(browser, { refundOnly: false, surface }),
+        ),
+        t.test(`a closed order's refund form works inside the shop page's own form (${name})`, () =>
+          refundInsideHostForm(browser, { refundOnly: true, surface }),
         ),
       );
     }
