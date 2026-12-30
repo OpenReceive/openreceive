@@ -15,6 +15,10 @@
 // settles the swap's invoice, and the customer continues to the finish page.
 // MODE=refund: the test provider reports that swap's deposit underpaid and
 // the customer asks for a refund in the element.
+// MODE=late-refund: the customer starts the swap and leaves, the merchant
+// cancels the order (Admin API), the test provider reports a late deposit,
+// and the customer opens the pay page again in a new browser: the swap's
+// refund screen must be there, and the refund is asked in it.
 //
 // SHOP_URL, TESTKIT_URL, OUT_DIR (and FAKE_LSC_CA for a swap) come from
 // run.sh; ADMIN_PASSWORD is the e2e shop's own throwaway admin password.
@@ -26,7 +30,8 @@ const testkit = process.env.TESTKIT_URL;
 const out = process.env.OUT_DIR ?? ".";
 const mode = process.env.MODE ?? "pay";
 const leave = mode === "leave";
-const swapping = mode === "swap" || mode === "refund";
+const lateRefund = mode === "late-refund";
+const swapping = mode === "swap" || mode === "refund" || lateRefund;
 const label = mode === "pay" ? "" : `${mode}-`;
 const swapLeg = swapping ? await import("./swap-leg.mjs") : undefined;
 const customer = {
@@ -171,6 +176,24 @@ try {
     if (mode === "refund") {
       result.refund = await swapLeg.refund(page, swap);
       await shot("4-refund-pending");
+    } else if (lateRefund) {
+      const placed = first(
+        await admin("/search/order", {
+          method: "POST",
+          body: { ids: [swap.reference], associations: { transactions: {} } },
+        }),
+      );
+      await admin(`/_action/order/${placed.id}/state/cancel`, { method: "POST", body: {} });
+      await admin(`/_action/order_transaction/${placed.transactions[0].id}/state/cancel`, {
+        method: "POST",
+        body: {},
+      });
+      // The pay page's own address, with its deep-link code, in a browser with no session.
+      const returning = await (
+        await browser.newContext({ viewport: { width: 1280, height: 1000 } })
+      ).newPage();
+      result.refund = await swapLeg.lateRefund(returning, page.url(), swap);
+      await returning.screenshot({ path: `${out}/${label}4-refund-pending.png`, fullPage: true });
     } else {
       result.providerOrderId = await swapLeg.completeAndSettle(swap);
     }
@@ -181,7 +204,7 @@ try {
       { timeout: 60_000 },
     );
     await page
-      .locator("openreceive-checkout")
+      .locator("openreceive-checkout:not([refund-only])")
       .getByRole("button", { name: /bitcoin/i })
       .first()
       .click();
@@ -193,7 +216,7 @@ try {
     await shot("3-pay-page");
   }
 
-  if (!leave && mode !== "refund") {
+  if (!leave && mode !== "refund" && !lateRefund) {
     if (!swapping) {
       // Only the test wallet ever pays.
       const settled = await fetch(`${testkit}/settle/${result.paymentHash}`, { method: "POST" });

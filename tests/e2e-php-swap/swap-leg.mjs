@@ -18,6 +18,13 @@ export const SWAP_COIN = "USDT";
 export const SWAP_NETWORK = "Solana";
 export const SWAP_ASSET = "USDT_SOL";
 
+/**
+ * The order's checkout. A page may also carry refund screens of the order's
+ * earlier swaps (`refund-only` elements, written above the checkout): they are
+ * not where a payer pays.
+ */
+const CHECKOUT = "openreceive-checkout:not([refund-only])";
+
 const fakeLscUrl = process.env.FAKE_LSC_URL ?? "https://127.0.0.1:17888";
 const testkitUrl = process.env.TESTKIT_URL ?? "http://127.0.0.1:17890";
 
@@ -91,7 +98,7 @@ export function recordRoutes(page) {
  * element's POST …/swaps answered (201), with its shadow invoice.
  */
 export async function startSwap(page) {
-  const checkout = page.locator("openreceive-checkout").first();
+  const checkout = page.locator(CHECKOUT).first();
   await checkout.waitFor({ state: "visible", timeout: 60_000 });
   const created = page.waitForResponse(
     (response) =>
@@ -194,7 +201,30 @@ export async function completeAndSettle(swap) {
 export async function refund(page, swap) {
   const order = await providerOrder(swap.checkout.bolt11);
   await fakeLsc("/__testkit/force-refund-required", { selector: order.id, reason: "underpaid" });
-  const checkout = page.locator("openreceive-checkout").first();
+  return askRefund(page, page.locator(CHECKOUT).first(), swap, order);
+}
+
+/**
+ * A deposit that arrives after the payer left: the test provider reports the
+ * swap as needing a refund (late_deposit), and only then the payer opens the
+ * order's page again, at `url`, in a browser that may be a new one. The page
+ * must carry that swap's refund screen (a `refund-only` element with the
+ * swap's payment hash) whatever became of the order, and the payer is
+ * refunded in it as in {@link refund}. Returns the same answer.
+ */
+export async function lateRefund(page, url, swap) {
+  const order = await providerOrder(swap.checkout.bolt11);
+  await fakeLsc("/__testkit/force-refund-required", { selector: order.id, reason: "late_deposit" });
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  const screen = page.locator(
+    `openreceive-checkout[refund-only][resume-payment-hash="${swap.checkout.payment_hash}"]`,
+  );
+  await screen.waitFor({ state: "attached", timeout: 60_000 });
+  return askRefund(page, screen, swap, order);
+}
+
+/** The payer's part of a refund, in the element given: the address, its review, the confirmation. */
+async function askRefund(page, checkout, swap, order) {
   const address = checkout.getByPlaceholder(`${SWAP_NETWORK} refund address`);
   // The element learns of it from its own …/swaps/status polling.
   await address.waitFor({ state: "visible", timeout: 90_000 });
