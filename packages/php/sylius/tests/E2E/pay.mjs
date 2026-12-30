@@ -160,8 +160,13 @@ async function refused(who, reference, paymentHash, signIn) {
  * cancelled.
  */
 const closedPages = (token) => ({
-  "thank-you": { url: `${shop}/en_US/order/${token}/pay`, path: "/order/thank-you" },
-  order: { url: `${shop}/en_US/order/${token}`, path: `/order/${token}` },
+  // The thank-you page shows once per visit, so its address is no way back; the order page's is.
+  "thank-you": {
+    url: `${shop}/en_US/order/${token}/pay`,
+    path: "/order/thank-you",
+    returns: false,
+  },
+  order: { url: `${shop}/en_US/order/${token}`, path: `/order/${token}`, returns: true },
 });
 
 /** What a page of a closed order shows: the swap's one refund screen, no checkout, and only the swap's own routes. */
@@ -174,6 +179,12 @@ async function refundScreenSeen(visited, calls, place, swap, refundRequests) {
       elements.map((element) => element.getAttribute("resume-payment-hash")),
     ),
     checkouts: await visited.locator(CHECKOUT).count(),
+    resumable: await screens.first().getAttribute("resumable"),
+    saysBookmarkThisPage: await screens
+      .first()
+      .evaluate((element) =>
+        (element.shadowRoot?.textContent ?? "").includes("Bookmark this page"),
+      ),
     paidNotice: (await visited.content()).includes("Your Bitcoin payment arrived"),
     routes: [...calls],
   };
@@ -184,6 +195,10 @@ async function refundScreenSeen(visited, calls, place, swap, refundRequests) {
   if (seen.refundScreens !== 1 || seen.refundScreenHashes[0] !== swap.checkout.payment_hash)
     throw new Error(`not exactly the swap's refund screen: ${JSON.stringify(seen)}`);
   if (seen.checkouts !== 0) throw new Error("a closed order's page shows a payable checkout");
+  if (seen.resumable !== String(place.returns) || seen.saysBookmarkThisPage !== place.returns)
+    throw new Error(
+      `the refund screen on ${place.path} is wrong about the page bringing it back: ${JSON.stringify(seen)}`,
+    );
   const others = seen.routes.filter(
     (call) => call !== "POST swaps/status 200" && call !== "POST swaps/refunds 200",
   );
