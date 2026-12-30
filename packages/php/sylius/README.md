@@ -144,7 +144,9 @@ never prints it), the routes, and the wallet's receive-only check.
 - **Coming back.** An unpaid order's page (`/order/{token}`) has Sylius's
   **Pay** button, which opens the same pay page and the same invoice. The
   thank-you page shows the checkout while the order is unpaid, and a paid
-  notice once it is.
+  notice once it is. Once the order is paid or cancelled, its page and the
+  thank-you page show the refund screen of a swap that still owes the
+  customer a refund, and nothing else of the checkout.
 - **Codes.** The NWC code and the optional swap provider codes
   (`lsc_uri_primary`, `lsc_uri_backup`) live in the payment method's
   encrypted gateway configuration. The first enabled OpenReceive method (by
@@ -168,7 +170,8 @@ never prints it), the routes, and the wallet's receive-only check.
 - Refunds are made from your wallet; Sylius's refund action does not send
   bitcoin.
 - A swap that arrives short or late is refunded from the order's pay page,
-  which resumes the order's live checkout. See
+  which resumes the order's live checkout, or from the order's own page
+  once the order is paid or cancelled. See
   [Swap refunds](https://openreceive.org/guides/swap-refunds) before you set a
   swap provider code.
 - The payment method must not use Payum. The admin form sets that for

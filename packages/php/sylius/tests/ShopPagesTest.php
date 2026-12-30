@@ -183,6 +183,74 @@ final class ShopPagesTest extends PluginTestCase
         self::assertFalse($this->mayAsk($order, $swap));
     }
 
+    /**
+     * The order's own page, by the token link Sylius's emails and buttons carry, in a browser
+     * with no session. A closed order's old pay link ends here too, and this page no longer
+     * offers the way on to the thank-you page.
+     */
+    private function orderPage(OrderInterface $order): string
+    {
+        $this->client->getCookieJar()->clear();
+        $this->client->request('GET', '/en_US/order/' . $order->getTokenValue());
+        self::assertSame(200, $this->client->getResponse()->getStatusCode(), substr((string) $this->client->getResponse()->getContent(), 0, 1500));
+        return (string) $this->client->getResponse()->getContent();
+    }
+
+    /** The refund screen on the order's own page says its address brings the customer back. */
+    private static function ownPageRefundScreen(OrderInterface $order, string $hash): string
+    {
+        return str_replace('"></openreceive-checkout>', '" resumable="true"></openreceive-checkout>', self::refundScreen($order, $hash));
+    }
+
+    public function testACancelledOrdersOwnPageShowsTheRefundScreen(): void
+    {
+        $order = $this->placeOrder();
+        $swap = $this->swapAttempt($order, 'USDT_TRON');
+        $this->service('sylius_abstraction.state_machine')->apply($order, 'sylius_order', 'cancel');
+        $this->manager()->flush();
+
+        $html = $this->orderPage($this->reload($order));
+        self::assertStringContainsString(self::ownPageRefundScreen($order, $swap), $html);
+        self::assertSame(1, substr_count($html, '<openreceive-checkout'), 'the refund screen and no checkout');
+        self::assertStringContainsString('openreceive-checkout.js?v=', $html);
+        self::assertStringContainsString('openreceive-checkout.css?v=', $html);
+        self::assertTrue($this->mayAsk($order, $swap), 'the refund screen reaches the routes');
+    }
+
+    public function testAPaidOrdersOwnPageShowsTheRefundScreenOfASwapThatDidNotPayIt(): void
+    {
+        $order = $this->placeOrder();
+        $hash = $this->invoice($order);
+        $swap = $this->swapAttempt($order, 'USDT_TRON');
+        $this->pay($order, $hash);
+
+        $html = $this->orderPage($this->reload($order));
+        self::assertStringContainsString(self::ownPageRefundScreen($order, $swap), $html);
+        self::assertSame(1, substr_count($html, '<openreceive-checkout'));
+        self::assertTrue($this->mayAsk($order, $swap));
+    }
+
+    public function testAnOrdersOwnPageIsUntouchedWhileItCanBePaidAndWhenNothingIsOwed(): void
+    {
+        // Cancelled, and its one attempt was a Lightning invoice.
+        $closed = $this->placeOrder();
+        $hash = $this->invoice($closed);
+        $closed = $this->reload($closed);
+        $this->service('sylius_abstraction.state_machine')->apply($closed, 'sylius_order', 'cancel');
+        $this->manager()->flush();
+        self::assertStringNotContainsString('openreceive', $this->orderPage($this->reload($closed)));
+        self::assertFalse($this->mayAsk($closed, $hash), 'nothing to refund grants nothing');
+
+        // Waiting for its payment: the pay page has the checkout and the refund screens.
+        $waiting = $this->placeOrder(email: 'waiting@openreceive.org');
+        $this->swapAttempt($waiting, 'USDT_TRON');
+        self::assertStringNotContainsString('openreceive-checkout', $this->orderPage($waiting));
+
+        // Another payment method's order. Its page may offer this method, by name, as a way to pay.
+        $other = $this->placeOrder($this->paymentMethod(self::OFFLINE_METHOD, 'offline'), email: 'other-method@openreceive.org');
+        self::assertStringNotContainsString('openreceive-checkout', $this->orderPage($other));
+    }
+
     public function testTheThankYouPageOfAnotherMethodIsUntouched(): void
     {
         $order = $this->placeOrder($this->paymentMethod(self::OFFLINE_METHOD, 'offline'));

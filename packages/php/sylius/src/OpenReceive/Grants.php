@@ -9,7 +9,8 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * The orders this browser may pay. A page that shows an order's checkout (the
- * pay page, the thank-you page) is one Sylius already let this visitor see:
+ * pay page, the thank-you page) or the refund screen of one of its swaps
+ * (those, and the order's own page) is one Sylius already let this visitor see:
  * its URL carries the order's token or its payment request's hash, or the
  * session holds the order. That page grants the order's token in the
  * session, and the checkout's own requests (under /openreceive) are

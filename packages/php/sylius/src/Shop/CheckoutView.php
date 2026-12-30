@@ -20,9 +20,10 @@ use Symfony\Component\HttpFoundation\Request;
  * reference (the order id) and route prefix, the standalone script and
  * stylesheet the plugin ships, whether the order is paid already, and which
  * of its earlier attempts the page brings back (ReturnAttempts).
- * Building it grants this browser the order (Grants) when the page shows a
- * checkout or a swap's refund screen: the page that asks is one Sylius
- * already let it see.
+ * Building it grants this browser the order (Grants) when the order can be
+ * paid here or a swap of it has a refund screen: the page that asks (the pay
+ * page, the thank-you page, the order's own page) is one Sylius already let
+ * it see.
  */
 final class CheckoutView
 {
