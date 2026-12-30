@@ -134,7 +134,7 @@ final class ReturnPagesTest extends TestCase
         $html = $this->paymentPage();
 
         $this->assertSame([
-            ['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap],
+            ['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap, 'resumable' => 'true'],
             ['reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $invoice, 'resume-payment-rail' => 'lightning', 'resumable' => 'true', 'data-paid-page' => self::PAID_PAGE],
         ], self::checkouts($html));
         $this->assertSame(1, substr_count($html, 'openreceive-checkout.js'));
@@ -146,7 +146,7 @@ final class ReturnPagesTest extends TestCase
         $swap = $this->swap('USDT_TRON');
         $html = $this->closedPaymentPage();
 
-        $this->assertSame([['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap]], self::checkouts($html));
+        $this->assertSame([['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap, 'resumable' => 'true']], self::checkouts($html));
         $this->assertStringContainsString('/shop/ext/openreceive/assets/openreceive-checkout.css', $html);
         $this->assertStringContainsString('/shop/ext/openreceive/assets/openreceive-checkout.js', $html);
         $this->assertStringNotContainsString('openreceive-settled', $html, 'nothing on this page waits for a payment');
@@ -182,7 +182,7 @@ final class ReturnPagesTest extends TestCase
         $this->lightning('the invoice that was paid');
 
         $html = Runtime::orderPageRefundScreens(self::ORDER, self::KEY, self::KEY, $this->repository);
-        $this->assertSame([['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap]], self::checkouts($html));
+        $this->assertSame([['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap, 'resumable' => 'true']], self::checkouts($html));
         $this->assertStringContainsString('openreceive-checkout.js', $html);
 
         foreach (['', 'another-orders-public-key', 'the-orders-public-ke', null, ['the-orders-public-key']] as $sent) {

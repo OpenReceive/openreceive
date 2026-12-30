@@ -514,14 +514,21 @@ final class Runtime
         return self::refundScreensHtml($orderId, $publicKey, self::returnAttempts($orderId, false, $repository)['refunds']);
     }
 
-    /** @param list<string> $hashes */
+    /**
+     * One refund screen per swap and nothing around it. `resumable` tells the
+     * screen that this page brings it back, so it asks the customer to keep
+     * the page's address, not to keep the tab open: the payment page and
+     * LiteCart's order page both open again by the order's id and key.
+     *
+     * @param list<string> $hashes
+     */
     private static function refundElements(int $orderId, string $publicKey, array $hashes): string
     {
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $prefix = $e(self::apiPrefix($orderId, $publicKey));
         $html = '';
         foreach ($hashes as $hash) {
-            $html .= '<openreceive-checkout refund-only reference="' . $orderId . '" prefix="' . $prefix . '" resume-payment-hash="' . $e($hash) . '"></openreceive-checkout>';
+            $html .= '<openreceive-checkout refund-only reference="' . $orderId . '" prefix="' . $prefix . '" resume-payment-hash="' . $e($hash) . '" resumable="true"></openreceive-checkout>';
         }
         return $html;
     }
