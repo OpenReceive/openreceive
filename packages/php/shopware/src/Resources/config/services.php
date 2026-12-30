@@ -68,7 +68,7 @@ return static function (ContainerConfigurator $container): void {
         ->tag('shopware.payment.method');
 
     $services->set(OpenReceiveController::class)
-        ->args([service(Orders::class), service(Settlement::class), service(Endpoint::class), service(GenericPageLoader::class)])
+        ->args([service(Orders::class), service(Settlement::class), service(Endpoint::class), service(GenericPageLoader::class), service(Runtime::class)])
         ->public()
         ->call('setContainer', [service('service_container')])
         ->tag('controller.service_arguments');

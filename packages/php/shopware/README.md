@@ -162,7 +162,8 @@ it.
 - Refunds are made from your wallet; Shopware's refund action does not send
   bitcoin (the handler declares no refund support).
 - A swap that arrives short or late is refunded from the order's pay page,
-  which resumes the order's live checkout. See
+  which opens on the attempt the customer left, and still shows that swap's
+  refund screen once the order is paid or cancelled. See
   [Swap refunds](https://openreceive.org/guides/swap-refunds) before you set a
   swap provider code.
 - The pay page is a Storefront page. A headless frontend sends the customer
