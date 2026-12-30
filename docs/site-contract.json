@@ -386,7 +386,7 @@
       "slug": "frontend-checkout",
       "title": "Frontend Checkout",
       "category": "guide",
-      "bytes": 17729
+      "bytes": 20658
     },
     {
       "path": "/guides/checkout-ux",
@@ -406,7 +406,7 @@
       "slug": "headless-checkout",
       "title": "Headless Checkout",
       "category": "guide",
-      "bytes": 23500
+      "bytes": 25750
     },
     {
       "path": "/guides/automated-swaps",

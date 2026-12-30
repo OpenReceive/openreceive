@@ -72,6 +72,10 @@ Full list: [API reference → Browser & React](api-reference.md#browser--react).
   opens: changing it on an open checkout restarts nothing. See [Swap refunds](swap-refunds.md).
   The custom element takes these as attributes; see
   [The way back to a refund](#the-way-back-to-a-refund).
+- `refundOnly` (with `reference` and `resumePaymentHash`): show only that swap
+  attempt's refund screens, for an order that takes no payment any more. It
+  renders nothing when no refund is owed. See
+  [A refund on an order that is closed](#a-refund-on-an-order-that-is-closed).
 - `theme`, `themeToggle`, `defaultTheme`, `children`, `components`,
   `classNames`: the look around the payment UI. See [Theme](#theme) below.
   `children` and `components` / `classNames` are React-only. Vue, Svelte, and
@@ -188,6 +192,60 @@ If the page has no per-order URL, add `sync-url`, a boolean like React's
 `syncUrl`. The element then pushes `{resume-path-prefix}/{reference}` (default
 `/checkout/ord_123`) into the address bar, and your server has to serve the
 checkout at that path.
+
+### A refund on an order that is closed
+
+An order can close while one of its swap attempts still owes the payer a
+refund. The payer paid again another way, or the order was cancelled or
+expired, and the coins for the first attempt arrived late. An ordinary
+checkout cannot show that refund: a closed order has nothing to prepare, and a
+paid one shows its receipt.
+
+Refund-only mode can. Give the checkout the order, the attempt's payment hash
+and `refund-only` (React and the wrappers: `refundOnly`):
+
+```html
+<openreceive-checkout refund-only hidden reference="ord_123" prefix="/openreceive"
+  resume-payment-hash="SAVED_HASH"></openreceive-checkout>
+```
+
+```tsx
+<Checkout refundOnly reference="ord_123" resumePaymentHash={savedHash} />
+```
+
+What it does:
+
+- It asks `swaps/status` for that attempt and nothing else. It never prepares
+  or creates a checkout and never checks for a payment.
+- It shows a refund to request, a refund on its way, or a refund that was
+  sent. The form is the one the checkout has: the payer types an address,
+  reviews it, confirms.
+- In every other case it shows nothing: a swap nobody paid into, one that
+  completed, an attempt your `authorize` refuses, a server that does not
+  answer. There is no error screen. The element is empty and sets `hidden` on
+  itself; React renders nothing. The element owns `hidden` in this mode, so
+  you may print it in your HTML, as above, and the element removes it when
+  there is a refund to show.
+- It asks again every 15 seconds while a refund screen is up, and stops once
+  the refund was sent. `poll-interval-ms` / `pollIntervalMs` changes the pace.
+- It never fires `openreceive-settled` or `openreceive-state` (`onSettled`,
+  `onState`). Once a refund screen is up, `openreceive-error` (`onError`)
+  reports a failed poll or refund request, and the screen stays.
+- `resume-payment-rail`, `metadata`, `sync-url` and the order slot do nothing
+  here.
+
+One element shows one attempt. If an order has several old swap attempts,
+render one element for each. On a page that also has the order's real
+checkout, select that one with `openreceive-checkout:not([refund-only])`.
+
+Whoever can open the page can send a waiting refund to an address they type.
+Render refund-only only on a page the order's owner alone can open: behind
+their sign-in, or behind a secret in the URL that only they have. An order
+number alone is not enough. Your `authorize` hook decides the same way for
+`swap.read` and `swap.refund` as for the rest of the checkout.
+
+Changing `refund-only` or, in this mode, `resume-payment-hash` on a live
+element starts it again in the new mode or on the new attempt.
 
 ## Theme
 
