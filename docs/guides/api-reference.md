@@ -1343,7 +1343,7 @@ the same set of values, and each has exactly one audience.
 | **Payment check status** | `pending`, `settled`, `expired`, `failed`, `not_found` | **Host** polling `payments/check` | The wire answer for one hash. `not_found` means the scanned window did not contain it. It never means "unpaid". |
 | **NWC transaction state** | `pending`, `settled`, `expired`, `failed`, `accepted` | **Library**, internally | The wallet's own word for a row, normalized when it enters the client. Hosts do not branch on it. |
 | **Checkout snapshot status** | `open`, `paid`, `expired` | **Payer UI** | The rough state a browser snapshot carries for the whole checkout. |
-| **Checkout phase** | `invoice_created`, `verifying`, `settled`, `expired`, `failed`, `cancelled` | **Payer UI** | What the panel is showing right now, for one attempt. Display only. Nothing on the server reads it. |
+| **Checkout phase** | `invoice_created`, `verifying`, `settled`, `expired`, `failed`, `cancelled` | **Payer UI** | What the panel is showing right now, for one attempt. Display only. Nothing on the server reads it. `expired` and `failed` get the same screen: the invoice is gone and Start over is the one action. `failed` means the wallet reported the invoice failed before its time ran out. `cancelled` only follows your own `cancel()` call. |
 | **Swap provider state** | `creating_provider_order`, `awaiting_deposit`, `confirming`, `exchanging`, `paying_invoice`, `completed`, `expired`, `refund_required`, `refund_pending`, `refunded`, `attention`, `failed` | **Payer UI** (swap panel) | The provider's progress. It never decides settlement. `completed` does not fulfill an order. Only the wallet sweep does. See [Automated swaps](automated-swaps.md#provider-state-after-settlement). |
 
 `deriveStatus(invoice)` gives the browser's one-word verdict for an attempt:
@@ -1717,10 +1717,10 @@ Common props:
 
 - the six handlers: `onCopy`, `onState`, `onSettled`, `onProviderCopy`,
   `onStartOver`, `onError`
-- `onStartOver` replaces the built-in **Start over** on an expired invoice.
-  Without it, a create-mode checkout prepares the same `reference` again and
-  shows the payment methods. A snapshot-mode checkout without it shows no
-  Start over button.
+- `onStartOver` replaces the built-in **Start over** on an invoice that has
+  expired or that the wallet reported failed. Without it, a create-mode
+  checkout prepares the same `reference` again and shows the payment methods.
+  A snapshot-mode checkout without it shows no Start over button.
 - `polling`, `pollIntervalMs`, `paymentWizard`
 - `theme`: a lock set by your app. It wins over the stored preference and hides
   the toggle.
@@ -1818,7 +1818,9 @@ JavaScript. It fires six events: `openreceive-copy`, `openreceive-state`,
 `openreceive-settled`, `openreceive-provider-copy`, `openreceive-start-over`,
 `openreceive-error`.
 `openreceive-state` and `openreceive-settled` carry the checkout snapshot at
-`event.detail.state`. `openreceive-start-over` is cancelable: on an element
+`event.detail.state`. Start over shows when the invoice has expired, or when
+the wallet reported it failed (the status title is then "Invoice no longer
+valid"). `openreceive-start-over` is cancelable: on an element
 that created its checkout from `reference`, Start over prepares the same order
 again unless a listener calls `event.preventDefault()`. The Vue, Svelte and
 Angular `onStartOver` props do that for you. An element given a snapshot does

@@ -406,7 +406,7 @@
       "slug": "headless-checkout",
       "title": "Headless Checkout",
       "category": "guide",
-      "bytes": 22806
+      "bytes": 23500
     },
     {
       "path": "/guides/automated-swaps",
@@ -496,7 +496,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 152763
+      "bytes": 153174
     },
     {
       "path": "/guides/security",
@@ -1186,7 +1186,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 152763,
+      "bytes": 153174,
       "alias_of": "/guides/api-reference"
     },
     {

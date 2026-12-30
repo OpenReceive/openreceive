@@ -85,6 +85,8 @@ Checkout lifecycle:
 - `createCheckoutStatusModel` / `CheckoutStatusModel`: `{ phase, waiting,
   title, detail, countdownPrefix, expires_in_seconds?, countdownLabel? }`.
   Render `title` and `detail`. Read this model's `phase`, not the snapshot's.
+  `expired` and `failed` are the two phases of an invoice that is over without
+  a payment. Both come with `waiting: false` and no countdown.
 - `postJson`, `BrowserRequestError`: `{ fetch, prefix, body }`.
 
 Payment methods and wizard:
@@ -225,6 +227,15 @@ the countdown. Settlement monitoring keeps going. Hide expired QR codes and
 deposit instructions. The controller keeps checking a pending Lightning payment
 until the server resolves it. It tracks swap refunds separately, because a
 failed or expired wallet payment can still need a provider refund.
+
+A wallet can also report an invoice as failed while its countdown still runs.
+The model then says `phase: "failed"`, with the title "Invoice no longer
+valid". That invoice can never be paid, so treat `failed` exactly like
+`expired`: hide the QR code, the copy button and the countdown, and show one
+action that gets a new invoice. In a `CheckoutSession`, `ensureLightning()`
+asks the server for a new invoice once the wallet has reported the old one
+failed or expired. The shipped element and React component do the same with
+their Start over button.
 
 - Provider completion never means the order is paid.
 - `terminal` means both the payment and the refund tracking are complete, or
