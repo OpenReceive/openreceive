@@ -176,9 +176,9 @@
 - **.NET: the payment method list, and the checkout with it, no longer fails
   when every swap provider is down or a provider does not offer one of the
   coins.** It answered 500.
-- **.NET, BTCPay Server plugin: answers from swap providers and price feeds are
-  read up to a fixed size** (4 MiB, 64 MiB for the rates list, 1 MiB for
-  prices), as Go does.
+- **Node, .NET, BTCPay Server plugin: answers from swap providers and price
+  feeds are read up to a fixed size** (4 MiB, 64 MiB for the rates list, 1 MiB
+  for prices), as Go does.
 - **A paid order is not offered a second invoice or a swap when the wallet's
   clock runs ahead of the server's** (Node, Go, Python, Ruby, and the PHP
   `Service`; the .NET and PHP engines already did). The check before a new

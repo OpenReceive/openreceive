@@ -3,6 +3,7 @@
  * the network lives here; response interpretation stays in `./parsing.ts`.
  */
 
+import { AnswerTooLongError, readTextUpTo } from "../bounded-text.ts";
 import { type BtcFiatRateMap, PriceFeedError } from "../money/decimal.ts";
 import {
   OPENRECEIVE_FALLBACK_PRICE_FEED_URL,
@@ -18,6 +19,10 @@ import type {
   SimplePriceFetch,
   SimplePriceHttpResponse,
 } from "./types.ts";
+
+// A price answer is a few kilobytes; the Go and .NET engines stop at the same
+// 1 MiB.
+const MAX_ANSWER_BYTES = 1024 * 1024;
 
 export interface HttpSimplePriceProviderOptions {
   url: string;
@@ -103,8 +108,15 @@ export class HttpSimplePriceProvider implements SourcedPriceProvider, AvailableR
       throw new PriceFeedError(`price source ${this.source} returned HTTP ${response.status}`);
     }
 
+    let text: string;
     try {
-      return JSON.parse(await response.text());
+      text = await readTextUpTo(response, MAX_ANSWER_BYTES);
+    } catch (error) {
+      if (!(error instanceof AnswerTooLongError)) throw error;
+      throw new PriceFeedError(`price source ${this.source} returned an answer that is too long`);
+    }
+    try {
+      return JSON.parse(text);
     } catch (error) {
       throw new PriceFeedError(
         `price source ${this.source} returned a body that is not JSON: ${

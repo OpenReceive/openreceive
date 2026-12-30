@@ -158,6 +158,9 @@ export { swapPayInAssetPeggedTo } from "./swap/assets.ts";
 // non-empty-string reader, and the undefined-field compactor. Public because
 // every package needs them and a published-internal subpath would cost more
 // than these five names do.
+// The bounded read of another party's HTTP answer (a swap provider, a price
+// feed), shared with the Node engine.
+export { AnswerTooLongError, type BoundedTextSource, readTextUpTo } from "./bounded-text.ts";
 export {
   compact,
   isRecord,

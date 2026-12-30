@@ -310,6 +310,7 @@
   "@openreceive/core": {
     ".": {
       "values": [
+        "AnswerTooLongError",
         "CachedPriceFeed",
         "ceilDiv",
         "classifyTransactionSettlement",
@@ -373,6 +374,7 @@
         "quoteBitcoinAmountToMsats",
         "quotedFiatCurrencies",
         "quoteFiatToMsatsWithPrice",
+        "readTextUpTo",
         "reconcilePaymentAttempts",
         "recordOrEmpty",
         "redactNwcUri",
@@ -389,6 +391,7 @@
       ],
       "types": [
         "BitcoinAmount",
+        "BoundedTextSource",
         "BtcFiatRateMap",
         "BtcFiatRateMapWithSource",
         "CachedPriceFeedOptions",

@@ -6,7 +6,11 @@
  */
 
 import { createHmac } from "node:crypto";
-import { compact, isRecord } from "@openreceive/core";
+import { compact, isRecord, readTextUpTo } from "@openreceive/core";
+
+// A provider's answer is a few kilobytes; the Go and .NET engines stop at the
+// same 4 MiB.
+const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 import { optionalCoercedString } from "./fixedfloat-fields.ts";
 import type { SwapProviderApiRequestLog, SwapProviderApiResponseLog } from "./provider.ts";
 
@@ -151,7 +155,7 @@ export class FixedFloatTransport {
       });
       // Inside the timer: a server that sends headers and then stalls the
       // body is a timeout too, not a request that hangs forever.
-      text = await response.text();
+      text = await readTextUpTo(response, MAX_ANSWER_BYTES);
     } catch (error) {
       const apiError = FixedFloatApiError.fromFetchError(path, error);
       this.logApiResponse({

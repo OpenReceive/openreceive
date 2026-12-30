@@ -14,10 +14,15 @@ import {
   OPENRECEIVE_SATS_PER_BTC,
   type Decimal,
   parseDecimal,
+  readTextUpTo,
 } from "@openreceive/core";
 import { isLightningNetwork } from "./assets.ts";
 import { FixedFloatApiError } from "./fixedfloat-transport.ts";
 import type { SwapRateType } from "./rates-cache.ts";
+
+// The export of every pair runs to a few megabytes; the Go and .NET engines
+// stop at the same 64 MiB.
+const MAX_RATES_BYTES = 64 * 1024 * 1024;
 
 export interface FixedFloatRatePair {
   readonly from: string;
@@ -81,7 +86,7 @@ export async function fetchFixedFloatRatesIndex(input: {
     });
     // Inside the timer: a server that sends headers and then stalls the body
     // is a timeout too, not a request that hangs forever.
-    if (response.ok) xml = await response.text();
+    if (response.ok) xml = await readTextUpTo(response, MAX_RATES_BYTES);
   } catch (error) {
     const aborted =
       error instanceof Error &&

@@ -70,6 +70,9 @@ export interface SimplePriceHttpResponse {
   ok: boolean;
   status: number;
   text(): Promise<string>;
+  /** Read when present, to bound the answer: a fetch `Response` has both. */
+  headers?: { get(name: string): string | null };
+  body?: unknown;
 }
 
 export type SimplePriceFetch = (
