@@ -120,6 +120,21 @@ async function pay(box, button) {
     checkoutElement.setAttribute("reference", order.reference);
     checkoutElement.setAttribute("prefix", prefix);
     checkoutElement.setAttribute("resumable", "true");
+    // An order this visitor left unpaid: the checkout takes up its last attempt.
+    if (order.resume) {
+      checkoutElement.setAttribute("resume-payment-hash", order.resume.payment_hash);
+      checkoutElement.setAttribute("resume-payment-rail", order.resume.rail);
+    }
+    // Above it, an earlier swap of the order, in case it has a refund to give:
+    // the element stays off the page unless it has. It never reports a payment.
+    const refunds = (order.refundable ?? []).map((hash) => {
+      const refund = document.createElement("openreceive-checkout");
+      refund.setAttribute("refund-only", "");
+      refund.setAttribute("reference", order.reference);
+      refund.setAttribute("prefix", prefix);
+      refund.setAttribute("resume-payment-hash", hash);
+      return refund;
+    });
     checkoutElement.addEventListener(
       "openreceive-settled",
       () => {
@@ -132,7 +147,7 @@ async function pay(box, button) {
       { once: true },
     );
     box.classList.add("openreceive-open");
-    button.replaceWith(checkoutElement);
+    button.replaceWith(...refunds, checkoutElement);
   } catch (error) {
     button.disabled = false;
     say(box, error.message);

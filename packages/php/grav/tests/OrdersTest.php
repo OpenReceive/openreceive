@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace OpenReceiveGrav\Tests;
 
+use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\PdoConnection;
+use OpenReceive\Storage\SqlPaymentRepository;
 use OpenReceiveGrav\Offer;
 use OpenReceiveGrav\Offers;
 use OpenReceiveGrav\Orders;
@@ -17,11 +19,32 @@ final class OrdersTest extends TestCase
 
     private Orders $orders;
 
+    /** The engine's payment attempts, in the same database as the orders. */
+    private SqlPaymentRepository $attempts;
+
     protected function setUp(): void
     {
-        $this->orders = new Orders(PdoConnection::fromDsn('sqlite::memory:'));
+        $connection = PdoConnection::fromDsn('sqlite::memory:');
+        $this->orders = new Orders($connection);
         $this->orders->migrate();
         $this->orders->migrate();
+        PaymentsSchema::migrate($connection);
+        $this->attempts = new SqlPaymentRepository($connection);
+    }
+
+    /** An attempt of an order as the engine stores one, made $age seconds ago: a swap when $asset names what the payer sends. */
+    private function attempt(string $reference, string $seed, int $age, ?string $asset = null): string
+    {
+        $hash = hash('sha256', $reference . ':' . $seed);
+        $made = time() - $age;
+        $this->attempts->commitAttempt($reference, $hash, [
+            'reference' => $reference, 'payment_hash' => $hash, 'bolt11' => 'lnbc' . substr($hash, 0, 8),
+            'amount_msats' => 4_000_000, 'created_at' => $made, 'expires_at' => $made + 3600, 'fiat_quote' => null,
+        ], $asset === null ? null : ['version' => 1, 'provider_order' => [
+            'provider' => 'fixedfloat', 'provider_order_id' => 'o-' . $asset, 'provider_token' => 't', 'pay_in_asset' => $asset,
+            'deposit_address' => 'addr', 'deposit_amount' => '1.05', 'expires_at' => $made + 3600, 'state' => 'awaiting_deposit',
+        ]]);
+        return $hash;
     }
 
     private static function offer(string $tag): Offer
@@ -38,6 +61,46 @@ final class OrdersTest extends TestCase
         $three = $this->orders->open(self::offer('[openreceive-paywall price="3.00"]a'), '/page', 'Title', self::ANN, null, 300);
         self::assertSame(['3.00', Orders::AWAITING], [$three['price'], $three['status']]);
         self::assertNotSame($first['reference'], $three['reference']);
+    }
+
+    public function testAnOrderTakenUpAgainBringsBackItsAttempts(): void
+    {
+        $offer = self::offer('[openreceive-paywall price="2.00"]a');
+        $order = $this->orders->open($offer, '/page', 'Title', self::ANN, null, 100)['reference'];
+        self::assertSame(['resume' => null, 'refundable' => []], $this->orders->returning($order), 'a new order has nothing to come back to');
+
+        $invoice = $this->attempt($order, 'ln', 30);
+        self::assertSame(['resume' => ['payment_hash' => $invoice, 'rail' => 'lightning'], 'refundable' => []], $this->orders->returning($order));
+    }
+
+    public function testAnEarlierSwapOfTheOrderKeepsItsRefundScreen(): void
+    {
+        $offer = self::offer('[openreceive-paywall price="2.00"]a');
+        $order = $this->orders->open($offer, '/page', 'Title', self::ANN, null, 100)['reference'];
+        $first = $this->attempt($order, 'usdt', 120, 'USDT_TRON');
+        $second = $this->attempt($order, 'sol', 60, 'SOL_SOL');
+        // The newest swap is the one the checkout resumes, with its own refund screen inside.
+        self::assertSame(['resume' => ['payment_hash' => $second, 'rail' => 'swap'], 'refundable' => [$first]], $this->orders->returning($order));
+
+        $invoice = $this->attempt($order, 'ln', 30);
+        self::assertSame(['resume' => ['payment_hash' => $invoice, 'rail' => 'lightning'], 'refundable' => [$second, $first]], $this->orders->returning($order));
+        // Ann's browser is handed the same order again, and with it its attempts.
+        self::assertSame($order, $this->orders->open($offer, '/page', 'Title', self::ANN, null, 200)['reference']);
+    }
+
+    public function testAnotherVisitorIsHandedAnOrderOfTheirOwnWithNoneOfTheAttempts(): void
+    {
+        $offer = self::offer('[openreceive-paywall price="2.00"]a');
+        $anns = $this->orders->open($offer, '/page', 'Title', self::ANN, null, 100)['reference'];
+        $this->attempt($anns, 'usdt', 120, 'USDT_TRON');
+        $this->attempt($anns, 'ln', 30);
+
+        // The same button, clicked in another browser, and by somebody signed in.
+        foreach ([[self::BOB, null], ['', 'bob']] as [$browser, $username]) {
+            $theirs = $this->orders->open($offer, '/page', 'Title', $browser, $username, 200)['reference'];
+            self::assertNotSame($anns, $theirs);
+            self::assertSame(['resume' => null, 'refundable' => []], $this->orders->returning($theirs));
+        }
     }
 
     public function testAPaidPaywallStaysPaidAndAPaidButtonIsSoldAgain(): void
