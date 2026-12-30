@@ -16,8 +16,10 @@ for (const checkout of document.querySelectorAll("openreceive-checkout[data-than
 // method picker they go back to from a swap; it returns when they choose
 // Lightning. The inline style is deliberate: a theme's own `display` rule on
 // these list items would beat the `hidden` attribute.
+// A refund screen of an earlier swap is not a payment in progress, so it leaves
+// the total alone.
 const ORDER_TOTAL = "ul.order_details li.total";
-for (const checkout of document.querySelectorAll("openreceive-checkout")) {
+for (const checkout of document.querySelectorAll("openreceive-checkout:not([refund-only])")) {
   checkout.addEventListener("openreceive-state", (event) => {
     const swapOnScreen = event.detail?.state?.rail === "swap";
     for (const total of document.querySelectorAll(ORDER_TOTAL)) {

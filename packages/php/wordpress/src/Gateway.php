@@ -3,6 +3,8 @@ declare(strict_types=1);
 namespace OpenReceive\WP;
 defined('ABSPATH') || exit;
 
+use OpenReceive\Server\ReturnAttempts;
+
 final class Gateway extends \WC_Payment_Gateway
 {
     public function __construct()
@@ -128,17 +130,41 @@ final class Gateway extends \WC_Payment_Gateway
         return new \WP_Error('openreceive_manual_refund', __('A receive-only wallet cannot send refunds. Refund this order manually from your wallet.', 'openreceive'));
     }
 
+    /**
+     * A closed order's page that this request may show swap refund screens on,
+     * found before the page renders: closedOrderPage prints them from the hook
+     * WooCommerce fires once it has decided to show the order.
+     *
+     * @var array{order: int, hashes: list<string>}|null
+     */
+    private static ?array $refundPage = null;
+
+    /**
+     * Before the page renders: the signed cookie the checkout's routes
+     * authorize, and the checkout's files. On the pay page of an order that can
+     * still be paid, always. On a page of an order that cannot (its pay page,
+     * its order-received page, its My Account page), only when one of its swaps
+     * may still owe the payer a refund.
+     */
     public static function prepareReceipt(): void
     {
-        if (!is_checkout_pay_page()) { return; }
-        $order = OrderHost::order((string) absint(get_query_var('order-pay')));
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- An order-pay link is authorized by the WooCommerce order key, verified with hash_equals below; guests do not have a user nonce.
-        $key = isset($_GET['key']) && is_string($_GET['key']) ? sanitize_text_field(wp_unslash($_GET['key'])) : '';
-        if (!$order || !hash_equals($order->get_order_key(), $key)) { return; }
-        $expires = time() + HOUR_IN_SECONDS;
-        setcookie('openreceive_pay_' . $order->get_id(), OrderHost::cookie($order, $expires), [
-            'expires' => $expires, 'path' => '/', 'secure' => is_ssl(), 'httponly' => true, 'samesite' => 'Lax',
-        ]);
+        self::$refundPage = null;
+        [$order, $cookie] = self::pageOrder();
+        if (!$order) { return; }
+        if ($order->needs_payment()) {
+            // The checkout is on the pay page; the order's other pages link there.
+            if (!is_checkout_pay_page()) { return; }
+        } else {
+            $hashes = Plugin::refundableSwaps((string) $order->get_id());
+            if ($hashes === []) { return; }
+            self::$refundPage = ['order' => $order->get_id(), 'hashes' => $hashes];
+        }
+        if ($cookie) {
+            $expires = time() + HOUR_IN_SECONDS;
+            setcookie('openreceive_pay_' . $order->get_id(), OrderHost::cookie($order, $expires), [
+                'expires' => $expires, 'path' => '/', 'secure' => is_ssl(), 'httponly' => true, 'samesite' => 'Lax',
+            ]);
+        }
         nocache_headers();
         $url = plugin_dir_url(OPENRECEIVE_PLUGIN_FILE);
         wp_enqueue_style('openreceive-checkout', $url . 'assets/openreceive-checkout.css', [], OPENRECEIVE_PLUGIN_VERSION);
@@ -146,33 +172,100 @@ final class Gateway extends \WC_Payment_Gateway
         wp_enqueue_script('openreceive-receipt', $url . 'assets/receipt.js', [], OPENRECEIVE_PLUGIN_VERSION, true);
     }
 
+    /**
+     * The order of the page being shown and whether its visitor gets the
+     * signed cookie; no order on any other page, and for a visitor the page is
+     * not for. The pay page and the order-received page are opened with the
+     * order's key. An order that belongs to an account is shown on its
+     * order-received page and on its My Account page only to that customer,
+     * signed in, whom the routes authorize without a cookie.
+     *
+     * @return array{0: ?\WC_Order, 1: bool}
+     */
+    private static function pageOrder(): array
+    {
+        if (is_checkout_pay_page()) {
+            $order = self::keyedOrder('order-pay');
+            return [$order, $order !== null];
+        }
+        if (function_exists('is_order_received_page') && is_order_received_page()) {
+            $order = self::keyedOrder('order-received');
+            if ($order === null) { return [null, false]; }
+            if ($order->get_customer_id() > 0) { return $order->get_customer_id() === get_current_user_id() ? [$order, false] : [null, false]; }
+            return [$order, true];
+        }
+        if (function_exists('is_view_order_page') && is_view_order_page()) {
+            $order = OrderHost::order((string) absint(get_query_var('view-order')));
+            return $order && get_current_user_id() > 0 && $order->get_customer_id() === get_current_user_id() ? [$order, false] : [null, false];
+        }
+        return [null, false];
+    }
+
+    /** The order the page's link names, when the link carries that order's key. */
+    private static function keyedOrder(string $endpoint): ?\WC_Order
+    {
+        $order = OrderHost::order((string) absint(get_query_var($endpoint)));
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- An order link is authorized by the WooCommerce order key, verified with hash_equals below; guests do not have a user nonce.
+        $key = isset($_GET['key']) && is_string($_GET['key']) ? sanitize_text_field(wp_unslash($_GET['key'])) : '';
+        return $order && $key !== '' && hash_equals($order->get_order_key(), $key) ? $order : null;
+    }
+
     public function receipt_page($order_id): void
     {
         $order = OrderHost::order((string) $order_id);
         if (!$order) { return; }
+        // WooCommerce shows this order's receipt, so the order can be paid: nothing is left for closedPayPage.
+        self::$refundPage = null;
+        $reference = (string) $order_id;
         if (OrderHost::paidAtOtherTotal($order)) {
+            Plugin::refundScreens($reference, Plugin::refundableSwaps($reference), true);
             // The payment is recorded and the order is not paid: a checkout here would only show "paid".
             echo '<p>' . esc_html__('A payment arrived for this order, but for a different total than the order has now. Please contact the shop, which can see the payment.', 'openreceive') . '</p>';
             return;
         }
         if (!Plugin::canPrice((string) $order->get_currency())) {
+            Plugin::refundScreens($reference, Plugin::refundableSwaps($reference), true);
             Plugin::unpriceable('#' . $order->get_order_number(), (string) $order->get_currency(), $order->get_checkout_payment_url());
             return;
         }
-        $hash = '';
-        $rail = 'swap';
+        $resume = null;
+        $earlier = [];
         try {
-            $attempts = Plugin::repository()->listForReference((string) $order_id);
-            $attempt = $attempts[0] ?? null;
-            if ($attempt !== null && ($attempt->isSwap() || ($attempt->status === 'pending' && $attempt->expiresAt > time()))) {
-                $hash = $attempt->paymentHash;
-                $rail = $attempt->isSwap() ? 'swap' : 'lightning';
-            }
+            $repository = Plugin::repository();
+            $resume = ReturnAttempts::resumableAttempt($repository, $reference);
+            $earlier = ReturnAttempts::refundableSwapAttempts($repository, $reference, $resume['payment_hash'] ?? null);
         } catch (\Throwable) { /* The checkout displays the service error. */ }
         echo '<meta name="csrf-token" content="' . esc_attr(wp_create_nonce('wp_rest')) . '">';
-        echo '<openreceive-checkout resumable="true" reference="' . esc_attr((string) $order_id) . '" prefix="' . esc_url(untrailingslashit(rest_url('openreceive/v1'))) . '" csrf-header="X-WP-Nonce"';
-        if ($hash !== '') { echo ' resume-payment-hash="' . esc_attr($hash) . '" resume-payment-rail="' . esc_attr($rail) . '"'; }
+        // Above the checkout: an earlier swap of this order, in case it has a refund to give.
+        Plugin::refundScreens($reference, $earlier);
+        echo '<openreceive-checkout resumable="true" reference="' . esc_attr($reference) . '" prefix="' . esc_url(untrailingslashit(rest_url('openreceive/v1'))) . '" csrf-header="X-WP-Nonce"';
+        if ($resume !== null) { echo ' resume-payment-hash="' . esc_attr($resume['payment_hash']) . '" resume-payment-rail="' . esc_attr($resume['rail']) . '"'; }
         echo ' data-thank-you="' . esc_url($order->get_checkout_order_received_url()) . '"></openreceive-checkout>';
+    }
+
+    /**
+     * WooCommerce's order-received page and its My Account order page, from the
+     * hook each fires after it has checked the visitor: the refund screens
+     * prepareReceipt found for this closed order, and nothing else.
+     *
+     * @param int|string $order_id
+     */
+    public static function closedOrderPage($order_id): void
+    {
+        $page = self::$refundPage;
+        if ($page === null || (int) $order_id !== $page['order']) { return; }
+        self::$refundPage = null;
+        Plugin::refundScreens((string) $page['order'], $page['hashes'], true);
+    }
+
+    /**
+     * The pay page of an order that can no longer be paid, where WooCommerce
+     * prints only its notice: the same refund screens, under it. This hook
+     * names no order, so the order is the one prepareReceipt checked the key of.
+     */
+    public static function closedPayPage(): void
+    {
+        if (self::$refundPage !== null && is_checkout_pay_page()) { self::closedOrderPage(self::$refundPage['order']); }
     }
 
     public function admin_options()
