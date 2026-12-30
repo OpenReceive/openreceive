@@ -3425,3 +3425,50 @@ test("refund-only: a mode changed while the element is off the page starts clean
     element.remove();
   }
 });
+
+test("the refund form is a form of the checkout's own when the page wraps the checkout in a form", async () => {
+  // What a browser does with `<form>` inside a form cannot be seen here: this
+  // DOM keeps the tag either way (tests/real-browser-reopen.test.mjs is where
+  // it is seen). This pins the rest: the element's forms and their controls
+  // belong to the shadow root, and a submit in there never reaches the page's.
+  globalThis.fetch = createFetchStub({
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+  });
+  const hostForm = document.createElement("form");
+  hostForm.id = "adminForm";
+  let hostSubmits = 0;
+  hostForm.addEventListener("submit", (event) => {
+    hostSubmits += 1;
+    event.preventDefault();
+  });
+  document.body.appendChild(hostForm);
+  const element = document.createElement("openreceive-checkout");
+  for (const [name, value] of Object.entries({
+    reference: "order-closed",
+    prefix: "/openreceive",
+    "resume-payment-hash": REFUND_ONLY_HASH,
+    "refund-only": "",
+  })) {
+    element.setAttribute(name, value);
+  }
+  hostForm.appendChild(element);
+  try {
+    const input = await untilLocal(
+      () => element.shadowRoot?.querySelector('input[name="refund_address"]'),
+      { label: "the refund form" },
+    );
+    const form = element.shadowRoot.querySelector("form");
+    assert.ok(form !== null, "the shadow root holds a form");
+    assert.ok(form.contains(input), "with the address field in it");
+    assert.ok(form.querySelector('button[type="submit"]') !== null, "and its button");
+    input.value = SOL_REFUND_ADDRESS;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await untilLocal(() => /Confirm refund to/.test(element.shadowRoot.textContent), {
+      label: "the review step",
+    });
+    assert.equal(hostSubmits, 0, "the page's form saw no submit");
+  } finally {
+    hostForm.remove();
+  }
+});

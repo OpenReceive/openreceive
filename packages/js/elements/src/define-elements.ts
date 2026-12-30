@@ -63,6 +63,7 @@ import {
   readElementFiatQuote,
   showElementCopyFeedback,
   wireSwapSelectAllInputs,
+  writeShadowHtml,
 } from "./dom-helpers.ts";
 import { createElementCheckoutSession } from "./element-checkout-session.ts";
 import { adoptCheckoutStyles } from "./element-styles.ts";
@@ -605,15 +606,18 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         return;
       }
       const { root, inlineStyles } = this.prepareShadowRoot();
-      root.innerHTML = renderCheckoutRefundOnlyHtml(invoice, {
-        theme: this.resolveTheme(),
-        inlineStyles,
-        wizard: {
-          resumable: this.isResumable(),
-          refundSubmitting: this.refundSubmitting,
-          ...(this.refundError === undefined ? {} : { refundError: this.refundError }),
-        },
-      });
+      writeShadowHtml(
+        root,
+        renderCheckoutRefundOnlyHtml(invoice, {
+          theme: this.resolveTheme(),
+          inlineStyles,
+          wizard: {
+            resumable: this.isResumable(),
+            refundSubmitting: this.refundSubmitting,
+            ...(this.refundError === undefined ? {} : { refundError: this.refundError }),
+          },
+        }),
+      );
       this.removeAttribute("hidden");
       this.hiddenByRefundOnly = false;
       // Binds what the panel holds: the copy buttons and the refund form.
@@ -779,19 +783,22 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         if (this.isCreateMode()) {
           const { root, inlineStyles } = this.prepareShadowRoot();
           if (this.session.createError !== undefined) {
-            root.innerHTML = renderCheckoutCreateErrorHtml(this.session.createError, {
-              theme: this.resolveTheme(),
-              inlineStyles,
-            });
+            writeShadowHtml(
+              root,
+              renderCheckoutCreateErrorHtml(this.session.createError, {
+                theme: this.resolveTheme(),
+                inlineStyles,
+              }),
+            );
             root
               .querySelector('[part="retry"]')
               ?.addEventListener("click", () => this.session.retryCreateCheckout());
             return;
           }
-          root.innerHTML = renderCheckoutCreatingHtml({
-            theme: this.resolveTheme(),
-            inlineStyles,
-          });
+          writeShadowHtml(
+            root,
+            renderCheckoutCreatingHtml({ theme: this.resolveTheme(), inlineStyles }),
+          );
           return;
         }
         // Nothing to show yet: clear the rendered checkout, which lives in the
@@ -819,7 +826,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           : this.session.swapQuotes[this.selectedSwapAsset];
       const unavailableSwapQuote = selectedQuote?.available === false ? selectedQuote : undefined;
       const { root, inlineStyles } = this.prepareShadowRoot();
-      root.innerHTML = renderCheckoutHtml({
+      const html = renderCheckoutHtml({
         inlineStyles,
         ...(decodeLinkUrl === undefined ? {} : { decodeLinkUrl }),
         invoice_id: invoiceId,
@@ -903,6 +910,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         },
         ...(this.lastCheckoutState === undefined ? {} : { liveState: this.lastCheckoutState }),
       });
+      writeShadowHtml(root, html);
 
       const copyButton = root.querySelector(OPENRECEIVE_CHECKOUT_ELEMENT_PART_SELECTORS.copy);
       if (invoice.length > 0) {
@@ -1917,7 +1925,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
       const inlineStyles = !adoptCheckoutStyles(root);
       const theme = this.syncTheme();
-      root.innerHTML = renderThemeToggleHtml(theme.toggleLabel, { inlineStyles });
+      writeShadowHtml(root, renderThemeToggleHtml(theme.toggleLabel, { inlineStyles }));
       root
         .querySelector(OPENRECEIVE_THEME_TOGGLE_ELEMENT_PART_SELECTORS.button)
         ?.addEventListener("click", () => {
