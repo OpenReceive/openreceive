@@ -132,7 +132,9 @@ export function LiveAnnouncer(props: {
       "aria-live": "polite",
       "aria-atomic": "true",
     },
-    message,
+    // A countdown that left the screen is not read in the render that removed
+    // it either: the effect above empties the region one render later.
+    holdsCountdown.current && (seconds === undefined || countdownText === undefined) ? "" : message,
   );
 }
 
