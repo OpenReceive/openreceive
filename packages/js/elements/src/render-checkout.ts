@@ -1,5 +1,6 @@
 import {
   assertDisplayInvoice,
+  type CheckoutInvoiceSnapshot,
   type CheckoutState,
   createCheckoutStatusModel,
   createLightningInvoiceDecodeUrl,
@@ -20,11 +21,13 @@ import { COPY_INVOICE_ICON } from "./dom-helpers.ts";
 
 import { checkoutStyleTag } from "./element-styles.ts";
 
+import { renderElementSwapPanelHtml } from "./render-swap-panel.ts";
+
 import { renderPaymentWizardHtml } from "./render-wizard.ts";
 
 import { renderTransactionDetailsHtml } from "./transaction-details.ts";
 
-import { type CheckoutView, createElementCheckoutState } from "./views.ts";
+import { type CheckoutView, createElementCheckoutState, type ElementsWizardView } from "./views.ts";
 
 export function renderCheckoutHtml(view: CheckoutView): string {
   // A wallet connection string must never reach a rendered page: it would land
@@ -215,6 +218,35 @@ export function renderCheckoutCreateErrorHtml(
         <p>${escapeHtml(message)}</p>
         ${retryButton}
       </div>
+    </section>
+  `;
+}
+
+/**
+ * Refund-only mode's whole screen: the swap panel's refund state inside the
+ * frame the wizard gives it, and nothing around it. No order slot, no amount,
+ * no method grid, no breadcrumb, no way to start a payment: the order this
+ * sits on takes none. The caller passes an attempt in one of the three refund
+ * states; `:host([hidden])` in the shipped stylesheet covers every other case.
+ */
+export function renderCheckoutRefundOnlyHtml(
+  invoice: CheckoutInvoiceSnapshot,
+  options: RenderOpenReceiveStyleOptions & {
+    readonly theme?: "light" | "dark";
+    readonly wizard?: Pick<ElementsWizardView, "resumable" | "refundSubmitting" | "refundError">;
+  } = {},
+): string {
+  const resolvedTheme = options.theme ?? "light";
+  return `
+    ${styleTag(options.inlineStyles)}
+    <section part="root" data-theme="${escapeHtml(resolvedTheme)}" class="${orClasses.root}" data-openreceive-refund-only>
+      <section part="wizard" class="${orClasses.wizard}" ${OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES.root}>
+        <div class="${orClasses.wizardBody}">
+          <div part="wizard-results" class="${orClasses.wizardResults}">
+            ${renderElementSwapPanelHtml(invoice, options.wizard)}
+          </div>
+        </div>
+      </section>
     </section>
   `;
 }

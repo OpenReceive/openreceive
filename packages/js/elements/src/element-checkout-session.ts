@@ -18,6 +18,10 @@
 // The element passes itself in as `host`: the session owns the request
 // lifecycle and its error strings, the class keeps DOM, attributes and
 // rendering.
+//
+// Refund-only mode (`refund-only`) has its own start here, `openRefundOnly`:
+// one `swaps/status` request in place of the prepare, under the same
+// once-per-key bookkeeping.
 
 import {
   applyCheckoutElementAttributes,
@@ -30,6 +34,7 @@ import {
   mergeAttemptIntoCheckout,
   OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES,
   OPENRECEIVE_DEFAULT_PREFIX,
+  openRefundOnlyCheckout,
   payerErrorMessage,
   prepareCheckout,
   requestCheckout,
@@ -44,6 +49,11 @@ export interface ElementCheckoutSessionHost {
   readonly logger: BrowserLoggerOption | undefined;
   readonly swapSelection: SwapSelection;
   isCreateMode(): boolean;
+  /**
+   * Refund-only mode's first answer: the snapshot to render and poll, or
+   * `null` when there is nothing to show.
+   */
+  showRefundOnly(snapshot: CheckoutSnapshot | null): void;
   render(): void;
   startCheckoutController(): void;
   handleControllerSnapshot(snapshot: CheckoutSnapshot): void;
@@ -89,6 +99,8 @@ export interface ElementCheckoutSession {
    */
   readonly created: boolean;
   createCheckout(): Promise<void>;
+  /** Refund-only mode's start: one `swaps/status` request, never a prepare. */
+  openRefundOnly(): Promise<void>;
   retryCreateCheckout(): void;
   ensureLightning(): Promise<void>;
   /** Ask for the amount in one pay-in asset. Starts nothing; never rejects. */
@@ -349,6 +361,51 @@ export function createElementCheckoutSession(
     }
   }
 
+  /**
+   * Refund-only mode's whole start: ask `swaps/status` for the attempt the
+   * host named, once per `${prefix}::${reference}`, and hand the element what
+   * came back. No prepare, no create, and no error screen: a request that
+   * fails, and a swap with no refund to show, both come back as `null`.
+   */
+  async function openRefundOnly(): Promise<void> {
+    const reference = currentReference();
+    const paymentHash = host.resumePaymentHash();
+    if (reference === undefined || paymentHash === undefined) {
+      host.showRefundOnly(null);
+      return;
+    }
+    const prefix = currentPrefix();
+    const csrfHeader = currentCsrfHeader();
+    const key = `${prefix}::${reference}`;
+    if (creating) return;
+    if (createdKey === key) {
+      // A re-mount: the poll stopped with the disconnect, so start it again
+      // on the screen this element already has (nothing, when it has none).
+      host.startCheckoutController();
+      return;
+    }
+    creating = true;
+    createdKey = key;
+    const action = session.capture();
+    try {
+      const snapshot = await openRefundOnlyCheckout({
+        signal: action.signal,
+        fetch: globalThis.fetch,
+        prefix,
+        ...(csrfHeader === undefined ? {} : { csrfHeader }),
+        reference,
+        paymentHash,
+      });
+      // Re-pointed, or taken off the page, while the request was out.
+      if (!action.isCurrent()) return;
+      host.showRefundOnly(snapshot);
+    } finally {
+      // A change of order or mode meanwhile went through forgetCreateKey,
+      // which cleared the flag itself and left the restart to the element.
+      if (action.isCurrent()) creating = false;
+    }
+  }
+
   /** Explicit payer retry after a failed prepare. */
   function retryCreateCheckout(): void {
     createdKey = undefined;
@@ -392,6 +449,7 @@ export function createElementCheckoutSession(
       return createdKey !== undefined && createdKey === currentCreateKey();
     },
     createCheckout,
+    openRefundOnly,
     retryCreateCheckout,
     ensureLightning: () => session.ensureLightning(),
     quoteSwap: (payInAsset) => session.quoteSwap(payInAsset),
