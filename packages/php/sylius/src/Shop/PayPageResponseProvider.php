@@ -47,8 +47,10 @@ final class PayPageResponseProvider implements HttpResponseProviderInterface
         $order = $paymentRequest->getPayment()->getOrder();
         $afterPay = $this->afterPayUrl?->getUrl($paymentRequest);
         $view = $order instanceof OrderInterface ? $this->checkout->forOrder($httpRequest, $order) : null;
-        if ($view === null || $view['paid']) {
+        if ($view === null || !$view['payable']) {
             // Nothing to pay here (paid already, or the payment moved on): Sylius decides where to go.
+            // The page it leads to (the thank-you page, or the order's own page once
+            // its payment is cancelled) shows an earlier swap's refund screen.
             return new RedirectResponse($afterPay ?? $httpRequest->getBasePath() . '/');
         }
         $response = new Response($this->twig->render('@OpenReceiveSyliusPlugin/shop/order_pay/capture.html.twig', [

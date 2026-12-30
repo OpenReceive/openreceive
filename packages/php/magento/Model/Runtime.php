@@ -21,6 +21,7 @@ use Magento\Store\Model\StoreManagerInterface;
 use OpenReceive\Magento\Vendor\OpenReceive\Nwc\Errors;
 use OpenReceive\Magento\Vendor\OpenReceive\Rates\Rates;
 use OpenReceive\Magento\Vendor\OpenReceive\Server\Engine;
+use OpenReceive\Magento\Vendor\OpenReceive\Server\ReturnAttempts;
 use OpenReceive\Magento\Vendor\OpenReceive\Server\Service;
 use OpenReceive\Magento\Vendor\OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Magento\Vendor\OpenReceive\Storage\SqlPaymentRepository;
@@ -442,6 +443,29 @@ class Runtime
             throw new \RuntimeException('The OpenReceive tables are missing. Run bin/magento setup:upgrade.');
         }
         return $repository;
+    }
+
+    /**
+     * What the pay page brings back of an order's earlier attempts: the one
+     * the checkout of an order still waiting for its payment resumes, and the
+     * swaps that may still owe the customer a refund, newest first, without
+     * the resumed one. Nothing when the attempts cannot be read: the checkout
+     * shows that error itself.
+     *
+     * @param string $reference
+     * @param bool $pending
+     * @return array{resume: array{payment_hash: string, rail: string}|null, refunds: list<string>}
+     */
+    public function returnAttempts(string $reference, bool $pending): array
+    {
+        try {
+            $repository = $this->repository();
+            $resume = $pending ? ReturnAttempts::resumableAttempt($repository, $reference) : null;
+            $refunds = ReturnAttempts::refundableSwapAttempts($repository, $reference, $resume['payment_hash'] ?? null);
+        } catch (\Throwable $error) {
+            return ['resume' => null, 'refunds' => []];
+        }
+        return ['resume' => $resume, 'refunds' => $refunds];
     }
 
     /**

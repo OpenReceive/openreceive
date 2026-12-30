@@ -535,6 +535,8 @@ test("a status transition the element wrote does not restart the controller", as
 for (const [status, words] of [
   ["settled", "Payment received"],
   ["expired", "Invoice expired"],
+  // The wallet gave up on the invoice while its clock still ran.
+  ["failed", "Invoice no longer valid"],
 ])
   test(`"${words}" is read out by the live region that survives the redraw`, async () => {
     // The status region is rebuilt with the screen, so it arrives already
@@ -2343,19 +2345,21 @@ test("a Lightning resume the server refuses opens the method grid, not an error"
 
 /**
  * A create-mode element on its "Invoice expired" screen: an expired Lightning
- * invoice reopened through the resume attributes.
+ * invoice reopened through the resume attributes. `ended` swaps in another
+ * way for the invoice to be over: what the wallet says of it, and how long its
+ * own clock still has.
  */
-async function mountExpiredResume(reference) {
+async function mountExpiredResume(reference, ended = { status: "expired", expiresIn: -60 }) {
   const paymentHash = "e".repeat(64);
   const fetchStub = createFetchStub({
     "/checkouts/prepare": () => prepareBody(reference, 21_000),
     "/checkouts": () => ({
       checkout: {
         ...checkoutBody(reference, 21_000, paymentHash).checkout,
-        expires_at: Math.floor(Date.now() / 1000) - 60,
+        expires_at: Math.floor(Date.now() / 1000) + ended.expiresIn,
       },
     }),
-    "/payments/check": () => ({ payment_hash: paymentHash, status: "expired" }),
+    "/payments/check": () => ({ payment_hash: paymentHash, status: ended.status }),
   });
   globalThis.fetch = fetchStub;
   const element = mount({
@@ -2388,6 +2392,46 @@ test("Start over with no host listener prepares the same order again", async () 
     // A fresh start: the expired attempt the payer walked away from is not reopened.
     assert.equal(fetchStub.pathCount("/checkouts"), checkouts);
     assert.doesNotMatch(element.shadowRoot.innerHTML, /Invoice expired/);
+  } finally {
+    element.remove();
+  }
+});
+
+test("an invoice the wallet reports failed gets the expired screen and its Start over", async () => {
+  // Fifteen minutes are left on the invoice, and it can never be paid. The
+  // checkout used to stop asking and keep the QR code up, with no way on.
+  const { element, fetchStub, startOver } = await mountExpiredResume("order-failed", {
+    status: "failed",
+    expiresIn: 900,
+  });
+  try {
+    const root = element.shadowRoot;
+    assert.equal(element.getAttribute("status"), "failed", "the host still reads the truth");
+    assert.equal(
+      root.querySelector('[part="status"] strong').textContent,
+      "Invoice no longer valid",
+    );
+    assert.match(root.querySelector('[part="status"]').textContent, /Create a fresh invoice/);
+    for (const part of ["qr", "copy", "countdown", "spinner", "invoice-title", "wizard"]) {
+      assert.ok(root.querySelector(`[part="${part}"]`) === null, `no ${part} on a dead invoice`);
+    }
+    assert.doesNotMatch(root.textContent, /Waiting for payment|Invoice expires in/);
+    // The badge is the expired one; the attribute keeps the engine's word.
+    const badge = root.querySelector('[part="state"]');
+    assert.equal(badge.getAttribute("data-state"), "failed");
+    assert.equal(badge.textContent, "Expired");
+
+    const prepares = fetchStub.pathCount("/checkouts/prepare");
+    const checkouts = fetchStub.pathCount("/checkouts");
+    startOver.click();
+    await untilLocal(() => element.shadowRoot?.querySelector('[data-or-method="bitcoin"]'), {
+      label: "method grid after Start over",
+    });
+    assert.equal(fetchStub.pathCount("/checkouts/prepare"), prepares + 1);
+    // A fresh start: the failed attempt is not reopened.
+    assert.equal(fetchStub.pathCount("/checkouts"), checkouts);
+    assert.doesNotMatch(element.shadowRoot.innerHTML, /Invoice no longer valid/);
+    assert.notEqual(element.getAttribute("status"), "failed");
   } finally {
     element.remove();
   }
@@ -2891,4 +2935,597 @@ test("a wrapper given a snapshot whose attempt is a swap opens that swap, not th
     ).checkout.attributes["resume-payment-hash"],
     undefined,
   );
+});
+
+// ---------------------------------------------------------------- refund-only
+//
+// `refund-only` puts the element on an order that takes no payment any more.
+// It may ask `swaps/status` and nothing else, and it shows the swap's refund
+// screens or nothing at all: no method list, no way to start a payment, no
+// error panel. The route table below has no prepare, create or payment-check
+// route, so any of those requests fails the test by itself.
+
+const REFUND_ONLY_HASH = "9".repeat(64);
+const SOL_REFUND_ADDRESS = "So11111111111111111111111111111111111111112";
+
+function refundOnlySwap(providerState, overrides = {}) {
+  return {
+    ...swapStartBody("SOL_SOL", REFUND_ONLY_HASH).swap,
+    provider_state: providerState,
+    // A late deposit: the payment window closed before the coins arrived.
+    provider_expires_at: Math.floor(Date.now() / 1000) - 3600,
+    ...(providerState.startsWith("refund") ? { refund_reason: "late_deposit" } : {}),
+    ...overrides,
+  };
+}
+
+function mountRefundOnly(reference, attributes = {}) {
+  return mount({
+    reference,
+    prefix: "/openreceive",
+    "resume-payment-hash": REFUND_ONLY_HASH,
+    "refund-only": "",
+    ...attributes,
+  });
+}
+
+/** Nothing of the element is on the page: no rendered child, and `hidden`. */
+function showsNothing(element) {
+  const root = element.shadowRoot;
+  return (root === null || root.childElementCount === 0) && element.hasAttribute("hidden");
+}
+
+/** Count the events a host page would act on. */
+function countEvents(element) {
+  const seen = { settled: 0, state: 0, error: 0 };
+  element.addEventListener("openreceive-settled", () => {
+    seen.settled += 1;
+  });
+  element.addEventListener("openreceive-state", () => {
+    seen.state += 1;
+  });
+  element.addEventListener("openreceive-error", () => {
+    seen.error += 1;
+  });
+  return seen;
+}
+
+test("refund-only: a refund that is owed shows its form and nothing else, from one request", async () => {
+  const fetchStub = createFetchStub({
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+  });
+  globalThis.fetch = fetchStub;
+  const element = document.createElement("openreceive-checkout");
+  const seen = countEvents(element);
+  for (const [name, value] of Object.entries({
+    reference: "order-closed",
+    prefix: "/openreceive",
+    "resume-payment-hash": REFUND_ONLY_HASH,
+    "refund-only": "",
+  })) {
+    element.setAttribute(name, value);
+  }
+  document.body.appendChild(element);
+  try {
+    assert.ok(showsNothing(element), "nothing shows while the request is out");
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    await flush(10);
+    assert.deepEqual(
+      fetchStub.calls.map((call) => [call.path, call.body]),
+      [
+        [
+          "/openreceive/swaps/status",
+          { reference: "order-closed", payment_hash: REFUND_ONLY_HASH },
+        ],
+      ],
+      "one request, to swaps/status, for the attempt the host named",
+    );
+    assert.equal(element.hasAttribute("hidden"), false);
+    const root = element.shadowRoot;
+    assert.match(root.textContent, /Refund needed/);
+    assert.equal(root.querySelectorAll('[part="swap-panel"]').length, 1);
+    for (const [selector, what] of [
+      ["[data-or-swap-back]", "back to Lightning button"],
+      ["[data-or-breadcrumb]", "switch-payment-method breadcrumb"],
+      ['[part="start-over"]', "Start over button"],
+      ["[data-or-method]", "method tile"],
+      ["[data-or-picker-select]", "coin tile"],
+      ["[data-or-swap-start]", "way to start a swap"],
+      ['[part="sats-detail"]', "amount caption"],
+      ['[part="payment-layout"]', "Lightning layout"],
+      ['[part="keep-order"]', "order note"],
+      ["slot", "order slot"],
+    ]) {
+      assert.equal(root.querySelectorAll(selector).length, 0, `no ${what}`);
+    }
+    // Nothing the element wrote back describes an invoice.
+    for (const name of ["invoice", "invoice-id", "status", "expires-at", "payment-hash"]) {
+      assert.equal(element.getAttribute(name), null, `no ${name} attribute`);
+    }
+    assert.deepEqual(seen, { settled: 0, state: 0, error: 0 });
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: every state but a refund, and every failed first request, shows nothing", async () => {
+  const answers = {
+    "an unused swap that expired": () => refundOnlySwap("expired"),
+    "a swap that completed": () => refundOnlySwap("completed"),
+    "a swap still waiting for its deposit": () => refundOnlySwap("awaiting_deposit"),
+    "a swap that needs support": () => refundOnlySwap("attention"),
+    "an attempt the server does not know": () =>
+      new ErrorAnswer(404, { code: "NOT_FOUND", message: "No such attempt." }),
+    "a visitor the shop turns away": () =>
+      new ErrorAnswer(403, { code: "FORBIDDEN", message: "Not yours." }),
+    "a provider outage": () => PROVIDER_UNREACHABLE,
+    "a network failure": () => {
+      throw new TypeError("Failed to fetch");
+    },
+  };
+  for (const [label, answer] of Object.entries(answers)) {
+    const fetchStub = createFetchStub({ "/swaps/status": answer });
+    globalThis.fetch = fetchStub;
+    const element = mountRefundOnly("order-closed");
+    const seen = countEvents(element);
+    try {
+      await untilLocal(() => fetchStub.pathCount("/swaps/status") === 1, {
+        label: `the status request (${label})`,
+      });
+      await flush(10);
+      assert.ok(showsNothing(element), `${label}: an empty root, and hidden`);
+      assert.equal(fetchStub.calls.length, 1, `${label}: no retry and no other request`);
+      assert.deepEqual(seen, { settled: 0, state: 0, error: 0 }, `${label}: nothing is reported`);
+    } finally {
+      element.remove();
+    }
+  }
+
+  // Without the attempt's hash there is nothing to ask about.
+  const fetchStub = createFetchStub({});
+  globalThis.fetch = fetchStub;
+  const element = mount({ reference: "order-closed", prefix: "/openreceive", "refund-only": "" });
+  try {
+    await flush(10);
+    assert.ok(showsNothing(element));
+    assert.equal(fetchStub.calls.length, 0);
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: review then confirm posts the refund and ends on the pending screen", async () => {
+  let providerState = "refund_required";
+  const fetchStub = createFetchStub({
+    "/swaps/status": () => refundOnlySwap(providerState),
+    "/swaps/refunds": (body) => {
+      providerState = "refund_pending";
+      return refundOnlySwap(providerState, { refund_address: body.refund_address });
+    },
+  });
+  globalThis.fetch = fetchStub;
+  const element = mountRefundOnly("order-closed");
+  const seen = countEvents(element);
+  try {
+    const input = await untilLocal(
+      () => element.shadowRoot?.querySelector('input[name="refund_address"]'),
+      { label: "the refund form" },
+    );
+    input.value = SOL_REFUND_ADDRESS;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const review = await untilLocal(
+      () => element.shadowRoot?.querySelector('[data-or-swap-refund-confirm="true"]'),
+      { label: "the refund review" },
+    );
+    assert.match(
+      element.shadowRoot.textContent,
+      new RegExp(`Confirm refund to ${SOL_REFUND_ADDRESS}`),
+    );
+    assert.equal(fetchStub.pathCount("/swaps/refunds"), 0, "a review sends no refund");
+
+    review.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await untilLocal(() => /Refund pending/.test(element.shadowRoot?.textContent ?? ""), {
+      label: "the refund-pending screen",
+    });
+    assert.deepEqual(
+      fetchStub.calls
+        .filter((call) => call.path.endsWith("/swaps/refunds"))
+        .map((call) => call.body),
+      [
+        {
+          reference: "order-closed",
+          payment_hash: REFUND_ONLY_HASH,
+          refund_address: SOL_REFUND_ADDRESS,
+        },
+      ],
+      "one refund, to the address the payer confirmed",
+    );
+    assert.ok(
+      element.shadowRoot.querySelector('input[name="refund_address"]') === null,
+      "no form is left to send a second refund from",
+    );
+    assert.ok(element.shadowRoot.querySelector("[data-or-breadcrumb]") === null);
+    assert.ok(element.shadowRoot.querySelector("[data-or-swap-back]") === null);
+    assert.equal(element.hasAttribute("hidden"), false);
+    assert.ok(
+      fetchStub.calls.every(
+        (call) => call.path.endsWith("/swaps/status") || call.path.endsWith("/swaps/refunds"),
+      ),
+      "and never a prepare, a create or a payment check",
+    );
+    assert.deepEqual(seen, { settled: 0, state: 0, error: 0 });
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: polls swaps/status alone, stops at refunded, and keeps its screen through an outage", async () => {
+  // refund_pending, then an outage, then refunded: the screen up when the
+  // outage starts is the screen through it.
+  const answers = [
+    () => refundOnlySwap("refund_pending", { refund_address: SOL_REFUND_ADDRESS }),
+    () => PROVIDER_UNREACHABLE,
+    () => PROVIDER_UNREACHABLE,
+    () => PROVIDER_UNREACHABLE,
+    () => PROVIDER_UNREACHABLE,
+    () =>
+      refundOnlySwap("refunded", { refund_address: SOL_REFUND_ADDRESS, refund_tx_id: "refundtx1" }),
+  ];
+  let asked = 0;
+  const fetchStub = createFetchStub({
+    "/swaps/status": () => {
+      const answer = answers[Math.min(asked, answers.length - 1)];
+      asked += 1;
+      return answer();
+    },
+  });
+  globalThis.fetch = fetchStub;
+  const element = mountRefundOnly("order-closed", { "poll-interval-ms": "10" });
+  const seen = countEvents(element);
+  try {
+    await untilLocal(() => /Refund pending/.test(element.shadowRoot?.textContent ?? ""), {
+      label: "the refund-pending screen",
+    });
+    await untilLocal(() => asked >= 4, { label: "polls during the outage", timeoutMs: 20_000 });
+    assert.match(element.shadowRoot.textContent, /Refund pending/, "the last screen stays up");
+    assert.doesNotMatch(element.shadowRoot.textContent, /Needs attention|unavailable/i);
+    assert.equal(element.hasAttribute("hidden"), false);
+    assert.ok(seen.error > 0, "the host hears of the outage");
+
+    await untilLocal(() => /Refunded/.test(element.shadowRoot?.textContent ?? ""), {
+      label: "the refunded screen",
+      timeoutMs: 20_000,
+    });
+    const askedAtRefunded = asked;
+    await flush(40);
+    assert.equal(asked, askedAtRefunded, "the poll stops at refunded");
+    assert.ok(fetchStub.calls.every((call) => call.path.endsWith("/swaps/status")));
+    assert.equal(seen.settled, 0);
+    assert.equal(seen.state, 0);
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: polls every 15 seconds unless the host sets a pace", async (t) => {
+  const intervals = [];
+  const realSetInterval = globalThis.setInterval;
+  globalThis.setInterval = (callback, ms, ...rest) => {
+    intervals.push(ms);
+    return realSetInterval(callback, ms, ...rest);
+  };
+  t.after(() => {
+    globalThis.setInterval = realSetInterval;
+  });
+  globalThis.fetch = createFetchStub({
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+  });
+  const element = mountRefundOnly("order-closed");
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    assert.deepEqual(intervals, [15_000], "one timer: the status poll");
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: a swap the provider takes out of the refund states leaves the page", async () => {
+  let providerState = "refund_required";
+  const fetchStub = createFetchStub({ "/swaps/status": () => refundOnlySwap(providerState) });
+  globalThis.fetch = fetchStub;
+  const element = mountRefundOnly("order-closed", { "poll-interval-ms": "10" });
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    providerState = "attention";
+    await untilLocal(() => showsNothing(element), { label: "the element to leave the page" });
+    const asked = fetchStub.calls.length;
+    await flush(40);
+    assert.equal(fetchStub.calls.length, asked, "and it stops asking");
+    assert.ok(element.shadowRoot.querySelector("[data-or-swap-back]") === null);
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: the attribute picks the start, whenever it arrives and when it changes", async () => {
+  // Set last, on a connected element, as a wrapper or DOM code does: the
+  // prepare must not have gone out before it arrived.
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": (body) => prepareBody(body.reference, 21_000),
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+    "/payments/check": () => ({ status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  const element = document.createElement("openreceive-checkout");
+  document.body.appendChild(element);
+  try {
+    element.setAttribute("reference", "order-closed");
+    element.setAttribute("prefix", "/openreceive");
+    element.setAttribute("resume-payment-hash", REFUND_ONLY_HASH);
+    element.setAttribute("refund-only", "");
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    await flush(6);
+    assert.equal(fetchStub.pathCount("/checkouts/prepare"), 0);
+    assert.equal(fetchStub.pathCount("/swaps/status"), 1);
+
+    // Removed: the element starts over as an ordinary checkout, and shows.
+    element.removeAttribute("refund-only");
+    element.removeAttribute("resume-payment-hash");
+    await untilLocal(() => element.shadowRoot?.querySelector('[data-or-method="bitcoin"]'), {
+      label: "the method list",
+    });
+    assert.equal(element.hasAttribute("hidden"), false);
+    assert.equal(fetchStub.pathCount("/checkouts/prepare"), 1);
+    assert.ok(element.shadowRoot.querySelector('input[name="refund_address"]') === null);
+
+    // Set again: back to the refund screens, with one more status request.
+    const statusBefore = fetchStub.pathCount("/swaps/status");
+    element.setAttribute("resume-payment-hash", REFUND_ONLY_HASH);
+    element.setAttribute("refund-only", "");
+    assert.ok(showsNothing(element), "hidden again until the answer is in");
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form again",
+    });
+    assert.equal(fetchStub.pathCount("/swaps/status"), statusBefore + 1);
+    assert.equal(fetchStub.pathCount("/checkouts/prepare"), 1);
+    assert.ok(element.shadowRoot.querySelector("[data-or-method]") === null);
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: a status change is read out, and focus follows a payer who is in the form", async () => {
+  let providerState = "refund_required";
+  globalThis.fetch = createFetchStub({
+    "/swaps/status": () => refundOnlySwap(providerState),
+    "/swaps/refunds": (body) => {
+      providerState = "refund_pending";
+      return refundOnlySwap(providerState, { refund_address: body.refund_address });
+    },
+  });
+  const element = mountRefundOnly("order-closed");
+  try {
+    const input = await untilLocal(
+      () => element.shadowRoot?.querySelector('input[name="refund_address"]'),
+      { label: "the refund form" },
+    );
+    const announcer = element.shadowRoot.querySelector('[part="announcer"]');
+    assert.equal(announcer?.getAttribute("role"), "status");
+    assert.equal(announcer?.getAttribute("aria-live"), "polite");
+    assert.ok(element.shadowRoot.querySelector('[role="alert"]'), "the refund heading is an alert");
+    // The page's own focus is not taken by a screen that arrives on its own.
+    assert.ok(element.shadowRoot.activeElement === null);
+
+    input.focus();
+    input.value = SOL_REFUND_ADDRESS;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const review = await untilLocal(
+      () => element.shadowRoot?.querySelector('[data-or-swap-refund-confirm="true"]'),
+      { label: "the refund review" },
+    );
+    const confirm = review.querySelector('button[type="submit"]');
+    assert.ok(element.shadowRoot.activeElement === confirm, "focus moves to Confirm refund");
+
+    review.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await untilLocal(() => /Refund pending/.test(element.shadowRoot?.textContent ?? ""), {
+      label: "the refund-pending screen",
+    });
+    await untilLocal(
+      () =>
+        element.shadowRoot.querySelector('[part="announcer"]')?.textContent === "Refund pending",
+      { label: "the announcement" },
+    );
+    const heading = element.shadowRoot.querySelector("[data-openreceive-step]");
+    assert.ok(element.shadowRoot.activeElement === heading, "and then to the new heading");
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: a new resume-payment-hash is a new attempt; the same order written back is not", async () => {
+  const otherHash = "8".repeat(64);
+  const fetchStub = createFetchStub({
+    "/swaps/status": (body) =>
+      body.payment_hash === otherHash
+        ? refundOnlySwap("refund_pending", { payment_hash: otherHash })
+        : refundOnlySwap("refund_required"),
+  });
+  globalThis.fetch = fetchStub;
+  const element = mountRefundOnly("order-closed");
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    // A wrapper that re-renders writes the same values again.
+    element.setAttribute("reference", "order-closed");
+    element.setAttribute("resume-payment-hash", REFUND_ONLY_HASH);
+    element.setAttribute("refund-only", "");
+    await flush(10);
+    assert.equal(fetchStub.calls.length, 1, "the same values start nothing");
+
+    element.setAttribute("resume-payment-hash", otherHash);
+    assert.ok(showsNothing(element), "the old attempt's screen is gone at once");
+    await untilLocal(() => /Refund pending/.test(element.shadowRoot?.textContent ?? ""), {
+      label: "the other attempt's screen",
+    });
+    assert.deepEqual(
+      fetchStub.calls.map((call) => call.body.payment_hash),
+      [REFUND_ONLY_HASH, otherHash],
+    );
+    assert.ok(element.shadowRoot.querySelector('input[name="refund_address"]') === null);
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: a mode changed while the element is off the page starts clean when it returns", async () => {
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": (body) => prepareBody(body.reference, 21_000),
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+    "/payments/check": () => ({ status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  const element = mountRefundOnly("order-closed");
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    // Off the page and back, unchanged: the same screen at once, and the poll
+    // restarts with one status read, as an ordinary checkout's does.
+    element.remove();
+    document.body.appendChild(element);
+    assert.ok(element.shadowRoot.querySelector('input[name="refund_address"]') !== null);
+    assert.equal(element.hasAttribute("hidden"), false);
+    await flush(10);
+    assert.equal(fetchStub.pathCount("/swaps/status"), 2);
+    assert.equal(fetchStub.calls.length, 2);
+
+    element.remove();
+    element.removeAttribute("refund-only");
+    element.removeAttribute("resume-payment-hash");
+    document.body.appendChild(element);
+    await untilLocal(() => element.shadowRoot?.querySelector('[data-or-method="bitcoin"]'), {
+      label: "the method list",
+    });
+    assert.equal(element.hasAttribute("hidden"), false);
+    assert.ok(element.shadowRoot.querySelector('input[name="refund_address"]') === null);
+    assert.ok(element.shadowRoot.querySelector('[part="swap-panel"]') === null);
+    assert.equal(fetchStub.pathCount("/checkouts/prepare"), 1);
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: the refund screens name this page as the way back, with or without `resumable`", async () => {
+  const { checkoutLabels } = await import("../packages/js/browser/src/headless.ts");
+  globalThis.fetch = createFetchStub({
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+  });
+  // The mode is printed on the order's own page: that page is the address to
+  // return to, and a host should not have to say so. Only a host that says
+  // the page will NOT be there gets the "do not close this tab" wording.
+  for (const [attributes, bookmark] of [
+    [{}, true],
+    [{ resumable: "true" }, true],
+    [{ resumable: "" }, true],
+    [{ resumable: "false" }, false],
+    // `sync-url` does nothing in this mode, either way.
+    [{ "sync-url": "false" }, true],
+  ]) {
+    const element = mountRefundOnly("order-closed", attributes);
+    try {
+      await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+        label: "the refund form",
+      });
+      const text = element.shadowRoot.textContent;
+      const said = JSON.stringify(attributes);
+      assert.equal(text.includes(checkoutLabels.refundReturnWarning), bookmark, said);
+      assert.equal(text.includes(checkoutLabels.refundNoReturnWarning), !bookmark, said);
+      assert.equal(text.includes(checkoutLabels.refundReturnUrlLabel), bookmark, said);
+    } finally {
+      element.remove();
+    }
+  }
+});
+
+test("refund-only: an ordinary checkout still infers the way back from its own attributes", async () => {
+  const { checkoutLabels } = await import("../packages/js/browser/src/headless.ts");
+  // The same screen in an ordinary checkout, which may sit on any page: no
+  // `resumable`, no route, so it has no address to promise.
+  globalThis.fetch = createFetchStub({
+    "/checkouts/prepare": () => prepareBody("order-open", 21_000),
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+  });
+  const element = mount({
+    reference: "order-open",
+    prefix: "/openreceive",
+    "resume-payment-hash": REFUND_ONLY_HASH,
+  });
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    const text = element.shadowRoot.textContent;
+    assert.ok(text.includes(checkoutLabels.refundNoReturnWarning));
+    assert.ok(!text.includes(checkoutLabels.refundReturnWarning));
+  } finally {
+    element.remove();
+  }
+});
+
+test("the refund form is a form of the checkout's own when the page wraps the checkout in a form", async () => {
+  // What a browser does with `<form>` inside a form cannot be seen here: this
+  // DOM keeps the tag either way (tests/real-browser-reopen.test.mjs is where
+  // it is seen). This pins the rest: the element's forms and their controls
+  // belong to the shadow root, and a submit in there never reaches the page's.
+  globalThis.fetch = createFetchStub({
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+  });
+  const hostForm = document.createElement("form");
+  hostForm.id = "adminForm";
+  let hostSubmits = 0;
+  hostForm.addEventListener("submit", (event) => {
+    hostSubmits += 1;
+    event.preventDefault();
+  });
+  document.body.appendChild(hostForm);
+  const element = document.createElement("openreceive-checkout");
+  for (const [name, value] of Object.entries({
+    reference: "order-closed",
+    prefix: "/openreceive",
+    "resume-payment-hash": REFUND_ONLY_HASH,
+    "refund-only": "",
+  })) {
+    element.setAttribute(name, value);
+  }
+  hostForm.appendChild(element);
+  try {
+    const input = await untilLocal(
+      () => element.shadowRoot?.querySelector('input[name="refund_address"]'),
+      { label: "the refund form" },
+    );
+    const form = element.shadowRoot.querySelector("form");
+    assert.ok(form !== null, "the shadow root holds a form");
+    assert.ok(form.contains(input), "with the address field in it");
+    assert.ok(form.querySelector('button[type="submit"]') !== null, "and its button");
+    input.value = SOL_REFUND_ADDRESS;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await untilLocal(() => /Confirm refund to/.test(element.shadowRoot.textContent), {
+      label: "the review step",
+    });
+    assert.equal(hostSubmits, 0, "the page's form saw no submit");
+  } finally {
+    hostForm.remove();
+  }
 });

@@ -7,6 +7,7 @@ namespace PrestaShop\Module\OpenReceive;
 use OpenReceive\Nwc\Errors;
 use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
+use OpenReceive\Server\ReturnAttempts;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\PdoConnection;
@@ -420,14 +421,31 @@ final class Runtime
     }
 
     /**
-     * The checkout for an unpaid order, on a page where PrestaShop already
-     * checked that this visitor may see the order: its order confirmation
-     * (the order's secure key), the signed-in customer's order page, or guest
-     * order tracking (the order reference and email). That permission is kept
-     * in PrestaShop's encrypted cookie for the checkout's own requests, with
-     * a token the checkout sends back on every write.
+     * What an order's page brings back of its earlier attempts: the one the
+     * checkout of an order still awaiting its payment resumes, and the swaps
+     * that may still owe the customer a refund, newest first, without the
+     * resumed one. Nothing when the attempts cannot be read: the checkout
+     * shows that error itself.
+     *
+     * @return array{resume: array{payment_hash: string, rail: 'swap'|'lightning'}|null, refunds: list<string>}
      */
-    public static function checkoutHtml(\Order $order, string $moduleUri): string
+    public static function returnAttempts(int $orderId, bool $payable): array
+    {
+        try {
+            $repository = self::repository();
+            $resume = $payable ? ReturnAttempts::resumableAttempt($repository, (string) $orderId) : null;
+            return ['resume' => $resume, 'refunds' => ReturnAttempts::refundableSwapAttempts($repository, (string) $orderId, $resume['payment_hash'] ?? null)];
+        } catch (\Throwable) {
+            return ['resume' => null, 'refunds' => []];
+        }
+    }
+
+    /**
+     * Lets this browser use the checkout's routes for the order, in
+     * PrestaShop's encrypted cookie, and returns the token the checkout
+     * sends back on every write.
+     */
+    private static function grant(\Order $order): string
     {
         $cookie = \Context::getContext()->cookie;
         $cookie->{self::COOKIE_GRANTS} = Grants::add((string) $cookie->{self::COOKIE_GRANTS}, (int) $order->id);
@@ -436,9 +454,80 @@ final class Runtime
             $token = bin2hex(random_bytes(32));
             $cookie->{self::COOKIE_CSRF} = $token;
         }
+        return $token;
+    }
+
+    /**
+     * One refund screen per swap and nothing around it: each asks the swap
+     * provider, and stays off the page unless that swap has a refund to give.
+     * `resumable` tells the screen that this page brings it back, so it asks
+     * the customer to keep the page's address, not to keep the tab open.
+     *
+     * @param list<string> $hashes
+     */
+    private static function refundElements(\Order $order, array $hashes): string
+    {
+        $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $html = '';
+        foreach ($hashes as $hash) {
+            $html .= '<openreceive-checkout refund-only reference="' . $e((string) $order->id) . '" prefix="' . $e(self::apiPrefix()) . '" resume-payment-hash="' . $e($hash) . '" resumable="true"></openreceive-checkout>';
+        }
+        return $html;
+    }
+
+    /**
+     * For an order that can no longer be paid: the refund screen of each of
+     * its swaps that may still owe the customer a refund, with the cookie's
+     * permission, the token and the checkout's files. '' when the order has
+     * no such swap, and then nothing is granted either.
+     *
+     * A refund goes to an address the visitor types, so this is only for a
+     * page PrestaShop showed for the order's secure key (its order
+     * confirmation) or to the order's signed-in customer: never for guest
+     * order tracking, which an order reference and an email open.
+     *
+     * @param list<string> $hashes payment hashes, from returnAttempts
+     */
+    public static function refundScreensHtml(\Order $order, string $moduleUri, array $hashes): string
+    {
+        if ($hashes === []) {
+            return '';
+        }
+        $token = self::grant($order);
+        $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $asset = static fn (string $file): string => $e(rtrim($moduleUri, '/') . '/views/assets/' . $file . '?v=' . self::VERSION);
+        $refunds = self::refundElements($order, $hashes);
+
+        return <<<HTML
+            <meta name="csrf-token" content="{$e($token)}">
+            <link rel="stylesheet" href="{$asset('openreceive-checkout.css')}">
+            <script type="module" src="{$asset('openreceive-checkout.js')}"></script>
+            {$refunds}
+            HTML;
+    }
+
+    /**
+     * The checkout for an unpaid order, on a page where PrestaShop already
+     * checked that this visitor may see the order: its order confirmation
+     * (the order's secure key), the signed-in customer's order page, or guest
+     * order tracking (the order reference and email). That permission is kept
+     * in PrestaShop's encrypted cookie for the checkout's own requests, with
+     * a token the checkout sends back on every write.
+     *
+     * With $attempts (returnAttempts) the checkout opens on the attempt the
+     * customer left, and above it is the refund screen of each earlier swap
+     * that may still owe them one. Guest order tracking passes none.
+     *
+     * @param array{resume: array{payment_hash: string, rail: string}|null, refunds: list<string>} $attempts
+     */
+    public static function checkoutHtml(\Order $order, string $moduleUri, array $attempts = ['resume' => null, 'refunds' => []]): string
+    {
+        $token = self::grant($order);
 
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $asset = static fn (string $file): string => $e(rtrim($moduleUri, '/') . '/views/assets/' . $file . '?v=' . self::VERSION);
+        $resume = $attempts['resume'] === null ? '' : ' resume-payment-hash="' . $e($attempts['resume']['payment_hash']) . '" resume-payment-rail="' . $e($attempts['resume']['rail']) . '"';
+        $refunds = self::refundElements($order, $attempts['refunds']);
 
         return <<<HTML
             <meta name="csrf-token" content="{$e($token)}">
@@ -450,7 +539,11 @@ final class Runtime
                 // to show the order paid, from its top: the browser would otherwise
                 // put the new page where the checkout was, in the middle of other
                 // content. The event does not bubble; a capturing listener still sees it.
-                document.addEventListener('openreceive-settled', function () {
+                // A refund screen of an earlier swap is not the order's payment.
+                document.addEventListener('openreceive-settled', function (event) {
+                    if (event.target instanceof Element && event.target.hasAttribute('refund-only')) {
+                        return;
+                    }
                     window.setTimeout(function () {
                         if ('scrollRestoration' in window.history) {
                             window.history.scrollRestoration = 'manual';
@@ -460,7 +553,8 @@ final class Runtime
                     }, 2000);
                 }, true);
             </script>
-            <openreceive-checkout reference="{$e((string) $order->id)}" prefix="{$e(self::apiPrefix())}" resumable="true"></openreceive-checkout>
+            {$refunds}
+            <openreceive-checkout reference="{$e((string) $order->id)}" prefix="{$e(self::apiPrefix())}"{$resume} resumable="true"></openreceive-checkout>
             HTML;
     }
 

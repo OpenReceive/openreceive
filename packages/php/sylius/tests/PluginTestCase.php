@@ -7,6 +7,7 @@ namespace OpenReceive\SyliusPlugin\Tests;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use OpenReceive\Storage\PaymentsSchema;
+use OpenReceive\Storage\SqlPaymentRepository;
 use OpenReceive\Symfony\EngineFactory;
 use OpenReceive\Symfony\Storage\DbalConnection;
 use OpenReceive\SyliusPlugin\OpenReceiveSyliusPlugin;
@@ -269,6 +270,35 @@ abstract class PluginTestCase extends WebTestCase
         $this->client->followRedirect();
         self::assertSame(200, $this->client->getResponse()->getStatusCode(), substr((string) $this->client->getResponse()->getContent(), 0, 2000));
         return (string) $this->client->getResponse()->getContent();
+    }
+
+    /**
+     * A swap of the order as the engine stores one, started $age seconds ago
+     * and still waiting for its deposit. Returns its payment hash.
+     */
+    protected function swapAttempt(OrderInterface $order, string $asset, int $age = 60): string
+    {
+        $reference = (string) $order->getId();
+        $hash = hash('sha256', $reference . ':' . $asset);
+        $made = time() - $age;
+        (new SqlPaymentRepository($this->engine()->connection()))->commitAttempt($reference, $hash, [
+            'reference' => $reference, 'payment_hash' => $hash, 'bolt11' => 'lnbc' . substr($hash, 0, 8),
+            'amount_msats' => 25_000_000, 'created_at' => $made, 'expires_at' => $made + 3600, 'fiat_quote' => null,
+        ], ['version' => 1, 'provider_order' => [
+            'provider' => 'fixedfloat', 'provider_order_id' => 'o-' . $asset, 'provider_token' => 't', 'pay_in_asset' => $asset,
+            'deposit_address' => 'addr', 'deposit_amount' => '1.05', 'expires_at' => $made + 3600, 'state' => 'awaiting_deposit',
+        ]]);
+        return $hash;
+    }
+
+    /**
+     * The refund screen of one swap, as the pay page and the thank-you page print it. It says in
+     * so many words that the page's address does not bring the customer back (the thank-you page
+     * shows once per visit): a checkout left to decide for itself may take the page for the way back.
+     */
+    protected static function refundScreen(OrderInterface $order, string $hash): string
+    {
+        return '<openreceive-checkout refund-only reference="' . $order->getId() . '" prefix="/openreceive" resume-payment-hash="' . $hash . '" resumable="false"></openreceive-checkout>';
     }
 
     /** Mints the order's invoice through the checkout's own route, as the element does. */

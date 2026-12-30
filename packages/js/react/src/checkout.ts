@@ -29,6 +29,7 @@ import {
   WaitingState,
 } from "./components.ts";
 import { useStepFocus } from "./hooks.ts";
+import { CheckoutRefundOnly } from "./refund-only.ts";
 import { ThemeToggle, useTheme } from "./theme.ts";
 import { TransactionDetails } from "./transaction-details.ts";
 import type { CheckoutProps } from "./types.ts";
@@ -49,6 +50,9 @@ import { PaymentWizard } from "./wizard.ts";
  * - Opt into `/checkout/:reference` History API sync with `syncUrl` (skipped when
  *   `routeReference` is set — e.g. Next.js already owns the route). Order resume data
  *   remains owned by the host application.
+ * - Refund-only mode (`refundOnly`, with `reference` and `resumePaymentHash`): only the
+ *   refund screens of that swap attempt, from `${prefix}/swaps/status` alone, and nothing
+ *   rendered when no refund is owed. For an order that takes no payment any more.
  */
 export function Checkout(props: CheckoutProps): React.ReactElement {
   // The mode boundary, shared with the element wrappers (G6a): one error when
@@ -65,7 +69,29 @@ export function Checkout(props: CheckoutProps): React.ReactElement {
     routeReference: props.routeReference,
     resumePaymentHash: props.resumePaymentHash,
     resumePaymentRail: props.resumePaymentRail,
+    refundOnly: props.refundOnly,
   });
+  // Refund-only is checked before anything that could start a payment. The
+  // validator above already refused it without a reference or an attempt.
+  if (
+    props.refundOnly === true &&
+    props.reference !== undefined &&
+    props.resumePaymentHash !== undefined
+  ) {
+    const prefix = props.prefix ?? OPENRECEIVE_DEFAULT_PREFIX;
+    return React.createElement(CheckoutRefundOnly, {
+      ...props,
+      reference: props.reference,
+      resumePaymentHash: props.resumePaymentHash,
+      prefix,
+      key: JSON.stringify([
+        "refund-only",
+        props.reference,
+        prefix.replace(/\/+$/, ""),
+        props.resumePaymentHash,
+      ]),
+    });
+  }
   const { checkout, ...createProps } = props;
   // A snapshot with no payer invoice yet (from `prepareCheckout`) still has its
   // Lightning mint ahead of it, so it runs as create mode, as the element does.
@@ -424,6 +450,8 @@ function CheckoutView(
     // so it never reaches the rendered <section> as an attribute.
     resumePaymentHash: _resumePaymentHash,
     resumePaymentRail: _resumePaymentRail,
+    // The dispatcher's: a view is only rendered with it off.
+    refundOnly: _refundOnly,
     resumable,
     onRequestLightning,
     onSwapStarted,
@@ -502,7 +530,10 @@ function CheckoutView(
   const ButtonComponent = components?.Button;
   const PaymentStateComponent = components?.PaymentState ?? PaymentState;
   const customChildren = typeof children === "function" ? children(checkoutModel) : children;
-  const expired = checkoutModel.status === "expired";
+  // Ended unpaid: the invoice ran out, or the wallet reported it failed while
+  // its clock still ran. Either way it can no longer be paid, so both get the
+  // same screen: no QR, no copy, no countdown, and Start over.
+  const endedUnpaid = checkoutModel.status === "expired" || checkoutModel.phase === "failed";
   // Settled: paying affordances (QR, copy, decode, wizard) drop out; a green "Payment
   // received" status plus the transaction-details panel take their place.
   const settled = checkoutModel.status === "settled";
@@ -511,18 +542,18 @@ function CheckoutView(
   // that is where the "Start over" button lives — which is what `hideLightning`
   // below (the whole-section switch) spells out.
   const showLightning =
-    !!checkoutModel.invoice && (!paymentWizard || lightningFocused) && !swapFocused && !expired;
+    !!checkoutModel.invoice && (!paymentWizard || lightningFocused) && !swapFocused && !endedUnpaid;
   // Settled and expired keep the payment layout: after a swap deposit settles,
   // swapFocused is still true and would otherwise blank the whole widget.
-  const hideLightning = !settled && (swapFocused || (!showLightning && !expired));
+  const hideLightning = !settled && (swapFocused || (!showLightning && !endedUnpaid));
   // Amount/fiat already appear under the QR; pending is covered by WaitingState.
   // Keep the meta row only for terminal states that need a compact badge.
-  const showSummaryMeta = checkoutModel.status === "settled" || checkoutModel.status === "expired";
+  const showSummaryMeta = settled || endedUnpaid;
   const fiatCurrency = checkoutModel.fiat_quote?.fiat?.currency;
   const decodeInvoiceHref = createLightningInvoiceDecodeUrl(checkoutModel.invoice, decodeLinkUrl);
 
   const lightningPane =
-    hideLightning || expired || settled
+    hideLightning || endedUnpaid || settled
       ? null
       : React.createElement(
           "div",
@@ -618,7 +649,7 @@ function CheckoutView(
               {
                 key: "payment-layout",
                 className:
-                  expired || settled ? orClasses.paymentLayoutExpired : orClasses.paymentLayout,
+                  endedUnpaid || settled ? orClasses.paymentLayoutExpired : orClasses.paymentLayout,
               },
               lightningPane,
               React.createElement(
@@ -627,7 +658,7 @@ function CheckoutView(
                   key: "payment-info",
                   className: orClasses.paymentInfo,
                 },
-                expired || settled
+                endedUnpaid || settled
                   ? null
                   : React.createElement(
                       "p",
@@ -703,7 +734,7 @@ function CheckoutView(
                       className: classNames?.details,
                       onError,
                     })
-                  : expired
+                  : endedUnpaid
                     ? // Create mode always has a handler (the dispatcher's
                       // restart); a snapshot host without one gets no button
                       // rather than a dead one.
@@ -762,7 +793,7 @@ function CheckoutView(
             ),
         paymentWizard &&
         !settled &&
-        (!expired ||
+        (!endedUnpaid ||
           swapFocused ||
           checkoutModel.checkout?.invoices.some((invoice) => invoice.swap !== undefined))
           ? React.createElement(PaymentWizard, {

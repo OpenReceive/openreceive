@@ -14,7 +14,7 @@ use Nyholm\Psr7\ServerRequest;
 /**
  * The plugin's routes, under /openreceive:
  *
- *   POST /orders    {page, offer}   an order for this visitor
+ *   POST /orders    {page, offer}   an order for this visitor, with the attempts an unpaid one brings back
  *   GET  /orders    ?page=&order=   what this visitor's paid orders open on a page
  *   POST /restore   {token}         opens a paid order in this browser, from its link
  *   GET  /download  ?order=         a paid file
@@ -66,9 +66,10 @@ final class Endpoint
             throw new Refusal(503, 'NOT_READY', Placeholders::text('NOT_READY'));
         }
         $order = Runtime::orders()->open($offer, Runtime::route($page), (string) $page->title(), Visitor::remembered(), Visitor::username(), time());
+        // An unpaid order this visitor left: the script resumes `resume` and adds a refund screen for each of `refundable`.
         return $order['status'] === Orders::PAID
             ? self::json(200, ['paid' => self::contents($order, $page)])
-            : self::json(201, ['reference' => $order['reference']]);
+            : self::json(201, ['reference' => $order['reference']] + Runtime::orders()->returning($order['reference']));
     }
 
     /**

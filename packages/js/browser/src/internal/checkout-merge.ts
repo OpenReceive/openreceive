@@ -6,6 +6,10 @@ import type { UnixSeconds } from "./unix-seconds.ts";
  * The Lightning invoice a deferred-mint checkout can reuse instead of minting a
  * fresh bolt11: a lightning-rail invoice with a payable bolt11 and enough time
  * left on the clock (see {@link isReusableLightningInvoice}).
+ *
+ * Never one the wallet has already reported failed or expired. Its clock may
+ * still show time, but it can no longer be paid, and the server mints a new
+ * invoice for the order once it is asked.
  */
 export function findReusableLightningInvoice(
   snapshot: CheckoutSnapshot,
@@ -14,6 +18,8 @@ export function findReusableLightningInvoice(
   return snapshot.invoices.find(
     (invoice) =>
       invoice.rail === "lightning" &&
+      invoice.transaction_state !== "failed" &&
+      invoice.transaction_state !== "expired" &&
       typeof invoice.invoice === "string" &&
       invoice.invoice.length > 0 &&
       invoice.expires_at !== undefined &&

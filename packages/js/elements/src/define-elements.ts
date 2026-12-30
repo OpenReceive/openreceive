@@ -26,6 +26,7 @@ import {
   enterCheckoutResumePath,
   focusCheckoutStep,
   getSwapRefundFormError,
+  isSwapRefundState,
   loadPayTutorialImages,
   OPENRECEIVE_CHECKOUT_DATA_SELECTORS,
   OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES,
@@ -35,6 +36,7 @@ import {
   OPENRECEIVE_DEFAULT_PREFIX,
   OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES,
   OPENRECEIVE_PAYMENT_WIZARD_SELECTORS,
+  OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS,
   OPENRECEIVE_THEME_TOGGLE_ELEMENT_ATTRIBUTES,
   OPENRECEIVE_THEME_TOGGLE_ELEMENT_PART_SELECTORS,
   OPENRECEIVE_THEME_TOGGLE_ELEMENT_TAG_NAME,
@@ -61,6 +63,7 @@ import {
   readElementFiatQuote,
   showElementCopyFeedback,
   wireSwapSelectAllInputs,
+  writeShadowHtml,
 } from "./dom-helpers.ts";
 import { createElementCheckoutSession } from "./element-checkout-session.ts";
 import { adoptCheckoutStyles } from "./element-styles.ts";
@@ -68,6 +71,7 @@ import {
   renderCheckoutCreateErrorHtml,
   renderCheckoutCreatingHtml,
   renderCheckoutHtml,
+  renderCheckoutRefundOnlyHtml,
   renderThemeToggleHtml,
 } from "./render-checkout.ts";
 import {
@@ -226,6 +230,9 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         },
       },
       isCreateMode: () => this.isCreateMode(),
+      showRefundOnly: (snapshot) => {
+        this.showRefundOnly(snapshot);
+      },
       render: () => {
         this.render();
       },
@@ -286,6 +293,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.routeReference,
         OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentHash,
         OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentRail,
+        OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.refundOnly,
         OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumable,
         OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.polling,
         OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.pollIntervalMs,
@@ -296,7 +304,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
     connectedCallback() {
       this.render();
       this.syncThemeAncestorObserver();
-      if (this.isCreateMode()) {
+      if (this.isRefundOnly() || this.isCreateMode()) {
         this.scheduleCreate();
         return;
       }
@@ -312,13 +320,22 @@ export function defineElements(options: DefineElementsOptions = {}): void {
      * Angular wrapper, DOM code that appends before it configures) used to
      * prepare under the default prefix as soon as `reference` arrived, then
      * abort that and prepare again when `prefix` followed.
+     *
+     * Which start runs is read then too: `refund-only` may be the last
+     * attribute to arrive, and a prepare sent before it did would be the one
+     * request that mode must never make.
      */
     private scheduleCreate(): void {
       if (this.createScheduled) return;
       this.createScheduled = true;
       queueMicrotask(() => {
         this.createScheduled = false;
-        if (!this.isConnected || !this.isCreateMode()) return;
+        if (!this.isConnected) return;
+        if (this.isRefundOnly()) {
+          void this.session.openRefundOnly();
+          return;
+        }
+        if (!this.isCreateMode()) return;
         void this.session.createCheckout();
       });
     }
@@ -328,7 +345,14 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       const identityChanged =
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.reference ||
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.prefix;
-      if (!this.isConnected && !identityChanged) return;
+      // `refund-only` picks the start path, and in that mode
+      // `resume-payment-hash` is the attempt on screen. Like the order itself
+      // they are heard while detached too: what the element learned in one
+      // mode, or about one attempt, must not come back on screen in another.
+      const refundOnlyChanged =
+        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.refundOnly ||
+        (name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentHash && this.isRefundOnly());
+      if (!this.isConnected && !identityChanged && !refundOnlyChanged) return;
       if (oldValue === newValue) return;
       if (
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.prefix &&
@@ -348,8 +372,9 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       // back used to rebuild the poll here, one more status request each time.
       // React's resume props are read the same way (CheckoutCreate's resumeRef).
       if (
-        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentHash ||
-        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentRail
+        !refundOnlyChanged &&
+        (name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentHash ||
+          name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentRail)
       )
         return;
 
@@ -388,7 +413,8 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       const createInputChanged =
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.reference ||
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.prefix ||
-        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.invoice;
+        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.invoice ||
+        refundOnlyChanged;
       if (createInputChanged) {
         this.ignoreResumePaymentHash = false;
         this.forgetCheckout({
@@ -397,6 +423,12 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       }
 
       if (!this.isConnected) return;
+      if (this.isRefundOnly()) {
+        this.render();
+        this.syncThemeAncestorObserver();
+        if (createInputChanged) this.scheduleCreate();
+        return;
+      }
       if (this.isCreateMode()) {
         this.render();
         this.syncThemeAncestorObserver();
@@ -518,6 +550,107 @@ export function defineElements(options: DefineElementsOptions = {}): void {
     }
 
     /**
+     * Refund-only mode: the element shows the refund screens of the swap
+     * attempt `resume-payment-hash` names and nothing else, on an order that
+     * takes no payment any more. It asks `swaps/status` alone, and while it
+     * has no refund screen to show it is empty and `hidden`. In this mode the
+     * element owns its `hidden` attribute.
+     */
+    private isRefundOnly(): boolean {
+      return (
+        parseBooleanAttribute(
+          this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.refundOnly),
+        ) === true
+      );
+    }
+
+    /** Refund-only mode set `hidden`; the next ordinary render takes it off. */
+    private hiddenByRefundOnly = false;
+
+    /**
+     * The attempt a refund-only element has on screen: the one it opened,
+     * while its provider state is a refund to request, one on its way, or one
+     * that was sent.
+     */
+    private refundOnlyInvoice(): CheckoutInvoiceSnapshot | undefined {
+      const invoice = this.currentSwapInvoice();
+      return isSwapRefundState(invoice?.swap?.provider_state) ? invoice : undefined;
+    }
+
+    /** What the one `swaps/status` request of a refund-only start found. */
+    private showRefundOnly(snapshot: CheckoutSnapshot | null): void {
+      if (snapshot === null) {
+        this.render();
+        return;
+      }
+      // The announcer reads a status change of the swap that is "selected".
+      this.selectedSwapAsset = snapshot.active?.swap?.pay_in_asset ?? null;
+      this.handleControllerSnapshot(snapshot);
+      // The poll, without the status read a start usually opens with: this
+      // snapshot IS that read.
+      this.startCheckoutController({ reload: false });
+    }
+
+    /**
+     * Refund-only mode's screen, or none. Nothing is written back onto the
+     * element here but `hidden`, which says whether there is a screen.
+     */
+    private renderRefundOnly(focusWasInside: boolean): void {
+      const invoice = this.refundOnlyInvoice();
+      if (invoice === undefined) {
+        // Not known yet, not owed, or not ours to show: the page looks as if
+        // the element were not there.
+        this.shadowRoot?.replaceChildren();
+        this.setAttributeIfChanged("hidden", "");
+        this.hiddenByRefundOnly = true;
+        return;
+      }
+      const { root, inlineStyles } = this.prepareShadowRoot();
+      writeShadowHtml(
+        root,
+        renderCheckoutRefundOnlyHtml(invoice, {
+          theme: this.resolveTheme(),
+          inlineStyles,
+          wizard: {
+            resumable: this.isResumable(),
+            refundSubmitting: this.refundSubmitting,
+            ...(this.refundError === undefined ? {} : { refundError: this.refundError }),
+          },
+        }),
+      );
+      this.removeAttribute("hidden");
+      this.hiddenByRefundOnly = false;
+      // Binds what the panel holds: the copy buttons and the refund form.
+      this.bindWizard(root, "", options.logger);
+      this.attachAnnouncer(root);
+      this.announceSwapStatus();
+      const dropped = focusWasInside && root.activeElement === null;
+      this.stepOnScreen = focusCheckoutStep(
+        root,
+        dropped ? undefined : this.stepOnScreen,
+        focusWasInside,
+      );
+    }
+
+    /**
+     * After each status read in refund-only mode. The read itself reached the
+     * screen through the snapshot; the state is not mirrored onto attributes
+     * and no event reports it, because its invoice side is closed by
+     * construction and a page that reloads on `openreceive-settled` or reads
+     * `openreceive-state` is listening to the order's own checkout.
+     */
+    private afterRefundOnlyStatus(): void {
+      if (this.refundOnlyInvoice() !== undefined) return;
+      // The provider took the swap out of the refund states: nothing to show,
+      // and nothing more to ask.
+      this.stopCheckoutController();
+      this.latestCheckoutSnapshot = undefined;
+      this.lastSnapshotDisplayKey = undefined;
+      this.startedSwapInvoice = undefined;
+      this.render();
+    }
+
+    /**
      * Create-time metadata from the JSON `metadata` attribute.
      *
      * Read lazily, at mint time — which is why `metadata` is deliberately NOT a
@@ -559,6 +692,9 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumable),
       );
       if (declared !== undefined) return declared;
+      // A refund-only checkout is printed on the order's own page, which is
+      // there tomorrow: that page is the address to return to.
+      if (this.isRefundOnly()) return true;
       const routeReference = this.getAttribute(
         OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.routeReference,
       );
@@ -632,6 +768,15 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       this.captureRefundAddressDraft();
       const pickerFocus = this.capturePickerFocus();
       const focusWasInside = (this.shadowRoot?.activeElement ?? null) !== null;
+      if (this.isRefundOnly()) {
+        this.renderRefundOnly(focusWasInside);
+        return;
+      }
+      if (this.hiddenByRefundOnly) {
+        // The mode that hid the element is over; the checkout it becomes shows.
+        this.hiddenByRefundOnly = false;
+        this.removeAttribute("hidden");
+      }
       const invoiceAttr = this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.invoice);
       const deferredReady =
         this.isCreateMode() &&
@@ -641,19 +786,22 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         if (this.isCreateMode()) {
           const { root, inlineStyles } = this.prepareShadowRoot();
           if (this.session.createError !== undefined) {
-            root.innerHTML = renderCheckoutCreateErrorHtml(this.session.createError, {
-              theme: this.resolveTheme(),
-              inlineStyles,
-            });
+            writeShadowHtml(
+              root,
+              renderCheckoutCreateErrorHtml(this.session.createError, {
+                theme: this.resolveTheme(),
+                inlineStyles,
+              }),
+            );
             root
               .querySelector('[part="retry"]')
               ?.addEventListener("click", () => this.session.retryCreateCheckout());
             return;
           }
-          root.innerHTML = renderCheckoutCreatingHtml({
-            theme: this.resolveTheme(),
-            inlineStyles,
-          });
+          writeShadowHtml(
+            root,
+            renderCheckoutCreatingHtml({ theme: this.resolveTheme(), inlineStyles }),
+          );
           return;
         }
         // Nothing to show yet: clear the rendered checkout, which lives in the
@@ -681,7 +829,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           : this.session.swapQuotes[this.selectedSwapAsset];
       const unavailableSwapQuote = selectedQuote?.available === false ? selectedQuote : undefined;
       const { root, inlineStyles } = this.prepareShadowRoot();
-      root.innerHTML = renderCheckoutHtml({
+      const html = renderCheckoutHtml({
         inlineStyles,
         ...(decodeLinkUrl === undefined ? {} : { decodeLinkUrl }),
         invoice_id: invoiceId,
@@ -765,6 +913,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         },
         ...(this.lastCheckoutState === undefined ? {} : { liveState: this.lastCheckoutState }),
       });
+      writeShadowHtml(root, html);
 
       const copyButton = root.querySelector(OPENRECEIVE_CHECKOUT_ELEMENT_PART_SELECTORS.copy);
       if (invoice.length > 0) {
@@ -942,8 +1091,11 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       if (input instanceof HTMLInputElement && input.type !== "hidden") input.value = "";
     }
 
-    private startCheckoutController(): void {
-      const attributeSnapshot = this.currentCheckoutSnapshot();
+    private startCheckoutController(start: { readonly reload?: boolean } = {}): void {
+      // Refund-only mode polls the attempt it opened and never an invoice the
+      // attributes describe.
+      const refundOnly = this.isRefundOnly();
+      const attributeSnapshot = refundOnly ? undefined : this.currentCheckoutSnapshot();
       const latest = this.latestCheckoutSnapshot;
       // After a swap starts, the merged snapshot (swap active) must drive
       // polling — the attribute snapshot still describes the pre-swap
@@ -982,23 +1134,32 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         { label: "poll-interval-ms" },
       );
       const csrfHeader = this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.csrfHeader);
+      // Each refund-only poll is answered from the swap provider, so that mode
+      // asks less often unless the host set a pace of its own.
+      const intervalMs =
+        pollIntervalMs ?? (refundOnly ? OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS : undefined);
       this.stopCheckoutController();
-      this.controller = createCheckoutController({
+      const controller = createCheckoutController({
         snapshot,
         ...(prefix === undefined ? {} : { prefix }),
         ...(csrfHeader === null || csrfHeader.length === 0 ? {} : { csrfHeader }),
         polling,
-        ...(pollIntervalMs === undefined ? {} : { pollIntervalMs }),
+        ...(intervalMs === undefined ? {} : { pollIntervalMs: intervalMs }),
         logger: options.logger,
         onError: (error) => this.dispatchError(error),
-        onState: (nextState) => this.applyCheckoutState(nextState),
+        onState: (nextState) => {
+          if (refundOnly) this.afterRefundOnlyStatus();
+          else this.applyCheckoutState(nextState);
+        },
         onSnapshot: (snapshot) => this.handleControllerSnapshot(snapshot),
       });
-      this.controller.start();
+      this.controller = controller;
+      controller.start();
+      if (start.reload === false || this.controller !== controller) return;
       // The controller reports a failed reload through `onError` above; this
       // catch only keeps the rejection handled. Dispatching here as well sent
       // two `openreceive-error` events for one failed request.
-      void this.controller.reloadState().catch(() => undefined);
+      void controller.reloadState().catch(() => undefined);
     }
 
     private stopCheckoutController(): void {
@@ -1096,15 +1257,17 @@ export function defineElements(options: DefineElementsOptions = {}): void {
     }
 
     /**
-     * "Payment received" and "Invoice expired" are read out when the checkout
-     * gets there. The status region is rebuilt with the screen, and a live
-     * region that arrives already filled is not read: a payer whose focus was
-     * elsewhere on the page heard nothing.
+     * "Payment received", "Invoice expired" and "Invoice no longer valid" are
+     * read out when the checkout gets there. The status region is rebuilt
+     * with the screen, and a live region that arrives already filled is not
+     * read: a payer whose focus was elsewhere on the page heard nothing.
      */
     private announcePaymentStatus(previous: CheckoutState | undefined, state: CheckoutState): void {
       if (previous === undefined) return;
       const status = createCheckoutStatusModel(state);
-      if (status.phase !== "settled" && status.phase !== "expired") return;
+      if (status.phase !== "settled" && status.phase !== "expired" && status.phase !== "failed") {
+        return;
+      }
       if (createCheckoutStatusModel(previous).phase === status.phase) return;
       // Only what the screen says: a focused swap panel has its own words.
       const shown = [...(this.shadowRoot?.querySelectorAll('[part="status"] strong') ?? [])];
@@ -1599,6 +1762,14 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           ? await controller.confirmSwapRefund({ attemptId, refundAddress })
           : await controller.stageSwapRefund({ attemptId, refundAddress });
         if (!action.isCurrent() || this.controller !== controller) return;
+        // The confirmed refund reaches the screen with the next status read.
+        // Refund-only polls are far apart, so ask now and keep the button
+        // locked until then: left alone it stood open for a second Confirm,
+        // which the server refuses.
+        if (confirm && this.isRefundOnly()) {
+          await controller.reloadState().catch(() => undefined);
+          if (!action.isCurrent() || this.controller !== controller) return;
+        }
         this.refundSubmitting = false;
         this.startedSwapInvoice = invoice;
         this.dismissedSwapInvoiceId = null;
@@ -1757,7 +1928,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
       const inlineStyles = !adoptCheckoutStyles(root);
       const theme = this.syncTheme();
-      root.innerHTML = renderThemeToggleHtml(theme.toggleLabel, { inlineStyles });
+      writeShadowHtml(root, renderThemeToggleHtml(theme.toggleLabel, { inlineStyles }));
       root
         .querySelector(OPENRECEIVE_THEME_TOGGLE_ELEMENT_PART_SELECTORS.button)
         ?.addEventListener("click", () => {

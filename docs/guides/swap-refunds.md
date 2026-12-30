@@ -211,6 +211,27 @@ attempt's identifying facts (`providerOrderId`, `depositTxId`,
 `resumeSwapAttempt`. The drop-in stacks pass `resumePaymentHash`. The storage
 code is in `examples/buttons/shared/checkout-resume.ts`.
 
+The WooCommerce and Easy Digital Downloads plugins need nothing from you.
+While an order can still be paid, the payer finds the refund screen on the
+order's pay page (in Easy Digital Downloads, its receipt). After the order is
+cancelled, or paid by a later payment, it is on the order's own page: the pay
+link, the order-received page and the order under My Account in WooCommerce,
+and the receipt in Easy Digital Downloads.
+
+The Sylius plugin shows it on the order's pay page and thank-you page while
+the order can still be paid. After the order is paid or cancelled it is on the
+order's own page (`/order/{token}`, the link in Sylius's order e-mails) and on
+the thank-you page. In Paymenter, FOSSBilling and Grav the refund screen is on
+the order's pay page, and only while the order is unpaid.
+
+The Magento and Shopware plugins show it on the order's pay page, also after
+the order is paid or cancelled. LiteCart shows it on the payment page, and for
+a paid order on the order's own page, where the payment page then leads.
+HikaShop shows it on the thank-you page and on the order's page, unpaid or not.
+PrestaShop and thirty bees show it on the order confirmation and on the order's
+page in the customer's account, unpaid or not, and never in guest tracking,
+which an order reference and an email open.
+
 ## Related
 
 - [Headless checkout → Refunds](headless-checkout.md#refunds)

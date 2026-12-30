@@ -7,8 +7,10 @@
 /** @var \Magento\Framework\Escaper $escaper */
 /** @var \Magento\Framework\View\Helper\SecureHtmlRenderer $secureRenderer */
 $order = $block->getOrder();
+$resume = $block->getResume();
+$refundHashes = $block->getRefundHashes();
 ?>
-<?php if ($order !== null && $block->isPending()): ?>
+<?php if ($order !== null && ($block->isPending() || $refundHashes !== [])): ?>
     <meta name="csrf-token" content="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>">
     <link rel="stylesheet" href="<?= $escaper->escapeUrl($block->getCheckoutFileUrl('openreceive-checkout.css')) ?>">
     <?= /* @noEscape */ $secureRenderer->renderTag(
@@ -17,6 +19,15 @@ $order = $block->getOrder();
         '',
         false
     ) ?>
+    <?php /* An earlier swap of this order, in case it has a refund to give: each stays off the page unless it has. */ ?>
+    <?php foreach ($refundHashes as $hash): ?>
+        <openreceive-checkout refund-only
+                              reference="<?= $escaper->escapeHtmlAttr((string) $order->getEntityId()) ?>"
+                              prefix="<?= $escaper->escapeHtmlAttr($block->getEnginePrefix()) ?>"
+                              resume-payment-hash="<?= $escaper->escapeHtmlAttr($hash) ?>"></openreceive-checkout>
+    <?php endforeach; ?>
+<?php endif; ?>
+<?php if ($order !== null && $block->isPending()): ?>
     <?= /* @noEscape */ $secureRenderer->renderTag(
         'script',
         ['type' => 'module', 'src' => $block->getViewFileUrl('OpenReceive_Payment::js/pay.js')],
@@ -26,6 +37,10 @@ $order = $block->getOrder();
     <div class="openreceive-pay">
         <openreceive-checkout reference="<?= $escaper->escapeHtmlAttr((string) $order->getEntityId()) ?>"
                               prefix="<?= $escaper->escapeHtmlAttr($block->getEnginePrefix()) ?>"
+                              <?php if ($resume !== null): ?>
+                              resume-payment-hash="<?= $escaper->escapeHtmlAttr($resume['payment_hash']) ?>"
+                              resume-payment-rail="<?= $escaper->escapeHtmlAttr($resume['rail']) ?>"
+                              <?php endif; ?>
                               resumable="true"></openreceive-checkout>
     </div>
 <?php elseif ($order !== null && $block->isPaid()): ?>

@@ -51,7 +51,14 @@ async function fillGuestCheckout(page: Page, checkoutUrl: string): Promise<void>
   if (await postcode.isVisible()) await postcode.fill("90001");
 }
 
-for (const mode of ["blocks", "classic", "plain-permalinks", "swap-refund"] as const) {
+for (const mode of [
+  "blocks",
+  "classic",
+  "plain-permalinks",
+  "swap-refund",
+  "swap-refund-closed",
+] as const) {
+  const swapMode = mode === "swap-refund" || mode === "swap-refund-closed";
   test(`guest ${mode} checkout`, async ({ page, browser }, testInfo) => {
     const checkoutUrl = useCheckoutPage(
       mode === "classic" ? "[woocommerce_checkout]" : original.content,
@@ -76,9 +83,7 @@ for (const mode of ["blocks", "classic", "plain-permalinks", "swap-refund"] as c
     });
     const invoiceResponse = page.waitForResponse(
       (response) =>
-        response
-          .url()
-          .endsWith(`/openreceive/v1/${mode === "swap-refund" ? "swaps" : "checkouts"}`) &&
+        response.url().endsWith(`/openreceive/v1/${swapMode ? "swaps" : "checkouts"}`) &&
         response.status() === 201,
     );
     await page.getByRole("button", { name: /Place order/i }).click();
@@ -88,7 +93,7 @@ for (const mode of ["blocks", "classic", "plain-permalinks", "swap-refund"] as c
     await expect(checkout.getByRole("button", { name: /Bitcoin/ }).first()).toBeVisible();
     expect(abortedPrepares).toEqual([]);
     expect(orderPagePrepares).toHaveLength(1);
-    if (mode === "swap-refund") {
+    if (swapMode) {
       // WooCommerce's own "Total" sits above the checkout. It is there on the
       // method picker and gone on the deposit screen: a swap screen shows one
       // amount, the one to send.
@@ -109,16 +114,31 @@ for (const mode of ["blocks", "classic", "plain-permalinks", "swap-refund"] as c
       await page.request.post("/?rest_route=/openreceive/testkit/swap-step", {
         data: { pay_in_asset: "USDT_TRON", state: "refund_required" },
       });
+      // The shop cancels the order: its pay page takes no payment any more,
+      // and the payer is still owed the refund.
+      const closed = mode === "swap-refund-closed";
+      const orderId = /order-pay\/(\d+)/.exec(returnUrl)?.[1] ?? "";
+      if (closed) {
+        expect(orderId).toMatch(/^\d+$/);
+        wp(`wc_get_order(${orderId})->update_status("cancelled");`);
+      }
       // A fresh browser has neither the checkout session nor the signed cookie.
       // Possession of WooCommerce's order-pay key must restore authorized recovery.
       const returning = await browser.newContext();
       try {
         const recovery = await returning.newPage();
+        if (closed) {
+          // Without the order's key the page prints no checkout at all.
+          await recovery.goto(returnUrl.replace(/key=[^&#]+/, "key=wc_order_not_this_one"));
+          await expect(recovery.locator("openreceive-checkout")).toHaveCount(0);
+        }
         await recovery.goto(returnUrl);
-        await expect(recovery.locator("openreceive-checkout")).toHaveAttribute(
-          "resume-payment-hash",
-          swap.checkout.payment_hash,
-        );
+        await expect(
+          recovery.locator(closed ? "openreceive-checkout[refund-only]" : "openreceive-checkout"),
+        ).toHaveAttribute("resume-payment-hash", swap.checkout.payment_hash);
+        // A closed order shows the refund and nothing to pay with.
+        if (closed)
+          await expect(recovery.locator("openreceive-checkout:not([refund-only])")).toHaveCount(0);
         await expect(recovery.getByText("Refund needed")).toBeVisible();
         await recovery.getByPlaceholder("Tron refund address").fill(swap.deposit_address);
         await recovery.getByRole("button", { name: "Review refund address" }).click();
@@ -127,6 +147,7 @@ for (const mode of ["blocks", "classic", "plain-permalinks", "swap-refund"] as c
         await expect(recovery.locator('[data-openreceive-step^="swap-refund_pending"]')).toHaveText(
           "Refund pending",
         );
+        if (closed) expect(wp(`echo wc_get_order(${orderId})->get_status();`)).toBe("cancelled");
       } finally {
         await returning.close();
       }

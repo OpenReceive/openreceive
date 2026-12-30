@@ -661,3 +661,15 @@ export function isTerminalSwapProviderState(providerState: string | undefined): 
     providerState === "failed"
   );
 }
+
+/**
+ * The provider states with a refund screen: one to request, one on its way,
+ * one that was sent. A refund-only checkout shows these three and nothing else.
+ */
+export function isSwapRefundState(providerState: string | undefined): boolean {
+  return (
+    providerState === "refund_required" ||
+    providerState === "refund_pending" ||
+    providerState === "refunded"
+  );
+}

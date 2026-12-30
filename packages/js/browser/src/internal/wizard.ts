@@ -72,6 +72,14 @@ export function getPaymentStatusText(phase: CheckoutPhase): {
       detail: checkoutLabels.paymentStatus.expiredDetail,
     };
   }
+  if (phase === "failed") {
+    // The wallet gave up on the invoice: nothing is being waited for, and the
+    // way on is the expired state's.
+    return {
+      title: checkoutLabels.paymentStatus.failedTitle,
+      detail: checkoutLabels.paymentStatus.expiredDetail,
+    };
+  }
   return {
     title: checkoutLabels.paymentStatus.waitingTitle,
     detail: checkoutLabels.paymentStatus.waitingDetail,

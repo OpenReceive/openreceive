@@ -79,7 +79,9 @@ export function CopiedIcon(): React.ReactElement {
  * The checkout's one polite live region. It stays mounted while the screens
  * around it change, so what it says is read out: a swap status that moved on
  * (`statusKey` changes within the same `attemptKey`), and the countdown at a few
- * marks (`countdownAnnouncementDue`), never every second.
+ * marks (`countdownAnnouncementDue`), never every second. When the countdown
+ * leaves the screen its last reading leaves the region too: "expires in 15:00"
+ * is not left standing under an invoice that is paid, expired or failed.
  */
 export function LiveAnnouncer(props: {
   readonly attemptKey?: string;
@@ -89,6 +91,8 @@ export function LiveAnnouncer(props: {
 }): React.ReactElement {
   const [message, setMessage] = React.useState("");
   const previous = React.useRef<{ attemptKey?: string; status?: string }>({});
+  /** The region holds a countdown reading, not a status. */
+  const holdsCountdown = React.useRef(false);
   const { attemptKey, status, seconds, countdownText } = props;
   React.useEffect(() => {
     const last = previous.current;
@@ -104,11 +108,21 @@ export function LiveAnnouncer(props: {
     ) {
       return;
     }
+    holdsCountdown.current = false;
     setMessage(status);
   }, [attemptKey, status]);
   React.useEffect(() => {
-    if (seconds === undefined || countdownText === undefined) return;
-    if (countdownAnnouncementDue(seconds)) setMessage(countdownText);
+    if (seconds === undefined || countdownText === undefined) {
+      if (holdsCountdown.current) {
+        holdsCountdown.current = false;
+        setMessage("");
+      }
+      return;
+    }
+    if (countdownAnnouncementDue(seconds)) {
+      holdsCountdown.current = true;
+      setMessage(countdownText);
+    }
   }, [seconds, countdownText]);
   return React.createElement(
     "span",
@@ -118,7 +132,9 @@ export function LiveAnnouncer(props: {
       "aria-live": "polite",
       "aria-atomic": "true",
     },
-    message,
+    // A countdown that left the screen is not read in the render that removed
+    // it either: the effect above empties the region one render later.
+    holdsCountdown.current && (seconds === undefined || countdownText === undefined) ? "" : message,
   );
 }
 

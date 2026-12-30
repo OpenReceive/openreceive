@@ -32,6 +32,7 @@ final class OpenReceiveController extends StorefrontController
         private readonly Settlement $settlement,
         private readonly Endpoint $endpoint,
         private readonly GenericPageLoaderInterface $pageLoader,
+        private readonly Runtime $runtime,
     ) {
     }
 
@@ -39,7 +40,8 @@ final class OpenReceiveController extends StorefrontController
      * The order's pay page, opened with the order's deep-link code: the
      * customer lands here from checkout, and comes back from the order's
      * page in their account. It shows the checkout while the order waits,
-     * and the payment once it settled.
+     * and the payment once it settled; and, whatever became of the order,
+     * the refund screen of an earlier swap that may still owe one.
      */
     #[Route(
         path: '/openreceive/pay/{code}',
@@ -54,16 +56,8 @@ final class OpenReceiveController extends StorefrontController
         if ($order === null) {
             throw new NotFoundHttpException('No order waits for a Bitcoin Lightning payment at this address.');
         }
-        // A customer who comes back after paying sees it, even when the
-        // payment reaches the order's transaction only now.
-        if (!Orders::paid($order) && $this->orders->settledHash($order['id']) !== null) {
-            $this->settlement->completeIfSettled($order['id']);
-            $order = $this->orders->find($order['id']) ?? $order;
-        }
-        $status = Orders::paid($order) ? 'paid' : (Orders::mintable($order) ? 'payable' : 'closed');
-        if ($status === 'payable') {
-            Grants::grant($request, $order['id']);
-        }
+        $view = $this->payView($order, $request);
+        $order = $view['order'];
         $storefront = (string) $request->attributes->get('sw-storefront-url', '');
         $return = ReturnUrl::accept($request->query->get('return'), $storefront, time());
         $response = $this->renderStorefront('@OpenReceivePayment/storefront/page/openreceive/pay.html.twig', [
@@ -71,7 +65,9 @@ final class OpenReceiveController extends StorefrontController
             'openreceive' => [
                 'reference' => $order['id'],
                 'number' => $order['number'],
-                'status' => $status,
+                'status' => $view['status'],
+                'resume' => $view['resume'],
+                'refunds' => $view['refunds'],
                 'prefix' => rtrim((string) parse_url($storefront, PHP_URL_PATH), '/') . Runtime::ENGINE_PREFIX,
                 'continueUrl' => $return ?? $this->generateUrl('frontend.account.order.single.page', ['deepLinkCode' => $order['deep_link_code']]),
                 'assetDir' => self::ASSET_DIR,
@@ -83,6 +79,34 @@ final class OpenReceiveController extends StorefrontController
         $response->headers->set('Referrer-Policy', 'no-referrer');
 
         return $response;
+    }
+
+    /**
+     * What the pay page shows for an order its deep-link code opened, and
+     * the session's grant where the page talks to the checkout's routes: for
+     * an order that can still be paid, and for any other only when one of its
+     * earlier swaps may still owe the customer a refund (a paid order, a
+     * cancelled one, a failed transaction).
+     *
+     * @param array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string, other_total: string}} $order
+     *
+     * @return array{order: array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string, other_total: string}}, status: 'paid'|'payable'|'closed', resume: array{payment_hash: string, rail: 'swap'|'lightning'}|null, refunds: list<string>}
+     */
+    public function payView(array $order, Request $request): array
+    {
+        // A customer who comes back after paying sees it, even when the
+        // payment reaches the order's transaction only now.
+        if (!Orders::paid($order) && $this->orders->settledHash($order['id']) !== null) {
+            $this->settlement->completeIfSettled($order['id']);
+            $order = $this->orders->find($order['id']) ?? $order;
+        }
+        $status = Orders::paid($order) ? 'paid' : (Orders::mintable($order) ? 'payable' : 'closed');
+        $attempts = $this->runtime->returnAttempts($order['id'], $status === 'payable');
+        if ($status === 'payable' || $attempts['refunds'] !== []) {
+            Grants::grant($request, $order['id']);
+        }
+
+        return ['order' => $order, 'status' => $status, 'resume' => $attempts['resume'], 'refunds' => $attempts['refunds']];
     }
 
     /**

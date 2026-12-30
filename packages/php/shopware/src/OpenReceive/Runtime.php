@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use OpenReceive\Nwc\Errors;
 use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
+use OpenReceive\Server\ReturnAttempts;
 use OpenReceive\Server\Service;
 use OpenReceive\Shopware\Storage\DbalConnection;
 use OpenReceive\Storage\PaymentsSchema;
@@ -184,6 +185,27 @@ final class Runtime implements ResetInterface
         }
 
         return $repository;
+    }
+
+    /**
+     * What the pay page brings back of an order's earlier attempts: the one
+     * the checkout of an order that can still be paid resumes, and the swaps
+     * that may still owe the customer a refund, newest first, without the
+     * resumed one. Nothing when the attempts cannot be read: the checkout
+     * shows that error itself.
+     *
+     * @return array{resume: array{payment_hash: string, rail: 'swap'|'lightning'}|null, refunds: list<string>}
+     */
+    public function returnAttempts(string $orderId, bool $payable): array
+    {
+        try {
+            $repository = $this->repository();
+            $resume = $payable ? ReturnAttempts::resumableAttempt($repository, $orderId) : null;
+
+            return ['resume' => $resume, 'refunds' => ReturnAttempts::refundableSwapAttempts($repository, $orderId, $resume['payment_hash'] ?? null)];
+        } catch (\Throwable) {
+            return ['resume' => null, 'refunds' => []];
+        }
     }
 
     public function engine(): Engine

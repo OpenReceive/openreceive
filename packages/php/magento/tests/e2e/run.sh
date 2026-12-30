@@ -31,6 +31,9 @@
 # test wallet settles the swap's invoice, and the order must be invoiced and in
 # Processing. A second order's swap is reported underpaid by the test
 # provider and refunded to a Solana address; that order stays Pending Payment.
+# A third order is canceled while its swap waits; the test provider then
+# reports a late deposit, and a new browser must find the swap's refund screen
+# on the canceled order's pay page and be refunded there.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -271,6 +274,22 @@ if [ "$swap" = 1 ]; then
   [ "$(sql "SELECT CONCAT(status, IF(swap_data IS NULL, ' lightning', ' swap')) FROM openreceive_payments WHERE payment_hash = '$(printf '%s' "$answer" | json paymentHash)'")" = "pending swap" ] \
     || fail "the refunded swap's payment row is not pending"
   echo "order $refunded: refund pending at the provider, still pending_payment"
+
+  step "A swap whose deposit arrives after the order was canceled is refunded from the pay page (Chromium)"
+  late_order="$(place_order)"
+  late_url="$(pay_url "$late_order")"
+  answer="$(swap_browser leave "$late_url")" || { echo "$answer"; fail "the swap the customer leaves"; }
+  left_swap="$(printf '%s' "$answer" | json swap)"
+  late_hash="$(printf '%s' "$answer" | json paymentHash)"
+  magento_orders -e MODE=cancel -e ORDER="$late_order"
+  [ "$(sql "SELECT state FROM sales_order WHERE entity_id = $late_order")" = canceled ] || fail "the order was not canceled"
+  answer="$(SWAP="$left_swap" swap_browser late-refund "$late_url")" || { echo "$answer"; fail "the late swap refund"; }
+  echo "$answer"
+  [ "$(printf '%s' "$answer" | json refund.state)" = refund_pending ] || fail "the late refund is not pending"
+  [ "$(sql "SELECT state FROM sales_order WHERE entity_id = $late_order")" = canceled ] || fail "the canceled order moved"
+  [ "$(sql "SELECT CONCAT(status, IF(swap_data IS NULL, ' lightning', ' swap')) FROM openreceive_payments WHERE payment_hash = '$late_hash'")" = "pending swap" ] \
+    || fail "the refunded swap's payment row is not pending"
+  echo "order $late_order: canceled, its swap's refund pending at the provider"
 fi
 
 echo

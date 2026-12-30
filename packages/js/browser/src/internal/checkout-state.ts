@@ -272,6 +272,11 @@ export function shouldCheckoutShowWaiting(
  * the moment the clock does instead of waiting for the next poll to disagree —
  * which is why a caller must render the model's `phase` and never the
  * snapshot's.
+ *
+ * `failed` stays `failed`: the wallet reported the invoice failed while its
+ * clock was still running. It is over for the payer exactly as an expired one
+ * is (not waiting, no countdown, a fresh invoice is the way on), so a UI gives
+ * both phases the same screen.
  */
 export function createCheckoutStatusModel(
   source?: CheckoutState | CheckoutStatusModelInput,
@@ -285,23 +290,25 @@ export function createCheckoutStatusModel(
       ? "expired"
       : phase;
   const statusText = getPaymentStatusText(displayPhase);
+  // Over without a payment: nothing is being waited for and no clock matters.
+  const endedUnpaid = displayPhase === "expired" || displayPhase === "failed";
 
   return {
     phase: displayPhase,
-    waiting:
-      displayPhase === "expired"
+    waiting: endedUnpaid
+      ? false
+      : source === undefined
         ? false
-        : source === undefined
-          ? false
-          : isCheckoutState
-            ? shouldCheckoutShowWaiting(source, options)
-            : (source.waiting ?? false),
+        : isCheckoutState
+          ? shouldCheckoutShowWaiting(source, options)
+          : (source.waiting ?? false),
     title: statusText.title,
     detail: statusText.detail,
     countdownPrefix: checkoutLabels.countdownPrefix,
     // No countdown once settled — the invoice's remaining lifetime is meaningless
-    // to a payer whose payment already landed.
-    ...(expiresInSeconds === undefined || displayPhase === "expired" || displayPhase === "settled"
+    // to a payer whose payment already landed — nor for an invoice the wallet
+    // reported failed, whose clock no longer leads anywhere.
+    ...(expiresInSeconds === undefined || endedUnpaid || displayPhase === "settled"
       ? {}
       : {
           expires_in_seconds: expiresInSeconds,

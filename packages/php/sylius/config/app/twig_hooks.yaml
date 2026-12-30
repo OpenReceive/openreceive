@@ -6,6 +6,12 @@ sylius_twig_hooks:
                 template: '@OpenReceiveSyliusPlugin/shop/order/thank_you/openreceive.html.twig'
                 priority: 150
 
+        # The refund screens of an order's earlier swaps on its own page (the token link), once it can no longer be paid here.
+        'sylius_shop.order.show.content':
+            openreceive_refunds:
+                template: '@OpenReceiveSyliusPlugin/shop/order/show/openreceive.html.twig'
+                priority: 50
+
         'sylius_admin.payment_method.create.content.form.sections.gateway_configuration.openreceive': &gateway_configuration
             openreceive:
                 template: '@OpenReceiveSyliusPlugin/admin/payment_method/gateway_configuration.html.twig'

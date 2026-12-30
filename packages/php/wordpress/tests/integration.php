@@ -265,4 +265,119 @@ $wallet->settleInvoice($swapAttempt['checkout']['payment_hash']);
 $scan();
 $check(wc_get_order($swapped->get_id())->is_paid(), 'an order paid through a swap is completed');
 $check(is_wp_error($gateway->process_refund($order->get_id())), 'merchant refunds are manual');
-echo "WordPress integration: {$checks} checks passed.\n";
+
+// A payer comes back for a swap's refund screen. Every element with the
+// refund-only attribute stands for one earlier swap of the order: it asks the
+// swap provider and shows nothing unless that swap has a refund to give.
+$swapFor = static function (string $reference, string $asset) use ($host, $repo): string {
+    $attempt = Plugin::engine()->service()->createSwap(['reference' => $reference, 'amount' => $host->amountFor($reference), 'pay_in_asset' => $asset]);
+    $repo->commitAttempt($reference, $attempt['checkout']['payment_hash'], $attempt['checkout'], $attempt['swap_data']);
+    return $attempt['checkout']['payment_hash'];
+};
+$refundScreen = static fn (string $html, string $hash): bool => preg_match('/<openreceive-checkout refund-only [^>]*resume-payment-hash="' . $hash . '"/', $html) === 1;
+$refundScreens = static fn (string $html): int => (int) preg_match_all('/<openreceive-checkout refund-only /', $html);
+$files = static fn (string $html): bool => str_contains($html, 'assets/openreceive-checkout.js');
+// The shop's own pages, as a browser gets them from the web server: WooCommerce
+// itself decides what this visitor is shown, and the cookie is the one the page
+// sets. None of these pages may need the wallet, whose lock this process holds.
+$visit = static function (string $url, array $cookies = []): array {
+    $response = wp_remote_get($url, ['timeout' => 30, 'redirection' => 0, 'cookies' => $cookies]);
+    if (is_wp_error($response)) { throw new RuntimeException('page request failed: ' . $response->get_error_message()); }
+    $set = [];
+    foreach (wp_remote_retrieve_cookies($response) as $cookie) { $set[$cookie->name] = (string) $cookie->value; }
+    return ['status' => wp_remote_retrieve_response_code($response), 'html' => (string) wp_remote_retrieve_body($response), 'cookies' => $set];
+};
+$signedIn = static fn (int $user): array => [LOGGED_IN_COOKIE => wp_generate_auth_cookie($user, time() + HOUR_IN_SECONDS, 'logged_in')];
+$wrongKey = static fn (string $url): string => add_query_arg('key', 'wc_order_notthekey', $url);
+
+// An order that can still be paid, with two swaps: its pay page resumes the
+// newest and keeps the refund screen of the other above the checkout.
+$open = $makeOrder();
+$openRef = (string) $open->get_id();
+$openSwaps = [$swapFor($openRef, 'USDT_TRON'), $swapFor($openRef, 'SOL_SOL')];
+$newest = $repo->listForReference($openRef)[0]->paymentHash;
+$earlier = array_values(array_diff($openSwaps, [$newest]))[0];
+ob_start(); $gateway->receipt_page($open->get_id()); $openMarkup = ob_get_clean();
+$check(str_contains($openMarkup, 'resumable="true"') && str_contains($openMarkup, 'resume-payment-hash="' . $newest . '" resume-payment-rail="swap"'), 'the pay page still resumes the newest attempt');
+$check($refundScreen($openMarkup, $earlier) && $refundScreens($openMarkup) === 1, 'the pay page keeps the earlier swap\'s refund screen, and only that one: ' . $openMarkup);
+$check(strpos($openMarkup, 'refund-only') < strpos($openMarkup, 'resumable="true"'), 'the refund screen is above the checkout');
+$check(!str_contains(explode('</openreceive-checkout>', $openMarkup)[0], 'data-thank-you') && !str_contains(explode('</openreceive-checkout>', $openMarkup)[0], 'resumable'), 'a refund screen is no checkout: it resumes nothing and leaves the page alone');
+$openPage = $visit($open->get_checkout_payment_url(true));
+$check($openPage['status'] === 200 && isset($openPage['cookies']['openreceive_pay_' . $openRef]) && $files($openPage['html']), 'the pay page of an open order sets the cookie and loads the checkout');
+$check($refundScreen($openPage['html'], $earlier) && str_contains($openPage['html'], 'resume-payment-hash="' . $newest . '"'), 'WooCommerce\'s pay page carries both elements');
+$check($refundScreens($visit($wrongKey($open->get_checkout_payment_url(true)))['html']) === 0, 'the pay page without the order key shows nothing');
+
+// A guest's order that was cancelled while its swap was still open. The pay
+// page is the link the payer has; WooCommerce prints only a notice there.
+$closed = $makeOrder();
+$closedRef = (string) $closed->get_id();
+$closedSwap = $swapFor($closedRef, 'USDT_TRON');
+$closed->update_status('cancelled');
+$check(!wc_get_order($closed->get_id())->needs_payment(), 'a cancelled order cannot be paid');
+foreach (['order-received page' => $closed->get_checkout_order_received_url(), 'pay page' => $closed->get_checkout_payment_url(true)] as $name => $url) {
+    $page = $visit($url);
+    $check($page['status'] === 200 && $refundScreen($page['html'], $closedSwap) && $refundScreens($page['html']) === 1, "the {$name} of a closed order shows its swap's refund screen");
+    $check(!str_contains($page['html'], 'resumable="true"'), "the {$name} of a closed order shows no checkout");
+    $check(str_contains($page['html'], '<meta name="csrf-token"') && $files($page['html']), "the {$name} carries the nonce and the checkout's files");
+    $grant = $page['cookies']['openreceive_pay_' . $closedRef] ?? '';
+    $_COOKIE['openreceive_pay_' . $closedRef] = $grant;
+    $check($grant !== '' && $host->authorize(new AuthorizeContext('swap.read', null, ['reference' => $closedRef])), "the {$name} sets the cookie the routes authorize");
+    $check($dispatch('/swaps/status', ['reference' => $closedRef, 'payment_hash' => $closedSwap])->get_status() === 200, "the swap of a closed order is read with the {$name}'s cookie");
+    unset($_COOKIE['openreceive_pay_' . $closedRef]);
+    $check($dispatch('/swaps/status', ['reference' => $closedRef, 'payment_hash' => $closedSwap])->get_status() === 403, 'and refused without it');
+    $stranger = $visit($wrongKey($url));
+    $check($refundScreens($stranger['html']) === 0 && !isset($stranger['cookies']['openreceive_pay_' . $closedRef]) && !$files($stranger['html']), "the {$name} without the order key gets no refund screen, no cookie and no files");
+}
+// The refund itself goes through that cookie too: the order is closed, its swap is not.
+$_COOKIE['openreceive_pay_' . $closedRef] = $grant;
+$provider->forceRefundRequired(['provider_order_id' => $repo->listForReference($closedRef)[0]->swapData['provider_order']['provider_order_id']]);
+$owed = $dispatch('/swaps/status', ['reference' => $closedRef, 'payment_hash' => $closedSwap]);
+$check($owed->get_status() === 200 && str_contains(wp_json_encode($owed->get_data()), '"provider_state":"refund_required"'), 'the swap of a closed order reports the refund it owes: ' . wp_json_encode($owed->get_data()));
+$refunded = $dispatch('/swaps/refunds', ['reference' => $closedRef, 'payment_hash' => $closedSwap, 'refund_address' => $provider::NETWORK_DEPOSIT_ADDRESS['TRX']]);
+$check($refunded->get_status() === 200, 'the refund of a closed order\'s swap is accepted: ' . wp_json_encode($refunded->get_data()));
+unset($_COOKIE['openreceive_pay_' . $closedRef]);
+$check($dispatch('/swaps/refunds', ['reference' => $closedRef, 'payment_hash' => $closedSwap, 'refund_address' => $provider::NETWORK_DEPOSIT_ADDRESS['TRX']])->get_status() === 403, 'and refused without the cookie');
+$check(!wc_get_order($closed->get_id())->needs_payment() && wc_get_order($closed->get_id())->get_status() === 'cancelled', 'the order stays cancelled');
+// After its first minutes WooCommerce shows a guest's order only once the
+// visitor has confirmed the order's email: until then, no refund screen.
+$closed->set_date_created(time() - HOUR_IN_SECONDS);
+$closed->save();
+$asked = $visit($closed->get_checkout_order_received_url());
+$check($refundScreens($asked['html']) === 0 && !str_contains($asked['html'], 'payer@example.test'), 'no refund screen while WooCommerce withholds the order from an unconfirmed guest');
+
+// Closed orders with no swap that could owe a refund: nothing is added to their pages.
+$plain = $makeOrder();
+$plainRef = (string) $plain->get_id();
+$_COOKIE['openreceive_pay_' . $plainRef] = OrderHost::cookie($plain, time() + 3600);
+$check($dispatch('/checkouts', ['reference' => $plainRef])->get_status() === 201, 'a Lightning invoice for the order');
+unset($_COOKIE['openreceive_pay_' . $plainRef]);
+$plain->update_status('cancelled');
+foreach (['cancelled with a Lightning invoice only' => $plain, 'paid through its swap' => wc_get_order($swapped->get_id())] as $name => $quiet) {
+    foreach ([$quiet->get_checkout_order_received_url(), $quiet->get_checkout_payment_url(true)] as $url) {
+        $page = $visit($url);
+        $check($page['status'] === 200 && $refundScreens($page['html']) === 0 && !isset($page['cookies']['openreceive_pay_' . $quiet->get_id()]) && !$files($page['html']), "an order {$name} gets no refund screen, no cookie and no files: {$url}");
+    }
+}
+
+// An order that belongs to an account: its pages are for that customer, signed
+// in, whom the routes authorize without a cookie.
+$owned = $makeOrder();
+$owned->set_customer_id($customer);
+$owned->save();
+$ownedRef = (string) $owned->get_id();
+$ownedSwap = $swapFor($ownedRef, 'USDT_TRON');
+$owned->update_status('cancelled');
+$otherCustomer = wp_create_user('or-test-' . wp_generate_uuid4(), wp_generate_password(), 'or-' . wp_generate_uuid4() . '@example.test');
+foreach (['My Account order page' => $owned->get_view_order_url(), 'order-received page' => $owned->get_checkout_order_received_url(), 'pay page' => $owned->get_checkout_payment_url(true)] as $name => $url) {
+    $page = $visit($url, $signedIn($customer));
+    $check($page['status'] === 200 && $refundScreen($page['html'], $ownedSwap) && $refundScreens($page['html']) === 1 && $files($page['html']) && str_contains($page['html'], '<meta name="csrf-token"'), "the {$name} shows the signed-in owner the refund screen");
+    $check(!isset($page['cookies']['openreceive_pay_' . $ownedRef]), "the {$name} sets no cookie for a signed-in owner");
+    foreach (['another customer' => $signedIn($otherCustomer), 'a visitor who is not signed in' => []] as $who => $cookies) {
+        $page = $visit($url, $cookies);
+        $check($refundScreens($page['html']) === 0 && !isset($page['cookies']['openreceive_pay_' . $ownedRef]) && !$files($page['html']), "the {$name} gives {$who} no refund screen, no cookie and no files");
+    }
+}
+wp_set_current_user($customer);
+$check($dispatch('/swaps/status', ['reference' => $ownedRef, 'payment_hash' => $ownedSwap])->get_status() === 200, 'the signed-in owner reads the swap of their closed order');
+wp_set_current_user(0);
+echo"WordPress integration: {$checks} checks passed.\n";

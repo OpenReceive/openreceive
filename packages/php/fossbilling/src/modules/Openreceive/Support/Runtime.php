@@ -7,6 +7,7 @@ namespace Box\Mod\Openreceive\Support;
 use OpenReceive\Nwc\Errors;
 use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
+use OpenReceive\Server\ReturnAttempts;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\SqlPaymentRepository;
@@ -357,7 +358,10 @@ final class Runtime
      * the shop allows paying from the link. That permission is remembered in
      * the session for the checkout's own requests. Its URLs are paths on the
      * page's own origin, and the page's CSRF token rides in a meta tag that
-     * the checkout sends back as a header.
+     * the checkout sends back as a header. The checkout takes up the attempt
+     * the payer left, and above it one refund screen stands for each earlier
+     * swap of the invoice: it asks the swap provider, and stays off the page
+     * unless its swap has a refund to give.
      */
     public static function checkoutHtml(\Model_Invoice $invoice): string
     {
@@ -375,6 +379,14 @@ final class Runtime
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $asset = static fn (string $file): string => $e(self::ASSET_PREFIX . '/' . $file . '?v=' . self::VERSION);
         $returnUrl = '/invoice/' . rawurlencode((string) $invoice->hash);
+        $reference = $e((string) $invoice->id);
+        $prefix = $e(self::PREFIX);
+        ['resume' => $resume, 'refunds' => $refunds] = self::returnAttempts($invoice);
+        $refundScreens = '';
+        foreach ($refunds as $hash) {
+            $refundScreens .= '<openreceive-checkout refund-only reference="' . $reference . '" prefix="' . $prefix . '" resume-payment-hash="' . $e($hash) . '"></openreceive-checkout>' . "\n";
+        }
+        $resumed = $resume === null ? '' : ' resume-payment-hash="' . $e($resume['payment_hash']) . '" resume-payment-rail="' . $e($resume['rail']) . '"';
 
         return <<<HTML
             <meta name="csrf-token" content="{$e($token)}">
@@ -384,7 +396,9 @@ final class Runtime
                 // The payment is already on the invoice when the checkout reports it
                 // settled. "Payment received" stays for two seconds before the invoice's
                 // page takes over. The event does not bubble; a capturing listener still sees it.
+                // A refund screen of an earlier swap is not the invoice's payment.
                 document.addEventListener('openreceive-settled', (event) => {
+                    if (event.target?.hasAttribute?.('refund-only')) return;
                     const url = event.target?.dataset?.returnUrl;
                     if (url) window.setTimeout(() => window.location.assign(url), 2000);
                 }, true);
@@ -402,8 +416,38 @@ final class Runtime
                     }
                 })();
             </script>
-            <openreceive-checkout reference="{$e((string) $invoice->id)}" prefix="{$e(self::PREFIX)}" resumable="true" data-return-url="{$e($returnUrl)}"></openreceive-checkout>
+            {$refundScreens}<openreceive-checkout reference="{$reference}" prefix="{$prefix}" resumable="true"{$resumed} data-return-url="{$e($returnUrl)}"></openreceive-checkout>
             HTML;
+    }
+
+    /**
+     * Which of the invoice's attempts its payment page brings back
+     * (ReturnAttempts): the one the checkout resumes, and the earlier swaps
+     * that keep a refund screen. For the client the invoice belongs to and
+     * for a visitor FOSSBilling let pay from the invoice's link. Not for an
+     * admin who opens a client's invoice: FOSSBilling lets every admin onto
+     * that page, and where a client's swap is refunded to is the client's to
+     * say. None when the attempts cannot be read; the checkout then says what
+     * is wrong.
+     *
+     * @return array{resume: array{payment_hash: string, rail: 'swap'|'lightning'}|null, refunds: list<string>}
+     */
+    public static function returnAttempts(\Model_Invoice $invoice): array
+    {
+        $none = ['resume' => null, 'refunds' => []];
+        $di = self::di();
+        $owner = $di['auth']->isClientLoggedIn() && (int) $di['session']->get('client_id') === (int) $invoice->client_id;
+        if (!$owner && $di['auth']->isAdminLoggedIn()) {
+            return $none;
+        }
+        try {
+            $repository = self::repository();
+            $reference = (string) $invoice->id;
+            $resume = ReturnAttempts::resumableAttempt($repository, $reference);
+            return ['resume' => $resume, 'refunds' => ReturnAttempts::refundableSwapAttempts($repository, $reference, $resume['payment_hash'] ?? null)];
+        } catch (\Throwable) {
+            return $none;
+        }
     }
 
     /** An error's message with every saved code removed, safe for a log line or a terminal. */

@@ -548,3 +548,70 @@ test("element-create: the attention state reaches the UI", async () => {
     await stack.close();
   }
 });
+
+// A wallet may report an invoice as failed while its clock still runs. That
+// invoice can never be paid: the screen must stop offering it and lead the
+// payer to a fresh one.
+for (const surface of [elementSurface("create"), reactSurface("create")]) {
+  test(`${surface.name}: an invoice the wallet reports failed ends in Start over and a fresh invoice`, async () => {
+    const stack = await createLifecycleStack({ noSwapProvider: true });
+    globalThis.fetch = stack.fetchStub;
+    stack.addOrder("order-failed", 2100);
+    const handle = await surface.mount(stack, "order-failed");
+    const qr = () => handle.root().querySelector("[data-openreceive-qr]");
+    const startOver = () =>
+      [...handle.root().querySelectorAll("button")].find(
+        (button) => button.textContent.trim() === "Start over",
+      );
+    // What is on the screen: the screen-reader announcer keeps its last words.
+    const shown = () => {
+      const copy = handle.root().cloneNode(true);
+      for (const announcer of copy.querySelectorAll('[aria-atomic="true"]')) announcer.remove();
+      return copy.textContent ?? "";
+    };
+    const lastCheckedHash = () => stack.checkCalls().at(-1)?.body?.payment_hash;
+    try {
+      (await until(() => handle.bitcoinTile(), { label: "Bitcoin tile" })).click();
+      await until(qr, { label: "QR code" });
+      const failed = stack.wallet.listInvoices().at(-1);
+      assert.ok(
+        failed.expires_at > Math.floor(Date.now() / 1000) + 60,
+        "the invoice's own clock is still running",
+      );
+      stack.wallet.failInvoice({ payment_hash: failed.payment_hash });
+
+      const button = await until(startOver, { label: "Start over on the failed invoice" });
+      assert.match(shown(), /Invoice no longer valid/);
+      assert.match(shown(), /Create a fresh invoice to keep going\./);
+      assert.doesNotMatch(shown(), /Waiting for payment|Copy invoice|Invoice expires in/);
+      assert.ok(qr() === null, "no QR code for an invoice that cannot be paid");
+      assert.equal(stack.wallet.listInvoices().length, 1);
+      // The wallet has spoken: the dead invoice is not asked about again.
+      const checks = stack.checkCalls().length;
+      await settle(8);
+      assert.equal(stack.checkCalls().length, checks);
+
+      button.click();
+      (await until(() => handle.bitcoinTile(), { label: "method grid after Start over" })).click();
+      await until(qr, { label: "QR code of the fresh invoice" });
+      const invoices = stack.wallet.listInvoices();
+      assert.equal(invoices.length, 2, "Start over minted a new invoice");
+      const fresh = invoices.at(-1);
+      assert.notEqual(fresh.payment_hash, failed.payment_hash);
+      assert.match(shown(), /Waiting for payment/);
+      await until(() => lastCheckedHash() === fresh.payment_hash, {
+        label: "the fresh invoice is the one being watched",
+      });
+
+      stack.wallet.settleInvoice({ payment_hash: fresh.payment_hash });
+      await until(() => PAID_PANEL_PATTERN.test(handle.text()), { label: "paid panel" });
+      assert.deepEqual(
+        stack.settlements.map((settlement) => settlement.reference),
+        ["order-failed"],
+      );
+    } finally {
+      handle.unmount();
+      await stack.close();
+    }
+  });
+}

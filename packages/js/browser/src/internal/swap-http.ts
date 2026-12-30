@@ -1,6 +1,8 @@
 import { nonEmptyString, recordOrEmpty } from "@openreceive/core";
 import { mergeAttemptIntoSnapshot } from "./checkout-merge.ts";
 import { optionalSafeInteger } from "./checkout-read.ts";
+import { createCheckoutSnapshotFromInvoice } from "./checkout-state.ts";
+import { isSwapRefundState } from "./checkout-swap-view.ts";
 import {
   fetchJsonWithin,
   OPENRECEIVE_REQUEST_TIMEOUT_MS,
@@ -214,6 +216,43 @@ export async function resumeSwapAttempt(
   } catch {
     return options.snapshot;
   }
+}
+
+/**
+ * Open a refund-only checkout: ONE `swaps/status` request for the attempt,
+ * answered with a snapshot to render and poll, or `null` when there is
+ * nothing to show.
+ *
+ * `null` covers every case but a refund: a swap nobody deposited to, one that
+ * completed, an attempt the server will not serve, an outage. None of them is
+ * an error on a page whose order is closed, so the caller renders nothing.
+ *
+ * THE SNAPSHOT'S INVOICE SIDE IS CLOSED ON PURPOSE (`transaction_state:
+ * "expired"`). A swap whose provider is refunding will not pay its Lightning
+ * invoice, and the order around it may be paid through another attempt:
+ * `payments/check` would answer `paid` and the stock status fetcher would put
+ * that order's receipt over the refund screen. With the invoice side closed
+ * the fetcher skips `payments/check` and asks `swaps/status` alone, and the
+ * watcher stops at `refunded`. tests/browser-status.test.mjs pins both.
+ */
+export async function openRefundOnlyCheckout(
+  options: SwapRequestOptions & {
+    readonly reference: string;
+    readonly paymentHash: string;
+  },
+): Promise<CheckoutSnapshot | null> {
+  if (options.reference.length === 0 || options.paymentHash.length === 0) return null;
+  let invoice: CheckoutInvoiceSnapshot;
+  try {
+    invoice = await requestSwapStatus(options);
+  } catch {
+    return null;
+  }
+  if (!isSwapRefundState(invoice.swap?.provider_state)) return null;
+  return createCheckoutSnapshotFromInvoice(
+    { ...invoice, transaction_state: "expired" },
+    { reference: options.reference },
+  );
 }
 
 /**

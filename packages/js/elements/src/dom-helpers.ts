@@ -15,6 +15,23 @@ export const COPIED_ICON = `<svg class="${orClasses.copyIcon}" width="16" height
 
 export const COPY_INVOICE_ICON = `<svg class="${orClasses.copyIcon}" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="5" width="8" height="9" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 11V3.5A1.5 1.5 0 0 1 5 2h5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
+/**
+ * Replace everything in a shadow root with `html`.
+ *
+ * Never `root.innerHTML = html`: a browser parses that string as if it stood
+ * where the element stands in the page, and HTML has no form inside a form. On
+ * a page that prints the checkout inside a form of its own (a shop's order
+ * page often is one), the parser drops every `<form>` tag in the string: the
+ * refund form's fields and its button are left with no form, and pressing the
+ * button does nothing. A `<template>` parses with no page around it, so what
+ * goes into the root is what the string says.
+ */
+export function writeShadowHtml(root: ShadowRoot, html: string): void {
+  const template = root.ownerDocument.createElement("template");
+  template.innerHTML = html;
+  root.replaceChildren(template.content);
+}
+
 const elementCopyFeedbackControllers = new WeakMap<
   Element,
   ReturnType<typeof createTransientFeedbackController<string>>

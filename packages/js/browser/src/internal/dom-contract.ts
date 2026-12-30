@@ -16,6 +16,12 @@ export const OPENRECEIVE_QR_ERROR_CORRECTION = "M" as const;
 export const OPENRECEIVE_THEME_STORAGE_KEY = "openreceive.theme" as const;
 export const OPENRECEIVE_DEFAULT_POLL_INTERVAL_MS = 3000 as const;
 /**
+ * Poll cadence of a refund-only checkout. Slower than the default because it
+ * asks `swaps/status` alone, and the server answers that from the swap
+ * provider on every request.
+ */
+export const OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS = 15_000 as const;
+/**
  * Minimum remaining seconds a Lightning invoice must have before it is considered
  * reusable by the browser before asking the mounted create route for a stored
  * or new attempt.
@@ -265,6 +271,14 @@ export const OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES = {
    */
   resumePaymentHash: "resume-payment-hash",
   resumePaymentRail: "resume-payment-rail",
+  /**
+   * Show nothing but the refund screens of the swap attempt named by
+   * `resume-payment-hash`, for an order that is not open for payment any more.
+   * The element asks `swaps/status` and nothing else, and stays empty and
+   * `hidden` unless that attempt has a refund to request, one on its way, or
+   * one that was sent. See `CheckoutComponentProps.refundOnly`.
+   */
+  refundOnly: "refund-only",
   /**
    * Does a payer who closes this tab have a URL that brings them back to this
    * checkout? Only the refund screen's copy depends on it — see

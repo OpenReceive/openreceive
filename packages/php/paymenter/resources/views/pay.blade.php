@@ -8,7 +8,9 @@
     // The payment is already recorded on the invoice when the checkout reports
     // it settled. "Payment received" stays for two seconds before the invoice's
     // page takes over. The event does not bubble; a capturing listener still sees it.
+    // A refund screen of an earlier swap is not the invoice's payment.
     document.addEventListener('openreceive-settled', (event) => {
+        if (event.target?.hasAttribute?.('refund-only')) return;
         const url = event.target?.dataset?.returnUrl;
         if (url) window.setTimeout(() => window.location.assign(url), 2000);
     }, true);
@@ -16,12 +18,8 @@
 <link rel="stylesheet" href="{{ $style }}">
 @endassets
 
-{{-- wire:ignore: the invoice page re-renders while it waits, and must leave the live checkout alone. --}}
+{{-- wire:ignore: the invoice page re-renders while it waits, and must leave the live checkout alone.
+     The elements are made, with every value escaped, by Runtime::checkoutElements. --}}
 <div wire:ignore class="mt-2">
-    <openreceive-checkout
-        reference="{{ $invoice->id }}"
-        prefix="{{ $prefix }}"
-        resumable="true"
-        data-return-url="{{ $returnUrl }}"
-    ></openreceive-checkout>
+    {!! $elements !!}
 </div>

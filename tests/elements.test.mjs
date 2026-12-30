@@ -729,3 +729,34 @@ test("elements definition fails clearly without DOM custom elements", () => {
 // The create-mode "prepare failure must not re-arm a prepare storm" rule is
 // asserted behaviorally in tests/element-lifecycle.test.mjs ("a failed prepare
 // plus a theme flip never re-prepares").
+
+test("a shadow root is never filled with innerHTML", () => {
+  // `root.innerHTML = html` parses the string as if it stood where the element
+  // stands in the page. Inside a page's own form (a shop's order page), the
+  // browser then drops every `<form>` tag in it: the refund form has no form,
+  // and its button does nothing (Chromium, WebKit). `writeShadowHtml` parses
+  // through a `<template>`, which has no page around it. happy-dom keeps the
+  // tag either way, so the unit tests cannot see a new write of this kind;
+  // tests/real-browser-reopen.test.mjs can, for the screens it walks.
+  const directory = path.join(process.cwd(), "packages/js/elements/src");
+  const writes = [];
+  for (const entry of readdirSync(directory).filter((name) => name.endsWith(".ts"))) {
+    const lines = readFileSync(path.join(directory, entry), "utf8").split("\n");
+    lines.forEach((line, index) => {
+      if (/^\s*(\*|\/\/)/.test(line)) return; // a comment may name it
+      const match = /([\w.?]+)\.innerHTML\s*=/.exec(line);
+      if (match !== null) writes.push(`${entry}:${index + 1} ${match[1]}`);
+    });
+  }
+  // What is left writes into a node INSIDE the shadow tree, or into a node
+  // that is in no page: neither has a form of the page above it.
+  assert.deepEqual(
+    writes.map((write) => write.replace(/:\d+/, "")),
+    [
+      "define-elements.ts qrTarget", // an <svg> into the QR slot
+      "define-elements.ts target", // an <svg> into a swap QR slot
+      "dom-helpers.ts template", // writeShadowHtml itself
+      "transaction-details.ts host", // a detached <div>
+    ],
+  );
+});

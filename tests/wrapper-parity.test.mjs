@@ -58,6 +58,7 @@ const SHARED_PROPS = [
   "routeReference",
   "resumePaymentHash",
   "resumePaymentRail",
+  "refundOnly",
   "resumable",
 ];
 
@@ -337,6 +338,91 @@ test("snapshot-mode polling defaults and knobs match the parity table", () => {
     /\bpollIntervalMs\?:/,
     "React must expose pollIntervalMs as a prop",
   );
+});
+
+test("refundOnly is a mode of its own in every wrapper, and rides the shell onto refund-only", () => {
+  const doc = read(PARITY_DOC);
+  assert.match(doc, /\| `refundOnly` \| `false` \| yes \| yes \| \*\*refund only\*\* \|/);
+  assert.equal(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.refundOnly, "refund-only");
+
+  // The boundary check: the mode needs the order and the attempt, and a
+  // snapshot beside it is refused, where a create-only prop is only ignored.
+  const hash = "a".repeat(64);
+  const snapshot = {
+    checkout_id: "or_chk_refund_only",
+    reference: "order-refund-only",
+    status: "open",
+    amount_msats: 1000,
+    invoices: [],
+  };
+  const check = (props) =>
+    validateCheckoutProps({ framework: "@openreceive/test", refundOnly: true, ...props });
+  const refused =
+    /@openreceive\/test Checkout refundOnly requires a reference and a resumePaymentHash/;
+  assert.throws(
+    () => check({}),
+    (error) => error instanceof TypeError && refused.test(error.message),
+  );
+  assert.throws(() => check({ reference: "order-refund-only" }), refused);
+  assert.throws(() => check({ reference: "order-refund-only", resumePaymentHash: "" }), refused);
+  assert.throws(() => check({ reference: "", resumePaymentHash: hash }), refused);
+  assert.throws(() => check({ resumePaymentHash: hash, checkout: snapshot }), refused);
+  assert.doesNotThrow(() => check({ reference: "order-refund-only", resumePaymentHash: hash }));
+  // Off is the same as absent: an ordinary checkout, checked as one.
+  assert.doesNotThrow(() =>
+    validateCheckoutProps({
+      framework: "@openreceive/test",
+      refundOnly: false,
+      reference: "order-refund-only",
+    }),
+  );
+  assert.throws(
+    () => Checkout({ refundOnly: true, reference: "order-refund-only" }),
+    /@openreceive\/react Checkout refundOnly requires a reference and a resumePaymentHash/,
+  );
+
+  // The shell: the attribute beside the order and the attempt, and no theme
+  // toggle, which would be the one thing left on a page that owes no refund.
+  const shell = createWrapperCheckoutShellBinding(null, {
+    reference: "order-refund-only",
+    resumePaymentHash: hash,
+    refundOnly: true,
+  });
+  assert.equal(shell.checkout.attributes["refund-only"], "");
+  assert.equal(shell.checkout.attributes.reference, "order-refund-only");
+  assert.equal(shell.checkout.attributes["resume-payment-hash"], hash);
+  assert.equal(shell.themeToggle, null);
+  // Nothing here hides the element: the element owns `hidden` in this mode.
+  assert.equal(Object.hasOwn(shell.checkout.attributes, "hidden"), false);
+  for (const off of [{}, { refundOnly: false }]) {
+    const ordinary = createWrapperCheckoutShellBinding(null, {
+      reference: "order-refund-only",
+      ...off,
+    });
+    assert.equal(Object.hasOwn(ordinary.checkout.attributes, "refund-only"), false);
+    assert.notEqual(ordinary.themeToggle, null);
+  }
+
+  // Every element wrapper hands the prop to both: the check and the shell.
+  for (const [name, file] of Object.entries({
+    vue: SOURCES.vue,
+    svelte: SOURCES.svelte,
+    angular: SOURCES.angular,
+  })) {
+    const source = read(file);
+    const check = source.slice(source.indexOf("validateCheckoutProps({"));
+    assert.match(
+      check.slice(0, check.indexOf("});")),
+      /\brefundOnly\b/,
+      `${name} does not check refundOnly`,
+    );
+    assert.match(
+      source,
+      /refundOnly === undefined \? \{\} : \{ refundOnly(: (props|this)\.refundOnly)? \}/,
+      `${name} does not forward refundOnly`,
+    );
+  }
+  assert.match(read(REACT_COMPONENT), /refundOnly: props\.refundOnly,/);
 });
 
 test("csrfHeader rides the shared shell binding onto the csrf-header attribute", () => {

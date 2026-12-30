@@ -105,6 +105,8 @@
 
   // LiteCart calls this on its order success page, which says the order is
   // complete: an order still waiting for its payment goes to its payment page.
+  // Any other order gets the refund screen of an earlier swap that may still
+  // owe the customer a refund, when the page was opened with the order's key.
     public function receipt($order) {
 
       if (openreceive_missing()) return;
@@ -116,9 +118,11 @@
         exit;
       }
 
-      if (!$paid) return;
+      $refunds = \OpenReceiveLiteCart\Runtime::orderPageRefundScreens((int)$order->data['id'], (string)$order->data['public_key'], isset($_GET['public_key']) ? $_GET['public_key'] : '');
 
-      return '<section id="box-openreceive-paid" class="card"><div class="card-body"><strong>'
+      if (!$paid) return $refunds !== '' ? $refunds : null;
+
+      return $refunds . '<section id="box-openreceive-paid" class="card"><div class="card-body"><strong>'
            . functions::escape_html(language::translate(__CLASS__.':text_payment_received', 'Payment received'))
            . '</strong></div></section>';
     }

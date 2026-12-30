@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace OpenReceiveGrav;
 
+use OpenReceive\Server\ReturnAttempts;
 use OpenReceive\Storage\DatabaseConnection;
+use OpenReceive\Storage\SqlPaymentRepository;
 
 /**
  * The plugin's orders, beside the engine's tables in the same SQLite file.
@@ -81,6 +83,21 @@ final class Orders
             $this->admit((int) $order['id'], $browser);
             return $order;
         });
+    }
+
+    /**
+     * What an unpaid order's checkout brings back when its visitor takes the
+     * order up again (ReturnAttempts): the attempt the checkout resumes, and
+     * the order's earlier swaps, which keep a refund screen each. The caller
+     * has the order from open(), so it is this visitor's own.
+     *
+     * @return array{resume: array{payment_hash: string, rail: 'swap'|'lightning'}|null, refundable: list<string>}
+     */
+    public function returning(string $reference): array
+    {
+        $attempts = new SqlPaymentRepository($this->db);
+        $resume = ReturnAttempts::resumableAttempt($attempts, $reference);
+        return ['resume' => $resume, 'refundable' => ReturnAttempts::refundableSwapAttempts($attempts, $reference, $resume['payment_hash'] ?? null)];
     }
 
     /** @return Order|null */

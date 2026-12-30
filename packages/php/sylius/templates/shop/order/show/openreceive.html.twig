@@ -1,0 +1,15 @@
+{#
+    The order's own page, which its token link opens, once the order can no longer be paid by this method:
+    the refund screens of its earlier swaps, with the checkout's files only when there is one.
+    While the order can be paid, the pay page shows them above its checkout.
+    This page's address carries the order's token, so it brings the customer back to the refund screen.
+#}
+{% set checkout = openreceive_sylius_checkout(hookable_metadata.context.order) %}
+
+{% if checkout is not null and not checkout.payable and checkout.refunds is not empty %}
+    <link rel="stylesheet" href="{{ checkout.stylesheet }}">
+    <script type="module" src="{{ checkout.script }}"></script>
+    <div class="openreceive-sylius-checkout mx-auto my-4" style="max-width: 32rem;" {{ sylius_test_html_attribute('openreceive-refunds') }}>
+        {% include '@OpenReceiveSyliusPlugin/shop/refunds.html.twig' with { checkout: checkout, resumable: true } only %}
+    </div>
+{% endif %}

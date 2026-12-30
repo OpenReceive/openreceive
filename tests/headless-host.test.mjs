@@ -518,3 +518,59 @@ test("wallet suggestions come off one import, with the count a show-more needs",
   const [everything] = createWizardRouteDisplays(getPaymentWizardRoutes());
   assert.equal(everything.providers.length, everything.providerCount);
 });
+
+// A host's own "new invoice" button calls `ensureLightning()`. The session
+// keeps a bolt11 that still has time on the clock, but not one the wallet has
+// already given up on: handing that back would leave the payer in front of an
+// invoice that can never be paid.
+for (const dead of ["failed", "expired"])
+  test(`ensureLightning asks for a new invoice once the wallet reported the old one ${dead}`, async () => {
+    const lightning = (character, transaction_state) => ({
+      invoice_id: character.repeat(64),
+      payment_hash: character.repeat(64),
+      invoice: `lnbc-${character}`,
+      rail: "lightning",
+      amount_msats: 2_000_000,
+      transaction_state,
+      workflow_state: "invoice_created",
+      // Ten minutes left: the clock alone would hand this invoice back.
+      expires_at: Math.floor(Date.now() / 1000) + 600,
+    });
+    const snapshotOf = (invoice) => ({
+      checkout_id: invoice.invoice_id,
+      reference: REFERENCE,
+      status: "open",
+      amount_msats: invoice.amount_msats,
+      active: invoice,
+      invoices: [invoice],
+    });
+    const store = createHostStore();
+    store.snapshot = snapshotOf(lightning("a", dead));
+    let requests = 0;
+    const session = createCheckoutSession({
+      snapshot: () => store.snapshot,
+      reference: () => REFERENCE,
+      requestCheckout: async () => {
+        requests += 1;
+        return snapshotOf(lightning("b", "pending"));
+      },
+      onSnapshot: (snapshot) => {
+        store.snapshot = snapshot;
+      },
+      onError: (error) => store.errors.push(error),
+      onChange: () => {
+        store.changes += 1;
+      },
+    });
+
+    await session.ensureLightning();
+
+    assert.equal(requests, 1, "the server is asked; the dead invoice is not handed back");
+    assert.equal(store.snapshot.active.invoice, "lnbc-b");
+    assert.deepEqual(store.errors, []);
+
+    // The live one it now holds is kept, as before.
+    await session.ensureLightning();
+    assert.equal(requests, 1);
+    assert.equal(store.snapshot.active.invoice, "lnbc-b");
+  });

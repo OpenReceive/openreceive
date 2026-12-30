@@ -3,6 +3,8 @@ declare(strict_types=1);
 namespace OpenReceive\WP;
 defined('ABSPATH') || exit;
 
+use OpenReceive\Server\ReturnAttempts;
+
 /**
  * The Easy Digital Downloads payment gateway. The buyer picks it at checkout;
  * EDD records a pending order, and its purchase confirmation page shows the
@@ -12,6 +14,15 @@ defined('ABSPATH') || exit;
 final class EddGateway
 {
     public const ID = 'openreceive';
+
+    /**
+     * A receipt of an order that is no longer pending, which this request may
+     * show swap refund screens on: found by prepareReceipt, for a visitor Easy
+     * Digital Downloads lets see that receipt, and printed by receipt().
+     *
+     * @var array{order: int, hashes: list<string>}|null
+     */
+    private static ?array $refundReceipt = null;
 
     public static function register(): void
     {
@@ -148,12 +159,22 @@ final class EddGateway
         return EddOrderHost::order(EddOrderHost::reference((int) $order->id));
     }
 
-    /** Before the page renders: the signed cookie the checkout's routes authorize, and the checkout's files. */
+    /**
+     * Before the page renders: the signed cookie the checkout's routes
+     * authorize, and the checkout's files. For a pending order, always; for any
+     * other, only when one of its swaps may still owe the payer a refund.
+     */
     public static function prepareReceipt(): void
     {
+        self::$refundReceipt = null;
         if (!self::onReceiptPage()) { return; }
         $order = self::receiptOrder();
-        if ($order === null || $order->status !== 'pending') { return; }
+        if ($order === null) { return; }
+        if ($order->status !== 'pending') {
+            $hashes = Plugin::refundableSwaps(EddOrderHost::reference((int) $order->id));
+            if ($hashes === []) { return; }
+            self::$refundReceipt = ['order' => (int) $order->id, 'hashes' => $hashes];
+        }
         $expires = time() + HOUR_IN_SECONDS;
         setcookie('openreceive_pay_edd_' . $order->id, EddOrderHost::cookie($order, $expires), [
             'expires' => $expires, 'path' => '/', 'secure' => is_ssl(), 'httponly' => true, 'samesite' => 'Lax',
@@ -165,34 +186,47 @@ final class EddGateway
         wp_enqueue_script('openreceive-receipt', $url . 'assets/receipt.js', [], OPENRECEIVE_PLUGIN_VERSION, true);
     }
 
-    /** Above the receipt of a pending order: the checkout, which reloads the receipt once the order is paid. */
+    /**
+     * Above the receipt of a pending order: the checkout, which reloads the
+     * receipt once the order is paid. Above any other receipt: the refund
+     * screens prepareReceipt found for it, and nothing else.
+     */
     public static function receipt($order): void
     {
-        if (!$order instanceof \EDD\Orders\Order || $order->gateway !== self::ID || $order->status !== 'pending') { return; }
+        if (!$order instanceof \EDD\Orders\Order || $order->gateway !== self::ID) { return; }
+        $reference = EddOrderHost::reference((int) $order->id);
+        if ($order->status !== 'pending') {
+            $page = self::$refundReceipt;
+            if ($page === null || $page['order'] !== (int) $order->id) { return; }
+            self::$refundReceipt = null;
+            Plugin::refundScreens($reference, $page['hashes'], true);
+            return;
+        }
         if (EddOrderHost::paidAtOtherTotal((int) $order->id)) {
+            Plugin::refundScreens($reference, Plugin::refundableSwaps($reference), true);
             // The payment is recorded and the order is not paid: a checkout here would only show "paid".
             echo '<p class="openreceive-edd-checkout">' . esc_html__('A payment arrived for this order, but for a different total than the order has now. Please contact the shop, which can see the payment.', 'openreceive') . '</p>';
             return;
         }
         if (!Plugin::canPrice((string) $order->currency)) {
+            Plugin::refundScreens($reference, Plugin::refundableSwaps($reference), true);
             Plugin::unpriceable('#' . $order->get_number(), (string) $order->currency, '');
             return;
         }
-        $reference = EddOrderHost::reference((int) $order->id);
-        $hash = '';
-        $rail = 'swap';
+        $resume = null;
+        $earlier = [];
         try {
-            $attempt = Plugin::repository()->listForReference($reference)[0] ?? null;
-            if ($attempt !== null && ($attempt->isSwap() || ($attempt->status === 'pending' && $attempt->expiresAt > time()))) {
-                $hash = $attempt->paymentHash;
-                $rail = $attempt->isSwap() ? 'swap' : 'lightning';
-            }
+            $repository = Plugin::repository();
+            $resume = ReturnAttempts::resumableAttempt($repository, $reference);
+            $earlier = ReturnAttempts::refundableSwapAttempts($repository, $reference, $resume['payment_hash'] ?? null);
         } catch (\Throwable) { /* The checkout displays the service error. */ }
         $receipt = edd_get_receipt_page_uri((int) $order->id);
         echo '<meta name="csrf-token" content="' . esc_attr(wp_create_nonce('wp_rest')) . '">';
+        // Above the checkout: an earlier swap of this order, in case it has a refund to give.
+        Plugin::refundScreens($reference, $earlier);
         echo '<div class="openreceive-edd-checkout" style="margin-bottom:2em">';
         echo '<openreceive-checkout resumable="true" reference="' . esc_attr($reference) . '" prefix="' . esc_url(untrailingslashit(rest_url('openreceive/v1'))) . '" csrf-header="X-WP-Nonce"';
-        if ($hash !== '') { echo ' resume-payment-hash="' . esc_attr($hash) . '" resume-payment-rail="' . esc_attr($rail) . '"'; }
+        if ($resume !== null) { echo ' resume-payment-hash="' . esc_attr($resume['payment_hash']) . '" resume-payment-rail="' . esc_attr($resume['rail']) . '"'; }
         echo ' data-thank-you="' . esc_url($receipt) . '"></openreceive-checkout></div>';
     }
 

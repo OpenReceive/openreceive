@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\View;
 use OpenReceive\Nwc\Errors;
 use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
+use OpenReceive\Server\ReturnAttempts;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\SqlPaymentRepository;
@@ -225,12 +226,61 @@ final class Runtime
     {
         $asset = static fn (string $file): string => route('extensions.gateways.openreceive.asset', ['file' => $file], false) . '?v=' . self::VERSION;
         return view('gateways.openreceive::pay', [
-            'invoice' => $invoice,
-            'prefix' => rtrim((string) parse_url(url(self::PREFIX), PHP_URL_PATH), '/'),
             'script' => $asset('openreceive-checkout.js'),
             'style' => $asset('openreceive-checkout.css'),
-            'returnUrl' => route('invoices.show', $invoice, false) . '?checkPayment=true',
+            'elements' => self::checkoutElements(
+                $invoice,
+                rtrim((string) parse_url(url(self::PREFIX), PHP_URL_PATH), '/'),
+                route('invoices.show', $invoice, false) . '?checkPayment=true',
+            ),
         ]);
+    }
+
+    /**
+     * The dialog's elements: the checkout, which takes up the attempt the
+     * payer left and goes to $returnUrl once the invoice is paid, and above
+     * it one refund screen for each earlier swap of the invoice. A refund
+     * screen asks the swap provider and stays off the page unless its swap
+     * has a refund to give.
+     */
+    public static function checkoutElements(Invoice $invoice, string $prefix, string $returnUrl): string
+    {
+        $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $reference = $e((string) $invoice->id);
+        ['resume' => $resume, 'refunds' => $refunds] = self::returnAttempts($invoice);
+        $elements = [];
+        foreach ($refunds as $hash) {
+            $elements[] = '<openreceive-checkout refund-only reference="' . $reference . '" prefix="' . $e($prefix) . '" resume-payment-hash="' . $e($hash) . '"></openreceive-checkout>';
+        }
+        $elements[] = '<openreceive-checkout reference="' . $reference . '" prefix="' . $e($prefix) . '" resumable="true"'
+            . ($resume === null ? '' : ' resume-payment-hash="' . $e($resume['payment_hash']) . '" resume-payment-rail="' . $e($resume['rail']) . '"')
+            . ' data-return-url="' . $e($returnUrl) . '"></openreceive-checkout>';
+        return implode("\n", $elements);
+    }
+
+    /**
+     * Which of the invoice's attempts its payment dialog brings back
+     * (ReturnAttempts): the one the checkout resumes, and the earlier swaps
+     * that keep a refund screen. Only for the signed-in client the invoice
+     * belongs to, the one visitor the checkout's routes answer; none when the
+     * attempts cannot be read, and the checkout then says what is wrong.
+     *
+     * @return array{resume: array{payment_hash: string, rail: 'swap'|'lightning'}|null, refunds: list<string>}
+     */
+    public static function returnAttempts(Invoice $invoice): array
+    {
+        $none = ['resume' => null, 'refunds' => []];
+        if (!Host::owns($invoice)) {
+            return $none;
+        }
+        try {
+            $repository = self::repository();
+            $reference = (string) $invoice->id;
+            $resume = ReturnAttempts::resumableAttempt($repository, $reference);
+            return ['resume' => $resume, 'refunds' => ReturnAttempts::refundableSwapAttempts($repository, $reference, $resume['payment_hash'] ?? null)];
+        } catch (\Throwable) {
+            return $none;
+        }
     }
 
     /** An error's message with every saved code removed, safe for a log line or a terminal. */

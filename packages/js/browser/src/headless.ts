@@ -91,6 +91,7 @@ export {
   formatUnixTime,
   getExplorerNetwork,
   isReusableLightningInvoice,
+  isSwapRefundState,
   prepareCheckout,
   requestCheckout,
   resolveTransactionDetailRows,
@@ -157,6 +158,7 @@ export {
 export { currentCheckoutUrl, enterCheckoutResumePath } from "./internal/guest-resume.ts";
 export {
   normalizeSwapStartInvoice,
+  openRefundOnlyCheckout,
   postJson,
   requestSwapRefund,
   requestSwapStatus,
@@ -256,6 +258,7 @@ export {
   OPENRECEIVE_PAYMENT_WIZARD_ATTRIBUTES,
   OPENRECEIVE_PAYMENT_WIZARD_SELECTORS,
   OPENRECEIVE_PROVIDER_PREVIEW_LIMIT,
+  OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS,
   OPENRECEIVE_THEME_STORAGE_KEY,
   OPENRECEIVE_THEME_TOGGLE_ELEMENT_ATTRIBUTES,
   OPENRECEIVE_THEME_TOGGLE_ELEMENT_EVENTS,

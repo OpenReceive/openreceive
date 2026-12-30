@@ -10,6 +10,7 @@ use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
 use OpenReceive\Server\Psr15Handler;
 use OpenReceive\Server\RequestHandler;
+use OpenReceive\Server\ReturnAttempts;
 use OpenReceive\Server\Doctor as CoreDoctor;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
@@ -193,6 +194,12 @@ final class Plugin
             }
         });
         add_action('template_redirect', [Gateway::class, 'prepareReceipt']);
+        // A closed order's own pages. WooCommerce fires the first two only once it
+        // has decided to show the order to this visitor; the third is the pay page,
+        // which then says only that the order cannot be paid for.
+        add_action('woocommerce_before_thankyou', [Gateway::class, 'closedOrderPage']);
+        add_action('woocommerce_view_order', [Gateway::class, 'closedOrderPage'], 5);
+        add_action('after_woocommerce_pay', [Gateway::class, 'closedPayPage']);
         add_action('woocommerce_blocks_loaded', static function (): void {
             add_action('woocommerce_blocks_payment_method_type_registration', static function ($registry): void { $registry->register(new BlocksIntegration()); });
         });
@@ -264,6 +271,36 @@ final class Plugin
         echo '<p>' . esc_html__('This payment method is not available for this order.', 'openreceive');
         if ($payUrl !== '') { echo ' <a href="' . esc_url($payUrl) . '">' . esc_html__('Choose another payment method', 'openreceive') . '</a>'; }
         echo '</p>';
+    }
+
+    /**
+     * The order's swaps that may still owe the payer a refund, newest first,
+     * without the attempt the checkout on the same page resumes. None when the
+     * attempts cannot be read.
+     *
+     * @return list<string> payment hashes
+     */
+    public static function refundableSwaps(string $reference, ?string $except = null): array
+    {
+        try { return ReturnAttempts::refundableSwapAttempts(self::repository(), $reference, $except); }
+        catch (\Throwable) { return []; }
+    }
+
+    /**
+     * One refund screen per swap and nothing around it: each element asks the
+     * swap provider, and stays off the page unless that swap has a refund to
+     * give. $token prints the nonce the element sends, on a page that has no
+     * checkout to print it.
+     *
+     * @param list<string> $hashes
+     */
+    public static function refundScreens(string $reference, array $hashes, bool $token = false): void
+    {
+        if ($hashes === []) { return; }
+        if ($token) { echo '<meta name="csrf-token" content="' . esc_attr(wp_create_nonce('wp_rest')) . '">'; }
+        foreach ($hashes as $hash) {
+            echo '<openreceive-checkout refund-only reference="' . esc_attr($reference) . '" prefix="' . esc_url(untrailingslashit(rest_url('openreceive/v1'))) . '" csrf-header="X-WP-Nonce" resume-payment-hash="' . esc_attr($hash) . '"></openreceive-checkout>';
+        }
     }
 
     public static function repository(): SqlPaymentRepository

@@ -68,6 +68,7 @@ export class CheckoutComponent implements AfterViewInit, OnChanges {
   @Input() routeReference?: string;
   @Input() resumePaymentHash?: string;
   @Input() resumePaymentRail?: "lightning" | "swap";
+  @Input() refundOnly?: boolean;
   @Input() resumable?: boolean;
   @Input() onCopy?: (event: Event) => void;
   @Input() onState?: (event: Event) => void;
@@ -136,6 +137,7 @@ export class CheckoutComponent implements AfterViewInit, OnChanges {
       routeReference: this.routeReference,
       resumePaymentHash: this.resumePaymentHash,
       resumePaymentRail: this.resumePaymentRail,
+      refundOnly: this.refundOnly,
     });
     const options: WrapperCheckoutShellOptions = {
       ...this.options,
@@ -160,6 +162,7 @@ export class CheckoutComponent implements AfterViewInit, OnChanges {
       ...(this.resumePaymentRail === undefined
         ? {}
         : { resumePaymentRail: this.resumePaymentRail }),
+      ...(this.refundOnly === undefined ? {} : { refundOnly: this.refundOnly }),
       ...(this.resumable === undefined ? {} : { resumable: this.resumable }),
       ...(this.onCopy === undefined ? {} : { onCopy: this.onCopy }),
       ...(this.onState === undefined ? {} : { onState: this.onState }),

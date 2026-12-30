@@ -23,15 +23,25 @@ export const checkoutLabels = {
     settledDetail: "Thank you. Your payment is confirmed.",
     expiredTitle: "Invoice expired",
     expiredDetail: "Create a fresh invoice to keep going.",
+    /**
+     * The wallet reported the invoice failed before its time ran out. The way
+     * on is the expired state's, so the detail under it is `expiredDetail`.
+     */
+    failedTitle: "Invoice no longer valid",
   },
   /**
    * The payment's state as the payer reads it. The checkout's `data-state`
    * attribute keeps the engine's word (settled, expired) for hosts and CSS;
    * "settled" on the screen read as jargon to every 2026-11-08 trial reviewer.
+   * A failed invoice wears the expired badge: to the payer both are an invoice
+   * that is over, and the status title above the badge says which.
    */
-  paymentState: { settled: "Paid", expired: "Expired", pending: "Pending" } as Readonly<
-    Record<string, string>
-  >,
+  paymentState: {
+    settled: "Paid",
+    expired: "Expired",
+    failed: "Expired",
+    pending: "Pending",
+  } as Readonly<Record<string, string>>,
   countdownPrefix: "Invoice expires in",
   /**
    * What a screen reader hears for the swap deposit's countdown, which shows

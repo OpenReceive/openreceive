@@ -386,7 +386,7 @@
       "slug": "frontend-checkout",
       "title": "Frontend Checkout",
       "category": "guide",
-      "bytes": 17729
+      "bytes": 20987
     },
     {
       "path": "/guides/checkout-ux",
@@ -406,7 +406,7 @@
       "slug": "headless-checkout",
       "title": "Headless Checkout",
       "category": "guide",
-      "bytes": 22806
+      "bytes": 25845
     },
     {
       "path": "/guides/automated-swaps",
@@ -426,7 +426,7 @@
       "slug": "swap-refunds",
       "title": "Swap Refunds",
       "category": "guide",
-      "bytes": 9187
+      "bytes": 10495
     },
     {
       "path": "/guides/lightning-swap-connect",
@@ -496,7 +496,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 152763
+      "bytes": 154608
     },
     {
       "path": "/guides/security",
@@ -1186,7 +1186,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 152763,
+      "bytes": 154608,
       "alias_of": "/guides/api-reference"
     },
     {

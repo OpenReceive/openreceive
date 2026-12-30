@@ -81,6 +81,24 @@ export interface CheckoutComponentProps {
   /** Rail of the remembered attempt; defaults to swap for existing integrations. */
   readonly resumePaymentRail?: "lightning" | "swap";
   /**
+   * A mode of its own, with `reference` and `resumePaymentHash`: show ONLY
+   * the refund screens of the swap attempt that hash names, for an order that
+   * is not open for payment any more (paid through another attempt, cancelled,
+   * or expired).
+   *
+   * The checkout asks `swaps/status` for that attempt and nothing else: no
+   * prepare, no create, no payment check. It renders a refund to request, one
+   * on its way, or one that was sent; for every other state, and when that
+   * first request fails, it renders nothing, so the page looks as if the
+   * component were not there. It never reports a payment (`onSettled`,
+   * `onState`): the order's own checkout does that.
+   *
+   * Whoever can open the page can send a waiting refund to an address they
+   * type, so render it only on a page the order's owner alone can open. See
+   * docs/guides/swap-refunds.md.
+   */
+  readonly refundOnly?: boolean;
+  /**
    * Does a payer who closes this tab have a URL that brings them back to this
    * checkout? It decides ONE thing: which of the two refund-return warnings the
    * swap deposit panel shows (`SwapDisplayModel.refundReturnLabel`). Telling a
@@ -109,11 +127,12 @@ type CreateModeOnlyProp = (typeof CREATE_MODE_ONLY_PROPS)[number];
 const warnedSnapshotModeProps = new Set<string>();
 
 /**
- * What the check reads: the two mode props plus the create-only ones, derived
- * from the list above so the names exist once.
+ * What the check reads: the mode props plus the create-only ones, derived
+ * from the list above so the names exist once. `refundOnly` is a mode prop:
+ * with a snapshot it is refused, where a create-only prop is only ignored.
  */
 export interface CheckoutPropsValidation
-  extends Pick<CheckoutComponentProps, CreateModeOnlyProp | "reference"> {
+  extends Pick<CheckoutComponentProps, CreateModeOnlyProp | "reference" | "refundOnly"> {
   readonly framework: string;
   /** `null` as well as `undefined`: Angular binds an absent snapshot input as null. */
   readonly checkout?: CheckoutSnapshot | null;
@@ -127,6 +146,21 @@ export interface CheckoutPropsValidation
  */
 export function validateCheckoutProps(props: CheckoutPropsValidation): void {
   const snapshot = props.checkout ?? null;
+  // Refund-only is a mode of its own, checked first. Without the order and
+  // the attempt it has nothing to ask the server about, and a snapshot beside
+  // it is a second answer to which checkout this is.
+  if (
+    props.refundOnly === true &&
+    (snapshot !== null ||
+      props.reference === undefined ||
+      props.reference.length === 0 ||
+      props.resumePaymentHash === undefined ||
+      props.resumePaymentHash.length === 0)
+  ) {
+    throw new TypeError(
+      `${props.framework} Checkout refundOnly requires a reference and a resumePaymentHash, and no checkout snapshot.`,
+    );
+  }
   if (snapshot === null && (props.reference === undefined || props.reference.length === 0)) {
     throw new TypeError(
       `${props.framework} Checkout requires a checkout snapshot or a reference (create mode).`,

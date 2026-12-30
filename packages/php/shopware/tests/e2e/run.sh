@@ -42,7 +42,10 @@
 #      test provider completes it, the testkit settles the swap's invoice, and
 #      the order transaction must be `paid`;
 #   5. a guest's swap the test provider reports underpaid is refunded to a
-#      Solana address through the element, and the transaction stays open.
+#      Solana address through the element, and the transaction stays open;
+#   6. a guest starts a swap and leaves, the merchant cancels the order, the
+#      test provider reports a late deposit: a new browser finds the swap's
+#      refund screen on the cancelled order's pay page and is refunded there.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -299,6 +302,14 @@ if [ "$swap" = 1 ]; then
   [ "$(transaction_state "$(field "$refunded" orderId)")" = open ] || fail "the refunded order's transaction moved"
   [ "$(payment_row "$(field "$refunded" paymentHash)")" = "pending swap" ] || fail "the refunded swap's payment row is not pending"
   echo "order $(field "$refunded" orderNumber): refund pending at the provider, transaction open"
+
+  step "6. A swap whose deposit arrives after the order was cancelled is refunded from the pay page (Chromium)"
+  playwright_run -e MODE=late-refund || fail "the late swap refund (screenshots in $work/out)"
+  late="$work/out/late-refund-result.json"
+  [ "$(field "$late" refund.state)" = refund_pending ] || fail "the late refund is not pending"
+  [ "$(transaction_state "$(field "$late" orderId)")" = cancelled ] || fail "the cancelled order's transaction moved"
+  [ "$(payment_row "$(field "$late" paymentHash)")" = "pending swap" ] || fail "the refunded swap's payment row is not pending"
+  echo "order $(field "$late" orderNumber): cancelled, its swap's refund pending at the provider"
 fi
 
 echo

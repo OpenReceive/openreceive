@@ -85,6 +85,8 @@ Checkout lifecycle:
 - `createCheckoutStatusModel` / `CheckoutStatusModel`: `{ phase, waiting,
   title, detail, countdownPrefix, expires_in_seconds?, countdownLabel? }`.
   Render `title` and `detail`. Read this model's `phase`, not the snapshot's.
+  `expired` and `failed` are the two phases of an invoice that is over without
+  a payment. Both come with `waiting: false` and no countdown.
 - `postJson`, `BrowserRequestError`: `{ fetch, prefix, body }`.
 
 Payment methods and wizard:
@@ -128,6 +130,10 @@ Refunds:
   `requestSwapStatus` sends the same POST, for when you want to handle the
   `404` yourself.
 - `requestSwapRefund`: the low-level POST, for a client with no controller.
+- `openRefundOnlyCheckout`: open one attempt's refund on an order that is
+  closed, with no prepare. `isSwapRefundState` says whether a provider state
+  has a refund screen, and `OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS` is the
+  poll pace for it. See [A refund on a closed order](#a-refund-on-a-closed-order).
 
 Rendering:
 
@@ -225,6 +231,15 @@ the countdown. Settlement monitoring keeps going. Hide expired QR codes and
 deposit instructions. The controller keeps checking a pending Lightning payment
 until the server resolves it. It tracks swap refunds separately, because a
 failed or expired wallet payment can still need a provider refund.
+
+A wallet can also report an invoice as failed while its countdown still runs.
+The model then says `phase: "failed"`, with the title "Invoice no longer
+valid". That invoice can never be paid, so treat `failed` exactly like
+`expired`: hide the QR code, the copy button and the countdown, and show one
+action that gets a new invoice. In a `CheckoutSession`, `ensureLightning()`
+asks the server for a new invoice once the wallet has reported the old one
+failed or expired. The shipped element and React component do the same with
+their Start over button.
 
 - Provider completion never means the order is paid.
 - `terminal` means both the payment and the refund tracking are complete, or
@@ -375,6 +390,51 @@ and [Swap refunds](swap-refunds.md).
 `refund_reason` is `underpaid`, `overpaid`, `late_deposit`,
 `underpaid_and_late`, or `overpaid_and_late`. An overpayment is refunded like
 any other emergency. The whole deposit comes back, never just the surplus.
+
+### A refund on a closed order
+
+An order that is paid, cancelled or expired cannot be prepared, so the usual
+start does not work for a swap attempt of it that still owes a refund.
+`openRefundOnlyCheckout` is the start for that case. It sends one
+`swaps/status` request and returns a snapshot, or `null` when there is nothing
+to show:
+
+```ts
+const snapshot = await openRefundOnlyCheckout({ prefix, reference, paymentHash });
+if (snapshot === null) return; // no refund owed, or the request failed: render nothing
+
+const controller = createCheckoutController({
+  snapshot,
+  prefix,
+  pollIntervalMs: OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS,
+  onSnapshot: (next) => {
+    const invoice = selectCurrentSwapInvoice(next);
+    if (!isSwapRefundState(invoice?.swap?.provider_state)) return hide();
+    // This page is the order's own, so it is the way back to the refund.
+    render(createSwapDisplayModel(invoice, { resumable: true }));
+  },
+});
+controller.start();
+```
+
+- `null` covers every provider state except `refund_required`,
+  `refund_pending` and `refunded`, and every failure of the request. None of
+  them is an error on a closed order.
+- Use the snapshot as it is. Its invoice side is marked closed, and that is
+  what keeps the controller from asking `payments/check`. On a paid order that
+  route answers `paid`, and your refund screen would turn into the receipt.
+- The controller polls `swaps/status` alone and stops at `refunded`. Each of
+  those requests reaches the swap provider, which is why the pace is 15
+  seconds and not the checkout's 3.
+- Do not call `controller.reloadState()` to open: the snapshot is that read.
+  Do call it once after `confirmSwapRefund`, so the pending screen does not
+  wait for the next poll.
+- The state this controller reports is never `settled`. Do not wire
+  `onSettled` behaviour to it.
+
+The shipped `<Checkout refundOnly>` and `<openreceive-checkout refund-only>`
+are built from exactly these calls
+([Frontend checkout](frontend-checkout.md#a-refund-on-an-order-that-is-closed)).
 
 ## The receipt is not debug output
 

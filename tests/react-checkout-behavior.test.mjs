@@ -1796,9 +1796,11 @@ test("a Lightning resume the server refuses opens the method grid, not an error"
 
 /**
  * An expired Lightning invoice, reopened through the resume props: the shortest
- * way to put a create-mode checkout on its "Invoice expired" screen.
+ * way to put a create-mode checkout on its "Invoice expired" screen. `ended`
+ * swaps in another way for the invoice to be over: what the wallet says of it,
+ * and how long its own clock still has.
  */
-function expiredResumeStub(calls) {
+function expiredResumeStub(calls, ended = { status: "expired", expiresIn: -60 }) {
   const hash = "e".repeat(64);
   globalThis.fetch = async (input) => {
     const url = String(input);
@@ -1812,11 +1814,11 @@ function expiredResumeStub(calls) {
           payment_hash: hash,
           amount_msats: 21000,
           bolt11: "lnbc-late",
-          expires_at: Math.floor(Date.now() / 1000) - 60,
+          expires_at: Math.floor(Date.now() / 1000) + ended.expiresIn,
         },
       });
     if (url.endsWith("/payments/check"))
-      return Response.json({ payment_hash: hash, status: "expired" });
+      return Response.json({ payment_hash: hash, status: ended.status });
     throw new Error(`Unexpected request ${url}`);
   };
   return hash;
@@ -1898,6 +1900,53 @@ test("Start over with no host handler prepares the same order again", async () =
   }
 });
 
+test("an invoice the wallet reports failed gets the expired screen and its Start over", async () => {
+  // Fifteen minutes are left on the invoice, and it can never be paid. The
+  // checkout used to stop asking and keep the QR code up, with no way on.
+  const calls = [];
+  const hash = expiredResumeStub(calls, { status: "failed", expiresIn: 900 });
+  const handle = mount(
+    React.createElement(Checkout, {
+      reference: "late",
+      prefix: "/openreceive",
+      resumePaymentHash: hash,
+      resumePaymentRail: "lightning",
+    }),
+  );
+  try {
+    const startOver = await until(() => handle.button(checkoutLabels.startOver), {
+      label: "Start over on the failed invoice",
+    });
+    // The status card; the other polite region is the screen-reader announcer.
+    const status = handle.container.querySelector('[role="status"]:not([aria-atomic])');
+    assert.ok(status !== null);
+    assert.equal(status.querySelector("strong").textContent, "Invoice no longer valid");
+    assert.match(status.textContent, /Create a fresh invoice to keep going\./);
+    assert.ok(status.querySelector('span[aria-hidden="true"]') === null, "no spinner");
+    assert.ok(handle.container.querySelector("[data-openreceive-qr]") === null);
+    assert.ok(handle.button(checkoutLabels.copyInvoice) === undefined);
+    assert.doesNotMatch(handle.text(), /Waiting for payment|Bitcoin Lightning invoice/);
+    assert.doesNotMatch(handle.text(), /Invoice expires in/);
+    assert.doesNotMatch(handle.text(), /Switch payment method/, "one action, as on expiry");
+    // The badge is the expired one; the attribute keeps the engine's word.
+    const badge = handle.container.querySelector("[data-openreceive-state]");
+    assert.equal(badge.getAttribute("data-openreceive-state"), "failed");
+    assert.equal(badge.textContent, "Expired");
+
+    const before = calls.filter((url) => url.endsWith("/checkouts/prepare")).length;
+    startOver.click();
+    await until(() => handle.text().includes(checkoutLabels.wizardTitle), {
+      label: "method grid after Start over",
+    });
+    assert.equal(calls.filter((url) => url.endsWith("/checkouts/prepare")).length, before + 1);
+    // A fresh start: the failed attempt is not reopened.
+    assert.equal(calls.filter((url) => url.endsWith("/checkouts")).length, 1);
+    assert.doesNotMatch(handle.text(), /Invoice no longer valid/);
+  } finally {
+    handle.unmount();
+  }
+});
+
 test("a host onStartOver replaces the built-in restart", async () => {
   const calls = [];
   const hash = expiredResumeStub(calls);
@@ -1939,6 +1988,32 @@ test("a snapshot checkout with no onStartOver shows no dead Start over button", 
   assert.doesNotMatch(bare, new RegExp(checkoutLabels.startOver));
   const handled = renderToStaticMarkup(
     React.createElement(Checkout, { checkout: expired, polling: false, onStartOver: () => {} }),
+  );
+  assert.match(handled, new RegExp(checkoutLabels.startOver));
+});
+
+test("a snapshot whose invoice the wallet reported failed is drawn like an expired one", () => {
+  const failed = invoice({
+    invoice_id: "or_inv_failed_snapshot",
+    transaction_state: "failed",
+    expires_at: Math.floor(Date.now() / 1000) + 900,
+  });
+  const bare = renderToStaticMarkup(
+    React.createElement(Checkout, { checkout: failed, polling: false, paymentWizard: false }),
+  );
+  assert.match(bare, /Invoice no longer valid/);
+  assert.doesNotMatch(bare, /Invoice expired|Waiting for payment|Invoice expires in/);
+  assert.doesNotMatch(bare, /data-openreceive-qr|lnbc-test/, "the dead invoice is not offered");
+  assert.doesNotMatch(bare, new RegExp(checkoutLabels.copyInvoice));
+  // No handler, no dead button: the rule the expired screen has.
+  assert.doesNotMatch(bare, new RegExp(checkoutLabels.startOver));
+  const handled = renderToStaticMarkup(
+    React.createElement(Checkout, {
+      checkout: failed,
+      polling: false,
+      paymentWizard: false,
+      onStartOver: () => {},
+    }),
   );
   assert.match(handled, new RegExp(checkoutLabels.startOver));
 });
@@ -2146,5 +2221,434 @@ test("a refund under review comes back with its address in the field", async () 
     assert.ok(handle.button(checkoutLabels.confirmRefund) !== undefined, "the button confirms");
   } finally {
     handle.unmount();
+  }
+});
+
+// ---------------------------------------------------------------- refundOnly
+//
+// `<Checkout refundOnly>` sits on an order that takes no payment any more. It
+// may ask `swaps/status` and nothing else, and it renders the swap's refund
+// screens or nothing at all. The shops below answer no other route, so a
+// prepare, a create or a payment check fails the test by itself.
+
+const REFUND_ONLY_HASH = "9".repeat(64);
+const SOL_REFUND_ADDRESS = "So11111111111111111111111111111111111111112";
+
+function refundOnlySwap(providerState, overrides = {}) {
+  return {
+    payment_hash: REFUND_ONLY_HASH,
+    provider: "fixedfloat",
+    pay_in_asset: "SOL_SOL",
+    deposit_address: "SoLDeposit",
+    deposit_amount: "1.50",
+    provider_state: providerState,
+    // A late deposit: the payment window closed before the coins arrived.
+    provider_expires_at: Math.floor(Date.now() / 1000) - 3600,
+    checkout: { payment_hash: REFUND_ONLY_HASH, amount_msats: 5_000_000 },
+    ...(providerState.startsWith("refund") ? { refund_reason: "late_deposit" } : {}),
+    ...overrides,
+  };
+}
+
+/** A shop that answers the routes given and records every request. */
+function refundOnlyShop(routes) {
+  const calls = [];
+  const fetch = async (input, init) => {
+    const path = new URL(String(input), "http://harness.local").pathname;
+    const body = init?.body === undefined ? undefined : JSON.parse(init.body);
+    calls.push({ path, body });
+    const route = Object.keys(routes).find((suffix) => path.endsWith(suffix));
+    if (route === undefined) throw new Error(`Unexpected request to ${path}`);
+    const answer = await routes[route](body);
+    return answer instanceof Response ? answer : Response.json(answer);
+  };
+  return { fetch, calls, count: (suffix) => calls.filter((c) => c.path.endsWith(suffix)).length };
+}
+
+function refundOnlyCheckout(shop, props = {}) {
+  return React.createElement(Checkout, {
+    refundOnly: true,
+    reference: "order-closed",
+    prefix: "/openreceive",
+    resumePaymentHash: REFUND_ONLY_HASH,
+    logger: false,
+    fetch: shop.fetch,
+    ...props,
+  });
+}
+
+function typeRefundAddress(input, value) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+test("refundOnly: a refund that is owed shows its form and nothing else, from one request", async () => {
+  const shop = refundOnlyShop({ "/swaps/status": () => refundOnlySwap("refund_required") });
+  const reported = { settled: 0, state: 0, error: 0 };
+  const handle = mount(
+    refundOnlyCheckout(shop, {
+      onSettled: () => {
+        reported.settled += 1;
+      },
+      onState: () => {
+        reported.state += 1;
+      },
+      onError: () => {
+        reported.error += 1;
+      },
+    }),
+  );
+  try {
+    assert.equal(handle.container.childElementCount, 0, "nothing while the request is out");
+    await until(() => handle.container.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    await flush();
+    await flush();
+    assert.deepEqual(
+      shop.calls,
+      [
+        {
+          path: "/openreceive/swaps/status",
+          body: { reference: "order-closed", payment_hash: REFUND_ONLY_HASH },
+        },
+      ],
+      "one request, to swaps/status, for the attempt the host named",
+    );
+    assert.match(handle.text(), /Refund needed/);
+    assert.equal(handle.container.querySelectorAll('[role="alert"]').length, 1);
+    const labels = handle
+      .buttons()
+      .map(
+        (button) =>
+          button.getAttribute("aria-label") ?? button.textContent.replace(/\s+/g, " ").trim(),
+      );
+    assert.deepEqual(
+      labels,
+      ["Copy", checkoutLabels.reviewRefundAddress],
+      "the copy button beside this page's URL, the form's button, and no other",
+    );
+    for (const label of [
+      checkoutLabels.payWithLightningInstead,
+      checkoutLabels.switchPaymentMethod,
+      checkoutLabels.startOver,
+      checkoutLabels.continue,
+    ]) {
+      assert.equal(handle.button(label), undefined, `no "${label}" button`);
+    }
+    assert.equal(handle.container.querySelectorAll("svg[data-openreceive-qr], canvas").length, 0);
+    assert.deepEqual(reported, { settled: 0, state: 0, error: 0 });
+  } finally {
+    handle.unmount();
+  }
+});
+
+test("refundOnly: every state but a refund, and every failed first request, renders nothing", async () => {
+  const answers = {
+    "an unused swap that expired": () => refundOnlySwap("expired"),
+    "a swap that completed": () => refundOnlySwap("completed"),
+    "a swap still waiting for its deposit": () => refundOnlySwap("awaiting_deposit"),
+    "an attempt the server does not know": () =>
+      Response.json({ code: "NOT_FOUND", message: "No such attempt." }, { status: 404 }),
+    "a visitor the shop turns away": () =>
+      Response.json({ code: "FORBIDDEN", message: "Not yours." }, { status: 403 }),
+    "a provider outage": () =>
+      Response.json({ code: "INTERNAL", message: "unreachable", retryable: true }, { status: 503 }),
+    "a network failure": () => {
+      throw new TypeError("Failed to fetch");
+    },
+  };
+  for (const [label, answer] of Object.entries(answers)) {
+    const shop = refundOnlyShop({ "/swaps/status": answer });
+    const reported = { settled: 0, state: 0, error: 0 };
+    const handle = mount(
+      refundOnlyCheckout(shop, {
+        onSettled: () => {
+          reported.settled += 1;
+        },
+        onState: () => {
+          reported.state += 1;
+        },
+        onError: () => {
+          reported.error += 1;
+        },
+      }),
+    );
+    try {
+      await until(() => shop.calls.length === 1, { label: `the status request (${label})` });
+      await flush();
+      await flush();
+      assert.equal(handle.container.innerHTML, "", `${label}: nothing is rendered`);
+      assert.equal(shop.calls.length, 1, `${label}: no retry and no other request`);
+      assert.deepEqual(reported, { settled: 0, state: 0, error: 0 }, `${label}: nothing reported`);
+    } finally {
+      handle.unmount();
+    }
+  }
+});
+
+test("refundOnly needs the order and the attempt, and takes no snapshot", () => {
+  const render = (props) =>
+    renderToStaticMarkup(React.createElement(Checkout, { refundOnly: true, ...props }));
+  assert.throws(() => render({ reference: "order-closed" }), /refundOnly requires/);
+  assert.throws(() => render({ resumePaymentHash: REFUND_ONLY_HASH }), /refundOnly requires/);
+  assert.throws(
+    () =>
+      render({
+        reference: "order-closed",
+        resumePaymentHash: REFUND_ONLY_HASH,
+        checkout: swapSnapshot("refund_required"),
+      }),
+    /refundOnly requires/,
+  );
+  // With both, the server render is empty: the answer is not in yet.
+  assert.equal(render({ reference: "order-closed", resumePaymentHash: REFUND_ONLY_HASH }), "");
+});
+
+test("refundOnly: review then confirm posts the refund and ends on the pending screen", async () => {
+  let providerState = "refund_required";
+  const shop = refundOnlyShop({
+    "/swaps/status": () => refundOnlySwap(providerState),
+    "/swaps/refunds": (body) => {
+      providerState = "refund_pending";
+      return refundOnlySwap(providerState, { refund_address: body.refund_address });
+    },
+  });
+  let settled = 0;
+  const errors = [];
+  const handle = mount(
+    refundOnlyCheckout(shop, {
+      onSettled: () => {
+        settled += 1;
+      },
+      onError: (error) => errors.push(error),
+    }),
+  );
+  try {
+    const input = await until(
+      () => handle.container.querySelector('input[name="refund_address"]'),
+      { label: "the refund form" },
+    );
+    input.focus();
+    typeRefundAddress(input, SOL_REFUND_ADDRESS);
+    await flush();
+    input.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const confirm = await until(() => handle.button(checkoutLabels.confirmRefund), {
+      label: "the refund review",
+    });
+    assert.match(handle.text(), new RegExp(`Confirm refund to ${SOL_REFUND_ADDRESS}`));
+    assert.equal(shop.count("/swaps/refunds"), 0, "a review sends no refund");
+    await until(() => document.activeElement === confirm, { label: "focus on Confirm refund" });
+
+    confirm.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => /Refund pending/.test(handle.text()), { label: "the refund-pending screen" });
+    assert.deepEqual(
+      shop.calls.filter((call) => call.path.endsWith("/swaps/refunds")).map((call) => call.body),
+      [
+        {
+          reference: "order-closed",
+          payment_hash: REFUND_ONLY_HASH,
+          refund_address: SOL_REFUND_ADDRESS,
+        },
+      ],
+      "one refund, to the address the payer confirmed",
+    );
+    assert.ok(handle.container.querySelector('input[name="refund_address"]') === null);
+    for (const label of [
+      checkoutLabels.confirmRefund,
+      checkoutLabels.reviewRefundAddress,
+      checkoutLabels.payWithLightningInstead,
+      // Drawn on this screen in a checkout; here there is no method to switch to.
+      checkoutLabels.switchPaymentMethod,
+      checkoutLabels.startOver,
+    ]) {
+      assert.equal(handle.button(label), undefined, `no "${label}" button is left`);
+    }
+    await until(
+      () => handle.container.querySelector('[role="status"]')?.textContent === "Refund pending",
+      { label: "the announcement" },
+    );
+    assert.ok(
+      shop.calls.every(
+        (call) => call.path.endsWith("/swaps/status") || call.path.endsWith("/swaps/refunds"),
+      ),
+      "and never a prepare, a create or a payment check",
+    );
+    assert.equal(settled, 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    handle.unmount();
+  }
+});
+
+test("refundOnly: polls swaps/status alone, stops at refunded, and keeps its screen through an outage", async () => {
+  const outage = () =>
+    Response.json({ code: "INTERNAL", message: "unreachable", retryable: true }, { status: 503 });
+  const answers = [
+    () => refundOnlySwap("refund_pending", { refund_address: SOL_REFUND_ADDRESS }),
+    outage,
+    outage,
+    outage,
+    outage,
+    () =>
+      refundOnlySwap("refunded", { refund_address: SOL_REFUND_ADDRESS, refund_tx_id: "refundtx1" }),
+  ];
+  let asked = 0;
+  const shop = refundOnlyShop({
+    "/swaps/status": () => {
+      const answer = answers[Math.min(asked, answers.length - 1)];
+      asked += 1;
+      return answer();
+    },
+  });
+  let settled = 0;
+  let states = 0;
+  let errors = 0;
+  const handle = mount(
+    refundOnlyCheckout(shop, {
+      pollIntervalMs: 10,
+      onSettled: () => {
+        settled += 1;
+      },
+      onState: () => {
+        states += 1;
+      },
+      onError: () => {
+        errors += 1;
+      },
+    }),
+  );
+  try {
+    await until(() => /Refund pending/.test(handle.text()), { label: "the refund-pending screen" });
+    await until(() => asked >= 4, { label: "polls during the outage", timeoutMs: 20_000 });
+    assert.match(handle.text(), /Refund pending/, "the last screen stays up");
+    assert.ok(errors > 0, "the host hears of the outage");
+    await until(() => /Refunded/.test(handle.text()), {
+      label: "the refunded screen",
+      timeoutMs: 20_000,
+    });
+    const askedAtRefunded = asked;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(asked, askedAtRefunded, "the poll stops at refunded");
+    assert.ok(shop.calls.every((call) => call.path.endsWith("/swaps/status")));
+    assert.equal(settled, 0);
+    assert.equal(states, 0);
+  } finally {
+    handle.unmount();
+  }
+});
+
+test("refundOnly: polls every 15 seconds unless the host sets a pace", async (t) => {
+  const intervals = [];
+  const realSetInterval = globalThis.setInterval;
+  globalThis.setInterval = (callback, ms, ...rest) => {
+    intervals.push(ms);
+    return realSetInterval(callback, ms, ...rest);
+  };
+  t.after(() => {
+    globalThis.setInterval = realSetInterval;
+  });
+  const shop = refundOnlyShop({ "/swaps/status": () => refundOnlySwap("refund_required") });
+  const handle = mount(refundOnlyCheckout(shop));
+  try {
+    await until(() => handle.container.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    await flush();
+    assert.deepEqual(intervals, [15_000], "one timer: the status poll");
+  } finally {
+    handle.unmount();
+  }
+});
+
+test("refundOnly: a swap the provider takes out of the refund states leaves the page", async () => {
+  let providerState = "refund_required";
+  const shop = refundOnlyShop({ "/swaps/status": () => refundOnlySwap(providerState) });
+  const handle = mount(refundOnlyCheckout(shop, { pollIntervalMs: 10 }));
+  try {
+    await until(() => handle.container.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    providerState = "attention";
+    await until(() => handle.container.innerHTML === "", { label: "the checkout to leave" });
+    const asked = shop.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.equal(shop.calls.length, asked, "and it stops asking");
+  } finally {
+    handle.unmount();
+  }
+});
+
+test("refundOnly: a parent re-render asks nothing; another attempt is a new request", async () => {
+  const otherHash = "8".repeat(64);
+  const shop = refundOnlyShop({
+    "/swaps/status": (body) =>
+      body.payment_hash === otherHash
+        ? refundOnlySwap("refund_pending", { payment_hash: otherHash })
+        : refundOnlySwap("refund_required"),
+  });
+  let setHash;
+  let rerender;
+  function Host() {
+    const [hash, setHashState] = React.useState(REFUND_ONLY_HASH);
+    const [, setTick] = React.useState(0);
+    setHash = setHashState;
+    rerender = () => setTick((tick) => tick + 1);
+    // Inline callbacks on purpose: a new function identity on every render.
+    return refundOnlyCheckout(shop, {
+      resumePaymentHash: hash,
+      fetch: (input, init) => shop.fetch(input, init),
+      onError: () => undefined,
+    });
+  }
+  const handle = mount(React.createElement(Host));
+  try {
+    await until(() => handle.container.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    for (let turn = 0; turn < 5; turn += 1) {
+      rerender();
+      await flush();
+    }
+    assert.equal(shop.calls.length, 1, "re-renders start nothing");
+    setHash(otherHash);
+    await until(() => /Refund pending/.test(handle.text()), {
+      label: "the other attempt's screen",
+    });
+    assert.deepEqual(
+      shop.calls.map((call) => call.body.payment_hash),
+      [REFUND_ONLY_HASH, otherHash],
+    );
+    assert.ok(handle.container.querySelector('input[name="refund_address"]') === null);
+  } finally {
+    handle.unmount();
+  }
+});
+
+test("refundOnly: the refund screens name this page as the way back, with or without `resumable`", async () => {
+  // The mode is rendered on the order's own page: that page is the address to
+  // return to, and a host should not have to say so. Only a host that says
+  // the page will NOT be there gets the "do not close this tab" wording.
+  for (const [props, bookmark] of [
+    [{}, true],
+    [{ resumable: true }, true],
+    [{ resumable: false }, false],
+    // `syncUrl` does nothing in this mode, either way.
+    [{ syncUrl: false }, true],
+  ]) {
+    const shop = refundOnlyShop({ "/swaps/status": () => refundOnlySwap("refund_required") });
+    const handle = mount(refundOnlyCheckout(shop, props));
+    try {
+      await until(() => handle.container.querySelector('input[name="refund_address"]'), {
+        label: "the refund form",
+      });
+      const text = handle.text();
+      const said = JSON.stringify(props);
+      assert.equal(text.includes(checkoutLabels.refundReturnWarning), bookmark, said);
+      assert.equal(text.includes(checkoutLabels.refundNoReturnWarning), !bookmark, said);
+      assert.equal(text.includes(checkoutLabels.refundReturnUrlLabel), bookmark, said);
+    } finally {
+      handle.unmount();
+    }
   }
 });

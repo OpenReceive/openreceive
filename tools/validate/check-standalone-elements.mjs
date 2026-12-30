@@ -91,6 +91,14 @@ if (existsSync(jsPath)) {
   if (!js.includes(`"${STANDALONE_ELEMENT_TAG_NAME}"`)) {
     fail(`${STANDALONE_JS_FILE}: does not name the <${STANDALONE_ELEMENT_TAG_NAME}> tag.`);
   }
+  // The shop plugins print <openreceive-checkout refund-only> on an order that
+  // takes no payment any more. A bundle that does not know the attribute
+  // would draw a whole checkout there.
+  if (!js.includes('"refund-only"')) {
+    fail(
+      `${STANDALONE_JS_FILE}: does not know the refund-only attribute; rebuild it (npm run build:packages).`,
+    );
+  }
   if (!/\bdefineElements\s*\(\s*\)/.test(js)) {
     fail(
       `${STANDALONE_JS_FILE}: must call defineElements() on load so a plain <script type="module"> registers the element.`,

@@ -21,7 +21,7 @@ final class CheckoutExtension extends AbstractExtension
         return [new TwigFunction('openreceive_sylius_checkout', $this->view(...))];
     }
 
-    /** @return array{reference: string, prefix: string, script: string, stylesheet: string, paid: bool}|null */
+    /** @return array{reference: string, prefix: string, script: string, stylesheet: string, paid: bool, payable: bool, resume: array{payment_hash: string, rail: 'swap'|'lightning'}|null, refunds: list<string>}|null */
     public function view(mixed $order): ?array
     {
         $request = $this->requests->getMainRequest();

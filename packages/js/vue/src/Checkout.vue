@@ -29,6 +29,7 @@ const props = withDefaults(defineProps<WrapperCheckoutComponentProps>(), {
   syncUrl: undefined,
   resumePaymentHash: undefined,
   resumePaymentRail: undefined,
+  refundOnly: undefined,
   resumable: undefined,
 });
 
@@ -74,6 +75,7 @@ const shell = computed(() => {
     routeReference: props.routeReference,
     resumePaymentHash: props.resumePaymentHash,
     resumePaymentRail: props.resumePaymentRail,
+    refundOnly: props.refundOnly,
   });
   return createWrapperCheckoutShellBinding(props.checkout ?? null, {
     ...props.options,
@@ -96,6 +98,7 @@ const shell = computed(() => {
     ...(props.resumePaymentRail === undefined
       ? {}
       : { resumePaymentRail: props.resumePaymentRail }),
+    ...(props.refundOnly === undefined ? {} : { refundOnly: props.refundOnly }),
     ...(props.resumable === undefined ? {} : { resumable: props.resumable }),
     ...(props.onCopy === undefined ? {} : { onCopy: props.onCopy }),
     ...(props.onState === undefined ? {} : { onState: props.onState }),
