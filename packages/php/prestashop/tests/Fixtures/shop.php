@@ -43,6 +43,9 @@ final class ShopFixture
     /** @var list<\Throwable> Thrown, one each, by the next reads of a setting. */
     public static array $failures = [];
 
+    /** @var list<int> The order states that count as paid. */
+    public static array $paidStates = [];
+
     /** Whether the next GET_LOCK is granted. */
     public static bool $lockFree = true;
 
@@ -73,6 +76,8 @@ final class ShopFixture
         self::$moduleCurrencies = [];
         self::$posted = [];
         self::$failures = [];
+        self::$paidStates = [];
+        Context::reset();
         self::$lockFree = true;
         self::$locksHeld = 0;
         return $pdo;
@@ -239,6 +244,12 @@ final class Order
         }
     }
 
+    /** As Order::hasBeenPaid: the order reached a state that counts as paid. */
+    public function hasBeenPaid(): bool
+    {
+        return in_array($this->current_state, ShopFixture::$paidStates, true);
+    }
+
     public static function getIdByCartId(int $cartId): int|false
     {
         $row = ShopFixture::row('SELECT id_order FROM ps_orders WHERE id_cart = ? ORDER BY id_order', [$cartId]);
@@ -290,6 +301,20 @@ final class Customer
 
     public string $secure_key = '';
 
+    /** Whether this browser's session is the customer's: signed in, or a guest still in their checkout. */
+    public bool $logged = false;
+
+    public bool $is_guest = false;
+
+    /** As Customer::isLogged: a guest's session counts only when asked for. */
+    public function isLogged(bool $withGuest = false): bool
+    {
+        if (!$withGuest && $this->is_guest) {
+            return false;
+        }
+        return $this->logged && $this->id > 0;
+    }
+
     public function __construct(int $id = 0)
     {
         // Customers 1 to 99 exist.
@@ -297,6 +322,65 @@ final class Customer
             $this->id = $id;
             $this->secure_key = 'key-of-customer-' . $id;
         }
+    }
+}
+
+/** PrestaShop's encrypted cookie: a value never set reads as false. */
+final class Cookie
+{
+    /** @var array<string, mixed> */
+    private array $values = [];
+
+    public function __get(string $name): mixed
+    {
+        return $this->values[$name] ?? false;
+    }
+
+    public function __set(string $name, mixed $value): void
+    {
+        $this->values[$name] = $value;
+    }
+
+    public function __isset(string $name): bool
+    {
+        return isset($this->values[$name]);
+    }
+}
+
+final class Link
+{
+    /** @param array<string, mixed> $params */
+    public function getModuleLink(string $module, string $controller, array $params = [], ?bool $ssl = null): string
+    {
+        return 'https://shop.example/module/' . $module . '/' . $controller;
+    }
+}
+
+/** The request's context: this browser's cookie and customer. */
+final class Context
+{
+    public Cookie $cookie;
+
+    public Link $link;
+
+    public ?Customer $customer = null;
+
+    private static ?Context $instance = null;
+
+    public static function getContext(): self
+    {
+        if (self::$instance === null) {
+            self::$instance = new self();
+            self::$instance->cookie = new Cookie();
+            self::$instance->link = new Link();
+        }
+        return self::$instance;
+    }
+
+    /** A new browser. */
+    public static function reset(): void
+    {
+        self::$instance = null;
     }
 }
 

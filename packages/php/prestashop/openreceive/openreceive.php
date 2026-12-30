@@ -19,7 +19,9 @@ require_once __DIR__ . '/autoload.php';
  * PrestaShop creates the order in the module's "Awaiting Bitcoin payment"
  * state and shows the checkout on its order confirmation page, and on the
  * order's page in the customer's account or guest order tracking. A settled
- * payment is recorded on the order and moves it to "Payment accepted".
+ * payment is recorded on the order and moves it to "Payment accepted". The
+ * order confirmation and the account's order page also bring back the
+ * attempt the customer left, and the refund screen of an earlier swap.
  */
 class OpenReceive extends PaymentModule
 {
@@ -109,16 +111,33 @@ class OpenReceive extends PaymentModule
             && $this->offersCurrency((int) $cart->id_currency);
     }
 
-    /** The order confirmation page: the checkout, for an order this module made. */
+    /**
+     * The order confirmation page: the checkout, for an order this module
+     * made. PrestaShop shows it for the order's secure key, so a customer
+     * who comes back gets their earlier attempts too.
+     */
     public function hookDisplayPaymentReturn(array $params): string
     {
-        return $this->checkoutFor($params['order'] ?? null);
+        return $this->checkoutFor($params['order'] ?? null, true);
     }
 
-    /** The order's page in the customer's account, and guest order tracking. */
+    /**
+     * The order's page in the customer's account, and guest order tracking.
+     * Only the first brings earlier attempts back: an order reference and an
+     * email open guest order tracking, and a swap's refund goes to an address
+     * the visitor types.
+     */
     public function hookDisplayOrderDetail(array $params): string
     {
-        return $this->checkoutFor($params['order'] ?? null);
+        $order = $params['order'] ?? null;
+        return $this->checkoutFor($order, $order instanceof Order && self::signedInOwner($order));
+    }
+
+    /** Whether the order's customer is signed in with their account; a guest's session is not that. */
+    private static function signedInOwner(Order $order): bool
+    {
+        $customer = Context::getContext()->customer;
+        return $customer instanceof Customer && $customer->isLogged() && (int) $customer->id === (int) $order->id_customer;
     }
 
     public function getContent(): string
@@ -201,16 +220,32 @@ class OpenReceive extends PaymentModule
         return $helper->generateForm([$form]);
     }
 
-    private function checkoutFor(mixed $order): string
+    /**
+     * What the module prints on an order's page. $returning says the page is
+     * one a refund may be asked on (see Runtime::refundScreensHtml): then the
+     * checkout opens on the attempt the customer left, and an earlier swap
+     * that may still owe a refund gets its refund screen, also once the order
+     * can no longer be paid.
+     */
+    private function checkoutFor(mixed $order, bool $returning = false): string
     {
         if (!$order instanceof Order || $order->module !== $this->name || !$this->active) {
             return '';
         }
-        if (in_array((int) $order->current_state, Runtime::payableStates(), true)) {
-            $primary = Host::primaryId($order);
-            return Runtime::checkoutHtml($primary === (int) $order->id ? $order : new Order($primary), $this->_path);
+        $payable = in_array((int) $order->current_state, Runtime::payableStates(), true);
+        if (!$payable && !$returning) {
+            return $order->hasBeenPaid() ? '<p class="openreceive-paid">Payment received. Thank you.</p>' : '';
         }
-        return $order->hasBeenPaid() ? '<p class="openreceive-paid">Payment received. Thank you.</p>' : '';
+        // The first order of the cart carries its payment, and so its attempts.
+        $primary = Host::primaryId($order);
+        $paying = $primary === (int) $order->id ? $order : new Order($primary);
+        if ($payable) {
+            return $returning
+                ? Runtime::checkoutHtml($paying, $this->_path, Runtime::returnAttempts($primary, true))
+                : Runtime::checkoutHtml($paying, $this->_path);
+        }
+        return Runtime::refundScreensHtml($paying, $this->_path, Runtime::returnAttempts($primary, false)['refunds'])
+            . ($order->hasBeenPaid() ? '<p class="openreceive-paid">Payment received. Thank you.</p>' : '');
     }
 
     /** A currency ticked for the module that the price feeds quote. No network call, no engine. */
