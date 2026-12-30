@@ -256,7 +256,11 @@ export function parseNwcUri(uri: string): ParsedNwcConnection {
     throw new NwcUriParseError("invalid_scheme", "NWC URI must use nostr+walletconnect.", uri);
   }
 
-  const walletPubkey = parsed.hostname || parsed.pathname.replace(/^\/+/, "");
+  const writtenPubkey = parsed.hostname || parsed.pathname.replace(/^\/+/, "");
+  // Events carry a pubkey in lower case. A code written in capitals names the
+  // same key, so it is read in lower case here, once, and every later use (the
+  // filter, the `p` tag, the author check, the redacted form) gets that form.
+  const walletPubkey = writtenPubkey.toLowerCase();
   if (!walletPubkey) {
     throw new NwcUriParseError(
       "missing_wallet_pubkey",
@@ -301,7 +305,7 @@ export function parseNwcUri(uri: string): ParsedNwcConnection {
     relays,
     clientSecret: secrets[0],
     lud16,
-    redacted: redactNwcUri(uri),
+    redacted: redactNwcUri(uri).replace(writtenPubkey, walletPubkey),
   };
 }
 

@@ -36,7 +36,18 @@ import {
   unquotedFiatCurrencyMessage,
 } from "@openreceive/node";
 import { isOpenReceiveProvider, OPENRECEIVE_MEDUSA_ROUTE_PREFIX } from "./index.ts";
-import { decimalAmount, exactOrigins, isPayableStatus, settledAttempt } from "./logic.ts";
+import {
+  decimalAmount,
+  eachPage,
+  exactOrigins,
+  isPayableStatus,
+  logText,
+  MAX_PLACE_ATTEMPTS,
+  mayPlace,
+  type PlaceFailure,
+  SWEEP_PAGE_SIZE,
+  settledAttempt,
+} from "./logic.ts";
 
 /** What the plugin resolves from a Medusa container: Query, the logger, the config and the database. */
 export interface MedusaContainer {
@@ -99,16 +110,14 @@ interface Runtime {
   container?: MedusaContainer;
   /** Sessions whose payment settled in this process, not yet handed to Medusa. */
   readonly settled: Set<string>;
-  /** Sessions Medusa would not complete, with the number of tries. */
-  readonly failures: Map<string, number>;
+  /** Sessions Medusa would not complete, with the tries so far. */
+  readonly failures: Map<string, PlaceFailure>;
 }
 
 // One runtime per process, even if Medusa loads the provider and the routes
 // through different paths to this file.
 const RUNTIME = Symbol.for("openreceive.medusa.runtime");
 const SESSION_FIELDS = ["id", "amount", "raw_amount", "currency_code", "status", "provider_id"];
-/** A paid session whose cart Medusa would not complete is tried this many times per process. */
-const MAX_PLACE_ATTEMPTS = 3;
 /** How far back the job looks for paid sessions Medusa has not completed. */
 const SWEEP_SECONDS = 7 * 24 * 60 * 60;
 
@@ -329,9 +338,7 @@ export async function serveCheckoutRoute(req: MedusaRequest, res: MedusaResponse
     );
   } catch (error) {
     if (!(error instanceof HttpError)) {
-      logger(container).error(
-        `OpenReceive could not start: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      logger(container).error(`OpenReceive could not start: ${logText(error)}`);
     }
     response = errorResponse(
       error instanceof HttpError
@@ -402,8 +409,10 @@ async function placeOrder(container: MedusaContainer, session: Session): Promise
     return;
   }
   const state = runtime();
-  const tries = state.failures.get(session.id) ?? 0;
-  if (tries >= MAX_PLACE_ATTEMPTS) return;
+  const now = Math.floor(Date.now() / 1000);
+  const failed = state.failures.get(session.id);
+  if (!mayPlace(failed, now)) return;
+  const tries = failed?.tries ?? 0;
   try {
     const flows = (await import("@medusajs/medusa/core-flows")) as {
       processPaymentWorkflow?: ProcessPayment;
@@ -416,11 +425,11 @@ async function placeOrder(container: MedusaContainer, session: Session): Promise
     });
     state.failures.delete(session.id);
   } catch (error) {
-    state.failures.set(session.id, tries + 1);
-    const reason = error instanceof Error ? error.message : String(error);
+    state.failures.set(session.id, { tries: tries + 1, lastAt: now });
+    const reason = logText(error);
     logger(container).error(
       tries + 1 >= MAX_PLACE_ATTEMPTS
-        ? `OpenReceive: payment session ${session.id} is paid in the wallet, but Medusa would not complete its cart (${reason}). It needs attention: the buyer paid.`
+        ? `OpenReceive: payment session ${session.id} is paid in the wallet, but Medusa would not complete its cart (${reason}). It needs attention: the buyer paid. It is tried again every hour for seven days.`
         : `OpenReceive: Medusa did not complete the cart of paid payment session ${session.id} yet (${reason}); trying again.`,
     );
   }
@@ -438,21 +447,27 @@ export async function reconcileAndPlaceOrders(container: MedusaContainer): Promi
     service: await service(container),
     host: host(),
     onError: (error) =>
-      logger(container).warn(
-        `OpenReceive reconcile pass failed (will retry): ${error instanceof Error ? error.message : String(error)}`,
-      ),
+      logger(container).warn(`OpenReceive reconcile pass failed (will retry): ${logText(error)}`),
   });
   await placePaidOrders(container);
   // paid_at is unix seconds (BIGINT), as everywhere in the Node engine's tables.
   const since = Math.floor(Date.now() / 1000) - SWEEP_SECONDS;
-  const result = (await connection().raw(
-    "SELECT DISTINCT reference FROM openreceive_payments WHERE status = 'settled' AND paid_at > ? LIMIT 50",
-    [since],
-  )) as { rows?: Record<string, unknown>[] };
-  const references = (result.rows ?? []).map((row) => String(row.reference));
-  for (const session of await findSessions(references, container)) {
-    await placeOrder(container, session);
-  }
+  await eachPage(
+    SWEEP_PAGE_SIZE,
+    async (after) => {
+      const result = (await connection().raw(
+        `SELECT DISTINCT reference FROM openreceive_payments WHERE status = 'settled' AND paid_at > ? AND reference > ? ORDER BY reference LIMIT ${SWEEP_PAGE_SIZE}`,
+        [since, after],
+      )) as { rows?: Record<string, unknown>[] };
+      return (result.rows ?? []).map((row) => String(row.reference));
+    },
+    (reference) => reference,
+    async (references) => {
+      for (const session of await findSessions(references, container)) {
+        await placeOrder(container, session);
+      }
+    },
+  );
 }
 
 /** The two OpenReceive tables in Medusa's database. Every statement is safe to repeat. */

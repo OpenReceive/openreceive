@@ -183,6 +183,20 @@ test("typeOrmDb reads MySQL's write result header as no rows", async () => {
   assert.deepEqual(await adapter.query("UPDATE t SET x = ?", [1]), []);
 });
 
+test("typeOrmDb reads the rows out of Postgres's [rows, affected] pair for UPDATE and DELETE", async () => {
+  // What TypeORM's Postgres query runner resolves for `UPDATE … RETURNING id`:
+  // the guard the scaffold writes, `if (claimed.length === 0) return;`, must
+  // see no rows when nothing matched and the row when one did.
+  const answers = { none: [[], 0], one: [[{ id: 7 }], 1], plain: [[], 3] };
+  const adapter = typeOrmDb(
+    { query: async (sql) => answers[sql], transaction: (run) => run({}) },
+    "postgres",
+  );
+  assert.deepEqual(await adapter.query("none"), []);
+  assert.deepEqual(await adapter.query("one"), [{ id: 7 }]);
+  assert.deepEqual(await adapter.query("plain"), []);
+});
+
 test("typeOrmDb transactions query through the manager, never the DataSource", async () => {
   const dataSource = fakeDataSource();
   await typeOrmDb(dataSource, "postgres").transaction((tx) => tx.query("SELECT 1"));
@@ -251,6 +265,130 @@ test("knexDb over sqlite runs writes, reads, and rollback against the payments s
     await adapter.query(`SELECT key FROM openreceive_meta WHERE key = ?`, ["k2"]),
     [],
   );
+});
+
+// Real Knex on better-sqlite3 (checked against knex 3 + better-sqlite3 12)
+// resolves a write without RETURNING as the driver's run info, an object, not
+// a list. The SqlQuery contract is a list of rows, empty for such a write.
+test("knexDb sqlite reads the driver's write result as no rows", async () => {
+  const knex = fakeKnex({ changes: 1, lastInsertRowid: 7 });
+  const adapter = knexDb(knex, "sqlite");
+  assert.deepEqual(await adapter.query("UPDATE t SET x = ?", [1]), []);
+  assert.deepEqual(await adapter.transaction((tx) => tx.query("DELETE FROM t")), []);
+  assert.deepEqual(await knexDb(fakeKnex(undefined), "sqlite").query("DELETE FROM t"), []);
+});
+
+// Real TypeORM on SQLite (checked against typeorm 1.1 + better-sqlite3) has
+// one connection. A transaction started while another is open does not wait:
+// it becomes a SAVEPOINT inside the open one. The shim models exactly that
+// over node:sqlite.
+function sqliteTypeOrmShim(db) {
+  const log = [];
+  let depth = 0;
+  const query = async (sql, params = []) => {
+    log.push(sql);
+    const statement = db.prepare(sql);
+    if (/^\s*(?:select|values|with)\b/i.test(sql) || /\breturning\b/i.test(sql)) {
+      return statement.all(...params);
+    }
+    statement.run(...params);
+    return undefined;
+  };
+  const exec = (sql) => {
+    log.push(sql);
+    db.exec(sql);
+  };
+  return {
+    log,
+    query,
+    transaction: async (run) => {
+      const nested = depth > 0;
+      depth += 1;
+      exec(nested ? `SAVEPOINT typeorm_${depth - 1}` : "BEGIN TRANSACTION");
+      try {
+        const result = await run({ query });
+        exec(nested ? `RELEASE SAVEPOINT typeorm_${depth - 1}` : "COMMIT");
+        return result;
+      } catch (error) {
+        exec(nested ? `ROLLBACK TO SAVEPOINT typeorm_${depth - 1}` : "ROLLBACK");
+        throw error;
+      } finally {
+        depth -= 1;
+      }
+    },
+  };
+}
+
+test("typeOrmDb sqlite runs two payment transactions one after the other, never one inside the other", async () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(paymentsSchemaSql("sqlite"));
+  const dataSource = sqliteTypeOrmShim(db);
+  const adapter = typeOrmDb(dataSource, "sqlite");
+  const insert = `INSERT INTO openreceive_meta (key, value, rev) VALUES (?, ?, 0)`;
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  // Two requests at once: the first fails after the second has written. Nested,
+  // the second's committed write is undone with the first's rollback.
+  const first = adapter.transaction(async (tx) => {
+    await tx.query(insert, ["first", "1"]);
+    await tick();
+    await tick();
+    throw new Error("first failed");
+  });
+  const second = (async () => {
+    await tick();
+    return adapter.transaction((tx) => tx.query(insert, ["second", "2"]));
+  })();
+  // A read outside any transaction waits too: it must not see the first's
+  // uncommitted row.
+  const read = (async () => {
+    await tick();
+    return adapter.query(`SELECT key FROM openreceive_meta ORDER BY key`);
+  })();
+  await assert.rejects(first, /first failed/);
+  await second;
+  assert.deepEqual(
+    (await read).map((row) => row.key).filter((key) => key === "first"),
+    [],
+  );
+  assert.deepEqual(
+    (
+      await adapter.query(
+        `SELECT key FROM openreceive_meta WHERE key IN ('first', 'second') ORDER BY key`,
+      )
+    ).map((row) => row.key),
+    ["second"],
+  );
+  assert.equal(
+    dataSource.log.some((sql) => sql.includes("SAVEPOINT")),
+    false,
+    dataSource.log.join(" | "),
+  );
+});
+
+test("typeOrmDb on Postgres and MySQL does not queue: the pool gives each transaction its own connection", async () => {
+  for (const dialect of ["postgres", "mysql"]) {
+    const order = [];
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    const adapter = typeOrmDb(
+      { query: async () => [], transaction: (run) => run({ query: async () => [] }) },
+      dialect,
+    );
+    const slow = adapter.transaction(async () => {
+      order.push("slow begins");
+      await held;
+      order.push("slow ends");
+    });
+    await adapter.transaction(async () => {
+      order.push("fast runs");
+    });
+    release();
+    await slow;
+    assert.deepEqual(order, ["slow begins", "fast runs", "slow ends"], dialect);
+  }
 });
 
 // sequelizeDb — two things differ from every sibling: parameters ride under

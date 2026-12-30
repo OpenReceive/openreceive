@@ -399,6 +399,33 @@ test("getStatus surfaces repeat deposits, received amounts, and tx ids", async (
   assert.equal(order.deposit_received_amount, "6.25");
 });
 
+// A provider that sends an amount as a JSON number sends 0.0000001 for a dust
+// deposit, and JavaScript writes that number as "1e-7". The amount is the
+// decimal the provider meant; as "1e-7" it was refused as no amount at all,
+// and the payer's status poll failed with it.
+test("getStatus reads a tiny amount sent as a number as the decimal it is", async () => {
+  const body = `{"code":0,"msg":"OK","data":{"status":"EMERGENCY","emergency":{"status":["LESS"]},"from":{"tx":{"id":"deposit-tx-1","amount":0.0000001}},"back":{"amount":0.00000015}}}`;
+  const { provider } = makeProvider({
+    order: () => new Response(body, { headers: { "content-type": "application/json" } }),
+  });
+  const order = await provider.getStatus(BASE_ORDER);
+  assert.equal(order.deposit_received_amount, "0.0000001");
+  assert.equal(order.refund_amount, "0.00000015");
+  // Ordinary numbers and strings are untouched.
+  assert.equal(
+    (await statusFor({ from: { tx: { amount: 6.25 } } })).deposit_received_amount,
+    "6.25",
+  );
+  assert.equal(
+    (await statusFor({ from: { tx: { amount: "0.00000010" } } })).deposit_received_amount,
+    "0.00000010",
+  );
+  assert.equal(
+    (await statusFor({ from: { tx: { amount: 1e21 } } })).deposit_received_amount,
+    "1000000000000000000000",
+  );
+});
+
 test("requestRefund posts the REFUND choice with the refund address", async () => {
   const { provider, calls } = makeProvider({ emergency: {} });
   await provider.requestRefund(BASE_ORDER, TRX_ADDRESS);

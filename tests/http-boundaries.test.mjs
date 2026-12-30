@@ -9,6 +9,7 @@ import {
   createHost,
   HttpError,
   hostError,
+  mapHostRouteError,
 } from "../packages/js/http/src/index.ts";
 import { paymentInsert } from "../packages/js/http/src/payment-repository.ts";
 import { FixedFloatApiError } from "../packages/js/node/src/swap/fixedfloat-transport.ts";
@@ -200,6 +201,81 @@ test("the handler's per-route field whitelist matches the OpenAPI request schema
     seen.sort(),
     "ROUTE_BODY_FIELDS must name exactly the spec's POST routes",
   );
+});
+
+let specValidators;
+/** Fails unless `body` is what the OpenAPI file says this operation answers with this status. */
+async function assertMatchesSpec(operationId, status, body) {
+  if (specValidators === undefined) {
+    const Ajv2020 = (await import("ajv/dist/2020.js")).default;
+    const spec = parseYaml(readFileSync("spec/openapi/openreceive-http.v1.yaml", "utf8"));
+    const ajv = new Ajv2020({ allErrors: true, strict: false });
+    ajv.addSchema({ $id: "openreceive-http", components: spec.components });
+    const operations = Object.values(spec.paths).flatMap((path) => Object.values(path));
+    specValidators = (id, code) => {
+      const operation = operations.find((entry) => entry.operationId === id);
+      let response = operation?.responses?.[code];
+      if (response?.$ref !== undefined) {
+        response = spec.components.responses[response.$ref.replace("#/components/responses/", "")];
+      }
+      const schema = response?.content?.["application/json"]?.schema;
+      assert.ok(schema?.$ref, `the spec has no JSON schema for ${id} ${code}`);
+      return ajv.getSchema(`openreceive-http${schema.$ref}`);
+    };
+  }
+  const validate = specValidators(operationId, String(status));
+  assert.ok(
+    validate(body),
+    `${operationId} ${status} is not what the spec says: ${JSON.stringify(validate.errors)} in ${JSON.stringify(body)}`,
+  );
+}
+
+test("prepare, create and check answer exactly what the OpenAPI file describes", async () => {
+  const wallet = createTestkitReceiveClient({ now: () => 1000 });
+  const service = await createOpenReceive({ client: wallet, clock: () => 1000 });
+  const host = createHost({
+    db: memoryPaymentsDb(),
+    clock: () => 1000,
+    amountFor: () => ({ sats: 1234 }),
+    onPaid: () => {},
+  });
+  const handler = createHttpHandler({ service, host, authorize: () => true, clock: () => 1000 });
+  const post = async (path, body) => {
+    const response = await handler(
+      new Request(`http://test/openreceive/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+    return { status: response.status, body: await response.json() };
+  };
+
+  const prepared = await post("checkouts/prepare", { reference: "order-spec" });
+  await assertMatchesSpec("prepareCheckout", prepared.status, prepared.body);
+  const created = await post("checkouts", { reference: "order-spec" });
+  await assertMatchesSpec("createCheckout", created.status, created.body);
+  const paymentHash = created.body.checkout.payment_hash;
+
+  // Unpaid, answered from the pass that won the gate: the pass also knows how
+  // far back it looked, which the published body has no field for.
+  const pending = await post("payments/check", {
+    reference: "order-spec",
+    payment_hash: paymentHash,
+  });
+  assert.equal(pending.body.status, "pending");
+  assert.equal(pending.body.coverage_started_at, undefined);
+  await assertMatchesSpec("checkPayment", pending.status, pending.body);
+
+  wallet.settleInvoice({ payment_hash: paymentHash }, { settled_at: 1010 });
+  const settled = await post("payments/check", {
+    reference: "order-spec",
+    payment_hash: paymentHash,
+  });
+  await assertMatchesSpec("checkPayment", settled.status, settled.body);
+
+  const missing = await post("payments/check", { reference: "order-spec" });
+  await assertMatchesSpec("checkPayment", missing.status, missing.body);
 });
 
 test("HTTP commits payment hash before returning payer instructions", async () => {
@@ -1661,6 +1737,58 @@ test("wallet failures keep their code and map to 502/503, never a generic 500", 
     assert.equal(body.code, expected.code);
     assert.equal(body.retryable, expected.retryable);
   }
+});
+
+test("a payer is told the fixed sentence for a wallet failure; the wallet's own words go to the log", async (t) => {
+  const words =
+    "Failed to connect to wss://relay.internal.example/v1: node lnd-7 said: unable to route";
+  const wallet = createTestkitReceiveClient({ now: () => 1000 });
+  const service = await createOpenReceive({ client: wallet, clock: () => 1000 });
+  wallet.makeInvoice = async () => {
+    throw new OpenReceiveError({ code: "WALLET_UNAVAILABLE", message: words, retryable: true });
+  };
+  const warned = [];
+  t.mock.method(console, "warn", (line) => warned.push(String(line)));
+  const handler = createHttpHandler({
+    service,
+    authorize: () => true,
+    host: testHost({
+      resolveCheckout: () => ({ amount: { sats: 1 } }),
+      onCheckoutCreated: () => {},
+    }),
+  });
+  const response = await handler(
+    new Request("http://test/openreceive/checkouts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reference: "order-outage" }),
+    }),
+  );
+  assert.equal(response.status, 503);
+  const text = await response.text();
+  const body = JSON.parse(text);
+  assert.deepEqual(
+    { code: body.code, message: body.message, retryable: body.retryable },
+    { code: "WALLET_UNAVAILABLE", message: "NWC wallet service is unavailable.", retryable: true },
+  );
+  for (const leaked of ["relay.internal.example", "lnd-7", "unable to route"]) {
+    assert.ok(!text.includes(leaked), `the response names ${leaked}`);
+  }
+  // The operator still gets the words, under the request id the payer was given.
+  const line = warned.find((entry) => entry.includes("could not use the wallet"));
+  assert.ok(line?.includes("unable to route"), "the wallet's words are in the log");
+  assert.ok(line?.includes(body.request_id), "the log line names the request");
+  assert.deepEqual(
+    mapHostRouteError(new OpenReceiveError({ code: "RESTRICTED", message: words })),
+    {
+      status: 502,
+      body: {
+        code: "RESTRICTED",
+        message: "NWC wallet service restricted this request.",
+        retryable: false,
+      },
+    },
+  );
 });
 
 test("GET /rates rejects malformed currencies as input, not as a rates outage", async () => {

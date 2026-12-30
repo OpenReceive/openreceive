@@ -16,6 +16,7 @@ import {
   parseDecimal,
 } from "@openreceive/core";
 import { isLightningNetwork } from "./assets.ts";
+import { FixedFloatApiError } from "./fixedfloat-transport.ts";
 import type { SwapRateType } from "./rates-cache.ts";
 
 export interface FixedFloatRatePair {
@@ -60,6 +61,9 @@ export async function fetchFixedFloatRatesIndex(input: {
   const rateType = input.rateType ?? "fixed";
   const url = `${input.baseUrl.replace(/\/+$/, "")}${fixedFloatRatesXmlPath(rateType)}`;
   const timeoutMs = input.requestTimeoutMs ?? 10_000;
+  // A failure is a provider failure like one of the signed calls, so the swap
+  // routes answer it with the 502/503 they declare, not a 500.
+  const path = fixedFloatRatesXmlPath(rateType).replace(/^\//, "");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
@@ -79,23 +83,44 @@ export async function fetchFixedFloatRatesIndex(input: {
     const aborted =
       error instanceof Error &&
       (error.name === "AbortError" || error.message.toLowerCase().includes("abort"));
-    throw new Error(
-      aborted
+    throw new FixedFloatApiError({
+      path,
+      kind: aborted ? "timeout" : "network",
+      message: aborted
         ? `FixedFloat rates ${rateType}.xml request timed out.`
         : `FixedFloat rates ${rateType}.xml request failed before a response was received.`,
-      { cause: error },
-    );
+      cause: error,
+    });
   } finally {
     clearTimeout(timeout);
   }
   if (!response.ok) {
-    throw new Error(`FixedFloat rates ${rateType}.xml failed with HTTP ${response.status}.`);
+    throw new FixedFloatApiError({
+      path,
+      kind: "http",
+      status: response.status,
+      message: `FixedFloat rates ${rateType}.xml failed with HTTP ${response.status}.`,
+    });
+  }
+  const listed = parseFixedFloatRatesXml(xml);
+  // A provider's export lists thousands of pairs. One with none at all is a
+  // maintenance or challenge page answered with 200, or an empty body, not an
+  // empty market: a failed fetch, so the service can try the next configured
+  // provider instead of calling every asset unavailable. A list that has rates
+  // and none for this shop's pairs is still an answer.
+  if (Object.keys(listed).length === 0) {
+    throw new FixedFloatApiError({
+      path,
+      kind: "invalid_json",
+      status: response.status,
+      message: `FixedFloat rates ${rateType}.xml held no rate.`,
+    });
   }
   return {
     fetched_at: input.now(),
     // Provider dumps include thousands of non-LN market pairs; OpenReceive only
     // ever pays out over Lightning, so drop everything else before caching.
-    pairs: retainFixedFloatLightningPayoutPairs(parseFixedFloatRatesXml(xml)),
+    pairs: retainFixedFloatLightningPayoutPairs(listed),
   };
 }
 

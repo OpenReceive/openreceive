@@ -76,8 +76,13 @@ export function renderCheckoutHtml(view: CheckoutView): string {
   // payer who had already sent a deposit back to the Lightning "Start over"
   // pane, hiding the swap panel's own expired/refund states — the one place
   // that can tell them what happens to their funds.
+  //
+  // It also stays when there is no expired Lightning layout to show in its
+  // place (`hideLightning`: the attempt that expired is a swap and no Lightning
+  // invoice was ever asked for). A payer who left that expired swap through
+  // "Switch payment method" got an empty checkout: no panel, no list, no button.
   const wizard =
-    (expired && !swapFocused) || settled || view.payment_wizard === false
+    (expired && !swapFocused && !hideLightning) || settled || view.payment_wizard === false
       ? ""
       : renderPaymentWizardHtml(view.wizard);
   const step = (name: string) =>

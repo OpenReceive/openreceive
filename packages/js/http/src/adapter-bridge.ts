@@ -51,6 +51,11 @@ export function webRequest(parts: NodeRequestParts): Request {
       body = unparsedBody(parts);
     } else if (typeof parsed === "string") {
       body = parsed;
+    } else if (parsed instanceof Uint8Array) {
+      // express.raw() and a buffer content-type parser hand over the bytes as
+      // they were sent. Serialized as an object a Buffer would arrive as
+      // {"type":"Buffer","data":[…]}, and every POST would be answered 400.
+      if (parsed.byteLength > 0) body = new TextDecoder().decode(parsed);
     } else if (parsed !== null && Object.keys(parsed).length > 0) {
       body = JSON.stringify(parsed);
       if (!headers.has("content-type")) headers.set("content-type", "application/json");

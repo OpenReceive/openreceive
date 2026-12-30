@@ -10,7 +10,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -41,9 +41,21 @@ const SECRET = "buttons-test-secret";
 
 let storeCount = 0;
 
+// Each shop gets a folder of its own, and a run makes dozens. They go when the
+// file is done: its stores stay open until then.
+const tempDirs = [];
+process.on("exit", () => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+function tempDir(prefix) {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
 /** A fresh, hermetic shop per test. The store migrates and seeds on open. */
 function freshShop() {
-  process.env.OPENRECEIVE_DEMO_DB = mkdtempSync(path.join(tmpdir(), "buttons-test-"));
+  process.env.OPENRECEIVE_DEMO_DB = tempDir("buttons-test-");
   storeCount += 1;
   const store = openShopStore({ demoId: `test-${storeCount}` });
   return { store, secret: SECRET, openreceivePrefix: "/openreceive" };
@@ -480,7 +492,7 @@ test("renaming a product does not rewrite history", async () => {
 // ============================================================ the migrations
 
 test("the store migrates once and the shop SURVIVES a restart", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "buttons-restart-"));
+  const dir = tempDir("buttons-restart-");
   process.env.OPENRECEIVE_DEMO_DB = dir;
 
   const first = openShopStore({ demoId: "restart" });
@@ -500,7 +512,7 @@ test("the store migrates once and the shop SURVIVES a restart", async () => {
 });
 
 test("006 reprices a shop that 005 seeded at the old prices", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "buttons-reprice-"));
+  const dir = tempDir("buttons-reprice-");
   process.env.OPENRECEIVE_DEMO_DB = dir;
 
   const first = openShopStore({ demoId: "reprice" });
@@ -517,7 +529,7 @@ test("006 reprices a shop that 005 seeded at the old prices", () => {
 });
 
 test("the cookie secret is stable across a restart, or the persistence demo is a session demo", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "buttons-secret-"));
+  const dir = tempDir("buttons-secret-");
   delete process.env.SHOP_COOKIE_SECRET;
   assert.equal(resolveCookieSecret(dir, "x"), resolveCookieSecret(dir, "x"));
 });
@@ -533,7 +545,7 @@ test("the cookie secret is stable across a restart, or the persistence demo is a
  * under its register-time prefix, and the testkit controls are live.
  */
 test("the fastify host carries the identity cookie, honours trustProxy, and registers the plugin", async () => {
-  process.env.OPENRECEIVE_DEMO_DB = mkdtempSync(path.join(tmpdir(), "buttons-fastify-"));
+  process.env.OPENRECEIVE_DEMO_DB = tempDir("buttons-fastify-");
   process.env.DEMO_WALLET = "testkit";
   const { app, store } = await createShopFastifyApp({ demoId: "fastify-test", rateLimiting: true });
   try {

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { memoryPaymentsDb } from "./helpers/factories.mjs";
-import { reconcilePaymentAttempts } from "../packages/js/core/src/index.ts";
+import {
+  OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS,
+  createPaymentScanWindow,
+  reconcilePaymentAttempts,
+} from "../packages/js/core/src/index.ts";
 import { createHost, reconcileHostPayments } from "../packages/js/http/src/index.ts";
 
 const PAGE = 20;
@@ -175,37 +179,111 @@ test("a wallet that ignores offset is stopped instead of paged to the cap", asyn
   assert.deepEqual(checks, [], "a walk that never advanced proves nothing");
 });
 
-test("the scan window pads both ends against wallet clock skew", async () => {
-  // The wallet stamped the invoice 30 seconds ahead of the host clock. With an
-  // unpadded `until` the row would sit outside the window until the host caught up.
-  const paymentHash = orderedHash(7);
-  const now = 1_000;
+// The Go engine's TestWalkEndsByTheWalletsClock. The walk ran to the host's
+// "now" plus 60 s: with a wallet clock further ahead than that, a paid invoice
+// was listed after the walk's end, read as absent, and a second invoice was
+// made for a paid order.
+test("the walk ends by the wallet's clock, never the host's", async () => {
+  const paymentHash = orderedHash(0xaa);
+  const createdAt = 10_000; // by the wallet's clock, three minutes ahead of the host's
+  const paidAt = createdAt + 20;
+  const hostNow = createdAt - 180 + 30;
   const requests = [];
+  // The wallet lists a payment at the time it was paid, as Alby Hub does.
   const client = {
     async listTransactions(request) {
       requests.push(request);
-      const created = 1_030;
-      const visible = created >= (request.from ?? 0) && created <= (request.until ?? Infinity);
-      return { transactions: visible ? [settledRow(paymentHash, created)] : [] };
+      const visible =
+        (request.offset ?? 0) === 0 &&
+        paidAt >= (request.from ?? 0) &&
+        paidAt <= (request.until ?? Infinity);
+      const row = { ...settledRow(paymentHash, createdAt), settled_at: paidAt };
+      return { transactions: visible ? [row] : [] };
     },
   };
 
-  const checks = await reconcilePaymentAttempts({
+  const timed = await reconcilePaymentAttempts({
     client,
-    attempts: [{ paymentHash, createdAt: 1_030 }],
-    clock: () => now,
+    attempts: [{ paymentHash, createdAt, createdAtSource: "wallet", expiresAt: createdAt + 600 }],
+    clock: () => hostNow,
   });
-  assert.equal(checks[0].status, "settled");
-  assert.equal(requests[0].from, 1_030 - 60);
-  assert.equal(requests[0].until, now + 60);
+  assert.equal(timed[0]?.status, "settled", "a payment the wallet lists after the host's time");
+  assert.equal(requests[0].from, createdAt - 60);
+  assert.equal(requests[0].until, createdAt + 600 + OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS);
+
+  // The window ends where the LAST attempt may be closed.
+  requests.length = 0;
+  await reconcilePaymentAttempts({
+    client,
+    attempts: [
+      { paymentHash, createdAt, createdAtSource: "wallet", expiresAt: createdAt + 600 },
+      {
+        paymentHash: orderedHash(0xab),
+        createdAt: createdAt + 5,
+        createdAtSource: "wallet",
+        expiresAt: createdAt + 3_600,
+      },
+    ],
+    clock: () => hostNow,
+  });
+  assert.equal(requests[0].until, createdAt + 3_600 + OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS);
+
+  // An invoice the host timed has no end the wallet gave: the walk has none.
+  // One host-timed attempt among wallet-timed ones opens the whole walk.
+  for (const attempts of [
+    [{ paymentHash, createdAt: hostNow - 30, createdAtSource: "host", expiresAt: hostNow + 570 }],
+    [{ paymentHash, createdAt: hostNow - 30 }],
+    [
+      { paymentHash, createdAt, createdAtSource: "wallet", expiresAt: createdAt + 600 },
+      { paymentHash: orderedHash(0xab), createdAt: hostNow, expiresAt: hostNow + 600 },
+    ],
+  ]) {
+    requests.length = 0;
+    const hosted = await reconcilePaymentAttempts({ client, attempts, clock: () => hostNow });
+    assert.equal(hosted[0]?.status, "settled");
+    assert.ok(requests.length > 0);
+    for (const request of requests) assert.equal(request.until, undefined);
+  }
 
   // An explicit `until` still wins.
   requests.length = 0;
   await reconcilePaymentAttempts({
     client,
-    attempts: [{ paymentHash, createdAt: 1_030 }],
-    clock: () => now,
-    until: 2_000,
+    attempts: [{ paymentHash, createdAt, createdAtSource: "wallet", expiresAt: createdAt + 600 }],
+    clock: () => hostNow,
+    until: 20_000,
   });
-  assert.equal(requests[0].until, 2_000);
+  assert.equal(requests[0].until, 20_000);
+});
+
+// The scheduled window and the walk before a new invoice end at the same place.
+test("the scheduled window and the walk share one end", async () => {
+  const paymentHash = orderedHash(0xaa);
+  const requests = [];
+  const client = {
+    async listTransactions(request) {
+      requests.push(request);
+      return { transactions: [] };
+    },
+  };
+  for (const source of ["wallet", "host"]) {
+    requests.length = 0;
+    const window = createPaymentScanWindow(
+      [
+        {
+          payment_hash: paymentHash,
+          created_at: 10_000,
+          expires_at: 10_600,
+          created_at_source: source,
+        },
+      ],
+      9_850,
+    );
+    await reconcilePaymentAttempts({
+      client,
+      attempts: [{ paymentHash, createdAt: 10_000, createdAtSource: source, expiresAt: 10_600 }],
+      clock: () => 9_850,
+    });
+    assert.equal(requests[0].until, window.until, source);
+  }
 });

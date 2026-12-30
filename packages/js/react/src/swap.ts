@@ -972,15 +972,25 @@ function SwapRefundForm(props: {
   readonly onRefund: (attemptId: string, refundAddress: string, confirm: boolean) => Promise<void>;
   readonly onError?: (error: unknown) => void;
 }): React.ReactElement {
-  const [refundAddress, setRefundAddress] = React.useState("");
+  // A refund already under review opens with its address in the field, as the
+  // element draws it: "Confirm refund to <address>" over an empty field made a
+  // payer who came back mid-review type the address again to confirm it.
+  const [refundAddress, setRefundAddress] = React.useState(props.submittedRefundAddress ?? "");
   // A different attempt starts a fresh refund draft — adjusted during render,
   // never in an effect. A mount effect flushes AFTER the panel is on screen and
   // clickable, so a payer who types as the refund panel appears has the address
   // wiped out from under them by the reset for the attempt they are already on.
   const [draftAttemptId, setDraftAttemptId] = React.useState(props.attemptId);
+  const [submitting, setSubmitting] = React.useState(false);
+  // Why the last request failed, in the payer's words, under the field.
+  const [submitError, setSubmitError] = React.useState<string | undefined>(undefined);
+  const [showAddressError, setShowAddressError] = React.useState(false);
   if (draftAttemptId !== props.attemptId) {
     setDraftAttemptId(props.attemptId);
-    setRefundAddress("");
+    setRefundAddress(props.submittedRefundAddress ?? "");
+    // The failure shown was the attempt before's.
+    setSubmitError(undefined);
+    setShowAddressError(false);
   }
   const generation = React.useRef(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: old attempt completions must not update this form.
@@ -990,10 +1000,6 @@ function SwapRefundForm(props: {
     },
     [props.attemptId],
   );
-  const [submitting, setSubmitting] = React.useState(false);
-  // Why the last request failed, in the payer's words, under the field.
-  const [submitError, setSubmitError] = React.useState<string | undefined>(undefined);
-  const [showAddressError, setShowAddressError] = React.useState(false);
   const address = refundAddress.trim();
   const addressError = getSwapRefundFormError(props.payInAsset, address, props.networkLabel);
   const confirm =

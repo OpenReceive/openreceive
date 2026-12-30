@@ -213,7 +213,12 @@ export async function maybeReconcilePayments(
     const claim = await claimReconcileGate.call(input.host.payments, {
       now,
       intervalSeconds: reconcileIntervalSeconds(pending, now, minInterval),
-      leaseSeconds: Math.ceil(timeout / 1000) + 1,
+      // The pass may run for the scan timeout and its grace, and the gate
+      // counts whole seconds: claimed late in a second, a pass that ends
+      // inside its bound reads one second more. The lease covers both, with a
+      // second for the storage calls on either side, or the last checkpoint
+      // of a pass that used its whole time would find the lease over.
+      leaseSeconds: Math.ceil((timeout + SCAN_BACKSTOP_GRACE_MS) / 1000) + 2,
     });
     if (claim === null) return { reason: "gate_busy" };
     if (typeof claim !== "object" || typeof claim.token !== "string")

@@ -11,6 +11,8 @@ import {
 import {
   OPENRECEIVE_DEFAULT_IP_RATE_LIMIT_PER_HOUR,
   clientIpBucket,
+  createProxyRateLimitingConfig,
+  isPayerAddress,
 } from "../packages/js/http/src/rate-limit.ts";
 import { createTestkitReceiveClient } from "../packages/js/testkit/src/index.ts";
 
@@ -374,6 +376,67 @@ test("clientIpBucket collapses v4-mapped and buckets IPv6 by /64", () => {
   assert.equal(clientIpBucket("2001:db8:1:2::/64"), "2001:db8:1:2::/64");
   // Unparsable input passes through so the limit still gets a consistent key.
   assert.equal(clientIpBucket("not-an-ip:zz"), "not-an-ip:zz");
+});
+
+// An IPv4 address written as IPv6 is one client however it is spelled: with
+// its last groups in hex, or with the zero groups written out. Read as IPv6 it
+// bucketed to the all-zero /64, which is never counted, so such a client had
+// no limit at all.
+test("an IPv4-mapped address is the IPv4 address in every spelling", () => {
+  for (const mapped of [
+    "::ffff:203.0.113.9",
+    "::FFFF:203.0.113.9",
+    "::ffff:cb00:7109",
+    "0:0:0:0:0:ffff:203.0.113.9",
+    "0:0:0:0:0:ffff:cb00:7109",
+    "0000:0000:0000:0000:0000:ffff:cb00:7109",
+  ]) {
+    assert.equal(clientIpBucket(mapped), "203.0.113.9", mapped);
+    assert.equal(isPayerAddress(mapped), true, mapped);
+  }
+  // The proxy's own address stays the proxy's own address.
+  for (const mapped of ["::ffff:7f00:1", "0:0:0:0:0:ffff:10.0.0.7", "::ffff:c0a8:101"]) {
+    assert.equal(isPayerAddress(mapped), false, mapped);
+    assert.equal(isPayerAddress(clientIpBucket(mapped)), false, mapped);
+  }
+  assert.equal(clientIpBucket("::ffff:7f00:1"), "127.0.0.1");
+  // Not mapped: an ordinary IPv6 address that only happens to hold ffff.
+  assert.equal(clientIpBucket("2001:db8::ffff:cb00:7109"), "2001:db8:0:0::/64");
+});
+
+test("a counted limit applies to an IPv4-mapped client written in hex", async () => {
+  const counted = [];
+  const limit = createIpRateLimit({
+    limitPerHour: 1,
+    ip: () => "::ffff:cb00:7109",
+    countAttemptsFromIp: async (ip) => {
+      counted.push(ip);
+      return 5;
+    },
+    now: () => 10_000,
+  });
+  const warnings = await captureWarnings(async () => {
+    await assert.rejects(limit({ action: "checkout.create" }), { status: 429 });
+  });
+  assert.deepEqual(counted, ["203.0.113.9"]);
+  assert.match(warnings[0], /refused a new payment from 203\.0\.113\.9/);
+});
+
+// A header name that is no header name would be read on every new payment
+// and answer each with a 500. It is refused when the handler is made.
+test("trustProxyIpHeader must name a header", () => {
+  for (const name of ["", "  ", "x forwarded for", "x-real-ip:"]) {
+    assert.throws(
+      () => createProxyRateLimitingConfig(true, name),
+      (error) => error instanceof TypeError && /trustProxyIpHeader/.test(error.message),
+      JSON.stringify(name),
+    );
+  }
+  // With the limiter off the option is not read at all.
+  assert.deepEqual(createProxyRateLimitingConfig(false, ""), {});
+  const config = createProxyRateLimitingConfig(true, "CF-Connecting-IP");
+  const request = new Request("http://test/", { headers: { "cf-connecting-ip": "203.0.113.9" } });
+  assert.equal(config.rateLimiting.ip({ request }), "203.0.113.9");
 });
 
 // Capture console.warn for the duration of `run`, and always restore it.

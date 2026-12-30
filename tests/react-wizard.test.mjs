@@ -461,3 +461,39 @@ test("browser checkout wizard route displays carry provider entries", () => {
   assert.equal(strikeProvider.tutorials.length, 4);
   assert.equal(strikeProvider.tutorials[0].path, "assets/pay_tutorials/strike-1.webp");
 });
+
+test("the theme toggle works in a browser that will not store the choice", () => {
+  // Storage that is blocked, full or absent took the write and gave back
+  // nothing, so every toggle re-read the default: the button did nothing.
+  const refusing = {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error("QuotaExceededError");
+    },
+  };
+  const blocked = {
+    getItem: () => {
+      throw new Error("SecurityError");
+    },
+    setItem: () => {
+      throw new Error("SecurityError");
+    },
+  };
+  for (const storage of [refusing, blocked]) {
+    const options = { storage, defaultTheme: "light", systemDark: false };
+    assert.equal(toggleStoredThemePreference(options).resolvedTheme, "dark");
+    assert.equal(readThemePreference(options), "dark");
+    assert.equal(toggleStoredThemePreference(options).resolvedTheme, "light");
+    assert.equal(readThemePreference(options), "light");
+    // One storage key's choice is not another's.
+    assert.equal(
+      readThemePreference({ ...options, storageKey: "other", defaultTheme: "dark" }),
+      "dark",
+    );
+  }
+  // A storage that works is still the only memory: nothing is kept beside it.
+  const working = createTestStorage();
+  writeThemePreference("dark", { storage: working });
+  working.clear();
+  assert.equal(readThemePreference({ storage: working, defaultTheme: "light" }), "light");
+});

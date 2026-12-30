@@ -134,6 +134,20 @@ async function exercise(adapter) {
     assert.equal((await adapter.query(`SELECT * FROM ${orders}`)).length, 1);
     assert.equal((await payments.findByPaymentHash(event.paymentHash)).status, "settled");
 
+    // The guard the scaffold writes into onPaid: `UPDATE … RETURNING` answers
+    // the claimed row, and no rows when another path got there first. Every
+    // ORM's own result shape must read that way through its adapter.
+    const claim = (reference) =>
+      adapter.query(`UPDATE ${orders} SET pid = pid WHERE reference = $1 RETURNING reference`, [
+        reference,
+      ]);
+    assert.deepEqual(await claim("order-0"), [{ reference: "order-0" }]);
+    assert.deepEqual(await claim("no-such-order"), []);
+    assert.deepEqual(
+      await adapter.query(`DELETE FROM ${orders} WHERE reference = $1`, ["none"]),
+      [],
+    );
+
     // The reconcile gate is a compare-and-set on a row, not a session lock:
     // ten simultaneous claims through the pooler yield exactly one token.
     const claims = await Promise.all(

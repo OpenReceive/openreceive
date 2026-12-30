@@ -23,6 +23,10 @@ function fixture(t) {
     copyFileSync(new URL(`../tools/${name}`, import.meta.url), path.join(root, "tools", name));
   }
   const events = path.join(root, "events.jsonl");
+  // The fake commands below have no extension, so Node reads the nearest
+  // package.json to learn what they are. The temp folder may sit under a stray
+  // one that says "module", and then `require` does not exist.
+  writeFileSync(path.join(root, "bin", "package.json"), '{ "type": "commonjs" }\n');
   for (const command of ["git", "bash"]) {
     writeFileSync(
       path.join(root, "bin", command),

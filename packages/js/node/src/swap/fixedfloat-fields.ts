@@ -9,8 +9,26 @@ import { recordOrEmpty } from "@openreceive/core";
 
 export function optionalCoercedString(value: unknown): string | undefined {
   if (typeof value === "string" && value.length > 0) return value;
-  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "number" && Number.isFinite(value)) return plainNumberString(value);
   return undefined;
+}
+
+/**
+ * A number as plain decimal digits. JavaScript writes a number below 0.000001
+ * (and one from 1e21 up) with an exponent: a dust amount the provider sent as
+ * the JSON number 0.0000001 would read "1e-7", which is no decimal amount.
+ * The digits are the number's own; only the point moves.
+ */
+function plainNumberString(value: number): string {
+  const text = String(value);
+  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(text);
+  if (match === null) return text;
+  const [, sign = "", whole = "", fraction = "", exponent = "0"] = match;
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  if (point <= 0) return `${sign}0.${"0".repeat(-point)}${digits}`;
+  if (point >= digits.length) return `${sign}${digits}${"0".repeat(point - digits.length)}`;
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
 }
 
 export function optionalStringField(

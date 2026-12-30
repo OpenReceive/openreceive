@@ -10,7 +10,10 @@ import {
   reconcileIntervalSeconds,
   startReconciler,
 } from "../packages/js/http/src/index.ts";
-import { createTestkitReceiveClient } from "../packages/js/testkit/src/index.ts";
+import {
+  createTestkitReceiveClient,
+  createTestkitSwapProvider,
+} from "../packages/js/testkit/src/index.ts";
 
 // End-to-end fixture over the REAL SQL repository (including the
 // openreceive_meta gate) and a wallet whose list_transactions calls we count:
@@ -544,3 +547,81 @@ test("a failed settlement transaction's cause reaches the default log, redacted"
   assert.match(line, /\(and 1 more\)/);
   assert.doesNotMatch(line, /deadbeefcafe/);
 });
+
+// One unreadable row failed the whole pass, on every pass: while it stayed
+// pending, no payment of any order was found.
+test("a pass still settles the other orders when one pending row cannot be read", async () => {
+  const fix = await fixture();
+  const broken = await createCheckout(fix, "order-broken");
+  const paid = await createCheckout(fix, "order-paid");
+  fix.db
+    .prepare("UPDATE openreceive_payments SET checkout_data = ? WHERE payment_hash = ?")
+    .run("{not json", broken.payment_hash);
+  fix.wallet.settleInvoice({ payment_hash: paid.payment_hash }, { settled_at: 1_005 });
+  fix.state.now = 1_020;
+  const warnings = [];
+  const original = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  let result;
+  try {
+    result = await maybeReconcilePayments({
+      service: fix.service,
+      host: fix.host,
+      clock: () => fix.state.now,
+    });
+  } finally {
+    console.warn = original;
+  }
+  assert.equal(result.reason, "ran", warnings.join("\n"));
+  assert.deepEqual(
+    fix.paid.map((settlement) => settlement.paymentHash),
+    [paid.payment_hash],
+  );
+  assert.equal(warnings.length, 1, warnings.join("\n"));
+  assert.match(warnings[0], new RegExp(`passed over.*checkout_data.*${broken.payment_hash}`));
+});
+
+// The Go engine's TestAPaidInvoiceIsFoundWhenTheWalletsClockRunsAhead. The
+// walk before a new invoice or swap ran to the host's "now" plus 60 s. With the
+// wallet's clock three minutes ahead, the paid invoice was listed after that
+// end, the walk called it absent, and the paid order was handed a swap.
+for (const comesBackAfter of [30, 70]) {
+  test(`a paid invoice is found when the wallet's clock runs ahead (payer back after ${comesBackAfter} s)`, async () => {
+    const state = { now: 1_000 };
+    const clock = () => state.now;
+    const wallet = createTestkitReceiveClient({ now: () => state.now + 180 });
+    const provider = createTestkitSwapProvider({ now: clock });
+    const service = await createOpenReceive({ client: wallet, swap: { provider }, clock });
+    const paid = [];
+    const host = createHost({
+      db: memoryPaymentsDb(),
+      clock,
+      amountFor: () => ({ sats: 20_000 }),
+      onPaid: async (settlement) => {
+        paid.push(settlement.paymentHash);
+      },
+    });
+    const handler = createHttpHandler({ service, authorize: () => true, host, clock });
+
+    const created = await handler(postJson("/checkouts", { reference: "order" }));
+    assert.equal(created.status, 201);
+    const { checkout } = await created.json();
+    assert.equal(checkout.created_at, 1_180, "the invoice is timed by the wallet");
+    state.now += 20;
+    wallet.settleInvoice({ payment_hash: checkout.payment_hash });
+    state.now = 1_000 + comesBackAfter;
+    // The payer comes back before any scan and picks another way to pay: the
+    // scan at the top of the request finds the gate closed.
+    assert.ok(await host.payments.claimReconcileGate({ now: state.now, intervalSeconds: 3 }));
+
+    const swap = await handler(
+      postJson("/swaps", { reference: "order", pay_in_asset: "USDT_TRON" }),
+    );
+    assert.equal(swap.status, 409, JSON.stringify(await swap.clone().json()));
+    assert.equal((await swap.json()).message, "This reference is already paid.");
+    assert.deepEqual(paid, [checkout.payment_hash]);
+    assert.equal(provider.createCalls, 0, "no swap order for a paid order");
+    const invoices = await wallet.listTransactions({ type: "incoming", unpaid: true, limit: 20 });
+    assert.equal(invoices.transactions.length, 1, "no second invoice for a paid order");
+  });
+}

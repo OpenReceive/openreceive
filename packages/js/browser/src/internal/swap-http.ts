@@ -216,7 +216,12 @@ export async function resumeSwapAttempt(
   }
 }
 
-/** Resume the host-selected rail; old callers continue to use swap recovery. */
+/**
+ * Resume the host-selected rail; old callers continue to use swap recovery.
+ *
+ * Like {@link resumeSwapAttempt}, a Lightning resume never rejects: what comes
+ * back is the prepared snapshot when there is nothing to reopen.
+ */
 export async function resumeCheckoutAttempt(
   options: SwapRequestOptions & {
     readonly reference: string;
@@ -227,9 +232,20 @@ export async function resumeCheckoutAttempt(
 ): Promise<CheckoutSnapshot> {
   if (options.rail !== "lightning") return resumeSwapAttempt(options);
   if (options.paymentHash.length === 0) return options.snapshot;
+  // The host rendered the hash from a row that was still pending, and prepare
+  // has since found the payment: the prepared snapshot is the receipt. A create
+  // for a paid order is refused (409), which put an error screen in front of a
+  // payer who had just paid.
+  if (options.snapshot.status === "paid") return options.snapshot;
   // The host only supplies a pending, unexpired Lightning attempt. The normal
   // serialized create path reuses it and preserves the prepared method catalog.
-  return requestCheckout({ ...options, previous: options.snapshot });
+  try {
+    return await requestCheckout({ ...options, previous: options.snapshot });
+  } catch {
+    // The payment can land, or the wallet can be away, between prepare and
+    // here. The payer keeps the checkout that prepare opened: the method grid.
+    return options.snapshot;
+  }
 }
 
 /**

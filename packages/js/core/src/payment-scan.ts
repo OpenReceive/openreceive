@@ -1,9 +1,11 @@
-import {
-  OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS,
-  OPENRECEIVE_TRANSACTION_PAGE_LIMIT,
-} from "./generated/contracts.ts";
+import { OPENRECEIVE_TRANSACTION_PAGE_LIMIT } from "./generated/contracts.ts";
 import type { ReceiveNwcClient } from "./nwc/client.ts";
-import { paymentCheckFromTransaction, type PaymentCheck, skippedRowsMayHide } from "./payments.ts";
+import {
+  attemptsWindowUntil,
+  paymentCheckFromTransaction,
+  type PaymentCheck,
+  skippedRowsMayHide,
+} from "./payments.ts";
 import { unixSeconds } from "./values.ts";
 
 /** Nonsecret, versioned durable scan state. The payment ledger remains authoritative. */
@@ -52,26 +54,14 @@ export function createPaymentScanWindow(
   };
 }
 
-/**
- * Where a window ends, from its attempts alone. A wallet-timed window ends
- * where its last attempt may be closed: the wallet's own expiry plus the
- * grace. A wallet may list a paid invoice by the time it was paid, not the
- * time it was made (Alby Hub applies `from`/`until` to the row's last
- * update), and the engine promises nothing for a payment that lands after the
- * attempt may be closed. An end 60 seconds after creation left out every
- * later payment (issue #210). A host-timed attempt, or one without an expiry,
- * leaves the window open-ended.
- */
+/** Where a window ends: the rule the walk before a new invoice shares. */
 function scanWindowUntil(attempts: readonly ScanAttempt[]): number | undefined {
-  const expiries: number[] = [];
-  for (const attempt of attempts) {
-    if (attempt.created_at_source !== "wallet" || !Number.isSafeInteger(attempt.expires_at))
-      return undefined;
-    expiries.push(attempt.expires_at);
-  }
-  return expiries.length === 0
-    ? undefined
-    : Math.max(...expiries) + OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS;
+  return attemptsWindowUntil(
+    attempts.map((attempt) => ({
+      createdAtSource: attempt.created_at_source,
+      expiresAt: attempt.expires_at,
+    })),
+  );
 }
 
 /**

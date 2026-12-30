@@ -150,7 +150,7 @@ function isPgLike(db: SqlDatabase): db is PgLike {
  * reads that must not observe another request's uncommitted state) run one at
  * a time, in arrival order.
  */
-function createSerialQueue(): <T>(task: () => Promise<T>) => Promise<T> {
+export function createSerialQueue(): <T>(task: () => Promise<T>) => Promise<T> {
   let tail: Promise<unknown> = Promise.resolve();
   return (task) => {
     const result = tail.then(task, task);

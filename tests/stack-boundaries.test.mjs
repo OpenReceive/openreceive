@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { VALID_NWC } from "./helpers/factories.mjs";
 import { createStack, isStackOptions } from "../packages/js/http/src/index.ts";
 import {
   BOOT_RETRY_FIRST_MS,
@@ -250,4 +251,67 @@ test("a host-supplied service is not retried, and stop() ends retries", async ()
   clock = BOOT_RETRY_MAX_MS;
   await owned.current().catch(() => {});
   assert.equal(attempts, 1, "a closed stack never opens another relay connection");
+});
+
+// A wallet that answers its start-up check, without a relay: the SDK client's
+// own calls are replaced for the test, and its closes are counted.
+function answeringWallet(t, NWCClient) {
+  const counts = { opened: 0, closed: 0 };
+  const info = {
+    alias: "test wallet",
+    methods: ["get_info", "make_invoice", "lookup_invoice", "list_transactions"],
+    notifications: [],
+  };
+  t.mock.method(NWCClient.prototype, "getInfo", async () => {
+    counts.opened += 1;
+    return info;
+  });
+  t.mock.method(NWCClient.prototype, "getWalletServiceInfo", async () => ({
+    capabilities: info.methods,
+    notifications: [],
+    encryptions: ["nip44_v2"],
+  }));
+  t.mock.method(NWCClient.prototype, "close", () => {
+    counts.closed += 1;
+  });
+  return counts;
+}
+
+// The wallet answered, and then the handler refused the options (a limiter
+// with nothing to count with, here). Nothing owned the service the boot had
+// just built: its relay connection stayed open, and every retry added one.
+test("a boot that fails after the wallet answered closes the service it built", async (t) => {
+  const { NWCClient } = await import("@getalby/sdk/nwc");
+  const counts = answeringWallet(t, NWCClient);
+  const failures = [];
+  const stack = createStack({
+    wallet: { nwc: VALID_NWC },
+    storage: { payments: stubPayments(), onPaid: async () => {} },
+    amountFor: () => ({ sats: 1000 }),
+    authorize,
+    rateLimiting: true,
+    onBootFailure: (message) => failures.push(message),
+  });
+  await assert.rejects(stack.ready, /rateLimiting/);
+  assert.equal(counts.opened, 1, "the wallet was reached");
+  assert.equal(counts.closed, 1, "and its connection is closed again");
+  assert.equal(failures.length, 1);
+  await stack.close();
+  assert.equal(counts.closed, 1, "close() has nothing left to close");
+});
+
+test("a boot that succeeds keeps its service open until close()", async (t) => {
+  const { NWCClient } = await import("@getalby/sdk/nwc");
+  const counts = answeringWallet(t, NWCClient);
+  const stack = createStack({
+    wallet: { nwc: VALID_NWC },
+    storage: { payments: stubPayments(), onPaid: async () => {} },
+    amountFor: () => ({ sats: 1000 }),
+    authorize,
+    onBootFailure: (message) => assert.fail(message),
+  });
+  await stack.ready;
+  assert.equal(counts.closed, 0);
+  await stack.close();
+  assert.equal(counts.closed, 1);
 });

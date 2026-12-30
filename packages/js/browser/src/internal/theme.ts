@@ -11,25 +11,47 @@ import {
   type ThemeStorageOptions,
 } from "./ui.ts";
 
+/**
+ * Choices the browser would not store, kept for the life of the page. Storage
+ * can be blocked (a sandboxed frame, cookies turned off), full, or absent; the
+ * write is then lost, the next read gave the default back, and the theme toggle
+ * did nothing however often it was pressed. Kept per storage and per key, and
+ * only for a write that did not take: a storage that works is the only memory.
+ */
+const unstoredThemes = new WeakMap<object, Map<string, ThemePreference>>();
+/** Stands in for "no storage at all" as the WeakMap key. */
+const NO_STORAGE = {};
+
 export function readThemePreference(options: ReadThemePreferenceOptions = {}): ThemePreference {
-  const value = readStorageValue(
-    options.storage ?? getBrowserStorage(),
-    options.storageKey ?? OPENRECEIVE_THEME_STORAGE_KEY,
-  );
-  return value === "light" || value === "dark" || value === "system"
+  const storage = options.storage ?? getBrowserStorage();
+  const storageKey = options.storageKey ?? OPENRECEIVE_THEME_STORAGE_KEY;
+  const value = readStorageValue(storage, storageKey);
+  return isThemePreference(value)
     ? value
-    : (options.defaultTheme ?? "system");
+    : (unstoredThemes.get(storage ?? NO_STORAGE)?.get(storageKey) ??
+        options.defaultTheme ??
+        "system");
 }
 
 export function writeThemePreference(
   theme: ThemePreference,
   options: ThemeStorageOptions = {},
 ): void {
-  writeStorageValue(
-    options.storage ?? getBrowserStorage(),
-    options.storageKey ?? OPENRECEIVE_THEME_STORAGE_KEY,
-    theme,
-  );
+  const storage = options.storage ?? getBrowserStorage();
+  const storageKey = options.storageKey ?? OPENRECEIVE_THEME_STORAGE_KEY;
+  writeStorageValue(storage, storageKey, theme);
+  const holder = storage ?? NO_STORAGE;
+  if (readStorageValue(storage, storageKey) === theme) {
+    unstoredThemes.get(holder)?.delete(storageKey);
+    return;
+  }
+  const unstored = unstoredThemes.get(holder) ?? new Map<string, ThemePreference>();
+  unstored.set(storageKey, theme);
+  unstoredThemes.set(holder, unstored);
+}
+
+function isThemePreference(value: string | null): value is ThemePreference {
+  return value === "light" || value === "dark" || value === "system";
 }
 
 export function resolveTheme(

@@ -88,6 +88,26 @@ export function logRequestFailure(
   );
 }
 
+/**
+ * Log a wallet call that failed inside a request. The payer is told the fixed
+ * sentence for the code; the wallet's or the relay's own words go here, with
+ * the request id the payer was given, through the same redaction.
+ */
+export function logWalletFailure(
+  error: { readonly code: string; readonly message: string },
+  request: { readonly method: string; readonly path: string; readonly requestId: string },
+): void {
+  const sanitized = sanitizeEvent({
+    level: "warn",
+    event: "http.wallet.failed",
+    message: error.message,
+  });
+  console.warn(
+    `[openreceive] ${request.method} ${request.path} could not use the wallet ` +
+      `(${error.code}, request ${request.requestId}): ${String(sanitized.message)}`,
+  );
+}
+
 interface CreateOpenReceiveHostBaseOptions {
   /**
    * The trusted price for a reference, or `null` when there is nothing to

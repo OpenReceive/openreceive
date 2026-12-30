@@ -23,7 +23,7 @@ import {
   ABSENCE_REQUEUE_LOOKBACK_SECONDS,
   ABSENCE_REQUEUE_META_KEY,
   asInteger,
-  OPENRECEIVE_RECONCILE_BATCH_SIZE,
+  listReadableReconcilable,
   reconcilableFromRow,
   recordFromRow,
 } from "./payment-rows.ts";
@@ -281,15 +281,15 @@ export function createSupabasePayments(
 
     async listReconcilableAttempts(after) {
       await verify();
-      return (
-        await select(PAYMENTS, {
+      return listReadableReconcilable(after, (cursor, limit) =>
+        select(PAYMENTS, {
           select: RECONCILE_COLUMNS,
           status: "eq.pending",
-          ...(after == null ? {} : { or: keysetAfter(after) }),
+          ...(cursor === null ? {} : { or: keysetAfter(cursor) }),
           order: "created_at.asc,payment_hash.asc",
-          limit: String(OPENRECEIVE_RECONCILE_BATCH_SIZE),
-        })
-      ).map(reconcilableFromRow);
+          limit: String(limit),
+        }),
+      );
     },
 
     async findPendingAttempt(paymentHash) {

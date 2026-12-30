@@ -57,7 +57,11 @@ import {
 import type { PaymentWizardProps, SwapOptionDisplay, SwapOptionsResult } from "./types.ts";
 import { joinClassNames } from "./utils.ts";
 
-type ResumableWizardProps = PaymentWizardProps & { readonly resumeLightning?: boolean };
+type ResumableWizardProps = PaymentWizardProps & {
+  readonly resumeLightning?: boolean;
+  /** `false` from a `<Checkout polling={false}>`: no status read will come. */
+  readonly statusPolling?: boolean;
+};
 
 export function PaymentWizard(props: ResumableWizardProps): React.ReactElement {
   return React.createElement(PaymentWizardSession, {
@@ -236,7 +240,10 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
         setStartedSwapInvoice(invoice);
         setDismissedSwapInvoiceId(null);
       } catch (error) {
-        if (action.isCurrent()) props.onError?.(error);
+        // The refund form shows the failure under its field and reports it to
+        // the same `onError`. Caught and reported here, the form never heard
+        // of it and the payer was shown nothing.
+        if (action.isCurrent()) throw error;
       }
     },
     [
@@ -244,7 +251,6 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
       props.csrfHeader,
       reference,
       fetcher,
-      props.onError,
       props.logger,
       swapRefund,
       startedSwapInvoice,
@@ -508,6 +514,10 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
                   onBackToLightning: () => {
                     setDismissedSwapInvoiceId(shownSwapForAsset.invoice_id);
                     clearSwapFocus();
+                    // The payer asked for Lightning, so the invoice is what
+                    // comes up next. Without the method chosen the mint ran
+                    // behind the method list and its invoice was never shown.
+                    updateWizardSelection((controller) => controller.selectMethod("bitcoin"));
                     // Ensure the Lightning invoice is ready (reuse or remint).
                     void props.onRequestLightning?.();
                   },
@@ -560,7 +570,11 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
           swapAssetOptions,
           // Create-checkout snapshot has no payment_methods yet; order status fills them
           // after the provider catalog (ccies) warms. Show a loader instead of Crypto.
-          currenciesLoading: checkout?.payment_methods === undefined,
+          // The list arrives with a status read of the checkout. Under
+          // `<Checkout polling={false}>` none is made, so nothing would bring
+          // it and the loader would spin for good.
+          currenciesLoading:
+            checkout?.payment_methods === undefined && props.statusPolling !== false,
           checkout: checkout ?? undefined,
           selectedPickerKey,
           startingAsset: swapStartingAsset,
@@ -722,6 +736,9 @@ function PaymentWizardSession(props: ResumableWizardProps): React.ReactElement {
                           onBackToLightning: () => {
                             setDismissedSwapInvoiceId(activeSwapForRoute.invoice_id);
                             clearSwapFocus();
+                            updateWizardSelection((controller) =>
+                              controller.selectMethod("bitcoin"),
+                            );
                             void props.onRequestLightning?.();
                           },
                         }),

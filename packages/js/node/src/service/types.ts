@@ -124,7 +124,16 @@ export interface ReconcilePaymentsRequest {
   readonly attempts: readonly {
     readonly paymentHash: string;
     readonly createdAt: number;
+    /** Whose clock timed the invoice. Absent reads as "host". */
+    readonly createdAtSource?: "wallet" | "host";
+    /** The wallet invoice's own deadline. */
+    readonly expiresAt?: number;
   }[];
+  /**
+   * Overrides where the wallet-history walk ends. By default it ends where the
+   * last attempt may be closed (expiry plus the grace, on the wallet's clock)
+   * when the wallet timed every attempt, and is open-ended otherwise.
+   */
   readonly until?: number;
   readonly overlapSeconds?: number;
   /** Page cap per wallet-history walk; bounds request-path (opportunistic) passes. */

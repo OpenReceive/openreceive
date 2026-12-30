@@ -290,9 +290,25 @@ export function createElementCheckoutSession(
         host.swapSelection.setDismissedInvoiceId(null);
       }
       host.handleControllerSnapshot(checkout);
-      if (resumeHash !== undefined && host.resumePaymentRail() === "lightning") {
+      // Only for a Lightning invoice the resume actually reopened. A paid order
+      // and a refused resume both come back as the prepared snapshot, and a
+      // mint for either is a second request the server refuses.
+      if (
+        resumeHash !== undefined &&
+        host.resumePaymentRail() === "lightning" &&
+        checkout.status !== "paid" &&
+        checkout.active?.rail === "lightning"
+      ) {
         host.focusLightning();
         await session.ensureLightning();
+        // The mint may have waited on the network, and the host may have
+        // re-pointed the element meanwhile.
+        if (!action.isCurrent()) return;
+        // `ensureLightning` has published the invoice: the one the resume
+        // reopened, or a fresh one when that had under a minute left. The
+        // attributes and the poll are on it already. Writing `checkout` again
+        // here put the older invoice back and started a second poll.
+        if (session.lightningRequested) return;
       }
       // Apply routing attrs only (no invoice) so render stays in deferred wizard mode.
       // Preserve the host theme attribute so shadow data-theme cannot fall through.

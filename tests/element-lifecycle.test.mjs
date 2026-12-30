@@ -532,6 +532,77 @@ test("a status transition the element wrote does not restart the controller", as
   }
 });
 
+for (const [status, words] of [
+  ["settled", "Payment received"],
+  ["expired", "Invoice expired"],
+])
+  test(`"${words}" is read out by the live region that survives the redraw`, async () => {
+    // The status region is rebuilt with the screen, so it arrives already
+    // filled and is not read. The announcer is the node that stays.
+    const paymentHash = "8".repeat(64);
+    globalThis.fetch = createFetchStub({
+      "/payments/check": () => ({ payment_hash: paymentHash, status }),
+    });
+    const element = mount({
+      reference: `order-announce-${status}`,
+      prefix: "/openreceive",
+      "invoice-id": paymentHash,
+      invoice: `lnbc-${paymentHash}`,
+      "payment-hash": paymentHash,
+      "amount-msats": "21000",
+      "expires-at": String(Math.floor(Date.now() / 1000) + 900),
+    });
+    try {
+      const announcer = await untilLocal(
+        () => element.shadowRoot?.querySelector('[part="announcer"]'),
+        { label: "announcer" },
+      );
+      assert.equal(announcer.getAttribute("aria-live"), "polite");
+      await untilLocal(() => announcer.textContent === words, { label: `"${words}" announced` });
+      assert.ok(
+        element.shadowRoot.querySelector('[part="announcer"]') === announcer,
+        "the same node, not one rebuilt with the screen",
+      );
+    } finally {
+      element.remove();
+    }
+  });
+
+test("coming back to the tab checks the status at once, until the element is removed", async () => {
+  // A payer who paid in a wallet app returns to a tab whose timers the browser
+  // slowed down: the receipt must not wait for the next poll tick.
+  const paymentHash = "6".repeat(64);
+  const fetchStub = createFetchStub({
+    "/payments/check": () => ({ payment_hash: paymentHash, status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  const element = mount({
+    reference: "order-return",
+    prefix: "/openreceive",
+    "invoice-id": paymentHash,
+    invoice: `lnbc-${paymentHash}`,
+    "payment-hash": paymentHash,
+    "amount-msats": "21000",
+    "expires-at": String(Math.floor(Date.now() / 1000) + 900),
+  });
+  try {
+    await untilLocal(() => fetchStub.pathCount("/payments/check") === 1, {
+      label: "the status request on mount",
+    });
+    await flush();
+    assert.equal(document.visibilityState, "visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await untilLocal(() => fetchStub.pathCount("/payments/check") === 2, {
+      label: "the status request on return",
+    });
+  } finally {
+    element.remove();
+  }
+  document.dispatchEvent(new Event("visibilitychange"));
+  await flush();
+  assert.equal(fetchStub.pathCount("/payments/check"), 2, "a removed element asks nothing");
+});
+
 test("a slow QR encode never paints over a newer invoice", async () => {
   const fetchStub = createFetchStub({
     "/payments/check": () => ({ status: "pending" }),
@@ -615,6 +686,105 @@ test("checkout and theme-toggle shadow roots share one adopted stylesheet", asyn
   } finally {
     element.remove();
     toggle.remove();
+  }
+});
+
+test('theme="system" follows prefers-color-scheme, and stops listening when removed', async (t) => {
+  // It used to read as "no theme": always light on a page with no themed
+  // ancestor, whatever the system said.
+  const listeners = new Set();
+  const query = {
+    matches: true,
+    addEventListener: (_type, listener) => listeners.add(listener),
+    removeEventListener: (_type, listener) => listeners.delete(listener),
+  };
+  const matchMedia = globalThis.matchMedia;
+  globalThis.matchMedia = (text) =>
+    text.includes("prefers-color-scheme") ? query : matchMedia(text);
+  t.after(() => {
+    globalThis.matchMedia = matchMedia;
+  });
+  globalThis.fetch = createFetchStub({
+    "/checkouts/prepare": () => prepareBody("order-system-theme", 21_000),
+    "/payments/check": () => ({ status: "pending" }),
+  });
+  // An ancestor's theme does not win over the lock.
+  const page = document.createElement("div");
+  page.setAttribute("data-theme", "light");
+  document.body.appendChild(page);
+  const element = document.createElement("openreceive-checkout");
+  element.setAttribute("reference", "order-system-theme");
+  element.setAttribute("theme", "system");
+  page.appendChild(element);
+  const shown = () =>
+    element.shadowRoot?.querySelector('[part="root"]')?.getAttribute("data-theme");
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('[data-or-method="bitcoin"]'), {
+      label: "method grid",
+    });
+    assert.equal(shown(), "dark");
+    assert.equal(element.getAttribute("theme"), "system", "the lock is kept as written");
+    assert.equal(listeners.size, 1);
+
+    query.matches = false;
+    for (const listener of listeners) listener({ matches: false });
+    assert.equal(shown(), "light");
+
+    element.setAttribute("theme", "dark");
+    assert.equal(shown(), "dark");
+    assert.equal(listeners.size, 0, "a fixed theme listens to nothing");
+    element.setAttribute("theme", "system");
+    assert.equal(shown(), "light");
+    assert.equal(listeners.size, 1);
+  } finally {
+    page.remove();
+  }
+  assert.equal(listeners.size, 0, "a removed element listens to nothing");
+});
+
+test("a wrapper's theme toggle changes its own checkout, not the first on the page", async (t) => {
+  const { createCheckoutShellModel, OPENRECEIVE_THEME_STORAGE_KEY } = await import(
+    "../packages/js/browser/src/headless.ts"
+  );
+  t.after(() => globalThis.localStorage.removeItem(OPENRECEIVE_THEME_STORAGE_KEY));
+  globalThis.localStorage.removeItem(OPENRECEIVE_THEME_STORAGE_KEY);
+  globalThis.fetch = createFetchStub({
+    "/checkouts/prepare": (body) => prepareBody(body.reference, 21_000),
+    "/payments/check": () => ({ status: "pending" }),
+  });
+  // What the Vue, Svelte and Angular wrappers render: a themed section holding
+  // the toggle and the checkout, with the attributes the shared shell gives.
+  const wrappers = ["order-first", "order-second"].map((reference) => {
+    const shell = createCheckoutShellModel(null, { reference, defaultTheme: "light" });
+    const section = document.createElement("section");
+    for (const [name, value] of Object.entries(shell.rootAttributes)) {
+      section.setAttribute(name, value);
+    }
+    const toggle = document.createElement(shell.themeToggle.tagName);
+    for (const [name, value] of Object.entries(shell.themeToggle.attributes)) {
+      if (value !== undefined) toggle.setAttribute(name, value);
+    }
+    const checkout = document.createElement(shell.checkout.tagName);
+    for (const [name, value] of Object.entries(shell.checkout.attributes)) {
+      if (value !== undefined) checkout.setAttribute(name, value);
+    }
+    section.append(toggle, checkout);
+    document.body.appendChild(section);
+    return { section, toggle, checkout };
+  });
+  const [first, second] = wrappers;
+  try {
+    const button = await untilLocal(() => second.toggle.shadowRoot?.querySelector("button"), {
+      label: "the second toggle",
+    });
+    assert.equal(first.checkout.getAttribute("theme"), "light");
+    assert.equal(second.checkout.getAttribute("theme"), "light");
+    button.click();
+    assert.equal(second.checkout.getAttribute("theme"), "dark", "its own checkout turns dark");
+    assert.equal(second.section.getAttribute("data-theme"), "dark");
+    assert.equal(first.checkout.getAttribute("theme"), "light", "the first checkout is not its");
+  } finally {
+    for (const wrapper of wrappers) wrapper.section.remove();
   }
 });
 
@@ -1688,6 +1858,58 @@ test("a browser that refuses the copy leaves the payer a way on", async (t) => {
   }
 });
 
+test("a refused Copy invoice says so on the button", async (t) => {
+  // The click used to change nothing on the screen, which reads as a copy that
+  // worked until the paste comes up empty.
+  const clipboard = Object.getOwnPropertyDescriptor(globalThis.navigator, "clipboard");
+  Object.defineProperty(globalThis.navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async () => Promise.reject(new Error("NotAllowedError")) },
+  });
+  const execCommand = document.execCommand;
+  document.execCommand = () => false;
+  t.after(() => {
+    document.execCommand = execCommand;
+    if (clipboard === undefined) delete globalThis.navigator.clipboard;
+    else Object.defineProperty(globalThis.navigator, "clipboard", clipboard);
+  });
+  const paymentHash = "7".repeat(64);
+  globalThis.fetch = createFetchStub({
+    "/payments/check": () => ({ payment_hash: paymentHash, status: "pending" }),
+  });
+  const element = mount({
+    reference: "order-copy-refused",
+    prefix: "/openreceive",
+    "payment-wizard": "false",
+    "invoice-id": paymentHash,
+    invoice: `lnbc-${paymentHash}`,
+    "payment-hash": paymentHash,
+    "amount-msats": "21000",
+    "expires-at": String(Math.floor(Date.now() / 1000) + 900),
+  });
+  const errors = [];
+  let copies = 0;
+  element.addEventListener("openreceive-error", (event) => errors.push(event));
+  element.addEventListener("openreceive-copy", () => {
+    copies += 1;
+  });
+  try {
+    const button = await untilLocal(() => element.shadowRoot?.querySelector('[part="copy"]'), {
+      label: "Copy invoice",
+    });
+    assert.match(button.textContent, /Copy invoice/);
+    button.click();
+    await untilLocal(() => button.textContent.includes("Copy failed"), {
+      label: "the refusal on the button",
+    });
+    assert.equal(errors.length, 1, "the host still hears the error");
+    assert.equal(copies, 0);
+    assert.ok(button.querySelector("[data-or-copied-icon]") === null, "no check mark");
+  } finally {
+    element.remove();
+  }
+});
+
 test("the older copy command stands in when the clipboard API refuses", async (t) => {
   const clipboard = Object.getOwnPropertyDescriptor(globalThis.navigator, "clipboard");
   Object.defineProperty(globalThis.navigator, "clipboard", {
@@ -2026,6 +2248,99 @@ test("a remembered Lightning attempt opens its invoice without a swap-status req
   }
 });
 
+test("a paid order reopened with the Lightning resume attributes shows the receipt", async () => {
+  // WooCommerce and EDD render the resume attributes from a row that was still
+  // pending; by the time the page prepares, the payment has landed. The server
+  // answers a create for a paid order with 409, so none may be sent.
+  const hash = "c".repeat(64);
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": () => ({
+      ...prepareBody("order-paid-return", 21_000),
+      paid: {
+        payment_hash: hash,
+        rail: "lightning",
+        bolt11: `lnbc-${hash}`,
+        paid_at: Math.floor(Date.now() / 1000),
+      },
+    }),
+    "/checkouts": () =>
+      new ErrorAnswer(409, { code: "CONFLICT", message: "This order is already paid." }),
+    "/payments/check": () => ({ payment_hash: hash, status: "settled" }),
+  });
+  globalThis.fetch = fetchStub;
+  let settled = 0;
+  let errors = 0;
+  const element = document.createElement("openreceive-checkout");
+  element.addEventListener("openreceive-settled", () => {
+    settled += 1;
+  });
+  element.addEventListener("openreceive-error", () => {
+    errors += 1;
+  });
+  for (const [name, value] of Object.entries({
+    reference: "order-paid-return",
+    prefix: "/openreceive",
+    "resume-payment-hash": hash,
+    "resume-payment-rail": "lightning",
+  })) {
+    element.setAttribute(name, value);
+  }
+  document.body.appendChild(element);
+  try {
+    await untilLocal(() => element.shadowRoot?.textContent.includes("Payment received"), {
+      label: "receipt",
+    });
+    await flush();
+    assert.equal(fetchStub.pathCount("/checkouts"), 0, "a paid order mints nothing");
+    assert.equal(settled, 1, "the settled event fires once");
+    assert.equal(errors, 0);
+    assert.doesNotMatch(element.shadowRoot.textContent, /Could not start checkout/);
+  } finally {
+    element.remove();
+  }
+});
+
+test("a Lightning resume the server refuses opens the method grid, not an error", async () => {
+  // The payer can still start a fresh payment, as after a refused swap resume.
+  const hash = "c".repeat(64);
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": () => prepareBody("order-stale-return", 21_000),
+    "/checkouts": () =>
+      new ErrorAnswer(503, {
+        code: "WALLET_UNAVAILABLE",
+        message: "Configured NWC relays are unavailable.",
+        retryable: true,
+      }),
+    "/payments/check": () => ({ status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  let errors = 0;
+  const element = document.createElement("openreceive-checkout");
+  element.addEventListener("openreceive-error", () => {
+    errors += 1;
+  });
+  for (const [name, value] of Object.entries({
+    reference: "order-stale-return",
+    prefix: "/openreceive",
+    "resume-payment-hash": hash,
+    "resume-payment-rail": "lightning",
+  })) {
+    element.setAttribute(name, value);
+  }
+  document.body.appendChild(element);
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('[data-or-method="bitcoin"]'), {
+      label: "method grid",
+    });
+    await flush();
+    assert.equal(fetchStub.pathCount("/checkouts"), 1, "the refused resume is not repeated");
+    assert.equal(errors, 0);
+    assert.doesNotMatch(element.shadowRoot.textContent, /Could not/);
+  } finally {
+    element.remove();
+  }
+});
+
 /**
  * A create-mode element on its "Invoice expired" screen: an expired Lightning
  * invoice reopened through the resume attributes.
@@ -2112,4 +2427,468 @@ test("a wrapper's onStartOver cancels the element's own restart", async () => {
   assert.equal(heard, 1);
   assert.equal(event.defaultPrevented, true);
   assert.equal(createCheckoutElementListeners({})["openreceive-start-over"], undefined);
+});
+
+test("a reopened Lightning invoice asks for its status once", async () => {
+  // The resume published the invoice and started the poll; the code after it
+  // then wrote the same attributes and started a second controller, so every
+  // reopened invoice sent two status requests at once.
+  const hash = "d".repeat(64);
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": () => prepareBody("order-resume-once", 21_000),
+    "/checkouts": () => checkoutBody("order-resume-once", 21_000, hash),
+    "/payments/check": () => ({ payment_hash: hash, status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  const element = mount({
+    reference: "order-resume-once",
+    prefix: "/openreceive",
+    "resume-payment-hash": hash,
+    "resume-payment-rail": "lightning",
+  });
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('[part="copy"]'), {
+      label: "resumed Lightning invoice",
+    });
+    await flush(10);
+    assert.equal(fetchStub.pathCount("/payments/check"), 1);
+    assert.equal(fetchStub.pathCount("/checkouts"), 1);
+  } finally {
+    element.remove();
+  }
+});
+
+test("a reopened invoice about to expire is replaced by the new one, and stays replaced", async () => {
+  // The resume hands back an invoice with under a minute left, so the element
+  // asks for a fresh one. The older invoice's attributes were then written
+  // back over it: the payer was shown, and the poll watched, the dying invoice.
+  const first = "1".repeat(64);
+  const second = "2".repeat(64);
+  let mints = 0;
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": () => prepareBody("order-resume-late", 21_000),
+    "/checkouts": () => {
+      mints += 1;
+      if (mints > 1) return checkoutBody("order-resume-late", 21_000, second);
+      const soon = checkoutBody("order-resume-late", 21_000, first);
+      soon.checkout.expires_at = Math.floor(Date.now() / 1000) + 30;
+      return soon;
+    },
+    "/payments/check": (body) => ({ payment_hash: body.payment_hash, status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  const element = mount({
+    reference: "order-resume-late",
+    prefix: "/openreceive",
+    "resume-payment-hash": first,
+    "resume-payment-rail": "lightning",
+  });
+  try {
+    await untilLocal(() => element.getAttribute("invoice") === `lnbc-${second}`, {
+      label: "the fresh invoice",
+    });
+    await flush(10);
+    assert.equal(element.getAttribute("invoice"), `lnbc-${second}`);
+    assert.equal(element.getAttribute("payment-hash"), second);
+    const watched = fetchStub.calls
+      .filter((call) => call.path.endsWith("/payments/check"))
+      .map((call) => call.body.payment_hash);
+    assert.deepEqual(watched, [second], "only the fresh invoice is watched");
+  } finally {
+    element.remove();
+  }
+});
+
+test("one failed status request is one openreceive-error", async () => {
+  // The controller reports a failed reload itself; the element's own catch on
+  // the same promise reported it a second time.
+  const paymentHash = "7".repeat(64);
+  const fetchStub = createFetchStub({
+    "/payments/check": () =>
+      new ErrorAnswer(503, { code: "WALLET_UNAVAILABLE", message: "down", retryable: true }),
+  });
+  globalThis.fetch = fetchStub;
+  let errors = 0;
+  const element = document.createElement("openreceive-checkout");
+  element.addEventListener("openreceive-error", () => {
+    errors += 1;
+  });
+  for (const [name, value] of Object.entries({
+    reference: "order-one-error",
+    prefix: "/openreceive",
+    "invoice-id": paymentHash,
+    invoice: `lnbc-${paymentHash}`,
+    "payment-hash": paymentHash,
+    "amount-msats": "21000",
+    "expires-at": String(Math.floor(Date.now() / 1000) + 900),
+  })) {
+    element.setAttribute(name, value);
+  }
+  document.body.appendChild(element);
+  try {
+    await untilLocal(() => errors > 0, { label: "the error event" });
+    await flush(10);
+    assert.equal(fetchStub.pathCount("/payments/check"), 1);
+    assert.equal(errors, 1);
+  } finally {
+    element.remove();
+  }
+});
+
+/** A create-mode element on a SOL deposit panel; `swap` overrides the started attempt. */
+async function mountSwapDeposit(reference, { swap = {}, status = {}, routes = {} } = {}) {
+  const paymentHash = "c".repeat(64);
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": () => prepareBodyWithSwapAsset(reference, "SOL_SOL"),
+    "/swaps/quote": (body) => swapQuoteBody(body.pay_in_asset),
+    "/swaps/status": () => ({ provider_state: "awaiting_deposit", ...status }),
+    "/swaps": () => ({ swap: { ...swapStartBody("SOL_SOL", paymentHash).swap, ...swap } }),
+    "/payments/check": (body) => ({ payment_hash: body.payment_hash, status: "pending" }),
+    ...routes,
+  });
+  globalThis.fetch = fetchStub;
+  const element = mount({ reference, prefix: "/openreceive" });
+  await payWithCoin(element, "SOL", "SOL_SOL");
+  await untilLocal(() => element.shadowRoot?.querySelector('[data-or-breadcrumb="swap-asset"]'), {
+    label: "swap panel",
+  });
+  return { element, fetchStub, paymentHash };
+}
+
+test('"Pay with Lightning instead" opens the Lightning invoice it made', async () => {
+  // The button dismissed the swap and minted an invoice, then left the payer
+  // on the method list with nothing to scan: the invoice was hidden behind it.
+  const lightningHash = "9".repeat(64);
+  const { element, fetchStub } = await mountSwapDeposit("order-swap-to-lightning", {
+    routes: {
+      "/checkouts": () => checkoutBody("order-swap-to-lightning", 5_000_000, lightningHash),
+    },
+  });
+  try {
+    (
+      await untilLocal(() => element.shadowRoot?.querySelector("[data-or-swap-back]"), {
+        label: "Pay with Lightning instead",
+      })
+    ).click();
+    await untilLocal(() => element.shadowRoot?.querySelector('[part="copy"]'), {
+      label: "the Lightning invoice on screen",
+    });
+    assert.ok(element.shadowRoot.querySelector('[part="qr"]') !== null, "the QR is shown");
+    assert.equal(element.getAttribute("invoice"), `lnbc-${lightningHash}`);
+    assert.equal(fetchStub.pathCount("/checkouts"), 1);
+    assert.doesNotMatch(element.shadowRoot.innerHTML, /SoLDeposit/);
+  } finally {
+    element.remove();
+  }
+});
+
+test('"Switch payment method" on an expired swap shows the payment methods', async () => {
+  // The expired checkout drew no method list unless the swap was on screen, and
+  // with no Lightning invoice there was nothing else to draw: a blank checkout.
+  const { element } = await mountSwapDeposit("order-swap-expired-switch", {
+    swap: { provider_state: "expired", provider_expires_at: Math.floor(Date.now() / 1000) - 5 },
+    status: { provider_state: "expired" },
+  });
+  try {
+    await untilLocal(() => element.getAttribute("status") === "expired", {
+      label: "expired swap",
+    });
+    element.shadowRoot.querySelector('[data-or-breadcrumb="swap-asset"]').click();
+    await flush(4);
+    assert.ok(
+      element.shadowRoot.querySelector('[data-or-method="bitcoin"]') !== null,
+      "the Bitcoin tile",
+    );
+    assert.ok(
+      element.shadowRoot.querySelector('[data-or-picker-select="swap:SOL"]') !== null,
+      "the coin tile",
+    );
+  } finally {
+    element.remove();
+  }
+});
+
+test("a swap that settles is announced once, in the words on the receipt", async (t) => {
+  // The swap's own "Payment complete" and the receipt's "Payment received"
+  // were both written to the live region in the same moment.
+  let paid = false;
+  const { element } = await mountSwapDeposit("order-swap-settles", {
+    swap: { provider_state: "exchanging" },
+    routes: {
+      "/swaps/status": () => ({ provider_state: paid ? "completed" : "exchanging" }),
+      "/payments/check": (body) => ({
+        payment_hash: body.payment_hash,
+        status: paid ? "settled" : "pending",
+      }),
+    },
+  });
+  element.setAttribute("poll-interval-ms", "20");
+  const announcer = await untilLocal(() => element.shadowRoot?.querySelector('[part="announcer"]'));
+  const said = [];
+  const observer = new MutationObserver(() => {
+    if (announcer.textContent !== "") said.push(announcer.textContent);
+  });
+  observer.observe(announcer, { childList: true, characterData: true, subtree: true });
+  t.after(() => observer.disconnect());
+  try {
+    await flush(10);
+    paid = true;
+    await untilLocal(() => said.includes("Payment received"), { label: "the receipt announced" });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.deepEqual(said, ["Payment received"]);
+  } finally {
+    element.remove();
+  }
+});
+
+test('polling="false" shows no "Loading currencies": no status read will bring the list', async () => {
+  const fetchStub = createFetchStub({ "/payments/check": () => ({ status: "pending" }) });
+  globalThis.fetch = fetchStub;
+  const paymentHash = "b".repeat(64);
+  const element = mount({
+    reference: "order-no-poll-loader",
+    prefix: "/openreceive",
+    "invoice-id": paymentHash,
+    invoice: `lnbc-${paymentHash}`,
+    "payment-hash": paymentHash,
+    "amount-msats": "21000",
+    "expires-at": String(Math.floor(Date.now() / 1000) + 900),
+    polling: "false",
+  });
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('[data-or-method="bitcoin"]'), {
+      label: "method grid",
+    });
+    await flush(6);
+    assert.ok(element.shadowRoot.querySelector('[part="currencies-loading"]') === null);
+    assert.equal(fetchStub.pathCount("/payments/check"), 0);
+  } finally {
+    element.remove();
+  }
+});
+
+test("a resume hash set on a checkout that is already open restarts nothing", async () => {
+  // The resume attributes say which attempt to reopen when the checkout OPENS.
+  // A host that saves the attempt from openreceive-state and writes it straight
+  // back made the element rebuild its poll and ask for the status again.
+  const paymentHash = "e".repeat(64);
+  const fetchStub = createFetchStub({
+    "/payments/check": () => ({ payment_hash: paymentHash, status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  const element = mount({
+    reference: "order-late-resume",
+    prefix: "/openreceive",
+    "invoice-id": paymentHash,
+    invoice: `lnbc-${paymentHash}`,
+    "payment-hash": paymentHash,
+    "amount-msats": "21000",
+    "expires-at": String(Math.floor(Date.now() / 1000) + 900),
+  });
+  try {
+    await untilLocal(() => fetchStub.pathCount("/payments/check") === 1, {
+      label: "the first status request",
+    });
+    await flush(6);
+    element.setAttribute("resume-payment-hash", paymentHash);
+    element.setAttribute("resume-payment-rail", "lightning");
+    await flush(10);
+    assert.equal(fetchStub.pathCount("/payments/check"), 1);
+  } finally {
+    element.remove();
+  }
+});
+
+test("a wallet walkthrough that the receipt replaced is closed, not left waiting", async (t) => {
+  // The payment settled while the walkthrough was open: its dialog went with
+  // the wizard, but the element still counted it open. The Back-button watcher
+  // stayed armed, so the next Back on an Android phone did nothing at all.
+  const watchers = [];
+  const hadWatcher = "CloseWatcher" in globalThis;
+  const previousWatcher = globalThis.CloseWatcher;
+  globalThis.CloseWatcher = class {
+    onclose = null;
+    destroyed = false;
+    constructor() {
+      watchers.push(this);
+    }
+    destroy() {
+      this.destroyed = true;
+    }
+  };
+  t.after(() => {
+    if (hadWatcher) globalThis.CloseWatcher = previousWatcher;
+    else delete globalThis.CloseWatcher;
+  });
+  const hash = "f".repeat(64);
+  let paid = false;
+  globalThis.fetch = createFetchStub({
+    "/checkouts/prepare": () => prepareBody("order-tutorial-settles", 21_000),
+    "/checkouts": () => checkoutBody("order-tutorial-settles", 21_000, hash),
+    "/payments/check": () => ({ payment_hash: hash, status: paid ? "settled" : "pending" }),
+  });
+  const element = mount({
+    reference: "order-tutorial-settles",
+    prefix: "/openreceive",
+    "poll-interval-ms": "20",
+  });
+  try {
+    (
+      await untilLocal(() => element.shadowRoot?.querySelector('[data-or-method="bitcoin"]'), {
+        label: "method grid",
+      })
+    ).click();
+    (
+      await untilLocal(
+        () => element.shadowRoot?.querySelector('[data-or-provider-tutorial="strike"]'),
+        { label: "Strike's tutorial button" },
+      )
+    ).click();
+    await untilLocal(() => element.shadowRoot?.querySelector('[part="tutorial"]'), {
+      label: "tutorial dialog",
+    });
+    assert.equal(watchers.length, 1);
+    assert.equal(watchers[0].destroyed, false);
+    paid = true;
+    await untilLocal(() => element.getAttribute("status") === "settled", { label: "the receipt" });
+    await flush(6);
+    assert.ok(element.shadowRoot.querySelector('[part="tutorial"]') === null);
+    assert.equal(watchers[0].destroyed, true, "Back is the page's again");
+    assert.equal(watchers.length, 1);
+  } finally {
+    element.remove();
+  }
+});
+
+test("a refund failure is not shown again on the next order's refund form", async () => {
+  // The message under the refund field outlived the order it was about: an
+  // element re-pointed at another order drew the old failure on a fresh form.
+  const hash = "f".repeat(64);
+  const status = { ...swapStartBody("SOL_SOL", hash).swap, provider_state: "refund_required" };
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": (body) => prepareBodyWithSwapAsset(body.reference, "SOL_SOL"),
+    "/swaps/status": () => status,
+    "/swaps/refunds": () =>
+      new ErrorAnswer(503, { code: "INTERNAL", message: "unreachable", retryable: true }),
+    "/payments/check": () => ({ payment_hash: hash, status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  const element = mount({
+    reference: "order-refund-a",
+    prefix: "/openreceive",
+    "resume-payment-hash": hash,
+  });
+  const shownError = () => {
+    const error = element.shadowRoot?.querySelector("[data-or-swap-refund-error]");
+    return error !== null && error !== undefined && !error.hasAttribute("hidden");
+  };
+  try {
+    const input = await untilLocal(
+      () => element.shadowRoot?.querySelector('input[name="refund_address"]'),
+      { label: "the refund form" },
+    );
+    input.value = "So11111111111111111111111111111111111111112";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    // Review, then confirm: the confirmation is the request that fails.
+    const review = await untilLocal(
+      () => element.shadowRoot?.querySelector('[data-or-swap-refund-confirm="true"]'),
+      { label: "the refund review" },
+    );
+    review.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await untilLocal(shownError, { label: "the failure under the field" });
+
+    element.setAttribute("reference", "order-refund-b");
+    await untilLocal(
+      () =>
+        fetchStub.calls.some(
+          (call) => call.path.endsWith("/swaps/status") && call.body.reference === "order-refund-b",
+        ),
+      { label: "the next order's swap" },
+    );
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the next order's refund form",
+    });
+    await flush(6);
+    assert.equal(shownError(), false);
+    assert.equal(
+      element.shadowRoot.querySelector('input[name="refund_address"]').value,
+      "",
+      "nor is the address typed for the order before",
+    );
+  } finally {
+    element.remove();
+  }
+});
+
+test("a wrapper given a snapshot whose attempt is a swap opens that swap, not the method list", async () => {
+  // The element has no attributes for a swap attempt, so a wrapper handed a
+  // snapshot with only a swap wrote `reference` and nothing else: the payer who
+  // had a deposit address, or had already sent the coins, was asked to choose
+  // how to pay. The shell now names the attempt to reopen.
+  const { createCheckoutShellModel } = await import("../packages/js/browser/src/headless.ts");
+  const hash = "d".repeat(64);
+  const started = swapStartBody("SOL_SOL", hash).swap;
+  const swapInvoice = {
+    invoice_id: hash,
+    payment_hash: hash,
+    rail: "swap",
+    amount_msats: 5_000_000,
+    transaction_state: "pending",
+    swap: {
+      provider: started.provider,
+      pay_in_asset: started.pay_in_asset,
+      deposit_address: started.deposit_address,
+      deposit_amount: started.deposit_amount,
+      provider_state: started.provider_state,
+      provider_expires_at: started.provider_expires_at,
+    },
+  };
+  const snapshot = {
+    checkout_id: "or_chk_wrapper_swap",
+    reference: "order-wrapper-swap",
+    status: "open",
+    amount_msats: 5_000_000,
+    active: swapInvoice,
+    invoices: [swapInvoice],
+  };
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": () => prepareBodyWithSwapAsset("order-wrapper-swap", "SOL_SOL"),
+    "/swaps/status": () => started,
+    "/payments/check": () => ({ payment_hash: hash, status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  const shell = createCheckoutShellModel(snapshot, { prefix: "/openreceive" });
+  const element = document.createElement(shell.checkout.tagName);
+  for (const [name, value] of Object.entries(shell.checkout.attributes)) {
+    if (value !== undefined) element.setAttribute(name, value);
+  }
+  document.body.appendChild(element);
+  try {
+    await untilLocal(() => element.shadowRoot?.innerHTML.includes("SoLDeposit"), {
+      label: "the swap's deposit panel",
+    });
+    assert.equal(fetchStub.pathCount("/swaps"), 0, "no second swap is started");
+    assert.equal(fetchStub.pathCount("/checkouts"), 0);
+    assert.equal(element.getAttribute("resume-payment-hash"), hash);
+  } finally {
+    element.remove();
+  }
+
+  // The host's own choice wins, and a paid order is left to the prepare.
+  assert.equal(
+    createCheckoutShellModel(snapshot, {
+      prefix: "/openreceive",
+      resumePaymentHash: "e".repeat(64),
+    }).checkout.attributes["resume-payment-hash"],
+    "e".repeat(64),
+  );
+  const paid = { ...swapInvoice, transaction_state: "settled" };
+  assert.equal(
+    createCheckoutShellModel(
+      { ...snapshot, status: "paid", active: paid, invoices: [paid] },
+      { prefix: "/openreceive" },
+    ).checkout.attributes["resume-payment-hash"],
+    undefined,
+  );
 });

@@ -368,6 +368,36 @@ test("normalizeMakeInvoiceResult rejects a malformed wallet payment_hash", () =>
   }
 });
 
+// A wallet that counts in fractions of a second does so on a new invoice as on
+// a history row. Refused here, such a wallet could never make an invoice.
+test("normalizeMakeInvoiceResult floors fractional timestamps and nothing else", () => {
+  const reply = { invoice: "lnbc10n1valid", payment_hash: "a".repeat(64), amount: 1000 };
+  const made = normalizeMakeInvoiceResult({ ...reply, created_at: 1000.9, expires_at: 1600.5 });
+  assert.equal(made.created_at, 1000);
+  assert.equal(made.expires_at, 1600);
+  const absent = normalizeMakeInvoiceResult({ ...reply, created_at: null });
+  assert.equal("created_at" in absent, false);
+  assert.equal("expires_at" in absent, false);
+  // Text, a negative time and a time that is no number are still refused.
+  for (const value of ["1000", "1000.9", -1, -0.5, Number.NaN, Number.POSITIVE_INFINITY, true]) {
+    assert.throws(
+      () => normalizeMakeInvoiceResult({ ...reply, created_at: value }),
+      /created_at must be a non-negative number of Unix seconds/,
+      String(value),
+    );
+    assert.throws(
+      () => normalizeMakeInvoiceResult({ ...reply, expires_at: value }),
+      /expires_at must be a non-negative number of Unix seconds/,
+      String(value),
+    );
+  }
+  // An amount stays exact: a fraction of a millisatoshi is not rounded.
+  assert.throws(
+    () => normalizeMakeInvoiceResult({ ...reply, amount: 1000.5, created_at: 1000.9 }),
+    /amount_msats must be an integer/,
+  );
+});
+
 test("makeInvoice surfaces a malformed payment_hash as a named wallet error", async () => {
   const client = createNwcReceiveClient({
     connectionString: VALID_NWC,

@@ -25,7 +25,7 @@ import {
   ABSENCE_REQUEUE_META_KEY,
   asInteger,
   asString,
-  OPENRECEIVE_RECONCILE_BATCH_SIZE,
+  listReadableReconcilable,
   reconcilableFromRow,
   recordFromRow,
   settlementExpiresAt,
@@ -417,16 +417,17 @@ export function createSqlPayments(
       // Oldest first, one batch per pass: the attempts closest to their closure
       // deadline are always covered, and a backlog drains over several passes
       // instead of widening one wallet scan window without bound.
-      const rows = await adapter.query(
-        statement(
-          `SELECT payment_hash, created_at, checkout_data FROM ${table} WHERE status = 'pending' ${after == null ? "" : "AND (created_at > ? OR (created_at = ? AND payment_hash > ?))"} ORDER BY created_at ASC, payment_hash ASC LIMIT ?`,
+      return listReadableReconcilable(after, (cursor, limit) =>
+        adapter.query(
+          statement(
+            `SELECT payment_hash, created_at, checkout_data FROM ${table} WHERE status = 'pending' ${cursor === null ? "" : "AND (created_at > ? OR (created_at = ? AND payment_hash > ?))"} ORDER BY created_at ASC, payment_hash ASC LIMIT ?`,
+          ),
+          [
+            ...(cursor === null ? [] : [cursor.created_at, cursor.created_at, cursor.payment_hash]),
+            limit,
+          ],
         ),
-        [
-          ...(after == null ? [] : [after.created_at, after.created_at, after.payment_hash]),
-          OPENRECEIVE_RECONCILE_BATCH_SIZE,
-        ],
       );
-      return rows.map(reconcilableFromRow);
     },
 
     async findPendingAttempt(paymentHash) {

@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,7 +53,11 @@ if (!E2E_STACKS.includes(stack)) {
 const e2eDir = path.dirname(fileURLToPath(import.meta.url));
 const demoDir = path.resolve(e2eDir, `../../examples/buttons/server/${stack}`);
 
+// Playwright loads this file in the runner and again in every worker, and
+// each load makes a folder. Each process removes its own on the way out; the
+// demo server that used the runner's has been stopped by then.
 const databaseDir = mkdtempSync(path.join(tmpdir(), "openreceive-e2e-db-"));
+process.on("exit", () => rmSync(databaseDir, { recursive: true, force: true }));
 
 const PORT = 4173;
 // An isolated Docker demo can serve the production bundle instead of Vite.

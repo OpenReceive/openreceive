@@ -1,6 +1,8 @@
 // The plugin's decisions that need neither Vendure nor a database, so tests
 // can hold them to their contract directly.
 
+import { sanitizeEvent } from "@openreceive/node";
+
 /**
  * An amount Vendure stores, an integer in units of 10^-precision (2 unless
  * the shop's MoneyStrategy says otherwise, whatever the currency), as the
@@ -117,4 +119,76 @@ export function settledAttempt<
   },
 >(records: readonly T[]): T | undefined {
   return records.find((record) => record.status === "settled");
+}
+
+/** How many rows the scheduled task's sweep reads at a time. */
+export const SWEEP_PAGE_SIZE = 200;
+
+/**
+ * Every row of a query read one page at a time by a key that only grows:
+ * `page(after)` answers at most `size` rows whose key is greater than `after`,
+ * in key order (the first call gets ""). A short page is the last one. A week
+ * of paid orders is read in full this way, however many there were.
+ */
+export async function eachPage<Row>(
+  size: number,
+  page: (after: string) => Promise<readonly Row[]>,
+  keyOf: (row: Row) => string,
+  visit: (rows: readonly Row[]) => Promise<void>,
+): Promise<void> {
+  for (let after = ""; ; ) {
+    const rows = await page(after);
+    if (rows.length > 0) await visit(rows);
+    if (rows.length < size) return;
+    const next = keyOf(rows[rows.length - 1] as Row);
+    // The database orders the keys by its own rules, so only "did not move"
+    // is tested here: such a page would be read forever.
+    if (next === after) return;
+    after = next;
+  }
+}
+
+/**
+ * Whether a Content-Type header is `application/json`, by its media type
+ * alone: parameters are ignored and case is folded. A header that only
+ * mentions it (`text/plain; x=application/json`, which a form on another
+ * site can send without a CORS preflight) is not JSON.
+ */
+export function isJsonContentType(header: unknown): boolean {
+  if (typeof header !== "string") return false;
+  return header.split(";")[0]?.trim().toLowerCase() === "application/json";
+}
+
+/** How often a paid order is tried before it is reported as needing attention. */
+export const MAX_PLACE_ATTEMPTS = 3;
+/** After that it is tried again this often, for as long as the scheduled pass still reads it. */
+export const PLACE_RETRY_SECONDS = 60 * 60;
+
+/** A paid order Vendure would not take: how often it was tried, and when last (unix seconds). */
+export interface PlaceFailure {
+  readonly tries: number;
+  readonly lastAt: number;
+  /** Trying again cannot help. */
+  readonly final?: true;
+}
+
+/**
+ * Whether a paid order is handed to Vendure now. The first tries follow
+ * each other; after them it is one try an hour, so a payment that failed for
+ * a passing reason (the database was away, the payment method was switched off) is placed once the reason is gone,
+ * without a restart.
+ */
+export function mayPlace(failure: PlaceFailure | undefined, now: number): boolean {
+  if (failure === undefined || failure.tries < MAX_PLACE_ATTEMPTS) return true;
+  return failure.final !== true && now - failure.lastAt >= PLACE_RETRY_SECONDS;
+}
+
+/**
+ * An error's message for Vendure's log, through the redaction every
+ * OpenReceive log line gets: a wallet, relay or database error can carry an
+ * NWC code or a swap provider key.
+ */
+export function logText(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return String(sanitizeEvent({ level: "error", event: "plugin.log", message }).message);
 }

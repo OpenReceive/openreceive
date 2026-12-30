@@ -8,7 +8,10 @@ import {
   type TransactionSettlementStatus,
   classifyTransactionSettlement,
 } from "./settlement/index.ts";
-import { OPENRECEIVE_TRANSACTION_PAGE_LIMIT } from "./generated/contracts.ts";
+import {
+  OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS,
+  OPENRECEIVE_TRANSACTION_PAGE_LIMIT,
+} from "./generated/contracts.ts";
 import { unixSeconds } from "./values.ts";
 
 /** {@link TransactionSettlementStatus} plus `not_found`: the hash was not in the scanned window. */
@@ -60,6 +63,10 @@ export interface ReconcilePaymentAttempt {
   readonly paymentHash: string;
   /** Exact NIP-47 invoice creation time returned by make_invoice. */
   readonly createdAt: number;
+  /** Whose clock timed the invoice. Absent reads as "host". */
+  readonly createdAtSource?: "wallet" | "host";
+  /** The wallet invoice's own deadline; with a wallet-timed attempt it ends the walk. */
+  readonly expiresAt?: number;
 }
 
 export interface ReconcilePaymentsOptions {
@@ -67,14 +74,45 @@ export interface ReconcilePaymentsOptions {
   readonly attempts: readonly ReconcilePaymentAttempt[];
   readonly clock?: () => number;
   readonly overlapSeconds?: number;
+  /**
+   * Overrides where the walk ends. By default it ends where the last attempt
+   * may be closed (expiry plus the grace, on the wallet's clock) when the
+   * wallet timed every attempt, and is open-ended otherwise.
+   */
   readonly until?: number;
   readonly maxPages?: number;
   /** Observes each wallet-history walk of the pass (diagnostics only). */
   readonly onWalk?: (walk: {
     readonly from: number;
-    readonly until: number;
+    /** Absent when the walk is open-ended. */
+    readonly until?: number;
     readonly includeUnpaid: boolean;
   }) => void;
+}
+
+/**
+ * Where a walk or a scan window ends, from its attempts alone. When the wallet
+ * timed every attempt, it ends where the last one may be closed: the wallet's
+ * own expiry plus the grace, on the wallet's clock. A wallet may list a paid
+ * invoice by the time it was paid, not the time it was made (Alby Hub applies
+ * `from`/`until` to the row's last update), and the engine promises nothing
+ * for a payment that lands after the attempt may be closed. An end 60 seconds
+ * after creation left out every later payment (issue #210), and an end on this
+ * host's own time left out a payment listed by a wallet whose clock runs
+ * ahead. A host-timed attempt, or one without an expiry, leaves it open-ended.
+ */
+export function attemptsWindowUntil(
+  attempts: readonly Pick<ReconcilePaymentAttempt, "createdAtSource" | "expiresAt">[],
+): number | undefined {
+  const expiries: number[] = [];
+  for (const { createdAtSource, expiresAt } of attempts) {
+    if (createdAtSource !== "wallet" || expiresAt === undefined) return undefined;
+    if (!Number.isSafeInteger(expiresAt)) return undefined;
+    expiries.push(expiresAt);
+  }
+  return expiries.length === 0
+    ? undefined
+    : Math.max(...expiries) + OPENRECEIVE_ATTEMPT_EXPIRY_GRACE_SECONDS;
 }
 
 /**
@@ -109,10 +147,11 @@ export async function reconcilePaymentAttempts(
     ]),
   );
   const from = Math.max(0, Math.min(...expected.values()) - overlapSeconds);
-  // Both ends of the window are padded: `from` against a wallet clock that
-  // lags, `until` against one that runs ahead — an unpadded `until` on the
-  // host clock hides an invoice the wallet just stamped into the future.
-  const until = options.until ?? (options.clock ?? unixSeconds)() + overlapSeconds;
+  // `from` is padded against a wallet clock that lags. The walk ends where a
+  // scheduled window does and never at this host's own time: a wallet whose
+  // clock runs ahead lists a payment after the host's "now", and a walk that
+  // ended there called a paid invoice absent.
+  const until = options.until ?? attemptsWindowUntil(options.attempts);
   options.onWalk?.({ from, until, includeUnpaid: false });
   const settled = await listIncomingTransactions({
     client: options.client,

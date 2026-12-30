@@ -931,6 +931,114 @@ test("a corrupt JSON column names the row instead of throwing a bare SyntaxError
   });
 });
 
+/** Runs `work` with console.warn captured, and returns what was warned. */
+async function capturingWarnings(work) {
+  const warnings = [];
+  const original = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    await work();
+  } finally {
+    console.warn = original;
+  }
+  return warnings;
+}
+
+// As the Go and .NET engines list pending attempts: a row that cannot be read
+// is passed over. It used to throw, so one bad row failed every pass and no
+// other payment was ever found.
+test("one unreadable pending row does not keep the others from being checked", async () => {
+  const { db, payments } = sqliteRepository();
+  await payments.commitAttempt(checkoutInput("order-readable-1", "a", { createdAt: 900 }));
+  await payments.commitAttempt(checkoutInput("order-unreadable", "b", { createdAt: 901 }));
+  await payments.commitAttempt(checkoutInput("order-readable-2", "c", { createdAt: 902 }));
+  await payments.commitAttempt(checkoutInput("order-no-expiry", "d", { createdAt: 903 }));
+  const corrupt = db.prepare(
+    "UPDATE openreceive_payments SET checkout_data = ? WHERE payment_hash = ?",
+  );
+  corrupt.run('{"bolt11":"lnbc-secret-looking-value', hash("b"));
+  corrupt.run('{"bolt11":"lnbc-d"}', hash("d"));
+
+  let attempts;
+  const warnings = await capturingWarnings(async () => {
+    attempts = await payments.listReconcilableAttempts();
+    // The rows stay unreadable; a later pass does not log them again.
+    await payments.listReconcilableAttempts();
+  });
+  assert.deepEqual(
+    attempts.map((attempt) => attempt.paymentHash),
+    [hash("a"), hash("c")],
+  );
+  assert.equal(warnings.length, 2, warnings.join("\n"));
+  assert.match(warnings[0], /cannot be checked and is passed over/);
+  assert.match(warnings[0], new RegExp(`checkout_data.*${hash("b")}`));
+  assert.match(warnings[1], new RegExp(`checkout_data.*${hash("d")}`));
+  assert.doesNotMatch(warnings.join("\n"), /lnbc-/, "the log never carries the value");
+  // The rows are still there, pending, for a person to look at.
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS count FROM openreceive_payments WHERE status = 'pending'").get()
+      .count,
+    4,
+  );
+});
+
+// The scheduler reads a batch shorter than the batch size as the end of the
+// ledger and starts over from the oldest row. A batch left short by the rows
+// passed over would keep every attempt after it from ever being checked.
+test("unreadable rows are made up for from the rows after them", async () => {
+  const { db, payments } = sqliteRepository();
+  const insert = db.prepare(
+    `INSERT INTO openreceive_payments
+       (reference, payment_hash, status, expires_at, created_at, updated_at, inserted_at, checkout_data)
+     VALUES (?, ?, 'pending', 1600, ?, 900, 900, ?)`,
+  );
+  const hashAt = (index) => index.toString(16).padStart(64, "0");
+  const total = OPENRECEIVE_RECONCILE_BATCH_SIZE + 5;
+  const unreadable = new Set([0, 1, 7, OPENRECEIVE_RECONCILE_BATCH_SIZE - 1]);
+  for (let index = 0; index < total; index += 1) {
+    insert.run(
+      `order-${index}`,
+      hashAt(index),
+      1_000 + index,
+      unreadable.has(index) ? "{not json" : '{"expiresAt":1600}',
+    );
+  }
+  const readable = Array.from({ length: total }, (_, index) => index).filter(
+    (index) => !unreadable.has(index),
+  );
+  let first;
+  let rest;
+  const warnings = await capturingWarnings(async () => {
+    first = await payments.listReconcilableAttempts();
+    const last = first.at(-1);
+    rest = await payments.listReconcilableAttempts({
+      created_at: last.createdAt,
+      payment_hash: last.paymentHash,
+    });
+  });
+  assert.equal(first.length, OPENRECEIVE_RECONCILE_BATCH_SIZE, "a full batch: the ledger goes on");
+  assert.deepEqual(
+    [...first, ...rest].map((attempt) => attempt.paymentHash),
+    readable.map(hashAt),
+    "every readable attempt is listed once, in order",
+  );
+  assert.equal(rest.length, 1, "a short batch: the end of the ledger");
+  assert.equal(warnings.length, unreadable.size);
+
+  // A whole batch of unreadable rows is not the end of the ledger either.
+  db.prepare(
+    "UPDATE openreceive_payments SET checkout_data = '{not json' WHERE created_at < ?",
+  ).run(1_000 + OPENRECEIVE_RECONCILE_BATCH_SIZE);
+  let tail;
+  await capturingWarnings(async () => {
+    tail = await payments.listReconcilableAttempts();
+  });
+  assert.deepEqual(
+    tail.map((attempt) => attempt.paymentHash),
+    Array.from({ length: 5 }, (_, index) => hashAt(OPENRECEIVE_RECONCILE_BATCH_SIZE + index)),
+  );
+});
+
 test("a gate claim stamped in the future is stale, not fresh", async () => {
   const { db, payments } = sqliteRepository();
   await payments.commitAttempt(checkoutInput("order-gate", "a"));

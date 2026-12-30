@@ -313,6 +313,27 @@ test("express reads the body itself when no parser ran before it", async () => {
   }
 });
 
+test("express.raw() before the routes hands over a Buffer, and the body is read as it was sent", async () => {
+  const service = await newService();
+  const { host } = testHost();
+  const app = express();
+  // A host with a webhook route elsewhere often mounts the raw parser for
+  // every JSON body, so `req.body` is a Buffer here.
+  app.use(express.raw({ type: "application/json" }));
+  app.use(openReceiveExpress({ service, authorize: () => true, host }));
+  const { url, close } = await serveExpress(app);
+  try {
+    const created = await postJson(
+      `${url}/openreceive/checkouts`,
+      JSON.stringify({ reference: "order-buffer" }),
+    );
+    assert.equal(created.status, 201);
+    assert.equal((await created.json()).checkout.reference, "order-buffer");
+  } finally {
+    await close();
+  }
+});
+
 test("an unparsed express body over the cap answers 413, and other types 415", async () => {
   const service = await newService();
   const { host } = testHost();

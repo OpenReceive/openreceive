@@ -62,7 +62,14 @@ export function parseElementRail(value: string | null): "lightning" | "swap" | "
   return "lightning";
 }
 
-export function showElementCopyFeedback(button: Element | null): void {
+/**
+ * Change a copy button for a moment: "Copied!" by default, or `label` when the
+ * browser refused and the payer must be told the click did nothing.
+ */
+export function showElementCopyFeedback(
+  button: Element | null,
+  label: string = checkoutLabels.copied,
+): void {
   if (button === null) return;
   let controller = elementCopyFeedbackControllers.get(button);
   if (controller === undefined) {
@@ -98,7 +105,7 @@ export function showElementCopyFeedback(button: Element | null): void {
     });
     elementCopyFeedbackControllers.set(button, controller);
   }
-  controller.show(checkoutLabels.copied);
+  controller.show(label);
 }
 
 export function wireSwapSelectAllInputs(root: ParentNode): void {

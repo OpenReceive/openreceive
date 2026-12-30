@@ -367,9 +367,15 @@ export function createStatusFetcher(
     let active = next.active;
     let payment: Record<string, unknown> = {};
     let paymentError: unknown;
+    // Whether this tick learned anything: an answer from either endpoint, or
+    // the swap panel's "status unavailable" flag going up. See the throw below.
+    let answered = false;
+    let swapStatusError: unknown;
+    let flaggedUnavailable = false;
     if (checkoutMonitoring(active).payment) {
       try {
         payment = await check(activePaymentHash);
+        answered = true;
         // Paid by another attempt: a swap deposit open while its Lightning
         // invoice was paid, or a second invoice for an order paid by the first.
         // The receipt replaces the screen; asking for more money does not.
@@ -410,13 +416,16 @@ export function createStatusFetcher(
         );
         active = mergeSwapStatusIntoInvoice(active, recordOrEmpty(swapStatus));
         swapStatusFailures = 0;
+        answered = true;
       } catch (error) {
+        swapStatusError = error;
         swapStatusFailures += 1;
         const definitive = error instanceof BrowserRequestError && error.retryable === false;
         if (
           active.swap !== undefined &&
           (definitive || swapStatusFailures >= SWAP_STATUS_FAILURE_LIMIT)
         ) {
+          flaggedUnavailable = active.swap.attention_reason !== SWAP_STATUS_UNAVAILABLE;
           active = {
             ...active,
             swap: { ...active.swap, attention: true, attention_reason: SWAP_STATUS_UNAVAILABLE },
@@ -424,6 +433,19 @@ export function createStatusFetcher(
         }
         if (paymentError === undefined && !checkoutMonitoring(active).payment) paymentError = error;
       }
+    }
+    // A swap keeps its snapshot through a failure on ONE side: the provider's
+    // recovery screens must stay readable through a wallet outage, and the
+    // wallet's answer through a provider outage. When every request of the
+    // tick failed and the snapshot gained nothing, there is nothing to hand
+    // back, and returning the old snapshot told the poll all was well: it never
+    // backed off, never waited the Retry-After the server sent, and the host's
+    // `onError` never heard of an outage. The tick that raises the "status
+    // unavailable" flag is the exception: that snapshot is news, so it is
+    // delivered, and the ticks after it fail like any other.
+    const failure = paymentError ?? swapStatusError;
+    if (active.swap !== undefined && failure !== undefined && !answered && !flaggedUnavailable) {
+      throw failure;
     }
     const state = active.transaction_state;
     const paymentMethods = normalizePaymentMethods(payment.payment_methods);

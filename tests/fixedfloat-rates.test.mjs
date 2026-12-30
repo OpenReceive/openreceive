@@ -10,6 +10,7 @@ import {
   swapRatesMetaKey,
 } from "../packages/js/node/src/swap/index.ts";
 import { TransientSwapCache } from "../packages/js/node/src/swap/limits-cache.ts";
+import { classifySwapTransportFailure } from "../packages/js/node/src/swap/transport-error.ts";
 import {
   deserializeFixedFloatRatesIndex,
   fetchFixedFloatRatesIndex,
@@ -248,4 +249,145 @@ test("rates cache refresh failure does not serve stale rates", async () => {
       }),
     /rates down/,
   );
+});
+
+// A rates feed that is away is a provider outage like any other provider
+// call: the swap routes answer it with the 502/503 they declare. As a plain
+// Error it was no provider failure at all and reached the payer as
+// "Internal server error.".
+test("a failed rates fetch is a classified provider failure", async () => {
+  const fetchRates = (fetch) =>
+    fetchFixedFloatRatesIndex({ baseUrl: "https://ff.example", fetch, now: () => 1_000 });
+  const cases = [
+    {
+      fetch: async () => new Response("upstream error", { status: 503 }),
+      message: "FixedFloat rates fixed.xml failed with HTTP 503.",
+      kind: "http",
+      status: 503,
+      failure: "unreachable",
+    },
+    {
+      fetch: async () => new Response("slow down", { status: 429 }),
+      message: "FixedFloat rates fixed.xml failed with HTTP 429.",
+      kind: "http",
+      status: 429,
+      failure: "rate_limited",
+    },
+    {
+      fetch: async () =>
+        new Response(null, { status: 302, headers: { location: "https://x.example" } }),
+      message: "FixedFloat rates fixed.xml failed with HTTP 302.",
+      kind: "http",
+      status: 302,
+      failure: "refused",
+    },
+    {
+      fetch: async () => {
+        throw new TypeError("connect ECONNREFUSED ff.example");
+      },
+      message: "FixedFloat rates fixed.xml request failed before a response was received.",
+      kind: "network",
+      status: undefined,
+      failure: "unreachable",
+    },
+    {
+      fetch: async () => {
+        throw Object.assign(new Error("This operation was aborted"), { name: "AbortError" });
+      },
+      message: "FixedFloat rates fixed.xml request timed out.",
+      kind: "timeout",
+      status: undefined,
+      failure: "unreachable",
+    },
+  ];
+  for (const item of cases) {
+    await assert.rejects(fetchRates(item.fetch), (error) => {
+      assert.equal(error.message, item.message);
+      assert.equal(error.name, "FixedFloatApiError", item.message);
+      assert.equal(error.kind, item.kind);
+      assert.equal(error.status, item.status);
+      assert.equal(error.path, "rates/fixed.xml");
+      assert.equal(classifySwapTransportFailure(error), item.failure);
+      return true;
+    });
+  }
+});
+
+// The Go engine's TestAnAnswerWithNoRatesIsNoAnswer. A provider behind a
+// challenge or maintenance page answers 200 with a page. Read as an empty
+// market, every coin was "unavailable" and the backup provider was never asked.
+test("a rates answer with no rate in it is a failed fetch, not an empty market", async () => {
+  const fetchRates = (body) =>
+    fetchFixedFloatRatesIndex({
+      baseUrl: "https://ff.example",
+      fetch: async () => new Response(body, { status: 200 }),
+      now: () => 1_000,
+    });
+  for (const [name, body] of Object.entries({
+    "a page":
+      "<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>Checking your browser</body></html>",
+    nothing: "",
+    "an empty list": '<?xml version="1.0" encoding="UTF-8"?><rates></rates>',
+  })) {
+    await assert.rejects(
+      fetchRates(body),
+      (error) => {
+        assert.equal(error.name, "FixedFloatApiError", name);
+        assert.equal(error.message, "FixedFloat rates fixed.xml held no rate.", name);
+        assert.equal(error.kind, "invalid_json", name);
+        assert.equal(error.status, 200, name);
+        assert.equal(error.path, "rates/fixed.xml", name);
+        assert.equal(classifySwapTransportFailure(error), "unreachable", name);
+        return true;
+      },
+      name,
+    );
+  }
+  // A list that has rates, and none this shop can use, is an answer.
+  const other = await fetchRates(
+    "<rates><item><from>SOL</from><to>BTC</to><in>1</in><out>0.002</out><amount>5</amount><minamount>1</minamount><maxamount>2</maxamount></item></rates>",
+  );
+  assert.deepEqual(other, { fetched_at: 1_000, pairs: {} });
+});
+
+// A failed refresh is remembered for a minute so a burst of payers does not
+// each ask the provider again. What they are told in that minute is the
+// failure itself, with its class, not a new plain Error made from its text.
+test("a remembered refresh failure is thrown again as the error it was", async () => {
+  let now = 1_000;
+  let fetches = 0;
+  class ProviderDown extends Error {
+    name = "FixedFloatApiError";
+    kind = "http";
+    status = 503;
+  }
+  const cache = new TransientSwapCache(() => now);
+  const options = {
+    refreshSeconds: 15,
+    maxStaleSeconds: 15,
+    serveStaleOnFailure: false,
+    fetch: async () => {
+      fetches += 1;
+      throw new ProviderDown("rates down");
+    },
+    serialize: JSON.stringify,
+    deserialize: JSON.parse,
+  };
+  const first = await cache.resolve("rates", options).catch((error) => error);
+  now += 5;
+  const second = await cache.resolve("rates", options).catch((error) => error);
+  assert.equal(fetches, 1, "the second call is answered from the remembered failure");
+  assert.ok(first instanceof ProviderDown);
+  assert.ok(second === first);
+  assert.equal(classifySwapTransportFailure(second), "unreachable");
+  // A thrown value that is no Error still reads as before.
+  const odd = new TransientSwapCache(() => now);
+  const oddOptions = {
+    ...options,
+    fetch: async () => {
+      throw "plain words";
+    },
+  };
+  await assert.rejects(odd.resolve("odd", oddOptions), /plain words/);
+  await assert.rejects(odd.resolve("odd", oddOptions), /plain words/);
 });

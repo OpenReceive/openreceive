@@ -26,6 +26,8 @@ export type {
   WalletPreflightErrorCode,
 } from "./alby-nwc.ts";
 export { formatLscUri } from "./lsc-uri.ts";
+// What the mounted HTTP layer tells a payer when a wallet call failed.
+export { walletErrorMessage } from "./nwc/errors.ts";
 export type {
   CreateLscSwapProvidersOptions,
   FormatLscUriInput,

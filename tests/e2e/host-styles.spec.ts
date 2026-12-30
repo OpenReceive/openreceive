@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -137,7 +137,15 @@ test("the demo's Mantine tab strip keeps its padding while the checkout stays st
 
 /** Compile tailwind-host.css the way a Tailwind v4 host's build would. */
 function compileTailwindHostSheet(): string {
-  const output = path.join(mkdtempSync(path.join(tmpdir(), "openreceive-tw-host-")), "host.css");
+  const directory = mkdtempSync(path.join(tmpdir(), "openreceive-tw-host-"));
+  try {
+    return compileTailwindHostSheetTo(path.join(directory, "host.css"));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function compileTailwindHostSheetTo(output: string): string {
   const result = spawnSync(
     process.execPath,
     [

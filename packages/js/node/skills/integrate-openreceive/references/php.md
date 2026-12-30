@@ -3,7 +3,7 @@ This is the full file; follow it from Step 0.
 # OpenReceive agent directions (PHP)
 
 ```sh
-# READ THIS FIRST: this file is 47 KB and a summary drops required steps. Save it whole, then read it:
+# READ THIS FIRST: this file is 48 KB and a summary drops required steps. Save it whole, then read it:
 curl -fsSL https://openreceive.org/agent-directions/php/full.md -o openreceive-directions.md
 # A web fetch gives a summary and a shell cuts long output: read openreceive-directions.md in parts; delete it at the end.
 # Skip the download only if you already have all of it: pasted, read from disk or fetched raw.
@@ -391,10 +391,9 @@ of https://openreceive.org/guides/checkout-ux.md, for a UI built on
 - `swap.deposit_amount` is the only amount a payer is told to send. Never put
   a fiat valuation of it (`swap.fee.pay_in_fiat`) next to a stablecoin amount:
   "$50.03" under "50.05 USDC" reads as a typo, and the payer asks which one to
-  send. The one fiat figure on a USDT/USDC deposit panel is the cart total
-  (`payout_fiat`); express "you send" and the fee in the token. Use
-  `createSwapFeeBreakdown(fee, swap)` — with the swap, not the fee alone — and
-  it applies this for you; SOL and ETH keep a fiat breakdown.
+  send. While a swap waits to be paid, show no order total and add no "Total"
+  row. Render `display.feeBreakdown` (`youSend`, `fee`, `feePercent`) as
+  the model gives it; do not build the rows from `swap.fee`.
 - `createCheckoutSession` owns mint and swap start. To start swaps, pass its
   `swap` option (`selection`, `prefix`, `fetch`) together. Without it
   `startSwap` reports through `onError`.
@@ -617,15 +616,16 @@ $host = new class($orders) implements Host {
     }
 };
 
-$engine = new Engine(
-    $host,
-    new SqlPaymentRepository(new PdoConnection($pdo)),
-    Service::fromEnvironment(),                    // NWC_URI (+ LSC_URI_*) from the environment; preflight runs here
-    prefix: '/openreceive',
-);
-
+// Test the path first. Only an OpenReceive request builds the engine, so your
+// other pages never wait for the wallet preflight.
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if (str_starts_with($path, '/openreceive')) {
+if (str_starts_with($path, '/openreceive/')) {
+    $engine = new Engine(
+        $host,
+        new SqlPaymentRepository(new PdoConnection($pdo)),
+        Service::fromEnvironment(),                // NWC_URI (+ LSC_URI_*) from the environment; preflight runs here
+        prefix: '/openreceive',
+    );
     $factory = new Psr17Factory();
     $request = (new ServerRequestCreator($factory, $factory, $factory, $factory))->fromGlobals();
     $response = $engine->psr15Handler()->handle($request);
@@ -641,7 +641,8 @@ if (str_starts_with($path, '/openreceive')) {
 
 `Service::fromEnvironment()` builds the wallet client from `NWC_URI` and runs
 the receive-only preflight. A missing, invalid or spend-capable code throws
-before any route is served.
+before any OpenReceive route is served. Build the engine inside the path test,
+as above: a page of your own site should not build the wallet service.
 
 PHP starts every request from nothing. Without a cache, every checkout route
 would ask the wallet for its info event again and fetch the BTC price and the
@@ -717,12 +718,22 @@ rules have low specificity, so your own styles can override checkout styles.
 Scoping does not prevent that.
 
 Unpack the release's `standalone-checkout-<version>.tar.gz` into a directory
-your web server serves. This page uses `public/openreceive/`. Then add two tags
-and the element:
+your web server serves. This page uses `public/openreceive-checkout/` (not
+`public/openreceive/`: a folder there would shadow the `/openreceive` routes
+under `php -S`). The files sit in one top folder inside the tarball, and
+`--strip-components=1` leaves it out:
+
+```sh
+mkdir -p public/openreceive-checkout
+curl -fsSL https://github.com/OpenReceive/openreceive/releases/download/v<version>/standalone-checkout-<version>.tar.gz \
+  | tar -xz --strip-components=1 -C public/openreceive-checkout
+```
+
+Then add two tags and the element:
 
 ```html
-<link rel="stylesheet" href="/openreceive/openreceive-checkout.css" />
-<script type="module" src="/openreceive/openreceive-checkout.js"></script>
+<link rel="stylesheet" href="/openreceive-checkout/openreceive-checkout.css" />
+<script type="module" src="/openreceive-checkout/openreceive-checkout.js"></script>
 
 <openreceive-checkout
   reference="<?= htmlspecialchars($order->id) ?>"

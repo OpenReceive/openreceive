@@ -394,3 +394,24 @@ for (const framework of ["vue", "svelte"])
       target.remove();
     }
   });
+
+test("the Svelte wrapper compiles in a project that forces runes mode", async () => {
+  // `compilerOptions: { runes: true }` in a host's svelte.config.js reaches the
+  // files of its dependencies too. The component is written with `export let`
+  // and `$:`, which runes mode refuses, so it says which mode it is in.
+  const file = path.join(repoRoot, "packages/js/svelte/src/Checkout.svelte");
+  const { compile } = await import("svelte/compiler");
+  for (const generate of ["client", "server"]) {
+    const compiled = compile(readFileSync(file, "utf8"), {
+      generate,
+      name: "Checkout",
+      filename: file,
+      runes: true,
+    });
+    assert.deepEqual(
+      compiled.warnings.map((warning) => warning.code),
+      [],
+      generate,
+    );
+  }
+});

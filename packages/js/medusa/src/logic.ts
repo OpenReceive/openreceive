@@ -1,6 +1,8 @@
 // The plugin's decisions that need neither Medusa nor a database, so tests
 // can hold them to their contract directly.
 
+import { sanitizeEvent } from "@openreceive/node";
+
 /**
  * A session can still be paid: the buyer has not paid it and Medusa has not
  * closed it. Medusa's other statuses are authorized, captured, canceled and
@@ -112,13 +114,80 @@ export function formatAmount(amount: unknown): string {
   return "an amount";
 }
 
-/** The settled attempt among a session's payment attempts, if any. */
+/**
+ * The attempt that paid a session, if any: the first one settled. A second
+ * invoice of the same session paid as well is kept with a status reason
+ * (`duplicate_settlement`) and names the payment only when no other does.
+ */
 export function settledAttempt<
   T extends {
     readonly status: string;
+    readonly statusReason?: string | null;
     readonly paymentHash: string;
     readonly paidAt: number | null;
   },
 >(records: readonly T[]): T | undefined {
-  return records.find((record) => record.status === "settled");
+  const settled = records.filter((record) => record.status === "settled");
+  return settled.find((record) => (record.statusReason ?? null) === null) ?? settled[0];
+}
+
+/** How many rows the scheduled task's sweep reads at a time. */
+export const SWEEP_PAGE_SIZE = 200;
+
+/**
+ * Every row of a query read one page at a time by a key that only grows:
+ * `page(after)` answers at most `size` rows whose key is greater than `after`,
+ * in key order (the first call gets ""). A short page is the last one. A week
+ * of paid orders is read in full this way, however many there were.
+ */
+export async function eachPage<Row>(
+  size: number,
+  page: (after: string) => Promise<readonly Row[]>,
+  keyOf: (row: Row) => string,
+  visit: (rows: readonly Row[]) => Promise<void>,
+): Promise<void> {
+  for (let after = ""; ; ) {
+    const rows = await page(after);
+    if (rows.length > 0) await visit(rows);
+    if (rows.length < size) return;
+    const next = keyOf(rows[rows.length - 1] as Row);
+    // The database orders the keys by its own rules, so only "did not move"
+    // is tested here: such a page would be read forever.
+    if (next === after) return;
+    after = next;
+  }
+}
+
+/** How often a paid session is tried before it is reported as needing attention. */
+export const MAX_PLACE_ATTEMPTS = 3;
+/** After that it is tried again this often, for as long as the scheduled pass still reads it. */
+export const PLACE_RETRY_SECONDS = 60 * 60;
+
+/** A paid session Medusa would not take: how often it was tried, and when last (unix seconds). */
+export interface PlaceFailure {
+  readonly tries: number;
+  readonly lastAt: number;
+  /** Trying again cannot help. */
+  readonly final?: true;
+}
+
+/**
+ * Whether a paid session is handed to Medusa now. The first tries follow
+ * each other; after them it is one try an hour, so a payment that failed for
+ * a passing reason (the database was away, an item was out of stock) is placed once the reason is gone,
+ * without a restart.
+ */
+export function mayPlace(failure: PlaceFailure | undefined, now: number): boolean {
+  if (failure === undefined || failure.tries < MAX_PLACE_ATTEMPTS) return true;
+  return failure.final !== true && now - failure.lastAt >= PLACE_RETRY_SECONDS;
+}
+
+/**
+ * An error's message for Medusa's log, through the redaction every
+ * OpenReceive log line gets: a wallet, relay or database error can carry an
+ * NWC code or a swap provider key.
+ */
+export function logText(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return String(sanitizeEvent({ level: "error", event: "plugin.log", message }).message);
 }

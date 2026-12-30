@@ -723,3 +723,60 @@ test("a slice takes its end from the window's attempts, never from the window", 
     [4940, 9700, 9700],
   );
 });
+
+// A pass is bounded to 9.5 seconds of real time, but the gate counts whole
+// seconds: claimed at 100.9 it reads 100, and ending at 110.3 it reads 110.
+// A lease of ten seconds was over by then, so the pass lost its last
+// checkpoint: its absence results and its place in a long wallet history.
+test("a pass that ends inside its time bound keeps its result when ten clock seconds have ticked", async () => {
+  const db = memoryPaymentsDb();
+  let now = 1100;
+  const clock = () => now;
+  const host = createHost({ db, clock, amountFor: () => ({ sats: 1 }), onPaid: () => {} });
+  await host.payments.commitAttempt(snapshot(301, 1090));
+  const client = {
+    async listTransactions() {
+      now = 1110;
+      return { transactions: [] };
+    },
+  };
+  const errors = [];
+  const result = await maybeReconcilePayments({
+    host,
+    service: service(client, clock),
+    clock,
+    onError: (error) => errors.push(error),
+  });
+  assert.deepEqual(errors, []);
+  assert.equal(result.reason, "ran");
+  assert.deepEqual(
+    result.checks.map((check) => check.paymentHash),
+    [hash(301)],
+  );
+  db.close();
+});
+
+test("a pass that died holds the gate for its lease and no longer", async () => {
+  const db = memoryPaymentsDb();
+  const now = 1100;
+  const clock = () => now;
+  const host = createHost({ db, clock, amountFor: () => ({ sats: 1 }), onPaid: () => {} });
+  await host.payments.commitAttempt(snapshot(302, 1090));
+  const result = await maybeReconcilePayments({
+    host,
+    service: {
+      scanPaymentSlice: async () => {
+        throw new Error("relay closed");
+      },
+    },
+    clock,
+    onError: silent,
+  });
+  assert.equal(result.reason, "scan_failed");
+  assert.equal(await host.payments.claimReconcileGate({ now: now + 11, intervalSeconds: 3 }), null);
+  assert.notEqual(
+    await host.payments.claimReconcileGate({ now: now + 12, intervalSeconds: 3 }),
+    null,
+  );
+  db.close();
+});

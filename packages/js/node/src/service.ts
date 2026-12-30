@@ -149,7 +149,7 @@ export async function createOpenReceive(
         { attempt_count: input.attempts.length },
       );
       try {
-        const walks: { from: number; until: number; includeUnpaid: boolean }[] = [];
+        const walks: { from: number; until?: number; includeUnpaid: boolean }[] = [];
         const results = await reconcilePaymentAttempts({
           client,
           clock,
@@ -193,7 +193,10 @@ export async function createOpenReceive(
             // All pending attempts share these walks: one creation-time window,
             // never one wallet call per invoice.
             walks: walks.length,
-            ...(walks[0] === undefined ? {} : { window: `${walks[0].from}..${walks[0].until}` }),
+            // An open-ended walk has no end to print.
+            ...(walks[0] === undefined
+              ? {}
+              : { window: `${walks[0].from}..${walks[0].until ?? ""}` }),
           },
         );
         return results;

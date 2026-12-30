@@ -13,6 +13,8 @@ import type {
 export const checkoutLabels = {
   copyInvoice: "Copy invoice",
   copied: "Copied!",
+  /** On the Copy invoice button, for a moment, when the browser refused. */
+  copyFailed: "Copy failed",
   bitcoinLightningInvoice: "Bitcoin Lightning invoice",
   paymentStatus: {
     waitingTitle: "Waiting for payment",

@@ -96,6 +96,15 @@ const OPENRECEIVE_ERROR_MESSAGES = {
   CONFLICT: "NWC wallet service reported a conflicting request.",
 } satisfies Record<ErrorCode, string>;
 
+/**
+ * The fixed sentence for an error code. A wallet's or a relay's own words can
+ * name the relay or quote the wallet node's internals, so a response to a
+ * payer carries this sentence and the log carries the words.
+ */
+export function walletErrorMessage(code: ErrorCode): string {
+  return OPENRECEIVE_ERROR_MESSAGES[code];
+}
+
 export function normalizeNwcWalletError(error: unknown): OpenReceiveError {
   if (error instanceof OpenReceiveError)
     return new OpenReceiveError(publicErrorBody(error.toJSON()));

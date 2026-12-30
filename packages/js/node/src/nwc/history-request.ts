@@ -66,6 +66,11 @@ export async function historyRequest(
               const body = JSON.parse(await client.decrypt(client.walletPubkey, reply.content));
               if (done || signal.aborted) return;
               if (body.error !== undefined && body.error !== null) finish(body.error);
+              // A reply that is no result is not an empty history. The SDK's own
+              // listTransactions refuses it too; read as "the wallet has nothing",
+              // it would let a scan past expiry and grace close unpaid attempts.
+              else if (body.result === undefined || body.result === null)
+                finish(new Error("The wallet's list_transactions reply carried no result."));
               else finish(undefined, body.result);
             } catch (error) {
               finish(error);

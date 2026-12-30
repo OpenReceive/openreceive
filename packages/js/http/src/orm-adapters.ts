@@ -6,7 +6,7 @@
 // postgres, `?` on sqlite and mysql — see SqlQuery). No ORM is imported; the
 // parameter types are structural views, like the bindings in sql-adapters.ts.
 
-import type { SqlAdapter, SqlQuery } from "./sql-adapters.ts";
+import { createSerialQueue, type SqlAdapter, type SqlQuery } from "./sql-adapters.ts";
 
 export type SqlDialect = SqlAdapter["dialect"];
 
@@ -28,7 +28,8 @@ export interface KnexLike extends KnexExecutorLike {
  * PostgreSQL and MySQL SQL goes directly to the native driver, on the owning
  * executor's connection, so Knex never rewrites a placeholder. A transaction
  * executor returns its own connection and retains it until commit/rollback.
- * SQLite keeps Knex's raw-query path.
+ * SQLite keeps Knex's raw-query path, where a write without RETURNING resolves
+ * the driver's run info (an object); that reads as no rows.
  */
 export function knexDb(knex: KnexLike, dialect: SqlDialect): SqlAdapter {
   const connectionOwner = (executor: KnexExecutorLike) => {
@@ -47,8 +48,10 @@ export function knexDb(knex: KnexLike, dialect: SqlDialect): SqlAdapter {
   const queryOn =
     (executor: KnexExecutorLike): SqlQuery =>
     async (sql, params = []) => {
-      if (dialect === "sqlite")
-        return (await executor.raw(sql, [...params])) as Record<string, unknown>[];
+      if (dialect === "sqlite") {
+        const result = await executor.raw(sql, [...params]);
+        return Array.isArray(result) ? (result as Record<string, unknown>[]) : [];
+      }
       const owner = connectionOwner(executor);
       const connection = await owner.acquireConnection();
       try {
@@ -158,23 +161,50 @@ export interface TypeOrmLike extends TypeOrmExecutorLike {
 }
 
 /**
+ * TypeORM's Postgres drivers answer an UPDATE or DELETE with the pair
+ * `[rows, affected]`, not with the rows. A row is an object, never an array,
+ * so the pair cannot be mistaken for two rows. Read as rows, a guard such as
+ * `if (claimed.length === 0) return;` after `UPDATE … RETURNING id` would see
+ * a length of 2 whether or not a row matched.
+ */
+function typeOrmRows(result: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(result)) return [];
+  if (result.length === 2 && Array.isArray(result[0]) && typeof result[1] === "number") {
+    return result[0] as Record<string, unknown>[];
+  }
+  return result as Record<string, unknown>[];
+}
+
+/**
  * Wrap a TypeORM DataSource. `query` passes the SQL through verbatim and
- * resolves rows for a SELECT; on MySQL a write resolves a result header
- * instead, which reads as no rows. The transaction callback must run
+ * resolves rows for a SELECT and for a statement with RETURNING; on MySQL a
+ * write resolves a result header instead, which reads as no rows. The
+ * transaction callback must run
  * through the transaction's own EntityManager — falling back to the
  * DataSource would execute settlement statements outside the transaction.
+ *
+ * On SQLite a DataSource has one connection, and TypeORM does not make a
+ * second transaction wait for the first: it turns it into a SAVEPOINT inside
+ * the open one, so a rollback of the first undoes the committed work of the
+ * second. OpenReceive's own transactions and reads therefore run one at a
+ * time here, in arrival order, as on the built-in SQLite adapter. The
+ * application's own TypeORM transactions on the same DataSource are not part
+ * of that queue.
  */
 export function typeOrmDb(dataSource: TypeOrmLike, dialect: SqlDialect): SqlAdapter {
   const queryOn =
     (runner: TypeOrmExecutorLike): SqlQuery =>
-    async (sql, params = []) => {
-      const result = await runner.query(sql, [...params]);
-      return Array.isArray(result) ? (result as Record<string, unknown>[]) : [];
-    };
+    async (sql, params = []) =>
+      typeOrmRows(await runner.query(sql, [...params]));
+  const query = queryOn(dataSource);
+  const transaction: SqlAdapter["transaction"] = (run) =>
+    dataSource.transaction((manager) => run({ query: queryOn(manager) }));
+  if (dialect !== "sqlite") return { dialect, query, transaction };
+  const enqueue = createSerialQueue();
   return {
     dialect,
-    query: queryOn(dataSource),
-    transaction: (run) => dataSource.transaction((manager) => run({ query: queryOn(manager) })),
+    query: (sql, params) => enqueue(() => query(sql, params)),
+    transaction: (run) => enqueue(() => transaction(run)),
   };
 }
 

@@ -230,6 +230,41 @@ export function createCheckoutElementListeners(
   };
 }
 
+/**
+ * For a snapshot a HOST hands to a wrapper: the swap attempt to reopen.
+ *
+ * A snapshot whose attempt is a swap has no bolt11, and the element has no
+ * attributes that can carry a swap. Written as `reference` alone, the element
+ * prepared the order and showed the method list to a payer who already had a
+ * deposit address, or had already sent the coins. This names the attempt
+ * instead, the way a host that remembered it would (`resumePaymentHash`): the
+ * element reopens it after the prepare. The host's own `resumePaymentHash`
+ * wins, and a paid order needs none (the prepare answers with the receipt).
+ *
+ * Only the shell uses it. The element writes its own attributes through
+ * `createCheckoutElementAttributes` too, and a resume hash written there would
+ * outlive the order it belonged to.
+ */
+function swapResumeOptions(
+  snapshot: CheckoutSnapshot | null,
+  options: CheckoutShellOptions,
+): Pick<CheckoutElementAttributeOptions, "resumePaymentHash" | "resumePaymentRail"> {
+  if (snapshot === null || options.resumePaymentHash !== undefined) return {};
+  if (snapshot.status === "paid") return {};
+  const attempt = selectCheckoutDisplayInvoice(snapshot);
+  if (
+    attempt === undefined ||
+    attempt.rail !== "swap" ||
+    attempt.swap === undefined ||
+    attempt.transaction_state === "settled" ||
+    typeof attempt.payment_hash !== "string" ||
+    attempt.payment_hash.length === 0
+  ) {
+    return {};
+  }
+  return { resumePaymentHash: attempt.payment_hash, resumePaymentRail: "swap" };
+}
+
 export function createCheckoutShellModel(
   snapshot: CheckoutSnapshot | null,
   options: CheckoutShellOptions = {},
@@ -249,6 +284,7 @@ export function createCheckoutShellModel(
       tagName: OPENRECEIVE_CHECKOUT_ELEMENT_TAG_NAME,
       attributes: createCheckoutElementAttributes(snapshot, {
         ...options,
+        ...swapResumeOptions(snapshot, options),
         ...(ownTheme ? { theme: theme.resolvedTheme } : {}),
       }),
       listeners: createCheckoutElementListeners(options),

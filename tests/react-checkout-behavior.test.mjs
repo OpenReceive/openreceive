@@ -14,9 +14,8 @@ const { invoice } = await import("./helpers/react-fixtures.mjs");
 const React = (await import("react")).default;
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { Checkout, CheckoutProvider, InvoiceSummary, PaymentWizard, ThemeScope } = await import(
-  "../packages/js/react/src/index.ts"
-);
+const { Checkout, CheckoutProvider, CopyInvoiceButton, InvoiceSummary, PaymentWizard, ThemeScope } =
+  await import("../packages/js/react/src/index.ts");
 const { useCheckoutSession } = await import("../packages/js/react/src/checkout-session.ts");
 const { OPENRECEIVE_THEME_STORAGE_KEY, checkoutLabels } = await import(
   "../packages/js/browser/src/headless.ts"
@@ -205,6 +204,33 @@ test("the default checkout wires controller actions into its buttons", async () 
     assert.deepEqual(copied, [true]);
   } finally {
     handle.unmount();
+  }
+});
+
+test("a refused Copy invoice says so on the button", async () => {
+  const errors = [];
+  const execCommand = document.execCommand;
+  document.execCommand = () => false;
+  const handle = mount(
+    React.createElement(CopyInvoiceButton, {
+      invoice: "lnbc-refused",
+      logger: false,
+      clipboard: { writeText: async () => Promise.reject(new Error("NotAllowedError")) },
+      onError: (error) => errors.push(error),
+    }),
+  );
+  try {
+    (
+      await until(() => handle.button(checkoutLabels.copyInvoice), { label: "Copy invoice" })
+    ).click();
+    await until(() => handle.button(checkoutLabels.copyFailed), {
+      label: "the refusal on the button",
+    });
+    assert.equal(errors.length, 1, "the host still hears the error");
+    assert.ok(handle.container.querySelector("[data-or-copied-icon]") === null, "no check mark");
+  } finally {
+    handle.unmount();
+    document.execCommand = execCommand;
   }
 });
 
@@ -1495,6 +1521,62 @@ test("the wizard breadcrumb stands down while the swap attempt owes a refund", a
   }
 });
 
+test("a refused refund review is shown under the field and reported once", async () => {
+  // The wizard used to catch the failure itself, so the form never heard of
+  // it: the button went back to "Review refund address" and nothing was said.
+  const snapshot = swapSnapshot("refund_required");
+  snapshot.invoices[0].payment_hash = "a".repeat(64);
+  const errors = [];
+  const requests = [];
+  const handle = mount(
+    React.createElement(PaymentWizard, {
+      checkout: snapshot,
+      prefix: "/openreceive",
+      logger: false,
+      onError: (error) => errors.push(error),
+      fetch: async (url) => {
+        requests.push(String(url));
+        return Response.json(
+          {
+            code: "INTERNAL",
+            message: "The swap provider is temporarily unreachable. Please try again shortly.",
+            retryable: true,
+          },
+          { status: 503 },
+        );
+      },
+    }),
+  );
+  try {
+    const input = await until(
+      () => handle.container.querySelector('input[name="refund_address"]'),
+      {
+        label: "refund address field",
+      },
+    );
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(
+      input,
+      "So11111111111111111111111111111111111111112",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await flush();
+    input.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const alert = await until(() => handle.container.querySelector('form [role="alert"]'), {
+      label: "refund error",
+    });
+    assert.equal(
+      alert.textContent,
+      "The swap provider is temporarily unreachable. Please try again shortly.",
+    );
+    await flush();
+    assert.equal(requests.length, 1);
+    assert.equal(errors.length, 1, "onError hears the failure once");
+    assert.ok(handle.button(checkoutLabels.reviewRefundAddress), "the form can be sent again");
+  } finally {
+    handle.unmount();
+  }
+});
+
 test("the wizard breadcrumb comes back once the refund is out of the payer's hands", async () => {
   // `refund_pending` and `refunded` are done with the deposit, so switching
   // method is how the payer buys after all.
@@ -1608,6 +1690,105 @@ test("create-mode reopens a host-selected Lightning invoice on its own rail", as
     assert(handle.text().includes("Copy"));
     assert.equal(calls.filter((url) => url.endsWith("/checkouts")).length, 1);
     assert(!calls.some((url) => url.endsWith("/swaps/status")));
+  } finally {
+    handle.unmount();
+  }
+});
+
+test("a paid order reopened with the Lightning resume props shows the receipt", async () => {
+  // The host rendered the resume props from a row that was still pending; by
+  // the time the page prepares, the payment has landed. The server answers a
+  // create for a paid order with 409, so none may be sent.
+  const hash = "c".repeat(64);
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/checkouts/prepare"))
+      return Response.json({
+        reference: "paid-return",
+        amount_msats: 21000,
+        payment_methods: [],
+        paid: {
+          payment_hash: hash,
+          rail: "lightning",
+          bolt11: "lnbc-paid-return",
+          paid_at: Math.floor(Date.now() / 1000),
+        },
+      });
+    if (url.endsWith("/checkouts"))
+      return Response.json(
+        { code: "CONFLICT", message: "This order is already paid." },
+        { status: 409 },
+      );
+    if (url.endsWith("/payments/check"))
+      return Response.json({ payment_hash: hash, status: "settled" });
+    throw new Error(`Unexpected request ${url}`);
+  };
+  let settled = 0;
+  const errors = [];
+  const handle = mount(
+    React.createElement(Checkout, {
+      reference: "paid-return",
+      prefix: "/openreceive",
+      resumePaymentHash: hash,
+      resumePaymentRail: "lightning",
+      onSettled: () => {
+        settled += 1;
+      },
+      onError: (error) => errors.push(error),
+    }),
+  );
+  try {
+    await until(() => handle.text().includes("Payment received"), { label: "receipt" });
+    await until(() => settled > 0, { label: "onSettled" });
+    await flush();
+    assert.equal(calls.filter((url) => url.endsWith("/checkouts")).length, 0);
+    assert.equal(settled, 1);
+    assert.deepEqual(errors, []);
+    assert.doesNotMatch(handle.text(), /Could not start checkout/);
+  } finally {
+    handle.unmount();
+  }
+});
+
+test("a Lightning resume the server refuses opens the method grid, not an error", async () => {
+  const hash = "c".repeat(64);
+  const calls = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.endsWith("/checkouts/prepare"))
+      return Response.json({ reference: "stale", amount_msats: 21000, payment_methods: [] });
+    if (url.endsWith("/checkouts"))
+      return Response.json(
+        {
+          code: "WALLET_UNAVAILABLE",
+          message: "Configured NWC relays are unavailable.",
+          retryable: true,
+        },
+        { status: 503 },
+      );
+    if (url.endsWith("/payments/check")) return Response.json({ status: "pending" });
+    throw new Error(`Unexpected request ${url}`);
+  };
+  const errors = [];
+  const handle = mount(
+    React.createElement(Checkout, {
+      reference: "stale",
+      prefix: "/openreceive",
+      resumePaymentHash: hash,
+      resumePaymentRail: "lightning",
+      polling: false,
+      onError: (error) => errors.push(error),
+    }),
+  );
+  try {
+    await until(() => handle.text().includes(checkoutLabels.wizardTitle), { label: "method grid" });
+    await flush();
+    assert.equal(calls.filter((url) => url.endsWith("/checkouts")).length, 1);
+    assert.deepEqual(errors, []);
+    assert.doesNotMatch(handle.text(), /Could not/);
   } finally {
     handle.unmount();
   }
@@ -1760,4 +1941,210 @@ test("a snapshot checkout with no onStartOver shows no dead Start over button", 
     React.createElement(Checkout, { checkout: expired, polling: false, onStartOver: () => {} }),
   );
   assert.match(handled, new RegExp(checkoutLabels.startOver));
+});
+
+test("<Checkout> reports a failed refund request to onError once", async () => {
+  // The hook reports the failure and rethrows it so the form can show it; the
+  // form reported the same error to the same onError.
+  const snapshot = swapSnapshot("refund_required");
+  snapshot.invoices[0].payment_hash = "a".repeat(64);
+  snapshot.active = snapshot.invoices[0];
+  const errors = [];
+  const handle = mount(
+    React.createElement(Checkout, {
+      checkout: snapshot,
+      prefix: "/openreceive",
+      polling: false,
+      logger: false,
+      onError: (error) => errors.push(error),
+      fetch: async () =>
+        Response.json(
+          { code: "INTERNAL", message: "unreachable", retryable: true },
+          { status: 503 },
+        ),
+    }),
+  );
+  try {
+    const input = await until(
+      () => handle.container.querySelector('input[name="refund_address"]'),
+      {
+        label: "the refund form",
+      },
+    );
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(
+      input,
+      "So11111111111111111111111111111111111111112",
+    );
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await flush();
+    input.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => handle.container.querySelector('form [role="alert"]'), {
+      label: "the failure under the field",
+    });
+    await flush();
+    assert.equal(errors.length, 1);
+  } finally {
+    handle.unmount();
+  }
+});
+
+test("<Checkout> reports a refused copy to onError once", async () => {
+  const errors = [];
+  const execCommand = document.execCommand;
+  document.execCommand = () => false;
+  const clipboard = Object.getOwnPropertyDescriptor(globalThis.navigator, "clipboard");
+  Object.defineProperty(globalThis.navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async () => Promise.reject(new Error("NotAllowedError")) },
+  });
+  const handle = mount(
+    React.createElement(Checkout, {
+      checkout: invoice({ invoice_id: "or_inv_copy_once" }),
+      polling: false,
+      logger: false,
+      paymentWizard: false,
+      onError: (error) => errors.push(error),
+    }),
+  );
+  try {
+    (
+      await until(() => handle.button(checkoutLabels.copyInvoice), { label: "Copy invoice" })
+    ).click();
+    await until(() => handle.button(checkoutLabels.copyFailed), {
+      label: "the refusal on the button",
+    });
+    await flush();
+    assert.equal(errors.length, 1);
+  } finally {
+    handle.unmount();
+    document.execCommand = execCommand;
+    if (clipboard === undefined) delete globalThis.navigator.clipboard;
+    else Object.defineProperty(globalThis.navigator, "clipboard", clipboard);
+  }
+});
+
+test("useCheckout reports a failed reloadState to onError once", async () => {
+  // The controller reports a failed status read; the hook's own catch reported
+  // it again before rethrowing.
+  const errors = [];
+  let api;
+  const handle = mount(
+    React.createElement(CheckoutProvider, {
+      checkout: invoice({ invoice_id: "or_inv_reload_once" }),
+      logger: false,
+      refreshStatus: async () => {
+        throw new Error("down");
+      },
+      onError: (error) => errors.push(error),
+      children: (checkout) => {
+        api = checkout;
+        return null;
+      },
+    }),
+  );
+  try {
+    await until(() => errors.length > 0, { label: "the first status read failing" });
+    await flush();
+    const before = errors.length;
+    await assert.rejects(api.reloadState(), /down/);
+    await flush();
+    assert.equal(errors.length - before, 1);
+  } finally {
+    handle.unmount();
+  }
+});
+
+test('"Pay with Lightning instead" opens the Lightning invoice it made (React)', async () => {
+  // The button dismissed the swap and minted an invoice, then left the payer
+  // on the method list: the invoice it made was never shown.
+  const stack = await createLifecycleStack();
+  stack.addOrder("order-swap-to-lightning-react", 2000);
+  globalThis.fetch = stack.fetchStub;
+  const handle = mount(
+    React.createElement(Checkout, { reference: "order-swap-to-lightning-react", polling: false }),
+  );
+  try {
+    await payWithCoin(handle, "SOL");
+    (
+      await until(() => handle.button(checkoutLabels.payWithLightningInstead), {
+        label: "Pay with Lightning instead",
+      })
+    ).click();
+    await until(() => handle.button(checkoutLabels.copyInvoice), {
+      label: "the Lightning invoice on screen",
+    });
+    assert.equal(
+      stack.requests.filter((entry) => entry.path.endsWith("/checkouts")).length,
+      1,
+      "one invoice was minted",
+    );
+  } finally {
+    handle.unmount();
+    await stack.close();
+  }
+});
+
+test('polling: false shows no "Loading currencies": no status read will bring the list', async () => {
+  const handle = mount(
+    React.createElement(Checkout, {
+      checkout: invoice({ invoice_id: "or_inv_loader" }),
+      polling: false,
+      logger: false,
+    }),
+  );
+  try {
+    await until(() => handle.button("Bitcoin"), { label: "method grid" });
+    await flush();
+    assert.ok(!handle.text().includes(checkoutLabels.loadingCurrencies));
+  } finally {
+    handle.unmount();
+  }
+});
+
+test('a polling checkout still shows "Loading currencies" until the list arrives', async () => {
+  let answer;
+  const handle = mount(
+    React.createElement(Checkout, {
+      checkout: invoice({ invoice_id: "or_inv_loader_polls" }),
+      logger: false,
+      refreshStatus: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    }),
+  );
+  try {
+    await until(() => handle.button("Bitcoin"), { label: "method grid" });
+    await until(() => answer !== undefined, { label: "the status read" });
+    assert.ok(handle.text().includes(checkoutLabels.loadingCurrencies));
+  } finally {
+    answer?.(null);
+    handle.unmount();
+  }
+});
+
+test("a refund under review comes back with its address in the field", async () => {
+  // "Confirm refund to <address>" over an empty field: a payer who reloaded
+  // mid-review had to type the address again before the button would confirm.
+  // The element draws the reviewed address in the field; so does React now.
+  const reviewed = "So11111111111111111111111111111111111111112";
+  const snapshot = swapSnapshot("refund_required");
+  snapshot.invoices[0].payment_hash = "a".repeat(64);
+  snapshot.invoices[0].swap.refund_address = reviewed;
+  snapshot.active = snapshot.invoices[0];
+  const handle = mount(
+    React.createElement(Checkout, { checkout: snapshot, polling: false, logger: false }),
+  );
+  try {
+    const input = await until(
+      () => handle.container.querySelector('input[name="refund_address"]'),
+      {
+        label: "the refund form",
+      },
+    );
+    assert.equal(input.value, reviewed);
+    assert.ok(handle.button(checkoutLabels.confirmRefund) !== undefined, "the button confirms");
+  } finally {
+    handle.unmount();
+  }
 });

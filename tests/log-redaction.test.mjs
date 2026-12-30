@@ -92,12 +92,19 @@ test("shared secret-redaction vectors agree at browser, server and public error 
     for (const error of [
       new HttpError(503, body.code, body.message, { retryable: true, details: body.details }),
       { status: 503, body },
-      new OpenReceiveError(body),
     ]) {
       const response = await errorResponse(error, "req_fixture").json();
       assert.equal(response.message, expected.message);
       if (response.details !== undefined) assert.deepEqual(response.details, expected.details);
     }
+    // A failed wallet call carries the wallet's own words: a payer gets the
+    // fixed sentence for the code, and nothing else of the error.
+    assert.deepEqual(await errorResponse(new OpenReceiveError(body), "req_fixture").json(), {
+      code: "WALLET_UNAVAILABLE",
+      message: "NWC wallet service is unavailable.",
+      retryable: true,
+      request_id: "req_fixture",
+    });
     assert.deepEqual(normalizeNwcWalletError(new OpenReceiveError(body)).toJSON(), expected);
     assert.deepEqual(mapHostRouteError({ status: 503, body }).body, expected);
     assert.deepEqual(body.details.data, vector.input, "projection must not mutate source");

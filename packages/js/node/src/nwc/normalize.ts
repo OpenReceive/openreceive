@@ -196,8 +196,10 @@ export function normalizeMakeInvoiceResult(rawResult: unknown): MakeInvoiceResul
   // first — the field that decides what is owed. Hoisting the timestamp reads
   // above this line would silently reorder that precedence.
   const amountMsats = toBigInt(result.amount_msats ?? result.amount, "amount_msats");
-  const createdAt = parseOptionalInteger(result.created_at ?? result.createdAt, "created_at");
-  const expiresAt = parseOptionalInteger(result.expires_at ?? result.expiresAt, "expires_at");
+  // Read as a history row's times are: both replies describe the same
+  // invoice, and a wallet that counts in fractions of a second does so on both.
+  const createdAt = optionalUnixSeconds(result.created_at ?? result.createdAt, "created_at");
+  const expiresAt = optionalUnixSeconds(result.expires_at ?? result.expiresAt, "expires_at");
 
   return {
     invoice,
@@ -305,8 +307,12 @@ export function normalizeNwcTransaction(rawTransaction: unknown): NwcTransaction
     }
     normalized.payment_hash = paymentHash.toLowerCase();
   }
-  if (result.amount_msats !== undefined || result.amount !== undefined) {
-    normalized.amount_msats = toBigInt(result.amount_msats ?? result.amount, "amount_msats");
+  // JSON null is how a wallet writes "no value" (`fees_paid: null` on an
+  // incoming payment), so it is absent here as it is for the timestamps below
+  // and in the other engines; only a value the wallet did send must be a number.
+  const amount = result.amount_msats ?? result.amount;
+  if (amount !== undefined && amount !== null) {
+    normalized.amount_msats = toBigInt(amount, "amount_msats");
   }
 
   // Map common wallet-library field spellings to OpenReceive's normalized
@@ -332,8 +338,9 @@ export function normalizeNwcTransaction(rawTransaction: unknown): NwcTransaction
   if (description !== undefined) normalized.description = description;
   const descriptionHash = nonEmptyString(result.description_hash ?? result.descriptionHash);
   if (descriptionHash !== undefined) normalized.description_hash = descriptionHash;
-  if (result.fees_paid !== undefined || result.feesPaid !== undefined) {
-    normalized.fees_paid_msats = toBigInt(result.fees_paid ?? result.feesPaid, "fees_paid");
+  const feesPaid = result.fees_paid ?? result.feesPaid;
+  if (feesPaid !== undefined && feesPaid !== null) {
+    normalized.fees_paid_msats = toBigInt(feesPaid, "fees_paid");
   }
 
   return normalized;
@@ -442,25 +449,11 @@ function normalizeTransactionType(value: unknown): "incoming" | "outgoing" | und
   return undefined;
 }
 
-/** Absent stays absent; anything present must be a non-negative safe integer. */
-function parseOptionalInteger(value: unknown, fieldName: string): number | undefined {
-  if (value === undefined || value === null) return undefined;
-
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw new TypeError(`${fieldName} must be a non-negative safe integer`);
-  }
-
-  return value;
-}
-
 /**
- * Timestamp reader for wallet-supplied scan rows: floors float seconds (some
- * wallets report fractional settled_at) and degrades anything unusable to
- * undefined instead of rejecting the row.
- */
-/**
- * Absent stays absent; present must be a non-negative number. Sub-second
- * precision is a real wallet quirk and floors rather than failing the row.
+ * A wallet timestamp, of a history row or of a new invoice, in whole Unix
+ * seconds. Absent stays absent; present must be a non-negative number.
+ * Sub-second precision is a real wallet quirk and floors rather than failing
+ * the row or the invoice. Text is refused.
  */
 function optionalUnixSeconds(value: unknown, fieldName: string): number | undefined {
   if (value === undefined || value === null) return undefined;

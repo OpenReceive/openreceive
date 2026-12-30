@@ -13,8 +13,14 @@ import {
   amountDue,
   currencyDigits,
   decimalAmount,
+  eachPage,
   exactOrigins,
+  isJsonContentType,
   isOpenOrderState,
+  logText,
+  MAX_PLACE_ATTEMPTS,
+  mayPlace,
+  PLACE_RETRY_SECONDS,
   settledAttempt,
   sqlDialect,
 } from "../packages/js/vendure/src/logic.ts";
@@ -164,4 +170,123 @@ test("the plugin entry is exported for require() and import", () => {
   for (const entry of ["index", "plugin", "enable-openreceive"]) {
     assert.ok(config.includes(`${entry === "enable-openreceive" ? `"${entry}"` : entry}:`), entry);
   }
+});
+
+test("the sweep reads every page of a week's paid orders, not the first one", async () => {
+  // 450 keys, 200 at a time: three reads, the last one short.
+  const keys = Array.from({ length: 450 }, (_, n) => `k${String(n).padStart(4, "0")}`);
+  const asked = [];
+  const seen = [];
+  await eachPage(
+    200,
+    async (after) => {
+      asked.push(after);
+      return keys.filter((key) => key > after).slice(0, 200);
+    },
+    (key) => key,
+    async (rows) => {
+      seen.push(...rows);
+    },
+  );
+  assert.deepEqual(asked, ["", "k0199", "k0399"]);
+  assert.deepEqual(seen, keys);
+
+  // Nothing paid: one read, no visit. A full last page asks once more.
+  let visits = 0;
+  let reads = 0;
+  const count = async () => {
+    visits += 1;
+  };
+  await eachPage(200, async () => [], String, count);
+  assert.equal(visits, 0);
+  await eachPage(
+    2,
+    async (after) => {
+      reads += 1;
+      return ["a", "b"].filter((key) => key > after);
+    },
+    String,
+    count,
+  );
+  assert.deepEqual([reads, visits], [2, 1]);
+
+  // A page that does not move the key ends the sweep instead of repeating it.
+  reads = 0;
+  await eachPage(
+    1,
+    async () => {
+      reads += 1;
+      return ["same"];
+    },
+    String,
+    count,
+  );
+  assert.equal(reads, 2);
+});
+
+// POST /openreceive/order changes the session's order, and only a JSON body
+// makes a browser on another site ask first. A form on another site can send
+// `text/plain; x=application/json` without asking, so the media type itself
+// is compared, not searched for.
+test("the order route takes application/json and nothing that only mentions it", () => {
+  for (const type of [
+    "application/json",
+    "application/json; charset=utf-8",
+    "Application/JSON",
+    " application/json ;charset=UTF-8",
+  ]) {
+    assert.equal(isJsonContentType(type), true, type);
+  }
+  for (const type of [
+    "text/plain; x=application/json",
+    "text/plain;application/json",
+    "multipart/form-data; boundary=application/json",
+    "application/x-www-form-urlencoded",
+    "application/jsonp",
+    "application/json-seq",
+    "",
+    undefined,
+    ["text/plain", "application/json"],
+  ]) {
+    assert.equal(isJsonContentType(type), false, String(type));
+  }
+  const runtime = readFileSync(path.join(packageDir, "src/runtime.ts"), "utf8");
+  assert.match(runtime, /isJsonContentType\(req\.headers\["content-type"\]\)/);
+  assert.doesNotMatch(runtime, /includes\("application\/json"\)/);
+});
+
+// A paid order Vendure would not take (the database was away, the payment
+// method was switched off) used to be given up for the life of the process
+// after three tries. It is still reported after three, and then tried again
+// every hour, so it is placed once the cause is gone.
+test("a paid order Vendure would not take is tried again every hour", () => {
+  const now = 1_800_000_000;
+  assert.equal(mayPlace(undefined, now), true);
+  assert.equal(mayPlace({ tries: MAX_PLACE_ATTEMPTS - 1, lastAt: now }, now), true);
+  const stuck = { tries: MAX_PLACE_ATTEMPTS, lastAt: now };
+  assert.equal(mayPlace(stuck, now), false);
+  assert.equal(mayPlace(stuck, now + PLACE_RETRY_SECONDS - 1), false);
+  assert.equal(mayPlace(stuck, now + PLACE_RETRY_SECONDS), true);
+  assert.equal(mayPlace({ ...stuck, tries: 40 }, now + PLACE_RETRY_SECONDS), true);
+  // An order whose currency changed can never take this payment.
+  assert.equal(mayPlace({ ...stuck, final: true }, now + 10 * PLACE_RETRY_SECONDS), false);
+  assert.equal(PLACE_RETRY_SECONDS, 3600);
+});
+
+// A wallet, relay or database error can carry a code. Vendure's log gets the
+// same redaction as every other OpenReceive log line.
+test("an error reaches Vendure's log without a wallet or provider code", () => {
+  const secret = "c".repeat(64);
+  const line = logText(
+    new Error(
+      `relay refused nostr+walletconnect://${"a".repeat(64)}?relay=wss%3A%2F%2Fr.example&secret=${secret} and lightning+swapconnect://swap.example?key=k123456&secret=s123456`,
+    ),
+  );
+  assert.doesNotMatch(line, new RegExp(secret));
+  assert.doesNotMatch(line, /s123456|k123456/);
+  assert.match(line, /^relay refused \[REDACTED_NWC\] and \[REDACTED_LSC\]$/);
+  assert.equal(logText("plain words"), "plain words");
+  // Every error the runtime writes goes through it.
+  const runtime = readFileSync(path.join(packageDir, "src/runtime.ts"), "utf8");
+  assert.doesNotMatch(runtime, /error instanceof Error \? error\.message : String\(error\)/);
 });

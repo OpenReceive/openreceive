@@ -1,3 +1,10 @@
+<!--
+  Says which mode this component is written in. A host that sets
+  `compilerOptions: { runes: true }` forces runes mode on its dependencies'
+  files too, and runes mode refuses `export let` and `$:`.
+-->
+<svelte:options runes={false} />
+
 <script lang="ts">
 import { onMount } from "svelte";
 import {

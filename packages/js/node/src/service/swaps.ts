@@ -273,29 +273,55 @@ async function selectProvider(
     throw serviceError(503, "INTERNAL", `No configured swap provider supports ${payInAsset}.`);
   }
 
-  // Primary-only while healthy. Backup is consulted only when primary is down
-  // (throws), never to fill gaps for assets the primary simply does not list.
+  const failover = (provider: SwapProvider, index: number): SwapProvider => {
+    if (index > 0) {
+      emitLog(
+        context.options,
+        "warn",
+        "swap.provider.failover",
+        "Primary swap provider unavailable; using backup.",
+        {
+          provider: provider.name,
+          pay_in_asset: payInAsset,
+          failed_providers: providers.slice(0, index).map((entry) => entry.name),
+        },
+      );
+    }
+    return provider;
+  };
+
+  // First the provider whose whole catalog answers now (currencies and rates):
+  // the one the payment-method list shows the payer, so the quote and the
+  // order come from the provider whose options they chose from. The currency
+  // list alone cannot say a provider is there: it is cached for a day and
+  // served for two more after a failed refresh.
+  for (let index = 0; index < providers.length; index += 1) {
+    const provider = providers[index];
+    if (provider === undefined) continue;
+    let live: ReadonlySet<SwapPayInAsset>;
+    try {
+      live =
+        provider.payInAssetCatalog === undefined
+          ? await provider.supportedPayInAssets()
+          : new Set((await provider.payInAssetCatalog()).map((item) => item.pay_asset));
+    } catch {
+      continue;
+    }
+    if (live.has(payInAsset)) return failover(provider, index);
+    // A provider that answers and omits the asset settles nothing here; the
+    // rule below decides.
+    break;
+  }
+
+  // No provider answers in full. Primary-only while healthy. Backup is consulted
+  // only when primary is down (throws), never to fill gaps for assets the
+  // primary simply does not list.
   for (let index = 0; index < providers.length; index += 1) {
     const provider = providers[index];
     if (provider === undefined) continue;
     try {
       const supported = await provider.supportedPayInAssets();
-      if (supported.has(payInAsset)) {
-        if (index > 0) {
-          emitLog(
-            context.options,
-            "warn",
-            "swap.provider.failover",
-            "Primary swap provider unavailable; using backup.",
-            {
-              provider: provider.name,
-              pay_in_asset: payInAsset,
-              failed_providers: providers.slice(0, index).map((entry) => entry.name),
-            },
-          );
-        }
-        return provider;
-      }
+      if (supported.has(payInAsset)) return failover(provider, index);
       // Healthy provider that omits this asset — do not fall through to backup.
       throw serviceError(503, "INTERNAL", `No configured swap provider supports ${payInAsset}.`);
     } catch (error) {

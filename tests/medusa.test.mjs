@@ -10,9 +10,14 @@ import {
 import {
   currencyDigits,
   decimalAmount,
+  eachPage,
   exactOrigins,
   formatAmount,
   isPayableStatus,
+  logText,
+  MAX_PLACE_ATTEMPTS,
+  mayPlace,
+  PLACE_RETRY_SECONDS,
   sessionIdOf,
   settledAttempt,
 } from "../packages/js/medusa/src/logic.ts";
@@ -119,4 +124,116 @@ test("the plugin's files sit where Medusa loads them", () => {
     );
   }
   assert.ok(config.includes('outDir: ".medusa/server/src"'));
+});
+
+test("the sweep reads every page of a week's paid orders, not the first one", async () => {
+  // 450 keys, 200 at a time: three reads, the last one short.
+  const keys = Array.from({ length: 450 }, (_, n) => `k${String(n).padStart(4, "0")}`);
+  const asked = [];
+  const seen = [];
+  await eachPage(
+    200,
+    async (after) => {
+      asked.push(after);
+      return keys.filter((key) => key > after).slice(0, 200);
+    },
+    (key) => key,
+    async (rows) => {
+      seen.push(...rows);
+    },
+  );
+  assert.deepEqual(asked, ["", "k0199", "k0399"]);
+  assert.deepEqual(seen, keys);
+
+  // Nothing paid: one read, no visit. A full last page asks once more.
+  let visits = 0;
+  let reads = 0;
+  const count = async () => {
+    visits += 1;
+  };
+  await eachPage(200, async () => [], String, count);
+  assert.equal(visits, 0);
+  await eachPage(
+    2,
+    async (after) => {
+      reads += 1;
+      return ["a", "b"].filter((key) => key > after);
+    },
+    String,
+    count,
+  );
+  assert.deepEqual([reads, visits], [2, 1]);
+
+  // A page that does not move the key ends the sweep instead of repeating it.
+  reads = 0;
+  await eachPage(
+    1,
+    async () => {
+      reads += 1;
+      return ["same"];
+    },
+    String,
+    count,
+  );
+  assert.equal(reads, 2);
+});
+
+// A paid session whose cart Medusa would not complete (the database was away,
+// an item was out of stock) used to be given up for the life of the process
+// after three tries. It is still reported after three, and then tried again
+// every hour, so the order is placed once the cause is gone.
+test("a paid session Medusa would not complete is tried again every hour", () => {
+  const now = 1_800_000_000;
+  assert.equal(mayPlace(undefined, now), true);
+  assert.equal(mayPlace({ tries: MAX_PLACE_ATTEMPTS - 1, lastAt: now }, now), true);
+  const stuck = { tries: MAX_PLACE_ATTEMPTS, lastAt: now };
+  assert.equal(mayPlace(stuck, now), false);
+  assert.equal(mayPlace(stuck, now + PLACE_RETRY_SECONDS - 1), false);
+  assert.equal(mayPlace(stuck, now + PLACE_RETRY_SECONDS), true);
+  assert.equal(mayPlace({ ...stuck, tries: 40 }, now + PLACE_RETRY_SECONDS), true);
+  assert.equal(PLACE_RETRY_SECONDS, 3600);
+});
+
+// A wallet, relay or database error can carry a code. Medusa's log gets the
+// same redaction as every other OpenReceive log line.
+test("an error reaches Medusa's log without a wallet or provider code", () => {
+  const secret = "c".repeat(64);
+  const line = logText(
+    new Error(
+      `relay refused nostr+walletconnect://${"a".repeat(64)}?relay=wss%3A%2F%2Fr.example&secret=${secret} and lightning+swapconnect://swap.example?key=k123456&secret=s123456`,
+    ),
+  );
+  assert.doesNotMatch(line, new RegExp(secret));
+  assert.doesNotMatch(line, /s123456|k123456/);
+  assert.match(line, /^relay refused \[REDACTED_NWC\] and \[REDACTED_LSC\]$/);
+  assert.equal(logText("plain words"), "plain words");
+  // Every error the runtime writes goes through it.
+  const runtime = readFileSync(path.join(packageDir, "src/runtime.ts"), "utf8");
+  assert.doesNotMatch(runtime, /error instanceof Error \? error\.message : String\(error\)/);
+});
+
+// A payer who paid two invoices of one session has two settled attempts. The
+// first one paid the order; the second is kept as a duplicate. The session's
+// data names the first.
+test("the attempt that paid a session is the first settled one, not a duplicate", () => {
+  const duplicate = {
+    status: "settled",
+    statusReason: "duplicate_settlement",
+    paymentHash: "a".repeat(64),
+    paidAt: 1_700_000_100,
+  };
+  const first = {
+    status: "settled",
+    statusReason: null,
+    paymentHash: "b".repeat(64),
+    paidAt: 1_700_000_000,
+  };
+  assert.equal(settledAttempt([duplicate, first]), first);
+  assert.equal(settledAttempt([first, duplicate]), first);
+  // Rows without the column (an older repository) still count as paid.
+  assert.equal(
+    settledAttempt([{ status: "settled", paymentHash: "c".repeat(64), paidAt: 1 }])?.paidAt,
+    1,
+  );
+  assert.equal(settledAttempt([duplicate]), duplicate);
 });

@@ -186,6 +186,39 @@ test("nwc-request-response vectors map through the production request builders",
   }
 });
 
+// JSON has no "absent": a wallet that has no fee for an incoming payment may
+// send `fees_paid: null`. PHP, Python, Ruby and Go read that as no fee. A row
+// refused for it is a paid invoice the scan can neither settle nor close.
+test("a null amount or fee on a wallet row is an absent one, not an unreadable row", () => {
+  const paid = "7".repeat(64);
+  const page = normalizeListTransactionsResult({
+    transactions: [
+      { type: "incoming", payment_hash: paid, amount: 21000, settled_at: 1700, fees_paid: null },
+      { type: "incoming", payment_hash: "8".repeat(64), amount: null, feesPaid: null },
+      { type: "incoming", payment_hash: "9".repeat(64), amount_msats: null, amount: 5000 },
+    ],
+  });
+  assert.equal(page.skippedRows, 0);
+  assert.deepEqual(page.skippedPaymentHashes, []);
+  assert.deepEqual(page.transactions[0], {
+    type: "incoming",
+    payment_hash: paid,
+    amount_msats: 21000n,
+    settled_at: 1700,
+  });
+  assert.deepEqual(page.transactions[1], { type: "incoming", payment_hash: "8".repeat(64) });
+  assert.equal(page.transactions[2].amount_msats, 5000n);
+  // A fee the wallet did send and that is no number is still a row it cannot read.
+  const mixed = normalizeListTransactionsResult({
+    transactions: [
+      { type: "incoming", payment_hash: paid, amount: 21000, fees_paid: "a lot" },
+      { type: "incoming", payment_hash: "8".repeat(64), amount: 1000 },
+    ],
+  });
+  assert.equal(mixed.skippedRows, 1);
+  assert.deepEqual(mixed.skippedPaymentHashes, [paid]);
+});
+
 test("nwc-info vectors summarize through the production preflight summary", () => {
   for (const item of vector("nwc-info").cases) {
     // The production summary reads the connection for its relay list; the

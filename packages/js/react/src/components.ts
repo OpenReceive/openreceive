@@ -170,7 +170,8 @@ export function CopyInvoiceButton(props: CopyInvoiceButtonProps): React.ReactEle
     className,
     ...buttonProps
   } = props;
-  const [copied, showCopied] = useTransientValue<boolean>(false);
+  const [feedback, showFeedback] = useTransientValue<"copied" | "failed" | null>(null);
+  const copied = feedback === "copied";
 
   return React.createElement(
     ButtonComponent,
@@ -188,9 +189,12 @@ export function CopyInvoiceButton(props: CopyInvoiceButtonProps): React.ReactEle
           } else {
             await copyInvoice();
           }
-          showCopied(true);
+          showFeedback("copied");
           onCopied?.();
         } catch (error) {
+          // Said on the button too: a click that changes nothing reads as a
+          // copy that worked.
+          showFeedback("failed");
           onError?.(error);
         }
       },
@@ -200,7 +204,11 @@ export function CopyInvoiceButton(props: CopyInvoiceButtonProps): React.ReactEle
         React.Fragment,
         null,
         React.createElement(copied ? CopiedIcon : ClipboardIcon),
-        copied ? copiedLabel : checkoutLabels.copyInvoice,
+        copied
+          ? copiedLabel
+          : feedback === "failed"
+            ? checkoutLabels.copyFailed
+            : checkoutLabels.copyInvoice,
       ),
   );
 }

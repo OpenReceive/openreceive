@@ -27,6 +27,9 @@ import {
 /** The longest a failed status poll waits before the next, without a Retry-After. */
 const MAX_POLL_BACKOFF_SECONDS = 6;
 
+/** A payer back on the tab is not asked about twice within this long. */
+const RETURN_POLL_MIN_GAP_MS = 1000;
+
 export class CheckoutWatcher {
   private options: CheckoutWatcherOptions;
   private state: CheckoutState | undefined;
@@ -55,6 +58,12 @@ export class CheckoutWatcher {
   private pollInFlight = false;
   private pollFailureCount = 0;
   private pollBackoffUntil: number | undefined;
+  /** The wait in `pollBackoffUntil` is one the server asked for (Retry-After). */
+  private pollBackoffFromServer = false;
+  /** When the last status request went out, in wall-clock milliseconds. */
+  private lastPollStartedAtMs = 0;
+  /** Removes the listeners that wake the poll when the payer comes back. */
+  private stopReturnWatch: (() => void) | undefined;
 
   constructor(options: CheckoutWatcherOptions) {
     this.options = options;
@@ -262,10 +271,58 @@ export class CheckoutWatcher {
     ) {
       this.stopPolling();
     } else if (this.pollTimer === undefined) {
-      this.pollTimer = this.setInterval()(() => {
-        void this.poll();
-      }, this.options.pollIntervalMs ?? OPENRECEIVE_DEFAULT_POLL_INTERVAL_MS);
+      this.startPollTimer();
+      this.watchForReturn();
     }
+  }
+
+  private startPollTimer(): void {
+    this.pollTimer = this.setInterval()(() => {
+      void this.poll();
+    }, this.options.pollIntervalMs ?? OPENRECEIVE_DEFAULT_POLL_INTERVAL_MS);
+  }
+
+  /**
+   * A payer who paid in a wallet app comes back to a tab whose timers the
+   * browser slowed down or froze. Ask once as they arrive, not at the next
+   * tick. The listeners live exactly as long as the poll timer does.
+   */
+  private watchForReturn(): void {
+    if (this.stopReturnWatch !== undefined) return;
+    const page = globalThis.document as Document | undefined;
+    if (page === undefined || typeof page.addEventListener !== "function") return;
+    const onVisible = (): void => {
+      if (page.visibilityState === "visible") this.pollOnReturn();
+    };
+    // Only a page restored from the back-forward cache: every page load fires
+    // `pageshow` too, right after the status request the host already made.
+    const onPageShow = (event: Event): void => {
+      if ((event as PageTransitionEvent).persisted === true) this.pollOnReturn();
+    };
+    page.addEventListener("visibilitychange", onVisible);
+    globalThis.addEventListener?.("pageshow", onPageShow);
+    this.stopReturnWatch = () => {
+      page.removeEventListener("visibilitychange", onVisible);
+      globalThis.removeEventListener?.("pageshow", onPageShow);
+    };
+  }
+
+  /**
+   * One ordinary poll, now. It joins a request already in flight, keeps a wait
+   * the server asked for, and starts the timer over so the tick that was due
+   * does not follow it. Our own back-off after a failed poll gives way: the
+   * payer is looking at the screen.
+   */
+  private pollOnReturn(): void {
+    if (!this.running || this.pollTimer === undefined || this.pollInFlight) return;
+    if (Date.now() - this.lastPollStartedAtMs < RETURN_POLL_MIN_GAP_MS) return;
+    if (this.pollBackoffUntil !== undefined && this.now() < this.pollBackoffUntil) {
+      if (this.pollBackoffFromServer) return;
+      this.pollBackoffUntil = undefined;
+    }
+    this.stopPollTimer();
+    this.startPollTimer();
+    void this.poll();
   }
 
   private async poll(): Promise<void> {
@@ -284,6 +341,7 @@ export class CheckoutWatcher {
     // instead of hammering at the fixed interval.
     if (this.pollBackoffUntil !== undefined && this.now() < this.pollBackoffUntil) return;
     this.pollInFlight = true;
+    this.lastPollStartedAtMs = Date.now();
     const generation = this.generation;
 
     try {
@@ -319,6 +377,7 @@ export class CheckoutWatcher {
         retryAfterSeconds ??
         Math.min(MAX_POLL_BACKOFF_SECONDS, 2 ** Math.min(this.pollFailureCount, 6));
       this.pollBackoffUntil = this.now() + backoffSeconds;
+      this.pollBackoffFromServer = retryAfterSeconds !== undefined;
       this.options.onError?.(error);
     } finally {
       if (generation === this.generation) this.pollInFlight = false;
@@ -332,6 +391,12 @@ export class CheckoutWatcher {
   }
 
   private stopPolling(): void {
+    this.stopReturnWatch?.();
+    this.stopReturnWatch = undefined;
+    this.stopPollTimer();
+  }
+
+  private stopPollTimer(): void {
     if (this.pollTimer === undefined) return;
     this.clearInterval()(this.pollTimer);
     this.pollTimer = undefined;

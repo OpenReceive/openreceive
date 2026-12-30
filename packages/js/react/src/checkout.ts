@@ -458,11 +458,12 @@ function CheckoutView(
   const hostFetch = fetchProp ?? createFetch;
   const rootRef = React.useRef<HTMLElement | null>(null);
   useStepFocus(rootRef);
+  const report = useReportOnce(onError);
   const checkoutModel = useCheckout({
     checkout,
     logger,
     onCopy,
-    onError,
+    onError: report.fromHook,
     refreshStatus,
     prefix,
     csrfHeader,
@@ -487,7 +488,13 @@ function CheckoutView(
   const [swapFocused, setSwapFocused] = React.useState(() =>
     checkout.invoices.some((invoice) => invoice.rail === "swap" && invoice.swap !== undefined),
   );
-  const resumeLightning = _resumePaymentRail === "lightning" && !!props.resumePaymentHash;
+  // Only when the resume reopened a Lightning invoice. A refused resume comes
+  // back as the prepared snapshot, and its screen is the method grid: opened on
+  // Bitcoin it showed the wallet list with no invoice to pay.
+  const resumeLightning =
+    _resumePaymentRail === "lightning" &&
+    !!props.resumePaymentHash &&
+    checkout.active?.rail === "lightning";
   const [lightningFocused, setLightningFocused] = React.useState(resumeLightning);
   const QRCodeComponent = components?.QRCode ?? QRCode;
   const InvoiceSummaryComponent = components?.InvoiceSummary ?? InvoiceSummary;
@@ -732,7 +739,7 @@ function CheckoutView(
                           ...stepAttribute(`lightning:${checkoutModel.invoice_id}`),
                           invoice: checkoutModel.invoice,
                           copyInvoice: checkoutModel.copyInvoice,
-                          onError,
+                          onError: report.fromControl,
                           logger,
                           ButtonComponent,
                           className: classNames?.copyButton,
@@ -761,12 +768,13 @@ function CheckoutView(
           ? React.createElement(PaymentWizard, {
               key: "wizard",
               resumeLightning,
+              statusPolling: polling !== false,
               // Only pass invoice when it's a real bolt11 (non-empty, non-deferred).
               invoice: checkoutModel.invoice || undefined,
               checkout: checkoutModel.checkout,
               className: classNames?.wizard,
               logger,
-              onError,
+              onError: report.fromControl,
               onSwapFocusChange: setSwapFocused,
               onLightningFocusChange: setLightningFocused,
               prefix,
@@ -797,6 +805,39 @@ function CheckoutView(
       ],
     ],
   );
+}
+
+/**
+ * One host `onError`, two reporters. The hook reports a refused copy or a
+ * failed refund request and rethrows it, so the button or the form can say so
+ * on screen; the button and the form report what they caught, because on their
+ * own (without the hook) nobody else would. Inside `<Checkout>` both run, and
+ * the host heard every such failure twice. `fromHook` remembers the errors the
+ * hook reported; `fromControl` drops the control's report of the same error
+ * and passes every other one on.
+ */
+function useReportOnce(onError: ((error: unknown) => void) | undefined): {
+  readonly fromHook: ((error: unknown) => void) | undefined;
+  readonly fromControl: ((error: unknown) => void) | undefined;
+} {
+  const onErrorRef = React.useRef(onError);
+  onErrorRef.current = onError;
+  const reporters = React.useMemo(() => {
+    const reported = new WeakSet<object>();
+    return {
+      fromHook: (error: unknown) => {
+        if (typeof error === "object" && error !== null) reported.add(error);
+        onErrorRef.current?.(error);
+      },
+      fromControl: (error: unknown) => {
+        if (typeof error === "object" && error !== null && reported.delete(error)) return;
+        onErrorRef.current?.(error);
+      },
+    };
+  }, []);
+  // No host handler stays no handler: the children keep whatever they do when
+  // nobody is listening.
+  return onError === undefined ? { fromHook: undefined, fromControl: undefined } : reporters;
 }
 
 /**

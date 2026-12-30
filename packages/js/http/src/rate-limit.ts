@@ -187,8 +187,15 @@ export function createProxyRateLimitingConfig(
     trustProxyIpHeader === true
       ? "x-forwarded-for"
       : typeof trustProxyIpHeader === "string"
-        ? trustProxyIpHeader.toLowerCase()
+        ? trustProxyIpHeader.trim().toLowerCase()
         : undefined;
+  if (headerName !== undefined && !HEADER_NAME.test(headerName)) {
+    // Read on every new payment: a name the Headers API refuses would answer
+    // each of them with a 500.
+    throw new TypeError(
+      `trustProxyIpHeader must be true or the name of a request header; got ${JSON.stringify(trustProxyIpHeader)}.`,
+    );
+  }
   const headerIp =
     headerName === undefined
       ? undefined
@@ -213,6 +220,9 @@ export function createProxyRateLimitingConfig(
   return { rateLimiting: { ...config, ip: config.ip ?? headerIp } };
 }
 
+/** An HTTP header name (RFC 9110 token), already lower-cased. */
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9a-z-]+$/;
+
 /**
  * Client IP the adapter attributed to this request: `native.ip` (Express/Fastify).
  * Undefined when no adapter IP is available — callers must treat that as
@@ -228,8 +238,9 @@ export function resolveClientIp(context: Pick<AuthorizeContext, "native">): stri
  * Normalize an extracted IP into the bucket the limiter counts (and the
  * handler stores as `client_ip`):
  *
- * - IPv4-mapped IPv6 (`::ffff:a.b.c.d`) collapses to the plain IPv4, so the
- *   same client never gets two independent budgets.
+ * - IPv4-mapped IPv6 collapses to the plain IPv4 in every spelling
+ *   (`::ffff:a.b.c.d`, `::ffff:cb00:7109`, the zero groups written out), so
+ *   the same client never gets two independent budgets.
  * - IPv6 buckets to its /64 (`2001:db8:1:2::/64`): privacy extensions rotate
  *   the low 64 bits freely, so per-address budgets would hand every IPv6
  *   payer an unlimited stream of fresh budgets (and grow the attempts table).
@@ -245,7 +256,7 @@ export function clientIpBucket(ip: string): string {
   const [address] = value.split("%");
   const hextets = expandIpv6(address ?? "");
   if (hextets === undefined) return value;
-  return `${hextets.slice(0, 4).join(":")}::/64`;
+  return mappedIpv4(hextets) ?? `${hextets.slice(0, 4).join(":")}::/64`;
 }
 
 /**
@@ -267,29 +278,47 @@ export function isPayerAddress(value: string): boolean {
   if (address.startsWith("::ffff:") && address.includes(".")) {
     address = address.slice("::ffff:".length);
   }
-  if (!address.includes(":")) {
-    const octets = parseIpv4(address);
-    if (octets === undefined) return true;
-    const [a, b] = octets as [number, number, number, number];
-    return !(
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    );
-  }
+  if (!address.includes(":")) return isPayerIpv4(address);
   const [withoutZone] = address.split("%");
   const hextets = expandIpv6((withoutZone ?? "").replace(/\/64$/, ""));
   if (hextets === undefined) return true;
+  const mapped = mappedIpv4(hextets);
+  if (mapped !== undefined) return isPayerIpv4(mapped);
   const first = Number.parseInt(hextets[0] ?? "0", 16);
   // :: and ::1 (a /64 bucket of either is all zeros in its first four groups).
   if (hextets.slice(0, 7).every((group) => group === "0") && /^[01]$/.test(hextets[7] ?? "")) {
     return false;
   }
   return !((first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80);
+}
+
+function isPayerIpv4(address: string): boolean {
+  const octets = parseIpv4(address);
+  if (octets === undefined) return true;
+  const [a, b] = octets as [number, number, number, number];
+  return !(
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  );
+}
+
+/**
+ * The IPv4 address inside an IPv4-mapped IPv6 address (`::ffff:0:0/96`), from
+ * its eight groups. `::ffff:cb00:7109` and `0:0:0:0:0:ffff:203.0.113.9` are
+ * 203.0.113.9 too; read as IPv6 they would share the all-zero /64, which is
+ * never counted.
+ */
+function mappedIpv4(hextets: readonly string[]): string | undefined {
+  if (hextets.length !== 8 || hextets[5] !== "ffff") return undefined;
+  if (!hextets.slice(0, 5).every((group) => group === "0")) return undefined;
+  const high = Number.parseInt(hextets[6] as string, 16);
+  const low = Number.parseInt(hextets[7] as string, 16);
+  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
 }
 
 function parseIpv4(value: string): readonly number[] | undefined {

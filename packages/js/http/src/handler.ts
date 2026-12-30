@@ -7,7 +7,7 @@ import type {
   SwapCheckout,
   SwapData,
 } from "@openreceive/node";
-import { type Host, logRequestFailure, warnFailure } from "./host-payments.ts";
+import { type Host, logRequestFailure, logWalletFailure, warnFailure } from "./host-payments.ts";
 import {
   maybeReconcilePayments,
   OPENRECEIVE_RECONCILE_SCAN_MAX_PAGES,
@@ -21,6 +21,7 @@ import {
   errorResponse,
   isInternalError,
   isServiceErrorShape,
+  isWalletErrorShape,
   jsonResponse,
   HttpError,
 } from "./errors.ts";
@@ -350,13 +351,9 @@ export function createHttpHandler(options: CreateHttpHandlerOptions): HttpHandle
           ? preflight(runtime, request, origin, requestId)
           : await dispatch(runtime, request, requestId, extras?.native, origin !== undefined);
     } catch (error) {
-      if (isInternalError(error)) {
-        logRequestFailure(error, {
-          method: request.method,
-          path: requestPath(request),
-          requestId,
-        });
-      }
+      const failed = { method: request.method, path: requestPath(request), requestId };
+      if (isInternalError(error)) logRequestFailure(error, failed);
+      else if (isWalletErrorShape(error)) logWalletFailure(error, failed);
       response = errorResponse(error, requestId);
     }
     return origin === undefined ? response : withCorsHeaders(response, origin);

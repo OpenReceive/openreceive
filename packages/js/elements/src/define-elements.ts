@@ -21,6 +21,7 @@ import {
   createQrSvg,
   createSwapDisplayModel,
   createThemeChangeEvent,
+  createThemeModel,
   deriveStatus,
   enterCheckoutResumePath,
   focusCheckoutStep,
@@ -193,6 +194,8 @@ export function defineElements(options: DefineElementsOptions = {}): void {
      * reads swap status changes and a few countdown marks, never every tick.
      */
     private announcer: HTMLElement | undefined;
+    /** The announcement waiting to be read out; see announce(). */
+    private pendingAnnouncement: ReturnType<typeof setTimeout> | undefined;
     /** `attemptId|label` of the swap status last on screen. */
     private swapStatusOnScreen: string | undefined;
     /** Tutorial provider whose dialog was last focused, so re-renders don't re-steal focus. */
@@ -255,6 +258,11 @@ export function defineElements(options: DefineElementsOptions = {}): void {
     });
     /** When `theme` is unset, follow the nearest ancestor `[data-theme]` (e.g. ThemeScope). */
     private themeAncestorObserver: MutationObserver | undefined;
+    /** The system colour scheme, listened to while `theme="system"`. */
+    private systemThemeQuery: MediaQueryList | undefined;
+    private readonly onSystemThemeChange = (): void => {
+      this.render();
+    };
     private observedThemeAncestor: Element | null = null;
 
     static get observedAttributes() {
@@ -333,6 +341,17 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       // callbacks arrive once per attribute while connected, is held off by
       // scheduleCreate instead.
       if (identityChanged && this.session.preparedCurrentKey) return;
+
+      // The resume attributes name the attempt to reopen when the checkout
+      // OPENS: the prepare reads them, and nothing reads them after. A host
+      // that saves the attempt from `openreceive-state` and writes it straight
+      // back used to rebuild the poll here, one more status request each time.
+      // React's resume props are read the same way (CheckoutCreate's resumeRef).
+      if (
+        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentHash ||
+        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentRail
+      )
+        return;
 
       // Display-only attributes (theme, the resume-path trio) never change what is
       // polled: rebuilding the controller for them fired an extra POST
@@ -413,6 +432,8 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       this.swapOptions = [];
       this.swapOptionsLoaded = false;
       this.clearRefundAddressDraft();
+      // The failure under the refund field was about the order being left.
+      this.refundError = undefined;
       if (managed && clearOwnAttributes) {
         this.session.writeOwnAttributes(() => {
           for (const key of [
@@ -451,6 +472,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       this.session.dispose();
       this.stopCheckoutController();
       this.stopThemeAncestorObserver();
+      this.syncSystemThemeListener();
       this.resetTutorial();
       this.closeTutorialModal?.();
       this.closeTutorialModal = undefined;
@@ -552,8 +574,9 @@ export function defineElements(options: DefineElementsOptions = {}): void {
      * The swap attempt this order already has in flight, if the host named one.
      *
      * Read from the attribute at prepare time rather than captured at
-     * construction: a host that learns the hash asynchronously (its own order
-     * fetch) sets the attribute late, and the create lifecycle re-runs.
+     * construction, so a host may set it any time before the prepare runs and
+     * a new order opens on the current value. Changing it on an open checkout
+     * restarts nothing (see attributeChangedCallback), as in React.
      */
     private resumePaymentHash(): string | undefined {
       if (this.ignoreResumePaymentHash) return undefined;
@@ -688,7 +711,13 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           selectedMethod: this.selection.selectedMethod,
           selectedBitcoinRoute: this.selection.selectedBitcoinRoute,
           swapOptions: this.swapOptions,
-          currenciesLoading: !this.swapOptionsLoaded,
+          // The list of coins arrives with a status read. `polling="false"`
+          // makes none, so there the spinner would never end.
+          currenciesLoading:
+            !this.swapOptionsLoaded &&
+            parseBooleanAttribute(
+              this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.polling),
+            ) !== false,
           selectedSwapAssetByGroup: this.selectedSwapAssetByGroup,
           selectedPickerKey: this.selectedPickerKey,
           startingSwapAsset: this.session.startingSwapAsset,
@@ -747,7 +776,12 @@ export function defineElements(options: DefineElementsOptions = {}): void {
                 createCheckoutActionEvent(OPENRECEIVE_CHECKOUT_ELEMENT_EVENTS.copy),
               );
             })
-            .catch((error) => this.dispatchError(error));
+            .catch((error) => {
+              // Said on the button too: a click that changes nothing reads as
+              // a copy that worked.
+              showElementCopyFeedback(copyButton, checkoutLabels.copyFailed);
+              this.dispatchError(error);
+            });
         });
       }
 
@@ -811,12 +845,18 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       root.append(this.announcer);
     }
 
-    /** Read `text` out once, politely. Cleared first so a repeat is read again. */
+    /**
+     * Read `text` out once, politely. Cleared first so a repeat is read again.
+     * One announcement waits at a time and the latest wins: a swap that settles
+     * asked for "Payment complete" and "Payment received" in the same moment.
+     */
     private announce(text: string): void {
       const node = this.announcer;
       if (node === undefined) return;
       node.textContent = "";
-      globalThis.setTimeout(() => {
+      globalThis.clearTimeout(this.pendingAnnouncement);
+      this.pendingAnnouncement = globalThis.setTimeout(() => {
+        this.pendingAnnouncement = undefined;
         if (this.announcer === node) node.textContent = text;
       }, 100);
     }
@@ -894,6 +934,12 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       this.refundAddressDraftFocused = false;
       this.refundAddressDraftSelectionStart = null;
       this.refundAddressDraftSelectionEnd = null;
+      // The field still on screen would hand its text straight back: the next
+      // render reads the draft from it before it rebuilds.
+      const input = this.shadowRoot?.querySelector(
+        OPENRECEIVE_PAYMENT_WIZARD_SELECTORS.swapRefundAddress,
+      );
+      if (input instanceof HTMLInputElement && input.type !== "hidden") input.value = "";
     }
 
     private startCheckoutController(): void {
@@ -949,7 +995,10 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         onSnapshot: (snapshot) => this.handleControllerSnapshot(snapshot),
       });
       this.controller.start();
-      void this.controller.reloadState().catch((error) => this.dispatchError(error));
+      // The controller reports a failed reload through `onError` above; this
+      // catch only keeps the rejection handled. Dispatching here as well sent
+      // two `openreceive-error` events for one failed request.
+      void this.controller.reloadState().catch(() => undefined);
     }
 
     private stopCheckoutController(): void {
@@ -1034,6 +1083,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       } else {
         this.render();
       }
+      this.announcePaymentStatus(previous, state);
       this.dispatchEvent(
         createCheckoutStateEvent(OPENRECEIVE_CHECKOUT_ELEMENT_EVENTS.state, state),
       );
@@ -1043,6 +1093,22 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           createCheckoutStateEvent(OPENRECEIVE_CHECKOUT_ELEMENT_EVENTS.settled, state),
         );
       }
+    }
+
+    /**
+     * "Payment received" and "Invoice expired" are read out when the checkout
+     * gets there. The status region is rebuilt with the screen, and a live
+     * region that arrives already filled is not read: a payer whose focus was
+     * elsewhere on the page heard nothing.
+     */
+    private announcePaymentStatus(previous: CheckoutState | undefined, state: CheckoutState): void {
+      if (previous === undefined) return;
+      const status = createCheckoutStatusModel(state);
+      if (status.phase !== "settled" && status.phase !== "expired") return;
+      if (createCheckoutStatusModel(previous).phase === status.phase) return;
+      // Only what the screen says: a focused swap panel has its own words.
+      const shown = [...(this.shadowRoot?.querySelectorAll('[part="status"] strong') ?? [])];
+      if (shown.some((title) => title.textContent === status.title)) this.announce(status.title);
     }
 
     private isCountdownOnlyTick(previous: CheckoutState, next: CheckoutState): boolean {
@@ -1273,6 +1339,13 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           // Leaving the swap for Lightning is the one exit that is not a
           // submitted refund, so the staged address goes with it.
           this.controller?.clearSwapRefundStaging();
+          // The payer asked for Lightning, so the invoice is what comes up
+          // next. Without the method chosen the mint ran behind the method
+          // list and the invoice it made was never shown.
+          this.selection = updatePaymentWizardSelection(this.selection, {
+            type: "select_method",
+            method: "bitcoin",
+          });
           void this.session.ensureLightning();
           this.render();
         });
@@ -1470,6 +1543,12 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           this.render();
         });
       }
+      // The walkthrough went off the screen with the wizard: the payment
+      // settled, or the invoice expired, under it. That is a close. Left
+      // counted as open, its Back-button watcher stayed armed (the next Back on
+      // an Android phone did nothing), and the dialog came back by itself with
+      // the next wizard.
+      if (tutorial === null && this.activeTutorialProviderId !== null) this.resetTutorial();
       if (this.activeTutorialProviderId === null) {
         // Closed: focus goes back to the button that opened the walkthrough.
         const opener = this.focusedTutorialProviderId;
@@ -1570,21 +1649,47 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       return theme === undefined ? {} : { theme };
     }
 
-    /** Explicit `theme` attr wins; otherwise inherit nearest ancestor `[data-theme]`. */
+    /**
+     * Explicit `theme` attr wins, and `theme="system"` is the browser's
+     * `prefers-color-scheme` alone; otherwise inherit nearest ancestor
+     * `[data-theme]`.
+     */
     private resolveTheme(): "light" | "dark" {
-      const attr = parseResolvedTheme(
+      const attr = parseThemePreference(
         this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.theme),
       );
-      if (attr !== undefined) return attr;
+      if (attr !== undefined) return createThemeModel(attr).resolvedTheme;
       const ancestor = this.closest("[data-theme]");
       const inherited = parseResolvedTheme(ancestor?.getAttribute("data-theme"));
       if (inherited !== undefined) return inherited;
       return "light";
     }
 
+    /**
+     * `theme="system"` follows the system while the element is on the page: a
+     * payer whose device turns dark at dusk gets the dark checkout without a
+     * reload.
+     */
+    private syncSystemThemeListener(): void {
+      const follows =
+        this.isConnected &&
+        this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.theme) === "system";
+      if (follows === (this.systemThemeQuery !== undefined)) return;
+      if (!follows) {
+        this.systemThemeQuery?.removeEventListener("change", this.onSystemThemeChange);
+        this.systemThemeQuery = undefined;
+        return;
+      }
+      const query = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+      if (query === undefined || typeof query.addEventListener !== "function") return;
+      query.addEventListener("change", this.onSystemThemeChange);
+      this.systemThemeQuery = query;
+    }
+
     private syncThemeAncestorObserver(): void {
+      this.syncSystemThemeListener();
       const hasOwnTheme =
-        parseResolvedTheme(this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.theme)) !==
+        parseThemePreference(this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.theme)) !==
         undefined;
       if (hasOwnTheme) {
         this.stopThemeAncestorObserver();
@@ -1718,10 +1823,15 @@ export function defineElements(options: DefineElementsOptions = {}): void {
           rootSelector === null
             ? (defaultRoot ?? undefined)
             : (this.ownerDocument.querySelector(rootSelector) ?? undefined),
+        // This wrapper's own checkout first. A wrapper names its checkout by
+        // tag, and looked up in the whole document that is the FIRST checkout
+        // on the page: a second checkout's toggle changed the first one.
         checkout:
           checkoutSelector === null
             ? (defaultRoot?.querySelector(tagName) ?? undefined)
-            : (this.ownerDocument.querySelector(checkoutSelector) ?? undefined),
+            : (defaultRoot?.querySelector(checkoutSelector) ??
+              this.ownerDocument.querySelector(checkoutSelector) ??
+              undefined),
         toggle: button,
       };
     }

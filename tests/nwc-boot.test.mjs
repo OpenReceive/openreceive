@@ -429,6 +429,23 @@ test("the client's public connection view never carries the secret", () => {
   assert.doesNotMatch(client.connection.redacted, new RegExp("b".repeat(64)));
 });
 
+test("a wallet code written in capitals is read as the lowercase key", () => {
+  const written = VALID_NWC.replace("a".repeat(64), "A".repeat(64));
+  assert.notEqual(written, VALID_NWC);
+  const client = createNwcReceiveClient({
+    connectionString: written,
+    client: {
+      getWalletServiceInfo: async () => ({ methods: ["make_invoice", "list_transactions"] }),
+    },
+  });
+  assert.equal(client.connection.walletPubkey, "a".repeat(64));
+  assert.match(
+    client.connection.redacted,
+    new RegExp(`^nostr\\+walletconnect://${"a".repeat(64)}\\?`),
+  );
+  assert.doesNotMatch(client.connection.redacted, new RegExp("b".repeat(64)));
+});
+
 // The two defensible tolerances, and nothing more. A float `settled_at` is a
 // real interop quirk (wallets stamp sub-second precision), and
 // list_transactions legitimately returns rows minted by OTHER apps through the

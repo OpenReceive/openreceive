@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -24,8 +24,16 @@ import { hash } from "../helpers/factories.mjs";
 // the deterministic gate: it needs the ORM devDependencies and Prisma's
 // generated client (`prisma generate` runs inside the npm script).
 
+// Removed when the file is done: the ORMs keep their databases open until then.
+const databaseDirs = [];
+process.on("exit", () => {
+  for (const dir of databaseDirs) rmSync(dir, { recursive: true, force: true });
+});
+
 function freshDatabase() {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "openreceive-orm-")), "payments.db");
+  const dir = mkdtempSync(path.join(tmpdir(), "openreceive-orm-"));
+  databaseDirs.push(dir);
+  const file = path.join(dir, "payments.db");
   const db = new DatabaseSync(file);
   db.exec(paymentsSchemaSql("sqlite"));
   db.close();

@@ -184,15 +184,13 @@ export function useCheckout(options: UseCheckoutOptions): UseCheckoutResult {
     }
   }, [logContext, state.invoice, options.clipboard, options.logger, showCopied]);
 
+  // No catch: the controller reports a failed status read through its own
+  // `onError`, which is the host's. Reporting it here as well told the host
+  // about one failed request twice.
   const reloadState = React.useCallback(async () => {
-    try {
-      const controller = controllerRef.current;
-      const next = await controller?.reloadState();
-      if (controllerRef.current === controller && next !== undefined) setState(next);
-    } catch (error) {
-      onErrorRef.current?.(error);
-      throw error;
-    }
+    const controller = controllerRef.current;
+    const next = await controller?.reloadState();
+    if (controllerRef.current === controller && next !== undefined) setState(next);
   }, []);
 
   // After a failed poll the only recovery is another status read, so retry is

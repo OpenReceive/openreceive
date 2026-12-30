@@ -108,13 +108,23 @@ export function createStack<Transaction = unknown>(
         wallet.service !== undefined
           ? await wallet.service
           : await createOpenReceive({ nwc: wallet.nwc });
+      let booted: HttpHandler;
+      try {
+        booted = createHttpHandler({
+          ...handlerOptions,
+          ...compact({ clock }),
+          service: resolved,
+          host,
+        });
+      } catch (error) {
+        // The wallet answered and the handler refused the options. A service
+        // this boot built has no other owner: left open, each retry would add
+        // a relay connection for the life of the process.
+        if (wallet.service === undefined) await resolved.close().catch(() => {});
+        throw error;
+      }
       if (wallet.service === undefined) ownedService = resolved;
-      return createHttpHandler({
-        ...handlerOptions,
-        ...compact({ clock }),
-        service: resolved,
-        host,
-      });
+      return booted;
     },
     {
       // A service the host passed in is the host's promise, so its failure

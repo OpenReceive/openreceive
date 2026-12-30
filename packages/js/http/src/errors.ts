@@ -5,6 +5,7 @@ import {
   isRetryableErrorCode,
   publicErrorBody,
 } from "@openreceive/core";
+import { walletErrorMessage } from "@openreceive/node";
 
 // Every response — success or failure — carries a request id. Errors echo it in the JSON body
 // (`request_id`) and in the `X-Request-Id` header so a host's logs, the caller's report, and the
@@ -91,6 +92,23 @@ function walletErrorStatus(code: ErrorCode, retryable: boolean): number {
 }
 
 /**
+ * What a payer is told about a failed wallet call: the code, whether to try
+ * again, and the fixed sentence for the code. The error's own message is the
+ * wallet's or the relay's words ("Failed to connect to wss://…", a node's
+ * internal error line): they are for the server's log, never for the payer.
+ */
+function walletErrorBody(error: { readonly code: ErrorCode; readonly retryable?: boolean }): {
+  readonly status: number;
+  readonly body: ErrorBody;
+} {
+  const retryable = error.retryable ?? isRetryableErrorCode(error.code);
+  return {
+    status: walletErrorStatus(error.code, retryable),
+    body: { code: error.code, message: walletErrorMessage(error.code), retryable },
+  };
+}
+
+/**
  * Host-route control-flow error with the same `{ status, body }` shape as
  * {@link ServiceError}. Use for cart/validation failures on app routes
  * (for example the host's `/orders` route) so framework helpers can map them.
@@ -138,13 +156,7 @@ export function mapHostRouteError(
   if (error instanceof HostError || isServiceErrorShape(error)) {
     return { status: error.status, body: publicErrorBody(error.body) };
   }
-  if (isWalletErrorShape(error)) {
-    const retryable = error.retryable ?? isRetryableErrorCode(error.code);
-    return {
-      status: walletErrorStatus(error.code, retryable),
-      body: publicErrorBody({ code: error.code, message: error.message, retryable }),
-    };
-  }
+  if (isWalletErrorShape(error)) return walletErrorBody(error);
   return null;
 }
 
@@ -234,17 +246,8 @@ export function errorResponse(error: unknown, requestId: string): Response {
   }
 
   if (isWalletErrorShape(error)) {
-    const retryable = error.retryable ?? isRetryableErrorCode(error.code);
-    return jsonResponse(
-      walletErrorStatus(error.code, retryable),
-      publicErrorBody({
-        code: error.code,
-        message: error.message,
-        retryable,
-        request_id: requestId,
-      }),
-      requestId,
-    );
+    const { status, body } = walletErrorBody(error);
+    return jsonResponse(status, { ...body, request_id: requestId }, requestId);
   }
 
   return jsonResponse(

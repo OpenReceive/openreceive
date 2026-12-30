@@ -1108,3 +1108,47 @@ test("every server payload that can run on Supabase has the Supabase branch in i
     );
   }
 });
+
+// A `create…` function a payload or a skill tells an agent to call must be one
+// a package exports. `createSwapFeeBreakdown` was named in 19 payloads and both
+// skills until 0.6.19: it is internal to @openreceive/browser, so the import an
+// agent wrote for it did not resolve.
+test("no payload or skill names a create function the JS packages keep internal", () => {
+  const snapshot = JSON.parse(
+    readFileSync(new URL("../tools/validate/public-api.snapshot.json", import.meta.url), "utf8"),
+  );
+  const published = new Set(
+    Object.values(snapshot).flatMap((entries) =>
+      Object.values(entries).flatMap((entry) => [...(entry.values ?? []), ...(entry.types ?? [])]),
+    ),
+  );
+  const internal = new Set();
+  const packages = new URL("../packages/js/", import.meta.url);
+  for (const name of readdirSync(packages)) {
+    const source = new URL(`${name}/src/`, packages);
+    if (!existsSync(source)) continue;
+    for (const file of readdirSync(source, { recursive: true })) {
+      if (!/\.tsx?$/.test(file)) continue;
+      for (const match of readFileSync(new URL(file, source), "utf8").matchAll(
+        /^export (?:async )?(?:function|const) (create[A-Z]\w*)/gm,
+      )) {
+        if (!published.has(match[1])) internal.add(match[1]);
+      }
+    }
+  }
+  assert.ok(internal.has("createSwapFeeBreakdown"), "the scan no longer finds internal exports");
+
+  const skills = new URL("../skills/", import.meta.url);
+  const documents = [
+    ...payloads.map(({ stack, text }) => ({ name: `docs/agents/${stack}.md`, text })),
+    ...readdirSync(skills).map((skill) => ({
+      name: `skills/${skill}/SKILL.md`,
+      text: readFileSync(new URL(`${skill}/SKILL.md`, skills), "utf8"),
+    })),
+  ];
+  for (const { name, text } of documents) {
+    const named = new Set(text.match(/\bcreate[A-Z]\w*/g) ?? []);
+    const leaked = [...named].filter((word) => internal.has(word));
+    assert.deepEqual(leaked, [], `${name} names a function no package exports`);
+  }
+});

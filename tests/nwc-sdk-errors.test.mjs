@@ -90,6 +90,24 @@ test("a wallet's own error keeps the wallet's code; an unknown one stays OTHER",
   assert.equal(normalizeNwcWalletError(new Error("plain")).toJSON().code, "OTHER");
 });
 
+// Events carry a pubkey in lower case. A code written in capitals names the
+// same key: the relay filter, the `p` tag and the author check (the SDK's own
+// and nwc/history-request.ts) all read this one field of the client.
+test("a wallet code written in capitals reaches the relay under the lowercase key", async () => {
+  const { createDefaultAlbyNwcClient } = await import("../packages/js/node/src/nwc/transport.ts");
+  for (const separator of ["://", ":"]) {
+    const client = await createDefaultAlbyNwcClient(
+      `nostr+walletconnect${separator}${"AB".repeat(32)}` +
+        `?relay=wss%3A%2F%2Frelay.example%2Fv1&secret=${"1".repeat(64)}`,
+    );
+    try {
+      assert.equal(client.walletPubkey, "ab".repeat(32), separator);
+    } finally {
+      client.close?.();
+    }
+  }
+});
+
 // Found by the trials' chaos phase (2026-11-08, chaos_slow_handshakes): the
 // SDK's pool gave a relay connection 3 s and every request waits on it, so a
 // 3.24 s handshake (measured from a shop container to Rizful's relay) failed

@@ -16,7 +16,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -45,7 +45,16 @@ const REQUIRE = process.env.OPENRECEIVE_BROWSER_TESTS === "require";
 
 /** Tailwind v4 compiled the way a Tailwind host's build compiles it (tests/e2e/tailwind-host.css). */
 function tailwindHost() {
-  const output = path.join(mkdtempSync(path.join(tmpdir(), "openreceive-host-css-")), "host.css");
+  const directory = mkdtempSync(path.join(tmpdir(), "openreceive-host-css-"));
+  const output = path.join(directory, "host.css");
+  try {
+    return compileTailwindHost(output);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function compileTailwindHost(output) {
   const result = spawnSync(
     process.execPath,
     [

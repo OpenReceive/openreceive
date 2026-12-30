@@ -1,5 +1,10 @@
 import type { Checkout, SwapData } from "@openreceive/node";
-import type { AttemptStatus, PaymentRecord, ReconcilableAttempt } from "./payment-repository.ts";
+import type {
+  AttemptStatus,
+  PaymentRecord,
+  ReconcilableAttempt,
+  ReconcileCursor,
+} from "./payment-repository.ts";
 
 // Reading `openreceive_payments` rows back into records, shared by every
 // library repository (SQL drivers and Supabase's HTTPS API) so a column is
@@ -54,6 +59,59 @@ export function reconcilableFromRow(row: Record<string, unknown>): ReconcilableA
     createdAtSource: savedCheckout(row).createdAtSource ?? "host",
     expiresAt: settlementExpiresAt(row),
   };
+}
+
+/**
+ * One batch of pending attempts after a cursor, oldest first, as every library
+ * repository lists them. A row whose saved invoice cannot be read is passed
+ * over and named in the log: it must not stop every other payment from being
+ * found. It stays pending, for a person to look at.
+ *
+ * The scheduler reads a batch shorter than the batch size as the end of the
+ * ledger, so the rows passed over are made up for from the rows after them.
+ */
+export async function listReadableReconcilable(
+  after: ReconcileCursor | null | undefined,
+  page: (
+    after: ReconcileCursor | null,
+    limit: number,
+  ) => Promise<readonly Record<string, unknown>[]>,
+): Promise<ReconcilableAttempt[]> {
+  const attempts: ReconcilableAttempt[] = [];
+  let cursor = after ?? null;
+  for (;;) {
+    const limit = OPENRECEIVE_RECONCILE_BATCH_SIZE - attempts.length;
+    const rows = await page(cursor, limit);
+    for (const row of rows) {
+      try {
+        attempts.push(reconcilableFromRow(row));
+      } catch (error) {
+        warnUnreadableRow(row, error);
+      }
+    }
+    const last = rows[rows.length - 1];
+    if (last === undefined || rows.length < limit) return attempts;
+    if (attempts.length >= OPENRECEIVE_RECONCILE_BATCH_SIZE) return attempts;
+    cursor = {
+      created_at: asInteger(last.created_at, "created_at"),
+      payment_hash: asString(last.payment_hash, "payment_hash"),
+    };
+  }
+}
+
+/** Rows already named in this process's log: a row that stays unreadable is listed on every pass. */
+const warnedUnreadableRows = new Set<string>();
+
+function warnUnreadableRow(row: Record<string, unknown>, error: unknown): void {
+  const key = String(row.payment_hash);
+  if (warnedUnreadableRows.has(key)) return;
+  if (warnedUnreadableRows.size >= 1_000) warnedUnreadableRows.clear();
+  warnedUnreadableRows.add(key);
+  // The message names the column and the payment hash, never the value.
+  console.warn(
+    "[openreceive] a pending payment attempt cannot be checked and is passed over: " +
+      (error instanceof Error ? error.message : "the row cannot be read"),
+  );
 }
 
 /** The saved invoice, rather than the reusable deposit instructions, sets this deadline. */

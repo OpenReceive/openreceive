@@ -42,7 +42,9 @@ export function httpSwap(swap: SwapCheckout): Record<string, unknown> {
 
 /** `payments/check` body for the request that won the gate: straight from the pass. */
 export function paymentCheckFromReconcilePass(checked: PaymentCheck): Record<string, unknown> {
-  const { details, ...checkedPublic } = checked;
+  // `coverageStartedAt` is how far back the pass looked: it decides when an
+  // unpaid attempt may close, and is no part of the published body.
+  const { details, coverageStartedAt: _coverage, ...checkedPublic } = checked;
   return {
     ...(toSnakeCase(checkedPublic) as Record<string, unknown>),
     ...(details === undefined ? {} : { details: publicPaymentDetails(details) }),

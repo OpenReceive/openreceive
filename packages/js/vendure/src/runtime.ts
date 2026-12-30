@@ -58,8 +58,15 @@ import {
 import {
   amountDue,
   decimalAmount,
+  eachPage,
   exactOrigins,
+  isJsonContentType,
   isOpenOrderState,
+  logText,
+  MAX_PLACE_ATTEMPTS,
+  mayPlace,
+  type PlaceFailure,
+  SWEEP_PAGE_SIZE,
   settledAttempt,
   sqlDialect,
 } from "./logic.ts";
@@ -91,14 +98,12 @@ interface Runtime {
   readonly settled: Set<string>;
   /** Payments being added to their orders right now, by a route or the scheduled task. */
   readonly placing: Set<Promise<void>>;
-  /** References whose orders Vendure would not take the payment for, with the number of tries. */
-  readonly failures: Map<string, number>;
+  /** References whose orders Vendure would not take the payment for, with the tries so far. */
+  readonly failures: Map<string, PlaceFailure>;
 }
 
 // One runtime per process, even if Vendure loads the plugin twice.
 const RUNTIME = Symbol.for("openreceive.vendure.runtime");
-/** A paid reference whose order would not take the payment is tried this many times per process. */
-const MAX_PLACE_ATTEMPTS = 3;
 /** How far back the scheduled task looks for paid references that have no Vendure payment. */
 const SWEEP_SECONDS = 7 * 24 * 60 * 60;
 const ORDER_RELATIONS = {
@@ -322,8 +327,7 @@ async function startOrder(ctx: RequestContext, req: RouteRequest): Promise<Respo
     );
   }
   // A JSON body is what makes a browser on another site ask first (CORS).
-  const type = String(req.headers["content-type"] ?? "");
-  if (!type.includes("application/json")) {
+  if (!isJsonContentType(req.headers["content-type"])) {
     throw new HttpError(415, "INVALID_REQUEST", "Send this request as application/json.");
   }
   const orderId = ctx.session?.activeOrderId;
@@ -404,10 +408,7 @@ export async function serveRoute(
     }
   } catch (error) {
     if (!(error instanceof HttpError)) {
-      Logger.error(
-        `OpenReceive could not answer: ${error instanceof Error ? error.message : String(error)}`,
-        LOG,
-      );
+      Logger.error(`OpenReceive could not answer: ${logText(error)}`, LOG);
     }
     response = errorResponse(
       error instanceof HttpError
@@ -516,8 +517,10 @@ class OrderCurrencyChanged extends Error {
  */
 async function placeOrder(reference: string): Promise<void> {
   const state = runtime();
-  const tries = state.failures.get(reference) ?? 0;
-  if (tries >= MAX_PLACE_ATTEMPTS) return;
+  const now = Math.floor(Date.now() / 1000);
+  const failed = state.failures.get(reference);
+  if (!mayPlace(failed, now)) return;
+  const tries = failed?.tries ?? 0;
   const named = parseOrderReference(reference);
   const paid = await paidAttempt(reference);
   if (named === undefined || paid === undefined) return;
@@ -572,18 +575,18 @@ async function placeOrder(reference: string): Promise<void> {
   } catch (error) {
     if (error instanceof OrderCurrencyChanged) {
       // Trying again cannot help: the invoice's currency is fixed. Said once.
-      state.failures.set(reference, MAX_PLACE_ATTEMPTS);
+      state.failures.set(reference, { tries: MAX_PLACE_ATTEMPTS, lastAt: now, final: true });
       Logger.error(
         `OpenReceive: payment ${paid.paymentHash} is paid in the wallet, but ${error.message}. Nothing was added to the order, because the amount paid is not an amount in the order's currency. It needs attention: refund the payment, or settle the order by hand for what arrived.`,
         LOG,
       );
       return;
     }
-    state.failures.set(reference, tries + 1);
-    const reason = error instanceof Error ? error.message : String(error);
+    state.failures.set(reference, { tries: tries + 1, lastAt: now });
+    const reason = logText(error);
     Logger.error(
       tries + 1 >= MAX_PLACE_ATTEMPTS
-        ? `OpenReceive: payment ${paid.paymentHash} for order ${named.code} is paid in the wallet, but Vendure would not take it (${reason}). It needs attention: the buyer paid.`
+        ? `OpenReceive: payment ${paid.paymentHash} for order ${named.code} is paid in the wallet, but Vendure would not take it (${reason}). It needs attention: the buyer paid. It is tried again every hour for seven days.`
         : `OpenReceive: Vendure did not take payment ${paid.paymentHash} for order ${named.code} yet (${reason}); trying again.`,
       LOG,
     );
@@ -601,24 +604,30 @@ export async function reconcileAndPlaceOrders(): Promise<void> {
     service: await service(),
     host: host(),
     onError: (error) =>
-      Logger.warn(
-        `OpenReceive reconcile pass failed (will retry): ${error instanceof Error ? error.message : String(error)}`,
-        LOG,
-      ),
+      Logger.warn(`OpenReceive reconcile pass failed (will retry): ${logText(error)}`, LOG),
   });
   await placePaidOrders();
   // paid_at is unix seconds, as everywhere in OpenReceive's tables.
   const since = Math.floor(Date.now() / 1000) - SWEEP_SECONDS;
-  const placeholder = dialect() === "postgres" ? "$1" : "?";
-  const rows = (await connection().rawConnection.query(
-    `SELECT reference, payment_hash FROM openreceive_payments WHERE status = 'settled' AND status_reason IS NULL AND paid_at > ${placeholder} ORDER BY paid_at DESC LIMIT 50`,
-    [since],
-  )) as { reference: string; payment_hash: string }[];
+  const [first, second] = dialect() === "postgres" ? ["$1", "$2"] : ["?", "?"];
   const payments = connection().rawConnection.getRepository(Payment);
-  for (const row of rows) {
-    if ((await payments.findOne({ where: { transactionId: row.payment_hash } })) !== null) continue;
-    await trackedPlaceOrder(String(row.reference));
-  }
+  await eachPage(
+    SWEEP_PAGE_SIZE,
+    async (after) =>
+      (await connection().rawConnection.query(
+        `SELECT reference, payment_hash FROM openreceive_payments WHERE status = 'settled' AND status_reason IS NULL AND paid_at > ${first} AND payment_hash > ${second} ORDER BY payment_hash LIMIT ${SWEEP_PAGE_SIZE}`,
+        [since, after],
+      )) as { reference: string; payment_hash: string }[],
+    (row) => String(row.payment_hash),
+    async (rows) => {
+      for (const row of rows) {
+        if ((await payments.findOne({ where: { transactionId: row.payment_hash } })) !== null) {
+          continue;
+        }
+        await trackedPlaceOrder(String(row.reference));
+      }
+    },
+  );
 }
 
 /**

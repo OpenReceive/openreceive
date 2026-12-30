@@ -3,6 +3,8 @@ interface SwapCacheState {
   readonly fetchedAt?: number;
   readonly failedAt?: number;
   readonly error?: string;
+  /** The failure itself, thrown again while it is remembered: its class says what failed. */
+  readonly cause?: unknown;
 }
 
 export const SWAP_LIMITS_MAX_STALE_SECONDS = 48 * 60 * 60;
@@ -80,6 +82,7 @@ export class TransientSwapCache {
         ...(previous?.fetchedAt === undefined ? {} : { fetchedAt: previous.fetchedAt }),
         failedAt: now,
         error: error instanceof Error ? error.message : String(error),
+        cause: error,
       };
       this.#states.set(key, failed);
       return this.#staleOrThrow(key, failed, now, options, error);
@@ -106,6 +109,10 @@ export class TransientSwapCache {
       return options.deserialize(state.value);
     }
     if (cause instanceof Error) throw cause;
+    // Inside the claim window there is no new failure, only the remembered
+    // one. A plain Error made from its text would no longer be a provider
+    // failure to the swap routes, and would reach the payer as a 500.
+    if (state.cause instanceof Error) throw state.cause;
     throw new Error(state.error ?? "Swap provider cache refresh failed.");
   }
 }
