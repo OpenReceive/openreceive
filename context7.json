@@ -1,5 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
+  "url": "https://context7.com/openreceive/openreceive",
+  "public_key": "pk_745cb5gcDBoPXn99bNdsd",
   "projectTitle": "OpenReceive",
   "description": "Open-source (MIT) library that adds Bitcoin Lightning checkout, with optional USDT, USDC, SOL and ETH payments swapped to BTC over Lightning, to web apps and stores. Payments settle into the merchant's own wallet over Nostr Wallet Connect. Packages for Node.js, Python, PHP, Ruby on Rails, ASP.NET Core and Go, plus plugins for WooCommerce, Magento, PrestaShop, BTCPay Server and other platforms.",
   "folders": [
