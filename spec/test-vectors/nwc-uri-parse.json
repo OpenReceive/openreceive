@@ -38,6 +38,17 @@
       "name": "missing secret rejected",
       "uri": "nostr+walletconnect://eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee?relay=wss%3A%2F%2Frelay.example.com",
       "expected_error": "missing_secret"
+    },
+    {
+      "name": "uppercase wallet pubkey is read as lowercase",
+      "uri": "nostr+walletconnect://AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA?relay=wss%3A%2F%2Frelay.example.com&secret=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "expected": {
+        "wallet_pubkey": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "relays": ["wss://relay.example.com"],
+        "secret_present": true,
+        "lud16": null,
+        "redacted": "nostr+walletconnect://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?relay=wss%3A%2F%2Frelay.example.com&secret=[REDACTED]"
+      }
     }
   ]
 }

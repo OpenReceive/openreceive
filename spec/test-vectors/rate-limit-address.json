@@ -314,6 +314,46 @@
         "payer": false
       },
       "note": "The /64 bucket of a unique-local address."
+    },
+    {
+      "name": "'::ffff:cb00:7109' is a payer",
+      "address": "::ffff:cb00:7109",
+      "expected": {
+        "payer": true
+      },
+      "note": "IPv4-mapped IPv6 with its last 32 bits in hex is 203.0.113.9."
+    },
+    {
+      "name": "'0:0:0:0:0:ffff:203.0.113.9' is a payer",
+      "address": "0:0:0:0:0:ffff:203.0.113.9",
+      "expected": {
+        "payer": true
+      },
+      "note": "The zero groups written out."
+    },
+    {
+      "name": "'::ffff:7f00:1' is not a payer",
+      "address": "::ffff:7f00:1",
+      "expected": {
+        "payer": false
+      },
+      "note": "127.0.0.1 in hex."
+    },
+    {
+      "name": "'0:0:0:0:0:ffff:a00:1' is not a payer",
+      "address": "0:0:0:0:0:ffff:a00:1",
+      "expected": {
+        "payer": false
+      },
+      "note": "10.0.0.1 in hex, zero groups written out."
+    },
+    {
+      "name": "'0:0:0:0:0:ffff:c0a8:101' is not a payer",
+      "address": "0:0:0:0:0:ffff:c0a8:101",
+      "expected": {
+        "payer": false
+      },
+      "note": "192.168.1.1 in hex, zero groups written out."
     }
   ]
 }

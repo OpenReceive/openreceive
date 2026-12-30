@@ -274,6 +274,114 @@
           }
         ]
       }
+    },
+    {
+      "name": "a timestamp with a fraction of a second is read as its whole second",
+      "method": "list_transactions",
+      "openreceive_request": {
+        "type": "incoming",
+        "limit": 20,
+        "offset": 0
+      },
+      "expected_nip47_request": {
+        "type": "incoming",
+        "limit": 20,
+        "offset": 0
+      },
+      "raw_response": {
+        "transactions": [
+          {
+            "type": "incoming",
+            "invoice": "lnbc-fractional-times",
+            "payment_hash": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+            "amount": 150000,
+            "state": "settled",
+            "created_at": 1717171700.25,
+            "expires_at": 1717175300.999,
+            "settled_at": 1717171717.5
+          }
+        ]
+      },
+      "expected_openreceive_response": {
+        "transactions": [
+          {
+            "type": "incoming",
+            "invoice": "lnbc-fractional-times",
+            "payment_hash": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+            "amount_msats": 150000,
+            "transaction_state": "settled",
+            "created_at": 1717171700,
+            "expires_at": 1717175300,
+            "settled_at": 1717171717
+          }
+        ]
+      }
+    },
+    {
+      "name": "make invoice response floors fractional timestamps",
+      "method": "make_invoice",
+      "openreceive_request": {
+        "amount_msats": 200000,
+        "description": "Fruit sticker"
+      },
+      "expected_nip47_request": {
+        "amount": 200000,
+        "description": "Fruit sticker"
+      },
+      "raw_response": {
+        "invoice": "lnbc-fake",
+        "payment_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "amount": 200000,
+        "created_at": 1000.9,
+        "expires_at": 1600.5
+      },
+      "expected_openreceive_response": {
+        "invoice": "lnbc-fake",
+        "payment_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "amount_msats": 200000,
+        "created_at": 1000,
+        "expires_at": 1600
+      }
+    },
+    {
+      "name": "a null fee on a row is an absent fee, not an unreadable row",
+      "method": "list_transactions",
+      "openreceive_request": {
+        "type": "incoming",
+        "limit": 20,
+        "offset": 0
+      },
+      "expected_nip47_request": {
+        "type": "incoming",
+        "limit": 20,
+        "offset": 0
+      },
+      "raw_response": {
+        "transactions": [
+          {
+            "type": "incoming",
+            "invoice": "lnbc-null-fee",
+            "payment_hash": "7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b",
+            "amount": 150000,
+            "state": "settled",
+            "settled_at": 1717171717,
+            "fees_paid": null
+          }
+        ]
+      },
+      "expected_skipped_rows": 0,
+      "expected_openreceive_response": {
+        "transactions": [
+          {
+            "type": "incoming",
+            "invoice": "lnbc-null-fee",
+            "payment_hash": "7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b7b",
+            "amount_msats": 150000,
+            "transaction_state": "settled",
+            "settled_at": 1717171717
+          }
+        ]
+      }
     }
   ]
 }
