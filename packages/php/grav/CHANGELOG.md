@@ -1,3 +1,19 @@
+# v0.6.20
+## 12/30/2026
+
+1. [](#bugfix)
+    * Security: a page behind Login's access rules sells and opens nothing to a visitor who may not read it. The plugin's own routes answered before Login checked the page
+    * Security: two paywalls or downloads for the same thing at different prices no longer open with the cheaper payment. The later one is not sold, and Doctor says which
+    * A swap provider code that is not one is refused when it is saved. Saved as typed, it stopped every checkout
+    * A tag may be priced in any supported currency, whatever the site's own is
+    * `GET /rates?currencies=EUR,USD` answers for those currencies
+
+# v0.6.19
+## 12/28/2026
+
+1. [](#improved)
+    * No changes to the plugin's own code. Released with the complete 0.6.19 package family
+
 # v0.6.18
 ## 12/28/2026
 
