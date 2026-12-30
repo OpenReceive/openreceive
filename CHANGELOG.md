@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Checkout: an invoice that failed or expired says so.** The checkout shows
+  "Invoice no longer valid" with Start over; the QR code, Copy and the
+  countdown go. It showed the dead invoice as if it could still be paid.
+  Headless: the model keeps `phase: "failed"`, and `ensureLightning()` makes a
+  new invoice and does not hand back the failed one. React's screen-reader
+  announcer no longer repeats the last countdown reading.
+- **Checkout: `refund-only` on `<openreceive-checkout>` (`refundOnly` in React,
+  Vue, Svelte and Angular) shows the refund of one swap on an order that takes
+  no payment any more.** With `resume-payment-hash` it shows that swap's
+  refund screens, and nothing when no refund is owed. It asks only
+  `swaps/status`, every 15 seconds, never creates or checks a payment, and
+  never reports one. `@openreceive/browser/headless` gains
+  `openRefundOnlyCheckout`, `isSwapRefundState` and
+  `OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS` for a custom UI.
+- **PHP: `OpenReceive\Server\ReturnAttempts` tells a shop page which attempt
+  to reopen and which swaps may still owe a refund** (30 days after the swap's
+  expiry, at most three).
+- **WooCommerce, Easy Digital Downloads: a payer who is owed a swap refund
+  finds the refund screen again after the order was cancelled or paid another
+  way.** On the order's pay link, its order-received page and the order under
+  My Account (WooCommerce), and on the order's receipt (Easy Digital
+  Downloads). Only someone with the order's link, or signed in as its customer,
+  sees it. When a payer started more than one swap for an order, the pay page
+  keeps the refund screen of the earlier ones above the checkout.
+- **Magento, Shopware, Sylius, HikaShop, PrestaShop, thirty bees, LiteCart: the
+  order's page reopens the payment a customer had started, and shows the
+  refund screen of an earlier swap, also after the order is paid or
+  cancelled.** Magento and Shopware: the pay page. Sylius: the pay page and
+  the thank-you page. HikaShop: the thank-you page and the order's page.
+  PrestaShop and thirty bees: the order confirmation and the order's page in
+  the customer's account; guest order tracking is unchanged and never shows a
+  refund screen. LiteCart: the payment page, and for a paid order the order's
+  own page.
+- **Paymenter, FOSSBilling, Grav: the pay page reopens the payment a customer
+  had started, and shows the refund screen of an earlier swap while the order
+  is unpaid.** FOSSBilling: an admin who opens a client's invoice does not see
+  the client's refund screen.
+
 ## 0.6.20 - 2026-12-30
 
 ### Security
