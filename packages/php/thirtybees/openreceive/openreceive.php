@@ -14,7 +14,9 @@ require_once __DIR__ . '/autoload.php';
  * bees creates the order in the module's "Awaiting Bitcoin payment" state and
  * shows the checkout on its order confirmation page, and on the order's page
  * in the customer's account or in guest tracking. A settled payment is
- * recorded on the order and moves it to "Payment accepted".
+ * recorded on the order and moves it to "Payment accepted". The order
+ * confirmation and the account's order page also bring back the attempt the
+ * customer left, and the refund screen of an earlier swap.
  */
 class OpenReceive extends PaymentModule
 {
@@ -152,21 +154,38 @@ class OpenReceive extends PaymentModule
         ];
     }
 
-    /** The order confirmation page: the checkout, for an order this module made. */
+    /**
+     * The order confirmation page: the checkout, for an order this module
+     * made. thirty bees shows it to the customer who placed the order, with
+     * its secure key, so a customer who comes back gets their earlier
+     * attempts too.
+     */
     public function hookDisplayPaymentReturn($params)
     {
-        return $this->checkoutFor($params['objOrder'] ?? null);
+        return $this->checkoutFor($params['objOrder'] ?? null, '', true);
     }
 
     /**
      * The order's page in the customer's account, and guest tracking. Order
      * history loads the former into itself, so once paid the browser opens
-     * the order's own page.
+     * the order's own page. Only the former brings earlier attempts back: an
+     * order reference and an email open guest tracking, and a swap's refund
+     * goes to an address the visitor types.
      */
     public function hookDisplayOrderDetail($params)
     {
         $order = $params['order'] ?? null;
-        return $this->checkoutFor($order, $order instanceof Order ? $this->context->link->getPageLink('order-detail', true, null, ['id_order' => (int) $order->id]) : '');
+        if (!$order instanceof Order) {
+            return '';
+        }
+        return $this->checkoutFor($order, $this->context->link->getPageLink('order-detail', true, null, ['id_order' => (int) $order->id]), $this->signedInOwner($order));
+    }
+
+    /** Whether the order's customer is signed in with their account; a guest's session is not that. */
+    private function signedInOwner($order)
+    {
+        $customer = $this->context->customer;
+        return $customer instanceof Customer && $customer->isLogged() && (int) $customer->id === (int) $order->id_customer;
     }
 
     /**
@@ -265,19 +284,31 @@ class OpenReceive extends PaymentModule
         return $helper->generateForm([$form]);
     }
 
-    private function checkoutFor($order, $paidPage = '')
+    /**
+     * What the module prints on an order's page. $returning says the page is
+     * one a refund may be asked on (see Runtime::refundScreensHtml): then the
+     * checkout opens on the attempt the customer left, and an earlier swap
+     * that may still owe a refund gets its refund screen, also once the order
+     * can no longer be paid.
+     */
+    private function checkoutFor($order, $paidPage = '', $returning = false)
     {
         if (!$this->active || !$order instanceof Order || $order->module !== $this->name) {
             return '';
         }
-        if ($order->hasBeenPaid()) {
-            return '<p class="alert alert-success openreceive-paid">' . $this->l('Payment received. Thank you.') . '</p>';
+        $paid = $order->hasBeenPaid();
+        $payable = !$paid && in_array((int) $order->current_state, \OpenReceiveThirtyBees\Runtime::payableStates(), true);
+        $html = '';
+        if ($payable || $returning) {
+            // The first order of the cart carries its payment, and so its attempts.
+            $primary = \OpenReceiveThirtyBees\Runtime::engineWork(static fn () => \OpenReceiveThirtyBees\Host::primaryId($order));
+            $paying = $primary === (int) $order->id ? $order : new Order($primary);
+            $attempts = $returning ? \OpenReceiveThirtyBees\Runtime::returnAttempts($primary, $payable) : ['resume' => null, 'refunds' => []];
+            $html = $payable
+                ? \OpenReceiveThirtyBees\Runtime::checkoutHtml($paying, $this->_path, $paidPage, $attempts)
+                : \OpenReceiveThirtyBees\Runtime::refundScreensHtml($paying, $this->_path, $attempts['refunds']);
         }
-        if (!in_array((int) $order->current_state, \OpenReceiveThirtyBees\Runtime::payableStates(), true)) {
-            return '';
-        }
-        $primary = \OpenReceiveThirtyBees\Runtime::engineWork(static fn () => \OpenReceiveThirtyBees\Host::primaryId($order));
-        return \OpenReceiveThirtyBees\Runtime::checkoutHtml($primary === (int) $order->id ? $order : new Order($primary), $this->_path, $paidPage);
+        return $paid ? $html . '<p class="alert alert-success openreceive-paid">' . $this->l('Payment received. Thank you.') . '</p>' : $html;
     }
 
     /** A currency ticked for the module that the price feeds quote. No network call, no engine. */
