@@ -27,7 +27,9 @@ require_once __DIR__ . '/autoload.php';
  * method at checkout; HikaShop creates the order unpaid and shows the
  * checkout on its thank-you page, and on the order's page in the customer's
  * account. A settled payment is written on the order's history and moves
- * the order to the method's paid status ("confirmed" by default).
+ * the order to the method's paid status ("confirmed" by default). Both pages
+ * bring back the attempt the customer left, and the refund screen of an
+ * earlier swap, also once the order is paid or cancelled.
  */
 class plgHikashoppaymentOpenreceive extends hikashopPaymentPlugin
 {
@@ -81,21 +83,32 @@ class plgHikashoppaymentOpenreceive extends hikashopPaymentPlugin
     /**
      * HikaShop's thank-you page, which it shows only to the order's customer
      * or a browser holding the order's token: the checkout, for an unpaid
-     * order of this plugin.
+     * order of this plugin. An order that can no longer be paid gets only the
+     * refund screens of its swaps, outside a section: HikaShop draws a
+     * section as a card, and a refund screen with nothing to give is not on
+     * the page.
      */
     public function getThankYouContent(&$order)
     {
-        $html = $this->checkoutFor((int) @$order->order_id);
-        if ($html === '') {
+        $page = $this->pageFor((int) @$order->order_id);
+        if ($page['html'] === '') {
             return '';
         }
+        if (!$page['awaiting']) {
+            return ['html' => $page['html']];
+        }
         return [
-            'html' => $this->thankYouSection('', $html),
+            'html' => $this->thankYouSection('', $page['html']),
             'awaiting_payment' => true,
         ];
     }
 
-    /** The order's page in the customer's account, which HikaShop shows only to its customer. */
+    /**
+     * The order's page in the customer's account, which HikaShop shows only
+     * to its signed-in customer, or for the token of an order placed without
+     * an account. Never the back office's page or an email, which run the
+     * same event.
+     */
     public function onAfterOrderProductsListingDisplay(&$order, $type)
     {
         if ($type !== 'order_front_show' || empty($order->order_id) || @$order->order_payment_method !== $this->name) {
@@ -224,16 +237,30 @@ class plgHikashoppaymentOpenreceive extends hikashopPaymentPlugin
         $this->modifyOrder($id, $status, $history, false);
     }
 
-    /** The checkout for an unpaid order of this plugin; a short line once it is paid. */
+    /** What pageFor prints for the order. */
     private function checkoutFor(int $orderId): string
+    {
+        return $this->pageFor($orderId)['html'];
+    }
+
+    /**
+     * What an order of this plugin gets on its pages. Unpaid: the checkout,
+     * on the attempt the customer left, under the refund screen of each
+     * earlier swap that may still owe them a refund. Paid or cancelled: those
+     * refund screens alone, and nothing when the order has no such swap.
+     *
+     * @return array{html: string, awaiting: bool}
+     */
+    private function pageFor(int $orderId): array
     {
         $order = $orderId > 0 ? Host::order((string) $orderId) : null;
         if ($order === null) {
-            return '';
+            return ['html' => '', 'awaiting' => false];
         }
-        if (Host::unpaid($order)) {
-            return Runtime::checkoutHtml($order['order_id']);
-        }
-        return '';
+        $unpaid = Host::unpaid($order);
+        $attempts = Runtime::returnAttempts($order['order_id'], $unpaid);
+        return $unpaid
+            ? ['html' => Runtime::checkoutHtml($order['order_id'], $attempts), 'awaiting' => true]
+            : ['html' => Runtime::refundScreensHtml($order['order_id'], $attempts['refunds']), 'awaiting' => false];
     }
 }

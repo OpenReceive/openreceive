@@ -17,6 +17,7 @@ use Joomla\Database\DatabaseInterface;
 use OpenReceive\Nwc\Errors;
 use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
+use OpenReceive\Server\ReturnAttempts;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\DatabaseConnection;
 use OpenReceive\Storage\PaymentsSchema;
@@ -555,15 +556,21 @@ final class Runtime
      * the customer's account. That permission is kept in Joomla's session for
      * the checkout's own requests, which send Joomla's form token back on
      * every write.
+     *
+     * With $attempts (returnAttempts) the checkout opens on the attempt the
+     * customer left, and above it is the refund screen of each earlier swap
+     * that may still owe them one.
+     *
+     * @param array{resume: array{payment_hash: string, rail: string}|null, refunds: list<string>} $attempts
      */
-    public static function checkoutHtml(int $orderId): string
+    public static function checkoutHtml(int $orderId, array $attempts = ['resume' => null, 'refunds' => []]): string
     {
-        $session = Factory::getApplication()->getSession();
-        $session->set(self::SESSION_GRANTS, Grants::add((string) $session->get(self::SESSION_GRANTS, ''), $orderId));
-        $token = Session::getFormToken();
+        $token = self::grant($orderId);
 
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $asset = static fn (string $file): string => $e(rtrim(Uri::root(true), '/') . '/' . self::MEDIA . '/' . $file . '?v=' . self::VERSION);
+        $resume = $attempts['resume'] === null ? '' : ' resume-payment-hash="' . $e($attempts['resume']['payment_hash']) . '" resume-payment-rail="' . $e($attempts['resume']['rail']) . '"';
+        $refunds = self::refundElements($orderId, $attempts['refunds']);
 
         return <<<HTML
             <meta name="csrf-token" content="{$e($token)}">
@@ -573,13 +580,93 @@ final class Runtime
                 // The payment is on the order when the checkout reports it settled.
                 // "Payment received" stays for two seconds, then the page loads again
                 // to show the order paid. The event does not bubble; a capturing
-                // listener still sees it.
-                document.addEventListener('openreceive-settled', function () {
+                // listener still sees it. A refund screen of an earlier swap is
+                // not the order's payment.
+                document.addEventListener('openreceive-settled', function (event) {
+                    if (event.target instanceof Element && event.target.hasAttribute('refund-only')) { return; }
                     window.setTimeout(function () { window.location.reload(); }, 2000);
                 }, true);
             </script>
-            <openreceive-checkout reference="{$e((string) $orderId)}" prefix="{$e(self::apiPrefix())}" resumable="true"></openreceive-checkout>
+            {$refunds}
+            <openreceive-checkout reference="{$e((string) $orderId)}" prefix="{$e(self::apiPrefix())}"{$resume} resumable="true"></openreceive-checkout>
             HTML;
+    }
+
+    /**
+     * What an order's page brings back of its earlier attempts: the one the
+     * checkout of an unpaid order resumes, and the swaps that may still owe
+     * the customer a refund, newest first, without the resumed one. Nothing
+     * when the attempts cannot be read: the checkout shows that error itself.
+     *
+     * @return array{resume: array{payment_hash: string, rail: 'swap'|'lightning'}|null, refunds: list<string>}
+     */
+    public static function returnAttempts(int $orderId, bool $payable): array
+    {
+        try {
+            $repository = self::repository();
+            $resume = $payable ? ReturnAttempts::resumableAttempt($repository, (string) $orderId) : null;
+            return ['resume' => $resume, 'refunds' => ReturnAttempts::refundableSwapAttempts($repository, (string) $orderId, $resume['payment_hash'] ?? null)];
+        } catch (\Throwable) {
+            return ['resume' => null, 'refunds' => []];
+        }
+    }
+
+    /**
+     * For an order that can no longer be paid: the refund screen of each of
+     * its swaps that may still owe the customer a refund, with the session's
+     * permission, Joomla's form token and the checkout's files. '' when the
+     * order has no such swap, and then nothing is granted either.
+     *
+     * A refund goes to an address the visitor types, so this is only for the
+     * pages checkoutHtml is for: HikaShop shows them for the order's own
+     * token, or to the order's signed-in customer.
+     *
+     * @param list<string> $hashes payment hashes, from returnAttempts
+     */
+    public static function refundScreensHtml(int $orderId, array $hashes): string
+    {
+        if ($hashes === []) {
+            return '';
+        }
+        $token = self::grant($orderId);
+        $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $asset = static fn (string $file): string => $e(rtrim(Uri::root(true), '/') . '/' . self::MEDIA . '/' . $file . '?v=' . self::VERSION);
+        $refunds = self::refundElements($orderId, $hashes);
+
+        return <<<HTML
+            <meta name="csrf-token" content="{$e($token)}">
+            <link rel="stylesheet" href="{$asset('openreceive-checkout.css')}">
+            <script type="module" src="{$asset('openreceive-checkout.js')}"></script>
+            {$refunds}
+            HTML;
+    }
+
+    /**
+     * Lets this browser use the checkout's routes for the order, in Joomla's
+     * session, and returns the form token the checkout sends back on every
+     * write.
+     */
+    private static function grant(int $orderId): string
+    {
+        $session = Factory::getApplication()->getSession();
+        $session->set(self::SESSION_GRANTS, Grants::add((string) $session->get(self::SESSION_GRANTS, ''), $orderId));
+        return Session::getFormToken();
+    }
+
+    /**
+     * One refund screen per swap and nothing around it: each asks the swap
+     * provider, and stays off the page unless that swap has a refund to give.
+     *
+     * @param list<string> $hashes
+     */
+    private static function refundElements(int $orderId, array $hashes): string
+    {
+        $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $html = '';
+        foreach ($hashes as $hash) {
+            $html .= '<openreceive-checkout refund-only reference="' . $e((string) $orderId) . '" prefix="' . $e(self::apiPrefix()) . '" resume-payment-hash="' . $e($hash) . '"></openreceive-checkout>';
+        }
+        return $html;
     }
 
     /**
