@@ -7,7 +7,8 @@
 # whose wallet code is the TESTKIT wallet's. An order is placed through the
 # shop API, paid on the shop's own pay page in Chromium (Playwright): the
 # checkout element mints the invoice through POST /openreceive/checkouts, the
-# testkit settles it, and Sylius's order must end up paid.
+# testkit settles it, and Sylius's order must end up paid. Opened again by
+# its token link, that order's thank-you page loads nothing of the checkout.
 #
 # Only the testkit wallet is ever used: its code comes from
 #   curl -s "$TESTKIT_URL/uri"      (default http://127.0.0.1:17890)
@@ -29,6 +30,12 @@
 # completes it, the testkit settles the swap's invoice, and the order must be
 # paid. The other's swap is reported underpaid by the test provider and
 # refunded to a Solana address through the element; that order stays unpaid.
+# Two more leave a swap waiting. One order is then cancelled in the admin
+# panel, the other paid with a new Lightning invoice; the test provider
+# reports each swap's deposit late, and a new browser that holds the order's
+# token finds the swap's refund screen on the thank-you page and on the
+# order's own page, with no checkout, and is refunded there. A browser
+# without the token gets nothing, and neither order moves.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -44,7 +51,7 @@ playwright="mcr.microsoft.com/playwright:v1.65.0-noble"
 user="$(id -u):$(id -g)"
 
 cleanup() {
-  docker rm -f "$name-web" "$name-db" >/dev/null 2>&1 || true
+  docker rm -f "$name-web" "$name-db" "$name-browser" >/dev/null 2>&1 || true
   docker network rm "$name" >/dev/null 2>&1 || true
   docker volume rm "$name-db" >/dev/null 2>&1 || true
 }
@@ -179,9 +186,10 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 
-# The customer in Chromium: MODE bitcoin (default), swap or refund (pay.mjs).
+# The customer in Chromium: MODE bitcoin (default), swap, refund, late-refund
+# or late-paid (pay.mjs).
 customer() {
-  docker run --rm --network host --user "$user" -e HOME=/tmp -e npm_config_cache=/npm-cache \
+  docker run --rm --name "$name-browser" --network host --user "$user" -e HOME=/tmp -e npm_config_cache=/npm-cache \
     -e SHOP_URL="http://127.0.0.1:$port" -e TESTKIT_URL="$testkit" -e SHOP_SETUP="$setup" -e OUT_DIR=/out \
     -e MODE="$1" -e FAKE_LSC_CA=/swap/ca.crt -v "$work/swap:/swap:ro" \
     -v "$work/npm-cache:/npm-cache" -v "$work/out:/out" -v "$here:/e2e:ro" \
@@ -237,6 +245,28 @@ if [ "$swap" = 1 ]; then
   [ "$(sql "SELECT CONCAT(status, IF(swap_data IS NULL, ' lightning', ' swap')) FROM openreceive_payments WHERE payment_hash = '$refund_hash'")" = "pending swap" ] \
     || swap_failed "the refunded swap's payment row is not pending"
   echo "order #$(field "$work/out/result-refund.json" number): refund pending at the provider, payment state awaiting_payment"
+
+  # A deposit that arrives after the order closed: mode, the order's state and
+  # payment state before and after, and the page the refund is asked on.
+  late_refund() {
+    customer "$1" || swap_failed "the late swap refund, mode $1 (screenshots in $work/out)"
+    local result="$work/out/result-$1.json"
+    local late_token late_hash
+    late_token="$(field "$result" token)"
+    late_hash="$(field "$result" paymentHash)"
+    [ "$(field "$result" refund.state)" = refund_pending ] || swap_failed "the late refund is not pending"
+    [ "$(field "$result" refund.reason)" = late_deposit ] || swap_failed "the refund is not for a late deposit"
+    [ "$(sql "SELECT CONCAT(state, '/', payment_state) FROM sylius_order WHERE token_value = '$late_token'")" = "$2" ] || swap_failed "the order moved from $2"
+    [ "$(sql "SELECT CONCAT(status, IF(swap_data IS NULL, ' lightning', ' swap')) FROM openreceive_payments WHERE payment_hash = '$late_hash'")" = "pending swap" ] \
+      || swap_failed "the refunded swap's payment row is not pending"
+    echo "order #$(field "$result" number): $2, its swap's refund pending at the provider, asked on $3"
+  }
+
+  echo "== a swap whose deposit arrives after the order was cancelled is refunded from the thank-you page (Chromium)"
+  late_refund late-refund cancelled/cancelled "the thank-you page"
+
+  echo "== a swap whose deposit arrives after the order was paid by Lightning is refunded from the order's page (Chromium)"
+  late_refund late-paid new/paid "the order's own page"
   echo "E2E PASSED (swap leg on): screenshots and result*.json in $work/out"
   exit 0
 fi
