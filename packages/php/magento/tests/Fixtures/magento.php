@@ -13,8 +13,14 @@ declare(strict_types=1);
  * ship on to Complete. tests/e2e/run.sh is the run against Magento itself.
  */
 
+namespace Magento\Sales\Api\Data {
+    interface OrderInterface
+    {
+    }
+}
+
 namespace Magento\Sales\Model {
-    class Order
+    class Order implements \Magento\Sales\Api\Data\OrderInterface
     {
         public const STATE_PENDING_PAYMENT = 'pending_payment';
         public const STATE_PROCESSING = 'processing';
@@ -25,6 +31,11 @@ namespace Magento\Sales\Model {
         public const STATE_PAYMENT_REVIEW = 'payment_review';
 
         public int $entityId = 0;
+
+        public int $customerId = 0;
+
+        /** Magento's random per-order secret; the pay link's token is made from it. */
+        public string $protectCode = '';
 
         public string $incrementId = '';
 
@@ -123,7 +134,17 @@ namespace Magento\Sales\Model {
 
         public function getCustomerId(): int
         {
-            return 0;
+            return $this->customerId;
+        }
+
+        public function getProtectCode(): string
+        {
+            return $this->protectCode;
+        }
+
+        public function hasInvoices(): bool
+        {
+            return $this->invoices !== [];
         }
 
         public function getPayment(): ?Order\Payment
@@ -464,13 +485,46 @@ namespace Magento\Framework\App {
 }
 
 namespace Magento\Checkout\Model {
+    /** The browser's checkout session: it lives on the server, and holds the orders the browser may pay. */
     class Session
     {
+        /** @var array<string, mixed> */
+        public array $data = [];
+
+        public int $lastOrderId = 0;
+
+        public function getData(string $key): mixed
+        {
+            return $this->data[$key] ?? null;
+        }
+
+        public function setData(string $key, mixed $value): self
+        {
+            $this->data[$key] = $value;
+            return $this;
+        }
+
+        public function getLastOrderId(): int
+        {
+            return $this->lastOrderId;
+        }
     }
 }
 
 namespace Magento\Customer\Model {
     class Session
     {
+        /** The signed-in customer's id; 0 for a guest. */
+        public int $customerId = 0;
+
+        public function isLoggedIn(): bool
+        {
+            return $this->customerId > 0;
+        }
+
+        public function getCustomerId(): int
+        {
+            return $this->customerId;
+        }
     }
 }

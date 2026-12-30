@@ -18,6 +18,7 @@ use Magento\Framework\Data\Form\FormKey;
 use Magento\Framework\Session\Config\ConfigInterface as SessionConfig;
 use Magento\Framework\Stdlib\Cookie\CookieMetadataFactory;
 use Magento\Framework\View\Result\PageFactory;
+use Magento\Sales\Model\Order;
 use OpenReceive\Payment\Block\Pay as PayBlock;
 use OpenReceive\Payment\Model\Host;
 use OpenReceive\Payment\Model\Runtime;
@@ -26,8 +27,10 @@ use OpenReceive\Payment\Model\Runtime;
  * The order's pay page, /openreceive/pay?order=<entity id>&token=<token>.
  * The link is the customer's to keep: it opens the same checkout until the
  * order is paid, then says so. Opening it lets this browser's session pay
- * the order (see Host::authorize). Without parameters, right after checkout,
- * it sends the customer on to their just-placed order's link.
+ * the order (see Host::authorize), or, once the order can no longer be paid,
+ * ask for the refund an earlier swap of it may still owe. Without parameters,
+ * right after checkout, it sends the customer on to their just-placed
+ * order's link.
  */
 class Index implements HttpGetActionInterface
 {
@@ -135,15 +138,22 @@ class Index implements HttpGetActionInterface
         if (!$allowed) {
             return $this->forwardFactory->create()->forward('noroute');
         }
-        $this->host->grant($order);
-        $this->keepFormKey();
+        // The checkout's routes are for an order that can still be paid, and for
+        // one whose earlier swap may still owe the customer a refund. Any other
+        // order's page talks to none of them, so it grants nothing.
+        $pending = $order->getState() === Order::STATE_PENDING_PAYMENT;
+        $attempts = $this->runtime->returnAttempts((string) $order->getEntityId(), $pending);
+        if ($pending || $attempts['refunds'] !== []) {
+            $this->host->grant($order);
+            $this->keepFormKey();
+        }
 
         $page = $this->pageFactory->create();
         $page->getConfig()->getTitle()->set(__('Pay for order #%1', $order->getIncrementId()));
         $page->getConfig()->setRobots('NOINDEX,NOFOLLOW');
         $block = $page->getLayout()->getBlock('openreceive.pay');
         if ($block instanceof PayBlock) {
-            $block->setOrder($order);
+            $block->setOrder($order)->setReturnAttempts($attempts['resume'], $attempts['refunds']);
         }
         return $page;
     }

@@ -23,6 +23,12 @@ class Pay extends Template
     /** @var FormKey */
     private FormKey $formKey;
 
+    /** @var array{payment_hash: string, rail: string}|null */
+    private ?array $resume = null;
+
+    /** @var list<string> */
+    private array $refundHashes = [];
+
     /**
      * @param Context $context
      * @param FormKey $formKey
@@ -64,6 +70,40 @@ class Pay extends Template
     public function getOrder(): ?Order
     {
         return $this->order;
+    }
+
+    /**
+     * What the page brings back of the order's earlier attempts; the controller sets it (Runtime::returnAttempts).
+     *
+     * @param array{payment_hash: string, rail: string}|null $resume
+     * @param list<string> $refundHashes
+     * @return $this
+     */
+    public function setReturnAttempts(?array $resume, array $refundHashes): self
+    {
+        $this->resume = $resume;
+        $this->refundHashes = $refundHashes;
+        return $this;
+    }
+
+    /**
+     * The attempt the checkout opens on again, for a customer who comes back to an order still waiting.
+     *
+     * @return array{payment_hash: string, rail: string}|null
+     */
+    public function getResume(): ?array
+    {
+        return $this->resume;
+    }
+
+    /**
+     * The payment hashes of the order's earlier swaps that may still owe the customer a refund.
+     *
+     * @return list<string>
+     */
+    public function getRefundHashes(): array
+    {
+        return $this->refundHashes;
     }
 
     /**
