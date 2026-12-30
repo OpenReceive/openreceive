@@ -26,7 +26,8 @@
   way.** On the order's pay link, its order-received page and the order under
   My Account (WooCommerce), and on the order's receipt (Easy Digital
   Downloads). Only someone with the order's link, or signed in as its customer,
-  sees it. When a payer started more than one swap for an order, the pay page
+  sees it; an order that belongs to an account shows it only to that customer,
+  signed in. When a payer started more than one swap for an order, the pay page
   keeps the refund screen of the earlier ones above the checkout.
 - **Magento, Shopware, Sylius, HikaShop, PrestaShop, thirty bees, LiteCart: the
   order's page reopens the payment a customer had started, and shows the
