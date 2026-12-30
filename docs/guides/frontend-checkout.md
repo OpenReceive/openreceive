@@ -63,7 +63,8 @@ Full list: [API reference → Browser & React](api-reference.md#browser--react).
   path segment, such as `/checkout`. A nested path such as `/shop/checkout`
   throws: own the URL yourself and pass `routeReference`.
 - `resumable`: whether a closed tab has a URL that brings the payer back. The
-  checkout infers it from `syncUrl` / `routeReference`. Set it yourself when
+  checkout infers it from `syncUrl` / `routeReference`, and `refundOnly` means
+  yes. Set it yourself when
   the checkout sits on the order's own page, which the component cannot see. It decides which
   warning the refund screen shows. See [Checkout UX → The refund screens](checkout-ux.md#the-refund-screens).
 - `resumePaymentHash`: after prepare, reopen that attempt instead of showing
@@ -231,6 +232,10 @@ What it does:
 - It never fires `openreceive-settled` or `openreceive-state` (`onSettled`,
   `onState`). Once a refund screen is up, `openreceive-error` (`onError`)
   reports a failed poll or refund request, and the screen stays.
+- The refund screen tells the payer to bookmark this page, and shows its
+  URL: the order's own page is the way back. You need not add `resumable`.
+  `resumable="false"` (React: `resumable={false}`) says the page will not be
+  there later, and the screen then says to finish before closing the tab.
 - `resume-payment-rail`, `metadata`, `sync-url` and the order slot do nothing
   here.
 

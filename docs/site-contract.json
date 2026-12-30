@@ -386,7 +386,7 @@
       "slug": "frontend-checkout",
       "title": "Frontend Checkout",
       "category": "guide",
-      "bytes": 20658
+      "bytes": 20987
     },
     {
       "path": "/guides/checkout-ux",
@@ -406,7 +406,7 @@
       "slug": "headless-checkout",
       "title": "Headless Checkout",
       "category": "guide",
-      "bytes": 25750
+      "bytes": 25845
     },
     {
       "path": "/guides/automated-swaps",
@@ -496,7 +496,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 154574
+      "bytes": 154608
     },
     {
       "path": "/guides/security",
@@ -1186,7 +1186,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 154574,
+      "bytes": 154608,
       "alias_of": "/guides/api-reference"
     },
     {

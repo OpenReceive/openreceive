@@ -1768,7 +1768,8 @@ open. See
 [Frontend checkout → A refund on an order that is closed](frontend-checkout.md#a-refund-on-an-order-that-is-closed).
 
 `resumable` says whether a payer who closes this tab has a URL that brings them
-back. It is inferred from `syncUrl` / `routeReference`. Set it explicitly when
+back. It is inferred from `syncUrl` / `routeReference`, and is `true` under
+`refundOnly`. Set it explicitly when
 your own router owns a per-order route. It picks which return warning the swap
 refund screen shows (`SwapDisplayModel.refundReturnLabel`). See
 [Checkout UX → The refund screens](checkout-ux.md#the-refund-screens).

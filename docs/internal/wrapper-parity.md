@@ -33,7 +33,7 @@ element cannot: component slots, class-name slots, and render-prop children.
 | `resumePaymentHash` | – | yes | yes | **create only** |
 | `resumePaymentRail` | `swap` | yes | yes | **create only** |
 | `refundOnly` | `false` | yes | yes | **refund only** |
-| `resumable` | inferred from `syncUrl` / `routeReference` | yes | yes | both |
+| `resumable` | inferred from `syncUrl` / `routeReference`; `true` in refund-only | yes | yes | both |
 | `polling` / `pollIntervalMs` | on / engine default | yes | via `options` | both |
 | `fetch` (deprecated name: `createFetch`) | `globalThis.fetch` | yes | element-owned | both |
 | `qrEncoder`, `logger` | – | yes | element-owned | both |
@@ -141,6 +141,13 @@ has no refund to show, the checkout renders nothing.
 - What shows: the swap panel's screen for `refund_required`, `refund_pending`
   or `refunded`, and nothing around it. No method list, no Start over, no
   breadcrumb, no amount, no theme toggle.
+- The return wording: `resumable` defaults to `true` in this mode, in the
+  element (`isResumable`) and in React (`refund-only.ts`), so the screens say
+  "Bookmark this page, or copy its URL" and show the page's URL. The mode only
+  makes sense on the order's own page, and "this checkout has no address to
+  return to" would be false there. An explicit `resumable` still wins:
+  `true` changes nothing, `false` brings the "do not close this tab" wording
+  back. `syncUrl` and `routeReference` are not read.
 - Every other provider state, and a first request that fails (403, 404, an
   outage), shows nothing. There is no error screen and no retry. The element
   empties its shadow root and sets `hidden` on itself; React renders `null`.

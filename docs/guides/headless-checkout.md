@@ -410,7 +410,8 @@ const controller = createCheckoutController({
   onSnapshot: (next) => {
     const invoice = selectCurrentSwapInvoice(next);
     if (!isSwapRefundState(invoice?.swap?.provider_state)) return hide();
-    render(createSwapDisplayModel(invoice));
+    // This page is the order's own, so it is the way back to the refund.
+    render(createSwapDisplayModel(invoice, { resumable: true }));
   },
 });
 controller.start();

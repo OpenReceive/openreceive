@@ -3426,6 +3426,63 @@ test("refund-only: a mode changed while the element is off the page starts clean
   }
 });
 
+test("refund-only: the refund screens name this page as the way back, with or without `resumable`", async () => {
+  const { checkoutLabels } = await import("../packages/js/browser/src/headless.ts");
+  globalThis.fetch = createFetchStub({
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+  });
+  // The mode is printed on the order's own page: that page is the address to
+  // return to, and a host should not have to say so. Only a host that says
+  // the page will NOT be there gets the "do not close this tab" wording.
+  for (const [attributes, bookmark] of [
+    [{}, true],
+    [{ resumable: "true" }, true],
+    [{ resumable: "" }, true],
+    [{ resumable: "false" }, false],
+    // `sync-url` does nothing in this mode, either way.
+    [{ "sync-url": "false" }, true],
+  ]) {
+    const element = mountRefundOnly("order-closed", attributes);
+    try {
+      await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+        label: "the refund form",
+      });
+      const text = element.shadowRoot.textContent;
+      const said = JSON.stringify(attributes);
+      assert.equal(text.includes(checkoutLabels.refundReturnWarning), bookmark, said);
+      assert.equal(text.includes(checkoutLabels.refundNoReturnWarning), !bookmark, said);
+      assert.equal(text.includes(checkoutLabels.refundReturnUrlLabel), bookmark, said);
+    } finally {
+      element.remove();
+    }
+  }
+});
+
+test("refund-only: an ordinary checkout still infers the way back from its own attributes", async () => {
+  const { checkoutLabels } = await import("../packages/js/browser/src/headless.ts");
+  // The same screen in an ordinary checkout, which may sit on any page: no
+  // `resumable`, no route, so it has no address to promise.
+  globalThis.fetch = createFetchStub({
+    "/checkouts/prepare": () => prepareBody("order-open", 21_000),
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+  });
+  const element = mount({
+    reference: "order-open",
+    prefix: "/openreceive",
+    "resume-payment-hash": REFUND_ONLY_HASH,
+  });
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    const text = element.shadowRoot.textContent;
+    assert.ok(text.includes(checkoutLabels.refundNoReturnWarning));
+    assert.ok(!text.includes(checkoutLabels.refundReturnWarning));
+  } finally {
+    element.remove();
+  }
+});
+
 test("the refund form is a form of the checkout's own when the page wraps the checkout in a form", async () => {
   // What a browser does with `<form>` inside a form cannot be seen here: this
   // DOM keeps the tag either way (tests/real-browser-reopen.test.mjs is where

@@ -692,6 +692,9 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumable),
       );
       if (declared !== undefined) return declared;
+      // A refund-only checkout is printed on the order's own page, which is
+      // there tomorrow: that page is the address to return to.
+      if (this.isRefundOnly()) return true;
       const routeReference = this.getAttribute(
         OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.routeReference,
       );

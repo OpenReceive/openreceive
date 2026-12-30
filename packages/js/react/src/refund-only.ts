@@ -101,8 +101,6 @@ function CheckoutRefundOnlyView(
     onError,
     qrEncoder,
     resumable,
-    syncUrl,
-    routeReference,
     theme: lockedTheme,
     defaultTheme,
     storageKey,
@@ -228,7 +226,9 @@ function CheckoutRefundOnlyView(
             // No refund screen has a way back to Lightning; the panel's other
             // screens, which do, are never rendered here.
             onBackToLightning: () => undefined,
-            resumable: resumable ?? (syncUrl === true || routeReference !== undefined),
+            // This screen is on the order's own page, which is there tomorrow:
+            // that page is the address to return to unless the host says not.
+            resumable: resumable ?? true,
           }),
         ),
       ),

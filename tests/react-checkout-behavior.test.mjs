@@ -2317,11 +2317,16 @@ test("refundOnly: a refund that is owed shows its form and nothing else, from on
     );
     assert.match(handle.text(), /Refund needed/);
     assert.equal(handle.container.querySelectorAll('[role="alert"]').length, 1);
-    const labels = handle.buttons().map((button) => button.textContent.replace(/\s+/g, " ").trim());
+    const labels = handle
+      .buttons()
+      .map(
+        (button) =>
+          button.getAttribute("aria-label") ?? button.textContent.replace(/\s+/g, " ").trim(),
+      );
     assert.deepEqual(
       labels,
-      [checkoutLabels.reviewRefundAddress],
-      "the form's button and no other",
+      ["Copy", checkoutLabels.reviewRefundAddress],
+      "the copy button beside this page's URL, the form's button, and no other",
     );
     for (const label of [
       checkoutLabels.payWithLightningInstead,
@@ -2617,5 +2622,33 @@ test("refundOnly: a parent re-render asks nothing; another attempt is a new requ
     assert.ok(handle.container.querySelector('input[name="refund_address"]') === null);
   } finally {
     handle.unmount();
+  }
+});
+
+test("refundOnly: the refund screens name this page as the way back, with or without `resumable`", async () => {
+  // The mode is rendered on the order's own page: that page is the address to
+  // return to, and a host should not have to say so. Only a host that says
+  // the page will NOT be there gets the "do not close this tab" wording.
+  for (const [props, bookmark] of [
+    [{}, true],
+    [{ resumable: true }, true],
+    [{ resumable: false }, false],
+    // `syncUrl` does nothing in this mode, either way.
+    [{ syncUrl: false }, true],
+  ]) {
+    const shop = refundOnlyShop({ "/swaps/status": () => refundOnlySwap("refund_required") });
+    const handle = mount(refundOnlyCheckout(shop, props));
+    try {
+      await until(() => handle.container.querySelector('input[name="refund_address"]'), {
+        label: "the refund form",
+      });
+      const text = handle.text();
+      const said = JSON.stringify(props);
+      assert.equal(text.includes(checkoutLabels.refundReturnWarning), bookmark, said);
+      assert.equal(text.includes(checkoutLabels.refundNoReturnWarning), !bookmark, said);
+      assert.equal(text.includes(checkoutLabels.refundReturnUrlLabel), bookmark, said);
+    } finally {
+      handle.unmount();
+    }
   }
 });
