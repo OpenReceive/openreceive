@@ -12,6 +12,9 @@
 //
 // One rule for every arrival: the page asks the server to prepare the order
 // once, under the prefix it was given, and nothing it started is abandoned.
+//
+// A `refund-only` tag has the opposite rule, because the order it sits on is
+// closed: it never prepares, and asks for its swap's status once.
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -204,8 +207,12 @@ window.rewrite = () => { for (const [name, value] of Object.entries(written)) ch
 ];
 
 /** A value for each attribute a shipped tag carries. `undefined` leaves the attribute off. */
-function valueFor(name, lab) {
+function valueFor(name, lab, resumeHash) {
   switch (name) {
+    // Boolean attributes: present is on.
+    case "refund-only":
+    case "hidden":
+      return "";
     case "reference":
       return REFERENCE;
     case "prefix":
@@ -220,7 +227,9 @@ function valueFor(name, lab) {
       return "checkout";
     // A resume hash names an attempt the order already has. These pages open a
     // new order; tests/real-browser-reopen.test.mjs covers the return visit.
+    // A refund-only tag is nothing without one: its page passes the attempt's.
     case "resume-payment-hash":
+      return resumeHash;
     case "resume-payment-rail":
       return undefined;
     default:
@@ -229,10 +238,10 @@ function valueFor(name, lab) {
   }
 }
 
-function attributesFor(names, lab) {
+function attributesFor(names, lab, resumeHash) {
   const attributes = {};
   for (const name of names) {
-    const value = valueFor(name, lab);
+    const value = valueFor(name, lab, resumeHash);
     if (value !== undefined) attributes[name] = value;
   }
   return attributes;
@@ -348,6 +357,68 @@ async function arrive(t, browser, engine, arrival, names) {
   }
 }
 
+/**
+ * A shipped `refund-only` tag, on the page of an order that is paid while one
+ * of its swap attempts must be refunded. However its attributes are ordered,
+ * the upgrade must end in one `swaps/status` request and the refund form: a
+ * prepare sent before `refund-only` was read would be answered with the
+ * order's receipt.
+ */
+async function arriveRefundOnly(browser, arrival, names) {
+  const lab = await createLab({
+    ...(names.includes("prefix") ? { prefix: "/pay" } : {}),
+    nullPriceOncePaid: true,
+  });
+  lab.stack.addOrder(REFERENCE, 2100);
+  const { swap } = await lab.stack.postJson("/swaps", {
+    reference: REFERENCE,
+    pay_in_asset: "USDT_TRON",
+  });
+  const { checkout } = await lab.stack.postJson("/checkouts", { reference: REFERENCE });
+  lab.stack.wallet.settleInvoice({ payment_hash: checkout.payment_hash });
+  const deadline = Date.now() + 30_000;
+  while (lab.stack.settlements.length === 0) {
+    assert.ok(Date.now() < deadline, "the shop never learned of the payment");
+    await lab.stack.postJson("/payments/check", {
+      reference: REFERENCE,
+      payment_hash: checkout.payment_hash,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  lab.stack.swapProvider.forceRefundRequired({ providerOrderId: swap.provider_order_id });
+
+  const tab = await openTab(browser, lab);
+  try {
+    const attributes = attributesFor(names, lab, swap.payment_hash);
+    const wrote = `<openreceive-checkout ${Object.keys(attributes).join(" ")}>`;
+    assert.ok(
+      "resume-payment-hash" in attributes && "reference" in attributes,
+      `${wrote}: a refund-only tag needs the order and the attempt`,
+    );
+    await tab.page.goto(arrival.page(lab, attributes));
+    const element = tab.page.locator("openreceive-checkout");
+    await element.getByText("Refund needed").first().waitFor({ state: "visible", timeout: 15_000 });
+    const calls = await quiet(tab);
+    assert.deepEqual(
+      calls.map((call) => `${call.method} ${call.path} -> ${call.outcome}`),
+      [`POST ${lab.prefix}/swaps/status -> 200`],
+      `${wrote}, ${arrival.name}: the page must ask for the swap's status once and for nothing else`,
+    );
+    assert.equal(await element.getAttribute("hidden"), null, "the element shows itself");
+    assert.equal(await element.locator(TILE).count(), 0, "a closed order offers no way to pay");
+    assert.deepEqual(tab.seen.failed, [], "the browser reported a request that never finished");
+    assert.deepEqual(tab.seen.refused, [], "no request may be refused");
+    assert.deepEqual(
+      tab.seen.complaints,
+      [],
+      "nothing may reach the console as a warning or error",
+    );
+  } finally {
+    await tab.close();
+    await lab.close();
+  }
+}
+
 // ----------------------------------------------------------- what we ship
 
 const KNOWN_ATTRIBUTES = new Set(Object.values(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES));
@@ -418,7 +489,7 @@ for (const engine of requestedEngines()) {
 
   // The tags we ship, loaded the way their pages load them: markup first, the
   // module script after.
-  test(`${engine}: every checkout tag we ship prepares the order once`, {
+  test(`${engine}: every checkout tag we ship prepares the order once, or never if it is refund-only`, {
     concurrency: 4,
     timeout: 240_000,
   }, async (t) => {
@@ -430,7 +501,9 @@ for (const engine of requestedEngines()) {
     await Promise.all(
       shippedCheckoutShapes().map((shape) =>
         t.test(`<${shape.names.join(" ")}> as in ${shape.writtenBy[0]}`, () =>
-          arrive(t, browser, engine, ARRIVALS[0], shape.names),
+          shape.names.includes("refund-only")
+            ? arriveRefundOnly(browser, ARRIVALS[0], shape.names)
+            : arrive(t, browser, engine, ARRIVALS[0], shape.names),
         ),
       ),
     );
