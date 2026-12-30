@@ -682,6 +682,8 @@ final class Runtime
     /**
      * One refund screen per swap and nothing around it: each asks the swap
      * provider, and stays off the page unless that swap has a refund to give.
+     * `resumable` tells the screen that this page brings it back, so it asks
+     * the customer to keep the page's address, not to keep the tab open.
      *
      * @param list<string> $hashes
      */
@@ -690,7 +692,7 @@ final class Runtime
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $html = '';
         foreach ($hashes as $hash) {
-            $html .= '<openreceive-checkout refund-only reference="' . $e((string) $orderId) . '" prefix="' . $e(self::apiPrefix()) . '" resume-payment-hash="' . $e($hash) . '"></openreceive-checkout>';
+            $html .= '<openreceive-checkout refund-only reference="' . $e((string) $orderId) . '" prefix="' . $e(self::apiPrefix()) . '" resume-payment-hash="' . $e($hash) . '" resumable="true"></openreceive-checkout>';
         }
         return $html;
     }
