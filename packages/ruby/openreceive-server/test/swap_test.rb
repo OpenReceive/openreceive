@@ -369,6 +369,25 @@ class TransientSwapCacheConcurrencyTest < Minitest::Test
     error = assert_raises(RuntimeError) { second.value }
     assert_match(/catalog down/, error.message)
   end
+
+  # For a minute after a failed fetch the cache answers with that failure
+  # instead of asking again. It must be the error it was: the service tells a
+  # provider outage (the retryable 503) from a bug (the opaque 500) by its
+  # class, and a bare error with the same words reads as a bug.
+  def test_a_failure_the_cache_holds_is_raised_again_as_the_error_it_was
+    cache = SWAP::TransientSwapCache.new(-> { 1_000 })
+    fetches = 0
+    fetch = lambda do
+      fetches += 1
+      raise SWAP::FixedFloatApiError.new(path: "ccies", kind: "network", message: "catalog down")
+    end
+    2.times do
+      error = assert_raises(SWAP::FixedFloatApiError) { resolve(cache, "held-key", fetch) }
+      assert_equal %w[ccies network catalog\ down], [error.path, error.kind, error.message]
+      assert_equal "unreachable", SWAP.classify_transport_failure(error)
+    end
+    assert_equal 1, fetches, "the second call is answered from the held failure"
+  end
 end
 
 class FixedFloatProviderTest < Minitest::Test
@@ -864,10 +883,44 @@ class FixedFloatProviderTest < Minitest::Test
       "rates/fixed.xml" => -> { raise "connect ECONNREFUSED" }
     )
     # Rates/network failures must raise (fail closed) so the service can skip
-    # this provider — never be swallowed into an unavailable quote.
-    assert_raises(RuntimeError) do
+    # this provider — never be swallowed into an unavailable quote. Raised as
+    # the provider's API error, which the service answers with the retryable
+    # 503: a bare error would reach the payer as the opaque 500.
+    error = assert_raises(SWAP::FixedFloatApiError) do
       provider.quote(pay_in_asset: "USDT_TRON", invoice_amount_msats: INVOICE_AMOUNT_MSATS)
     end
+    assert_equal ["rates/fixed.xml", "unreachable"], [error.path, SWAP.classify_transport_failure(error)]
+  end
+
+  # Twin of the Go TestAnAnswerWithNoRatesIsNoAnswer. A rates export that
+  # answers 200 with no rate in it (a challenge page, an empty body, an empty
+  # list) is a failed fetch, so the service can ask the backup. Read as an
+  # empty list, the provider "answered" with every coin unavailable and the
+  # backup was never asked.
+  def test_an_answer_with_no_rates_is_no_answer
+    {
+      "a page" => "<!DOCTYPE html><html><head><title>Just a moment...</title></head>" \
+                  "<body>Checking your browser</body></html>",
+      "nothing" => "",
+      "an empty list" => %(<?xml version="1.0" encoding="UTF-8"?><rates></rates>)
+    }.each do |name, body|
+      provider, = make_provider("ccies" => SAMPLE_CCIES, "rates/fixed.xml" => body)
+      [
+        -> { provider.pay_in_asset_catalog },
+        -> { provider.quote(pay_in_asset: "USDT_TRON", invoice_amount_msats: INVOICE_AMOUNT_MSATS) }
+      ].each do |call|
+        error = assert_raises(SWAP::FixedFloatApiError, name) { call.call }
+        assert_equal ["rates/fixed.xml", "unreachable"], [error.path, SWAP.classify_transport_failure(error)], name
+      end
+    end
+    # A list that has rates, and none for what this shop takes, is an answer.
+    provider, = make_provider(
+      "ccies" => SAMPLE_CCIES,
+      "rates/fixed.xml" => "<rates><item><from>SOL</from><to>BTC</to><in>1</in><out>0.002</out>" \
+                           "<amount>5</amount><minamount>1</minamount><maxamount>2</maxamount></item></rates>"
+    )
+    quote = provider.quote(pay_in_asset: "USDT_TRON", invoice_amount_msats: INVOICE_AMOUNT_MSATS)
+    assert_equal "pair_temporarily_unavailable", quote.fetch("unavailable_reason")
   end
 
   def test_invoice_expiry_floor_and_derivation
@@ -1221,6 +1274,119 @@ class SwapServiceIntegrationTest < Minitest::Test
   end
 
 
+  # ---------------------------------------------------------------------------
+  # The quote and the order follow the provider the payer was shown. Twin of
+  # the same section in tests/swap-provider-failover.test.mjs.
+  #
+  # A provider's currency list is cached for a day and served for two after a
+  # failed refresh, so "the list answered" says nothing about the provider
+  # now. The payment-method list already judged a provider by its whole
+  # catalog (currencies and rates); the quote and the order did not, so with
+  # the primary gone and a healthy backup the payer saw the backup's options
+  # and then got an error for each of them.
+
+  # Hosts whose behaviour and clock a test changes while the service runs:
+  # :ok, :down (no connection), :rates_down (the rates export answers 503) or
+  # :rates_page (it answers 200 with a page and no rate in it).
+  def build_changing_service
+    state = { now: NOW, hosts: { "primary.example" => :ok, "backup.example" => :ok }, calls: [] }
+    transport = lambda do |method:, url:, headers:, body: nil, timeout_ms: nil|
+      uri = URI.parse(url)
+      mode = state[:hosts].fetch(uri.host)
+      state[:calls] << { host: uri.host, path: uri.path, mode: mode }
+      raise "connect ECONNREFUSED #{uri.host}" if mode == :down
+
+      if uri.path.end_with?("/rates/fixed.xml")
+        next({ status: 503, body: "upstream error" }) if mode == :rates_down
+        next({ status: 200, body: "<html><body>Checking your browser</body></html>" }) if mode == :rates_page
+
+        { status: 200, body: FAILOVER_RATES_XML }
+      elsif uri.path.include?("/api/v2/ccies")
+        { status: 200, body: JSON.generate("code" => 0, "msg" => "OK", "data" => SAMPLE_CCIES) }
+      elsif uri.path.include?("/api/v2/create")
+        sent = JSON.parse(body)
+        order = {
+          "id" => "ORDER-#{uri.host}", "token" => "TOKEN1", "status" => "NEW",
+          "from" => { "code" => sent.fetch("fromCcy"), "amount" => "12.5", "address" => TRX_ADDRESS, "usd" => "12.60" },
+          "to" => { "code" => "BTCLN", "amount" => sent.fetch("amount"), "usd" => "12.40" },
+          "time" => { "expiration" => state[:now] + 550 }
+        }
+        { status: 200, body: JSON.generate("code" => 0, "msg" => "OK", "data" => order) }
+      else
+        { status: 500, body: JSON.generate("code" => 1, "msg" => "unexpected #{url}") }
+      end
+    end
+    providers = SWAP.providers_from_environment(build_lsc_env, http: transport, now: -> { state[:now] })
+    service = OpenReceive::Server::Service.new(
+      nwc_client: Wallet.new,
+      price_provider: OpenReceive::Rates::StaticPriceProvider.new,
+      swap_providers: providers,
+      clock: -> { state[:now] }
+    )
+    [service, state]
+  end
+
+  def quote_usdt(service)
+    service.quote_swap("amount" => { "sats" => 20_000 }, "pay_in_asset" => "USDT_TRON")
+  end
+
+  %i[rates_down rates_page down].each do |outage|
+    define_method(
+      "test_a_primary_that_is_#{outage}_after_its_currency_list_was_cached_hands_the_quote_and_the_order_to_the_backup"
+    ) do
+      service, state = build_changing_service
+      assert_equal "primary-example", quote_usdt(service).fetch("provider")
+      refute(state[:calls].any? { |call| call[:host] == "backup.example" })
+
+      state[:hosts]["primary.example"] = outage
+      state[:now] += 3600 # the rates are due again; the currency list is not
+
+      shown = service.list_swap_options(amount_msats: INVOICE_AMOUNT_MSATS)
+                     .find { |option| option.fetch("pay_in_asset") == "USDT_TRON" }
+      assert_equal "backup-example", shown.fetch("provider")
+
+      quoted = quote_usdt(service)
+      assert_equal ["backup-example", true], [quoted.fetch("provider"), quoted.fetch("available")]
+
+      swap = service.create_swap(
+        "reference" => "order-#{outage}", "amount" => { "sats" => 20_000 }, "pay_in_asset" => "USDT_TRON"
+      )
+      assert_equal "backup-example", swap.fetch("provider")
+      assert_equal "ORDER-backup.example", swap.fetch("provider_order_id")
+      refute(
+        state[:calls].any? { |call| call[:host] == "primary.example" && call[:path].end_with?("/create") },
+        "no order is asked of the provider that is away"
+      )
+
+      # Back again: the primary takes the next quote once its rates are due.
+      state[:hosts]["primary.example"] = :ok
+      state[:now] += 3600
+      assert_equal "primary-example", quote_usdt(service).fetch("provider")
+    end
+  end
+
+  def test_a_rates_outage_with_no_backup_to_turn_to_is_a_retryable_503_on_every_call
+    service, state = build_changing_service
+    quote_usdt(service)
+    state[:hosts]["primary.example"] = :rates_down
+    state[:hosts]["backup.example"] = :down
+    state[:now] += 3600
+    # The second call is answered from the remembered failure, not a new fetch:
+    # it must be the same answer.
+    [0, 5].each do |later|
+      state[:now] += later
+      error = assert_raises(OpenReceive::Server::ServiceError) { quote_usdt(service) }
+      assert_equal [503, true], [error.status, error.retryable]
+      assert_match(/temporarily unreachable/, error.message)
+    end
+    # The currency list still answers from its cache, so an order is still
+    # asked of the primary, as before: its rates feed is not needed for one.
+    swap = service.create_swap(
+      "reference" => "order-rates-outage", "amount" => { "sats" => 20_000 }, "pay_in_asset" => "USDT_TRON"
+    )
+    assert_equal "primary-example", swap.fetch("provider")
+  end
+
   def test_quote_swap_produces_the_wire_shape
     service, = build_service("primary.example" => { mode: :ok })
     quote = service.quote_swap("amount" => { "sats" => 20_000 }, "pay_in_asset" => "USDT_TRON")
@@ -1556,6 +1722,29 @@ class SwapProviderFailureTest < Minitest::Test
     end
     assert_equal [503, "INTERNAL", "The swap provider is temporarily unreachable. Please try again shortly.", true],
                  [error.status, error.code, error.message, error.retryable]
+  end
+
+  # The public rates feed is part of the provider. A quote while it is down,
+  # or answering with an error page, is the retryable 503, and stays one for
+  # as long as the cache holds the failure instead of asking the feed again.
+  def test_a_rates_feed_outage_on_quote_is_a_retryable_503_also_while_the_failure_is_held
+    [
+      -> { raise Errno::ECONNREFUSED },
+      -> { raise Net::ReadTimeout },
+      -> { { status: 503, body: "<html>unavailable</html>" } }
+    ].each do |answer|
+      setup
+      @routes["rates/fixed.xml"] = answer
+      2.times do
+        error = assert_raises(OpenReceive::Server::ServiceError) do
+          @service.quote_swap("amount" => { "sats" => 20_000 }, "pay_in_asset" => "USDT_TRON")
+        end
+        assert_equal [503, "INTERNAL", "The swap provider is temporarily unreachable. Please try again shortly.", true],
+                     [error.status, error.code, error.message, error.retryable]
+      end
+      assert_equal 1, @calls.count { |call| call[:path] == "rates/fixed.xml" }, "the held failure is not fetched again"
+      assert(@log.lines.any? { |line| line.include?("swap.provider.unreachable") && line.include?("fixed.xml") })
+    end
   end
 
   def test_status_and_refund_calls_map_the_same_way

@@ -14,8 +14,12 @@ module OpenReceive
       # Ruby port of the FixedFloatApiError from
       # packages/js/node/src/swap/fixedfloat.ts. Deliberately does NOT expose
       # #status/#code: the request handler duck-types those for wire mapping,
-      # and a provider failure must reach the payer as the redacted 500
-      # "Internal server error." exactly like the JS engine.
+      # and the provider's own status and text must never be the payer's
+      # answer. The service maps the failure instead (Service#through_provider,
+      # by Swap.classify_transport_failure): a refusal is the 502 and an
+      # outage, a timeout or a rate limit the retryable 503 the swap routes
+      # declare, each with a fixed message, exactly like the JS engine. Only a
+      # failure that is none of those is the redacted 500.
       class FixedFloatApiError < StandardError
         KINDS = %w[api http invalid_json network rate_limited timeout].freeze
 
@@ -464,7 +468,12 @@ module OpenReceive
             index
           rescue StandardError => e
             log_api_response(path: path, status: 0, ok: false, msg: e.message)
-            raise
+            # Without its rates the provider cannot be reached for a quote,
+            # whatever stopped the feed: no connection, no answer in time, or
+            # an error page (the Go client rules the same). Raised as the API
+            # error the service answers with the retryable 503; the feed's
+            # bare error reached the payer as the opaque 500.
+            raise FixedFloatApiError.new(path: path, kind: "network", message: e.message)
           end
         end
 

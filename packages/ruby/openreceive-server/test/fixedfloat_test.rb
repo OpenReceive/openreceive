@@ -59,6 +59,19 @@ class FixedFloatParsingTest < Minitest::Test
     assert_raises(ArgumentError) { PROVIDER.amount_msats_to_btc_string(1000.0) }
     assert_raises(ArgumentError) { PROVIDER.amount_msats_to_btc_string("1000") }
   end
+
+  # A provider that sends an amount as a JSON number sends 0.0000001 for a dust
+  # deposit, and Ruby writes that number as "1.0e-07". The amount is the decimal
+  # the provider meant: plain digits, as the JS plainNumberString reads it.
+  def test_a_tiny_json_number_reads_as_plain_decimal_digits
+    sent = JSON.parse(%({"tiny":0.0000001,"dust":0.00000015,"huge":1e21,"whole":3,"text":"0.00000010"}))
+    assert_equal "1.0e-07", sent.fetch("tiny").to_s, "what Ruby prints"
+    assert_equal "0.0000001", PROVIDER.read_string(sent.fetch("tiny"))
+    assert_equal "0.00000015", PROVIDER.read_string(sent.fetch("dust"))
+    assert_equal "1000000000000000000000", PROVIDER.read_string(sent.fetch("huge"))
+    assert_equal "3", PROVIDER.read_string(sent.fetch("whole"))
+    assert_equal "0.00000010", PROVIDER.read_string(sent.fetch("text")), "a string is kept as written"
+  end
 end
 
 # The default swap transport bounds the whole exchange: Net::HTTP's own

@@ -165,15 +165,23 @@ module OpenReceive
     # Wallet/relay failure normalized per the shared error-normalization
     # vectors. Carries the canonical code and retryable flag so browsers can
     # distinguish "retry" from "bug" against Rails exactly as against Node.
+    #
+    # #message is the wallet's or the relay's own words ("not sent: relay
+    # relay.example failed ...", a wallet node's error line): they are for the
+    # server's log. #payer_message is what a response may carry: the fixed
+    # sentence for the code, unless the engine wrote a sentence of its own.
     class WalletFailureError < StandardError
-      attr_reader :status, :code, :retryable, :details
+      attr_reader :status, :code, :retryable, :details, :payer_message
 
-      def initialize(normalized)
+      # `payer_message` is positional: a keyword here would make Ruby read a
+      # caller's braceless `new("code" => ..., "message" => ...)` as keywords.
+      def initialize(normalized, payer_message = nil)
         super(normalized.fetch("message"))
         @code = normalized.fetch("code")
         @retryable = normalized.fetch("retryable", false)
         @details = normalized["details"]
         @status = @retryable ? 503 : 502
+        @payer_message = payer_message || OpenReceive::Nwc::ERROR_MESSAGES.fetch(@code)
       end
     end
 

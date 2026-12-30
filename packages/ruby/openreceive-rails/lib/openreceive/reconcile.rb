@@ -12,6 +12,15 @@ module OpenReceive
   # The deadline reaches the wallet adapter, which bounds only network I/O.
   # Never interrupt the whole pass: it also runs host/database transactions.
   RECONCILE_SCAN_TIMEOUT_SECONDS = 9
+  # How long a pass's claim holds the durable gate. The lease must outlast the
+  # longest pass, or the last checkpoint of a pass that used its whole time
+  # finds the lease over and loses its absence results and its place in a long
+  # wallet history. A pass may ask the wallet for the scan timeout, the wallet
+  # read that is under way at the deadline ends a moment after it, and the
+  # gate counts whole seconds: claimed late in a second, a pass that ends
+  # inside its bound reads one second more. One more second covers the storage
+  # calls on either side. Twelve seconds, as the JS maybeReconcilePayments.
+  RECONCILE_GATE_LEASE_SECONDS = RECONCILE_SCAN_TIMEOUT_SECONDS + 3
   # Wallet-history pages a request-path pass may walk, mirroring the JS
   # OPENRECEIVE_RECONCILE_SCAN_MAX_PAGES.
   RECONCILE_SCAN_MAX_PAGES = 50
@@ -25,6 +34,10 @@ module OpenReceive
   # Cap on the `openreceive:notifications` worker's resubscribe backoff, and
   # the subscription lifetime past which the ramp resets to 1s.
   NOTIFICATIONS_MAX_BACKOFF_SECONDS = 60
+  # Seconds between that worker's periodic reconcile passes, and the variable
+  # that changes them.
+  NOTIFICATIONS_RECONCILE_INTERVAL_SECONDS = 15
+  NOTIFICATIONS_RECONCILE_INTERVAL_ENV = "OPENRECEIVE_NOTIFICATIONS_RECONCILE_INTERVAL_SECONDS"
 
   class << self
     # One bounded reconciliation pass over the engine-owned payment ledger:
@@ -78,7 +91,9 @@ module OpenReceive
       return { "reason" => "no_pending" } if attempts.empty?
 
       interval = reconcile_gate_interval_seconds(attempts, observed_at, config.opportunistic_reconcile)
-      claim = OpenReceiveMeta.claim_reconcile_gate(now: observed_at, interval_seconds: interval)
+      claim = OpenReceiveMeta.claim_reconcile_gate(
+        now: observed_at, interval_seconds: interval, lease_seconds: RECONCILE_GATE_LEASE_SECONDS
+      )
       return { "reason" => "gate_busy" } if claim.nil?
 
       scheduler = claim.fetch("scheduler")
@@ -263,6 +278,24 @@ module OpenReceive
       return 1 if previous_delay.nil? || subscribed_seconds >= NOTIFICATIONS_MAX_BACKOFF_SECONDS
 
       [previous_delay * 2, NOTIFICATIONS_MAX_BACKOFF_SECONDS].min
+    end
+
+    # Seconds between the `openreceive:notifications` worker's periodic
+    # passes: NOTIFICATIONS_RECONCILE_INTERVAL_ENV, or 15 when it is unset or
+    # blank. Anything but a positive whole number is refused before the worker
+    # starts, as Django's worker refuses it: at 0 the passes would run back to
+    # back, and a negative number would end the pass thread at its first sleep
+    # while the worker went on listening with no periodic pass behind it.
+    def notifications_reconcile_interval_seconds(env = ENV)
+      raw = env[NOTIFICATIONS_RECONCILE_INTERVAL_ENV].to_s.strip
+      return NOTIFICATIONS_RECONCILE_INTERVAL_SECONDS if raw.empty?
+
+      interval = Integer(raw, 10, exception: false)
+      return interval if !interval.nil? && interval.positive?
+
+      raise ConfigurationError,
+            "#{NOTIFICATIONS_RECONCILE_INTERVAL_ENV} must be a positive whole number of seconds " \
+            "(got #{raw.inspect})."
     end
 
     # Failure text can embed wallet credentials (an NWC URI inside a connect

@@ -144,7 +144,7 @@ module OpenReceive
       {
         "invoice" => data.fetch("invoice"),
         "payment_hash" => (data["payment_hash"] || data["paymentHash"]).to_s.downcase,
-        "amount_msats" => Integer(data["amount_msats"] || data["amount"]),
+        "amount_msats" => exact_integer(data["amount_msats"] || data["amount"]),
         "created_at" => optional_integer(data["created_at"] || data["createdAt"]),
         "expires_at" => optional_integer(data["expires_at"] || data["expiresAt"])
       }.compact
@@ -249,12 +249,15 @@ module OpenReceive
         "type" => data["type"],
         "invoice" => data["invoice"],
         "payment_hash" => optional_payment_hash(data["payment_hash"] || data["paymentHash"]),
-        "amount_msats" => optional_integer(data["amount_msats"] || data["amount"]),
+        "amount_msats" => optional_exact_integer(data["amount_msats"] || data["amount"]),
         "transaction_state" => transaction_state(data),
         "created_at" => optional_integer(data["created_at"] || data["createdAt"]),
         "expires_at" => optional_integer(data["expires_at"] || data["expiresAt"]),
         "settled_at" => optional_integer(data["settled_at"] || data["settledAt"]),
-        "fees_paid_msats" => optional_integer(data["fees_paid"] || data["feesPaid"]),
+        # `fees_paid_msats` is this method's own name for it: a wallet client
+        # hands the walk rows already read once, and the second reading keeps
+        # the fee the way it keeps `amount_msats`.
+        "fees_paid_msats" => optional_exact_integer(data["fees_paid_msats"] || data["fees_paid"] || data["feesPaid"]),
         "preimage" => data["preimage"]
       }.compact
     end
@@ -288,6 +291,12 @@ module OpenReceive
       end
       raise NwcUriParseError.new("missing_wallet_pubkey", "NWC URI is missing the wallet public key.", uri) if wallet.to_s.empty?
       raise NwcUriParseError.new("invalid_wallet_pubkey", "NWC wallet public key must be 64 hex characters.", uri) unless HEX_64_PATTERN.match?(wallet)
+      # Events carry a pubkey in lower case. A code written in capitals names
+      # the same key, so it is read in lower case here, once, and every later
+      # use (a filter, the `p` tag, an author check, the redacted form) gets
+      # that form. Mirrors the JS parseNwcUri.
+      written_wallet = wallet
+      wallet = wallet.downcase
       pairs = URI.decode_www_form(query.to_s)
       relays = pairs.filter_map { |key, value| value if key == "relay" }
       secrets = pairs.filter_map { |key, value| value if key == "secret" }
@@ -300,7 +309,8 @@ module OpenReceive
         raise NwcUriParseError.new("invalid_secret", "NWC client secret must be 64 hex characters.", uri)
       end
       lud16 = pairs.filter_map { |key, value| value if key == "lud16" }.first
-      result = { wallet_pubkey: wallet, relays: relays, client_secret: secrets.first, redacted: redact_uri(uri) }
+      redacted = redact_uri(uri).sub(written_wallet) { wallet }
+      result = { wallet_pubkey: wallet, relays: relays, client_secret: secrets.first, redacted: redacted }
       result[:lud16] = lud16 unless lud16.nil? || lud16.empty?
       result
     rescue URI::InvalidURIError
@@ -503,8 +513,25 @@ module OpenReceive
       data.key?("result") ? data["result"] : value
     end
 
+    # A wallet's Unix time. Some wallets send a fraction of a second: it is
+    # read as its whole second, as the other engines read it.
     def optional_integer(value)
       value.nil? ? nil : Integer(value)
+    end
+
+    # A wallet's amount, exactly. Integer() would drop the fraction of a Float,
+    # and an amount is never rounded: a number with a fraction is refused
+    # (1000.0, which JSON may write for 1000, is still 1000).
+    def exact_integer(value)
+      if value.is_a?(Float) && !(value.finite? && value == value.floor)
+        raise ArgumentError, "a wallet amount must be a whole number of millisatoshis"
+      end
+
+      Integer(value)
+    end
+
+    def optional_exact_integer(value)
+      value.nil? ? nil : exact_integer(value)
     end
 
     # ABSENT means absent — a row minted by another app through the same wallet

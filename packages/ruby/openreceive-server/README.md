@@ -93,7 +93,7 @@ ships only with the Rails engine.
 - API reference: [Ruby and Rails APIs](https://github.com/OpenReceive/openreceive/blob/master/docs/guides/api-reference.md)
 - Rails quickstart: [Use the engine with built-in persistence](https://github.com/OpenReceive/openreceive/blob/master/docs/guides/quickstart-rails.md)
 - Source and issues: <https://github.com/openreceive/openreceive>
-- Changelog: [CHANGELOG.md](CHANGELOG.md)
+- Changelog: [CHANGELOG.md](https://github.com/OpenReceive/openreceive/blob/master/packages/ruby/openreceive-server/CHANGELOG.md)
 
 MIT license.
 

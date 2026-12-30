@@ -4,6 +4,7 @@ require "socket"
 require "timeout"
 require "openreceive"
 require "openreceive/server/errors"
+require "openreceive/server/reconciliation"
 require "openreceive/server/wallet_info"
 
 module OpenReceive
@@ -300,12 +301,13 @@ module OpenReceive
         # the JS reconcilePaymentAttempts guard.
         raise ArgumentError, "overlap_seconds must be a non-negative integer" if overlap.negative?
 
+        # `from` is padded against a wallet clock that lags.
         from = [expected.values.min - overlap, 0].max
-        # Both ends of the window are padded: `from` against a wallet clock
-        # that lags, `until` against one that runs ahead — an unpadded `until`
-        # on the host clock hides an invoice the wallet just stamped into the
-        # future.
-        until_time = Integer(data["until"] || (@clock.call + overlap))
+        # The walk ends where a scheduled window does (walk_until), and never
+        # at this host's own time: a wallet whose clock runs ahead lists a
+        # payment after the host's "now", and a walk that ended there, before
+        # a new invoice or swap is made, took a paid order for unpaid.
+        until_time = data["until"].nil? ? walk_until(attempts) : Integer(data["until"])
         bounds = { max_pages: data["max_pages"], deadline: data["deadline"] }.compact
         settled = scan_incoming_transactions(
           expected: expected.keys, from: from, until_time: until_time, **bounds
@@ -564,7 +566,8 @@ module OpenReceive
 
       def wallet_not_ready
         WalletFailureError.new(
-          "code" => "WALLET_UNAVAILABLE", "message" => WALLET_NOT_READY_MESSAGE, "retryable" => true
+          { "code" => "WALLET_UNAVAILABLE", "message" => WALLET_NOT_READY_MESSAGE, "retryable" => true },
+          WALLET_NOT_READY_MESSAGE
         )
       end
 
@@ -794,6 +797,26 @@ module OpenReceive
         }.compact
       end
 
+      # Where a walk ends, from its attempts alone: where its last attempt may
+      # be closed, the wallet's own expiry plus the grace. A wallet may list a
+      # payment by the time it was paid and not by the time its invoice was
+      # made, so an earlier end would miss it. An attempt the host timed, or
+      # one without an expiry, has no end the wallet gave: the walk then has
+      # none (nil). The rule of the Rails engine's ReconcileScan.window_until
+      # and the Go engine's windowUntil.
+      def walk_until(attempts)
+        expiries = attempts.map do |attempt|
+          row = stringify(attempt)
+          expires_at = row["expires_at"] || row["expiresAt"]
+          unless row["created_at_source"] == "wallet" && expires_at.is_a?(Integer) && expires_at.positive?
+            return nil
+          end
+
+          expires_at
+        end
+        expiries.max + Reconciliation::EXPIRY_GRACE_SECONDS
+      end
+
       # Adapts call_nwc to the shared core walk's client contract and enforces
       # the request-path deadline. Between page fetches: once the monotonic
       # deadline passes, the previous page is replayed instead of fetching
@@ -856,9 +879,30 @@ module OpenReceive
       end
 
       def select_provider(asset)
-        # Primary-only while healthy. Backup is consulted only when primary is
-        # down (raises), never to fill gaps for assets the primary simply does
-        # not list. Status/code/message mirror the JS selectProvider exactly.
+        # First the provider whose whole catalog answers now (currencies and
+        # rates): the one the payment-method list shows the payer
+        # (resolve_swap_provider_catalog), so the quote and the order come
+        # from the provider whose options they chose from. The currency list
+        # alone cannot say a provider is there: it is cached for a day and
+        # served for two more after a failed refresh. Mirrors the JS
+        # selectProvider.
+        @swap_providers.each do |provider|
+          live = begin
+            live_pay_in_assets(provider)
+          rescue StandardError
+            next
+          end
+          return provider if live.include?(asset)
+
+          # A provider that answers and omits the asset settles nothing here;
+          # the rule below decides.
+          break
+        end
+
+        # No provider answers in full. Primary-only while healthy. Backup is
+        # consulted only when primary is down (raises), never to fill gaps for
+        # assets the primary simply does not list. Status/code/message mirror
+        # the JS selectProvider exactly.
         @swap_providers.each do |provider|
           begin
             supported = call_provider(provider, :supported_pay_in_assets)
@@ -874,6 +918,17 @@ module OpenReceive
           end
         end
         raise unsupported_swap_asset_error(asset)
+      end
+
+      # The pay-in assets of a provider's whole catalog, as the payment-method
+      # list reads it: currencies and rates when the provider has both, its
+      # currency list otherwise. Raises when the provider cannot answer now.
+      def live_pay_in_assets(provider)
+        unless provider.respond_to?(:pay_in_asset_catalog)
+          return Array(call_provider(provider, :supported_pay_in_assets)).map(&:to_s)
+        end
+
+        Array(call_provider(provider, :pay_in_asset_catalog)).map { |item| stringify(item)["pay_asset"] }
       end
 
       def unsupported_swap_asset_error(asset)

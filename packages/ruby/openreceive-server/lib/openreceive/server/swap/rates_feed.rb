@@ -47,7 +47,7 @@ module OpenReceive
         # Fetch and parse the XML export. `http` is the injectable transport
         # (see Swap.default_http_request); `now` is a callable returning unix
         # seconds. Raises on transport/HTTP failures with the same messages as
-        # the JS fetchFixedFloatRatesIndex.
+        # the JS fetchFixedFloatRatesIndex, and on a 200 with no rate in it.
         def fetch_index(base_url:, now:, http: nil, rate_type: "fixed", request_timeout_ms: 10_000)
           url = "#{base_url.to_s.sub(%r{/+\z}, '')}#{xml_path(rate_type)}"
           transport = http || Swap.method(:default_http_request)
@@ -69,6 +69,14 @@ module OpenReceive
             raise "FixedFloat rates #{rate_type}.xml failed with HTTP #{status}."
           end
           xml = (response[:body] || response["body"]).to_s
+          # A page or an empty answer, whatever its status says, is no list of
+          # rates. As a failure it lets a backup provider stand in; as an empty
+          # list it would not. The rates it has are counted, wanted or not: a
+          # list with none for this shop's coins is still an answer. The Go
+          # client rules the same.
+          if match_tags(xml, "item").empty?
+            raise "FixedFloat rates #{rate_type}.xml answered with no rate in it."
+          end
           {
             # Provider dumps include thousands of non-LN market pairs;
             # OpenReceive only ever pays out over Lightning, so drop everything

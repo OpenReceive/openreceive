@@ -60,9 +60,13 @@ module OpenReceive
               @monitor.synchronize { @states[key] = { value: serialize.call(value), fetched_at: now } }
               value
             rescue StandardError => e
+              # The failure itself is kept beside its words: for
+              # claim_seconds it answers in place of a new fetch, and the
+              # service tells a provider outage from a bug by its class.
               failed = {
                 failed_at: now,
-                error: e.message
+                error: e.message,
+                failure: e
               }
               failed[:value] = state[:value] if state && state[:value]
               failed[:fetched_at] = state[:fetched_at] if state && state[:fetched_at]
@@ -97,6 +101,10 @@ module OpenReceive
             return deserialize.call(state[:value])
           end
           raise cause unless cause.nil?
+          # The held failure, as the error it was. Raised as a bare error with
+          # the same words, a provider outage reached the payer as the opaque
+          # 500 for as long as the cache held it.
+          raise state[:failure] unless state[:failure].nil?
 
           raise state[:error] || "Swap provider cache refresh failed."
         end

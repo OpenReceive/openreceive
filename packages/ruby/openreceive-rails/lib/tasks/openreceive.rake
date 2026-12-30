@@ -46,7 +46,7 @@ namespace :openreceive do
   # primitive.
   desc "Optional worker: listen for NWC-02 notifications and reconcile periodically (long-running)"
   task notifications: :environment do
-    interval = Integer(ENV.fetch("OPENRECEIVE_NOTIFICATIONS_RECONCILE_INTERVAL_SECONDS", "15"))
+    interval = OpenReceive.notifications_reconcile_interval_seconds
     puts "openreceive:notifications listening for NWC-02 payment_received and " \
          "reconciling every #{interval}s. Notifications are authenticated wallet data; " \
          "the periodic pass covers notifications missed while this worker was down."

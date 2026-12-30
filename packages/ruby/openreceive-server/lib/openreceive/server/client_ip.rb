@@ -7,8 +7,9 @@ module OpenReceive
     # must produce the same bucket string in both engines (mirrored tests in
     # tests/rate-limit.test.mjs and the Ruby server tests).
     #
-    # - IPv4-mapped IPv6 (`::ffff:a.b.c.d`) collapses to the plain IPv4, so
-    #   the same client never gets two independent budgets.
+    # - IPv4-mapped IPv6 collapses to the plain IPv4 in every spelling
+    #   (`::ffff:a.b.c.d`, `::ffff:cb00:7109`, the zero groups written out),
+    #   so the same client never gets two independent budgets.
     # - IPv6 buckets to its /64 (`2001:db8:1:2::/64`): privacy extensions
     #   rotate the low 64 bits freely, so per-address budgets would hand every
     #   IPv6 payer an unlimited stream of fresh budgets.
@@ -35,7 +36,7 @@ module OpenReceive
         address = value.split("%", -1).first || ""
         hextets = expand_ipv6(address)
         return value if hextets.nil?
-        "#{hextets.first(4).join(':')}::/64"
+        mapped_ipv4(hextets) || "#{hextets.first(4).join(':')}::/64"
       end
 
       # Whether the limiter may count this client value as one payer. Ports
@@ -56,27 +57,43 @@ module OpenReceive
       def payer_address?(value)
         address = value.to_s.strip.downcase
         address = address.delete_prefix("::ffff:") if address.start_with?("::ffff:") && address.include?(".")
-        unless address.include?(":")
-          octets = ipv4_octets(address)
-          return true if octets.nil?
-          first, second = octets
-          return !(
-            first.zero? ||
-            first == 10 ||
-            first == 127 ||
-            (first == 100 && second.between?(64, 127)) ||
-            (first == 169 && second == 254) ||
-            (first == 172 && second.between?(16, 31)) ||
-            (first == 192 && second == 168)
-          )
-        end
+        return payer_ipv4?(address) unless address.include?(":")
         without_zone = address.split("%", -1).first || ""
         hextets = expand_ipv6(without_zone.delete_suffix("/64"))
         return true if hextets.nil?
+        mapped = mapped_ipv4(hextets)
+        return payer_ipv4?(mapped) unless mapped.nil?
         # :: and ::1 (a /64 bucket of either is all zeros in its first four groups).
         return false if hextets.first(7).all?("0") && /\A[01]\z/.match?(hextets[7])
         leading = hextets.first.to_i(16)
         !((leading & 0xfe00) == 0xfc00 || (leading & 0xffc0) == 0xfe80)
+      end
+
+      def payer_ipv4?(address)
+        octets = ipv4_octets(address)
+        return true if octets.nil?
+        first, second = octets
+        !(
+          first.zero? ||
+          first == 10 ||
+          first == 127 ||
+          (first == 100 && second.between?(64, 127)) ||
+          (first == 169 && second == 254) ||
+          (first == 172 && second.between?(16, 31)) ||
+          (first == 192 && second == 168)
+        )
+      end
+
+      # The IPv4 address inside an IPv4-mapped IPv6 address (`::ffff:0:0/96`),
+      # from its eight groups; nil for any other address. `::ffff:cb00:7109`
+      # and `0:0:0:0:0:ffff:203.0.113.9` are 203.0.113.9 too; read as IPv6
+      # they would share the all-zero /64, which is never counted. Ports the
+      # JS mappedIpv4.
+      def mapped_ipv4(hextets)
+        return nil unless hextets.length == 8 && hextets[5] == "ffff" && hextets.first(5).all?("0")
+        high = hextets[6].to_i(16)
+        low = hextets[7].to_i(16)
+        "#{high >> 8}.#{high & 0xff}.#{low >> 8}.#{low & 0xff}"
       end
 
       def ipv4_octets(value)

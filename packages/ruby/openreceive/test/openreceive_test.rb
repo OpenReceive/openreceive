@@ -48,6 +48,21 @@ class OpenReceiveCoreTest < Minitest::Test
     assert_equal "invalid_wallet_pubkey", invalid.code
   end
 
+  def test_parse_nwc_uri_reads_a_wallet_pubkey_written_in_capitals_in_lower_case
+    # Events carry a pubkey in lower case, so a code written in capitals must
+    # hand every later comparison the lower-case key. The shared nwc-uri-parse
+    # vector pins it; this keeps the Ruby-side failure readable, and covers
+    # the form without slashes too.
+    secret = "b" * 64
+    query = "relay=wss%3A%2F%2Frelay.example.com&secret=#{secret}"
+    ["nostr+walletconnect://#{"A" * 64}?#{query}", "nostr+walletconnect:#{"AbCd" * 16}?#{query}"].each do |uri|
+      parsed = OpenReceive.parse_nwc_uri(uri)
+      assert_match(/\A[0-9a-f]{64}\z/, parsed.fetch(:wallet_pubkey))
+      assert_includes parsed.fetch(:redacted), parsed.fetch(:wallet_pubkey)
+      refute_includes parsed.fetch(:redacted), secret
+    end
+  end
+
   def test_parse_nwc_uri_rejects_nil_and_empty_as_invalid_uri
     # Parity with JS parseNwcUri: nil/empty input is the invalid_uri parse
     # error, never a bare TypeError.
@@ -93,6 +108,73 @@ class OpenReceiveCoreTest < Minitest::Test
     refute OpenReceive::Nwc.normalize_transaction("payment_hash" => "c" * 64).key?("fees_paid_msats")
     refute OpenReceive::Nwc.normalize_transaction("payment_hash" => "c" * 64, "settled" => false)
       .key?("transaction_state")
+  end
+
+  # A wallet client hands the walk rows it has already read (the bundled
+  # nwc-ruby adapter does), and the walk reads them again. The second reading
+  # must keep what the first found: the fee was dropped there, so no settlement
+  # reached on_paid or payments/check with `fees_paid_msats`.
+  def test_a_row_read_twice_keeps_its_fee
+    once = OpenReceive::Nwc.normalize_transaction(
+      "type" => "incoming", "payment_hash" => "d" * 64, "amount" => 1000, "state" => "settled",
+      "settled_at" => 1_717_171_717, "fees_paid" => 21
+    )
+    assert_equal once, OpenReceive::Nwc.normalize_transaction(once)
+
+    client = Object.new
+    client.define_singleton_method(:list_transactions) do |_request|
+      OpenReceive.normalize_list_transactions_response(
+        "transactions" => [{
+          "type" => "incoming", "payment_hash" => "d" * 64, "amount" => 1000, "state" => "settled",
+          "settled_at" => 1_717_171_717, "fees_paid" => 21
+        }]
+      )
+    end
+    walked = OpenReceive.list_incoming_transactions(client: client, expected: ["d" * 64])
+    assert_equal 21, walked.fetch(:rows).fetch("d" * 64)["fees_paid_msats"]
+    # An amount with a fraction is refused on the second reading as on the first.
+    assert_raises(ArgumentError) { OpenReceive::Nwc.normalize_transaction("amount_msats" => 1000, "fees_paid_msats" => 0.5) }
+  end
+
+  def test_a_wallet_time_with_a_fraction_is_its_whole_second_and_an_amount_with_one_is_refused
+    # Shared vector "a timestamp with a fraction of a second is read as its
+    # whole second": the row is read, and it settles.
+    row = OpenReceive::Nwc.normalize_transaction(
+      "type" => "incoming", "payment_hash" => "7a" * 32, "amount" => 150_000, "state" => "settled",
+      "created_at" => 1_717_171_700.25, "expires_at" => 1_717_175_300.999, "settled_at" => 1_717_171_717.5
+    )
+    assert_equal [1_717_171_700, 1_717_175_300, 1_717_171_717], row.values_at("created_at", "expires_at", "settled_at")
+    assert row.values_at("created_at", "expires_at", "settled_at").all?(Integer)
+    assert OpenReceive.settled?(row)
+    assert OpenReceive.settled?("settled_at" => 1_717_171_717.5)
+    invoice = OpenReceive.normalize_make_invoice_response(
+      "invoice" => "lnbc1", "payment_hash" => "a" * 64, "amount" => 150_000,
+      "created_at" => 1_717_171_700.25, "expires_at" => 1_717_175_300.999
+    )
+    assert_equal [1_717_171_700, 1_717_175_300], invoice.values_at("created_at", "expires_at")
+
+    # An amount is never rounded. JSON may write 150000 as 150000.0; that is
+    # still the whole number.
+    assert_equal 150_000, OpenReceive::Nwc.normalize_transaction("amount" => 150_000.0)["amount_msats"]
+    assert_equal 150_000, OpenReceive::Nwc.normalize_transaction("amount_msats" => "150000")["amount_msats"]
+    [150_000.5, Float::NAN, Float::INFINITY, "150000.5"].each do |amount|
+      assert_raises(ArgumentError) { OpenReceive::Nwc.normalize_transaction("amount" => amount) }
+      assert_raises(ArgumentError) do
+        OpenReceive.normalize_make_invoice_response("invoice" => "lnbc1", "payment_hash" => "a" * 64, "amount" => amount)
+      end
+    end
+    assert_raises(ArgumentError) { OpenReceive::Nwc.normalize_transaction("amount" => 1000, "fees_paid" => 0.5) }
+    # In a wallet's history such a row is dropped and counted, with its hash,
+    # so a scan that met it does not take the invoice for absent.
+    page = OpenReceive.normalize_list_transactions_response(
+      "transactions" => [
+        { "payment_hash" => "b" * 64, "amount" => 150_000.5, "state" => "settled" },
+        { "payment_hash" => "c" * 64, "amount" => 150_000, "state" => "settled" }
+      ]
+    )
+    assert_equal ["c" * 64], page.fetch("transactions").map { |transaction| transaction["payment_hash"] }
+    assert_equal 1, page.fetch("skipped_rows")
+    assert_equal ["b" * 64], page.fetch("skipped_payment_hashes")
   end
 
   def test_unrecognized_list_transactions_shape_fails_the_scan

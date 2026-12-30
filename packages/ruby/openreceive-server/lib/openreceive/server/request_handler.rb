@@ -73,6 +73,16 @@ module OpenReceive
         nil
       end
 
+      # #error_response for a caller that has no handler: the answer is read
+      # from the error alone. The Rails engine's rescue_from answers through
+      # it, so a refusal (a garbage POST, a failed CSRF check) is written
+      # without building the service, whose constructor is the wallet check,
+      # and a host whose configuration is what failed still answers with the
+      # contract's JSON.
+      def self.error_response(error, request_id)
+        allocate.error_response(error, request_id)
+      end
+
       def prepare_checkout(raw_body:, request:, request_id:)
         handle(request_id) do
           body = parse(raw_body, "checkout.prepare", request: request)
@@ -119,7 +129,7 @@ module OpenReceive
                      else
                        @service.create_checkout(
                          "reference" => reference, "amount" => required_amount(resolved),
-                         "memo" => mint_memo(body, resolved), "metadata" => body["metadata"]
+                         "memo" => mint_memo(body, resolved), "metadata" => mint_metadata(body)
                        )
                      end
           commit(checkout, nil, request) unless resolved["payment_hash"]
@@ -223,7 +233,7 @@ module OpenReceive
                      "amount" => required_amount(resolved),
                      "pay_in_asset" => asset,
                      "memo" => mint_memo(body, resolved),
-                     "metadata" => body["metadata"]
+                     "metadata" => mint_metadata(body)
                    )
                  end
           commit(swap.fetch("checkout"), swap["swap_data"], request) unless resolved["payment_hash"]
@@ -288,16 +298,22 @@ module OpenReceive
                   { "code" => "INTERNAL", "message" => "Internal server error.", "request_id" => request_id }]
         end
         retryable = error.respond_to?(:retryable) ? error.retryable : nil
+        message = Nwc.redact_error_text(error.message)
         if error.respond_to?(:status) && !error.status.nil?
           status = error.status
+          # A failed wallet call tells the payer the fixed sentence for its
+          # code. The wallet's or the relay's own words can name the relay or
+          # quote the wallet node's internals: they go to the log.
+          message = wallet_words_to_log(error, code, request_id) if error.respond_to?(:payer_message)
         else
           # A canonical code without a status is the wallet shape: a retryable
           # outage is a 503, an upstream refusal a 502 (mirrors the JS
-          # isWalletErrorShape mapping).
+          # isWalletErrorShape mapping), and its message is the wallet's too.
           retryable = Nwc::RETRYABLE_ERROR_CODES.include?(code) if retryable.nil?
           status = retryable ? 503 : 502
+          message = wallet_words_to_log(error, code, request_id)
         end
-        body = { "code" => code, "message" => Nwc.redact_error_text(error.message), "request_id" => request_id }
+        body = { "code" => code, "message" => message, "request_id" => request_id }
         body["retryable"] = retryable unless retryable.nil?
         # Arbitrary internal details and causes have no public projection.
         response_headers = headers(request_id)
@@ -373,6 +389,17 @@ module OpenReceive
         raise ConflictError, "This reference is already paid."
       end
 
+      # The sentence a payer reads for a failed wallet call. When the error
+      # says something else, those words are logged once, redacted, with the
+      # request id the payer was given (the JS logWalletFailure).
+      def wallet_words_to_log(error, code, request_id)
+        sentence = error.respond_to?(:payer_message) ? error.payer_message : Nwc::ERROR_MESSAGES.fetch(code)
+        unless error.message == sentence
+          warn_failure("http.wallet.failed", "a wallet call failed (#{code}, request #{request_id})", error)
+        end
+        sentence
+      end
+
       # One operator line with credentials redacted (the JS warnFailure).
       def warn_failure(event, prefix, error)
         line = "[openreceive] #{event}: #{prefix}: " \
@@ -391,8 +418,13 @@ module OpenReceive
       # delivering settlement inline. A truncated walk raises WalletUnavailableError
       # (retryable 503) rather than reporting not_found.
       def checked_via_wallet(hash, checkout)
+        # The snapshot's wallet expiry and clock source ride along: the walk
+        # ends by them (Service#walk_until), never at this host's own time.
         checked = @service.reconcile_payments(
-          "attempts" => [{ "payment_hash" => hash, "created_at" => checkout.fetch("created_at") }]
+          "attempts" => [{
+            "payment_hash" => hash, "created_at" => checkout.fetch("created_at"),
+            "expires_at" => checkout["expires_at"], "created_at_source" => checkout["created_at_source"]
+          }.compact]
         ).first
         if checked.nil?
           raise OpenReceive::WalletUnavailableError,
@@ -661,9 +693,14 @@ module OpenReceive
         reference
       end
 
+      # The body memo, or nil. `memo` is a string in the contract: a number, a
+      # list or an object in its place is the same as none, as the JS and Go
+      # handlers read it, and never becomes the invoice's description.
       def validated_memo(body)
         memo = body["memo"]
-        if memo.is_a?(String) && memo.length > MAX_MEMO_LENGTH
+        return nil unless memo.is_a?(String)
+
+        if memo.length > MAX_MEMO_LENGTH
           raise ValidationError, "memo must be #{MAX_MEMO_LENGTH} characters or fewer."
         end
         memo
@@ -678,8 +715,21 @@ module OpenReceive
       # exactly like the price beside it.
       def mint_memo(body, resolved)
         memo = validated_memo(body)
-        blank = memo.nil? || (memo.is_a?(String) && memo.strip.empty?)
+        blank = memo.nil? || memo.strip.empty?
         blank ? resolved_description(resolved) : memo
+      end
+
+      # The body's optional metadata, for the invoice. Left out it is absent;
+      # sent, it must be a JSON object. Anything else (null, a list, a string,
+      # a number) is the payer's mistake and a 400, as the JS handler answers
+      # it: read as "none", a string or a list went on to fail as a 500.
+      def mint_metadata(body)
+        return nil unless body.key?("metadata")
+
+        metadata = body["metadata"]
+        raise ValidationError, "metadata must be an object." unless metadata.is_a?(Hash)
+
+        metadata
       end
 
       # What the payer is buying, in the host's own words: one optional display

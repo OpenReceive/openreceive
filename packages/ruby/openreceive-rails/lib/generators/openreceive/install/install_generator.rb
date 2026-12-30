@@ -58,16 +58,12 @@ module OpenReceive
 
       # Postgres has regex matching; sqlite needs GLOB. Emitted as a Ruby
       # string literal so the migration carries the right one for the adapter
-      # the app actually runs. MySQL's bare REGEXP follows the column's
-      # case-insensitive collation, so its rendering pins case sensitivity
-      # with REGEXP_LIKE's 'c' flag.
+      # the app actually runs.
       #
       # Rendered as the right-hand side of `hash_check =` at method-body
       # indentation, so the branch reads as ordinary Ruby in the file the
       # developer opens right after running the generator.
       def payment_hash_check_sql
-        return %(      "REGEXP_LIKE(payment_hash, '^[0-9a-f]{64}$', 'c')") if mysql_adapter?
-
         <<~RUBY.chomp.gsub(/^/, "      ")
           if connection.adapter_name.downcase.include?("postgres")
             "payment_hash ~ '^[0-9a-f]{64}$'"
@@ -77,9 +73,14 @@ module OpenReceive
         RUBY
       end
 
-      # MySQL has no ON CONFLICT and treats `key` as a reserved word, so its
-      # migration is rendered for it at generate time; the postgres/sqlite
-      # rendering keeps branching at migration runtime and stays unchanged.
+      # MySQL and MariaDB get their own rendering, chosen at generate time:
+      # they have no ON CONFLICT, treat `key` as a reserved word, compare text
+      # without regard to case unless the table says otherwise, and do not roll
+      # a failed migration back. That rendering puts the indexes and the checks
+      # inside CREATE TABLE and writes the payment-hash check as
+      # `REGEXP '(?-i)...'`, the form the JS and Go engines write, which both
+      # servers read (MariaDB has no REGEXP_LIKE). The postgres/sqlite rendering
+      # keeps branching at migration runtime and stays unchanged.
       def mysql_adapter?
         %w[mysql2 trilogy].include?(database_adapter)
       end

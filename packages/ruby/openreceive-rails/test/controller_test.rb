@@ -2,6 +2,7 @@
 
 require "minitest/autorun"
 require "json"
+require "logger"
 require "stringio"
 require "securerandom"
 require "openreceive/rails"
@@ -25,11 +26,34 @@ class ControllerFakeWallet
   end
 end
 
+# A wallet that counts how often its info is read. Building the service reads
+# it once: that read is the wallet check.
+class ControllerCountingInfoWallet < ControllerFakeWallet
+  attr_reader :info_reads
+
+  def initialize
+    @info_reads = 0
+  end
+
+  def get_info
+    @info_reads += 1
+    { "methods" => %w[make_invoice list_transactions get_info] }
+  end
+end
+
 # Engine subclasses exercising the shared adapter plumbing through real action
 # dispatch (rescue_from, around_action, openreceive_raw_body, openreceive_respond).
 class OpenReceiveBoomController < OpenReceive::ApplicationController
   def boom
     raise "kaput internal detail"
+  end
+end
+
+# The host's forgery protection refusing a request, as a filter of the parent
+# controller raises it.
+class OpenReceiveForgedController < OpenReceive::ApplicationController
+  def forged
+    raise ActionController::InvalidAuthenticityToken
   end
 end
 
@@ -274,5 +298,65 @@ class EngineControllerAdapterTest < Minitest::Test
     assert_equal 1, passes, "a well-formed request still runs exactly one pass"
   ensure
     OpenReceive.define_singleton_method(:maybe_reconcile!, original)
+  end
+
+  def post_check(raw)
+    env = build_env(StringIO.new(raw), content_length: raw.bytesize.to_s)
+    env["PATH_INFO"] = "/openreceive/payments/check"
+    dispatch(OpenReceive::PaymentsController, :check, env)
+  end
+
+  # Answering a refusal needs nothing but the error. It used to go through the
+  # configured request handler, which builds the service, and the service's
+  # constructor is the wallet check: in a process that had not served a
+  # checkout yet, a garbage POST from anyone, or a failed CSRF check, read the
+  # wallet's info over the relay before its 400 or 403 was written.
+  def test_a_refused_request_is_answered_without_building_the_service_or_reading_the_wallet
+    wallet = ControllerCountingInfoWallet.new
+    OpenReceive.configure { |config| config.nwc_client = wallet }
+
+    status, _headers, body = post_check("not json")
+    assert_equal [400, "INVALID_REQUEST"], [status, body.fetch("code")]
+    status, _headers, body = post_check(JSON.generate("reference" => "r", "amount" => 1))
+    assert_equal [400, "INVALID_REQUEST"], [status, body.fetch("code")]
+    status, headers, body = dispatch(OpenReceiveForgedController, :forged, build_env(StringIO.new("{}"), content_length: "2"))
+    assert_equal [403, "FORBIDDEN", "Invalid or missing CSRF token."],
+                 [status, body.fetch("code"), body.fetch("message")]
+    assert_match(/\Areq_/, headers.fetch("x-request-id"))
+    assert_equal 0, wallet.info_reads, "a refused request must not run the wallet check"
+
+    # A request that passes the cheap checks is the one that builds the service.
+    post_check(JSON.generate("reference" => "r", "payment_hash" => "ab" * 32))
+    assert_equal 1, wallet.info_reads
+  end
+
+  # A host whose configuration is what failed (a hook is missing, there is no
+  # wallet code, the wallet failed its check) still answers with the contract's
+  # JSON, and the log says why. The handler that rendered errors was itself
+  # built from that configuration, so the rescue raised again and the checkout
+  # got the host's HTML error page.
+  def test_a_host_that_is_not_configured_answers_the_contract_500_and_logs_why
+    log = StringIO.new
+    previous_logger = ::Rails.logger
+    ::Rails.logger = Logger.new(log)
+    OpenReceive.reset_config!
+    OpenReceive.configure do |config|
+      config.nwc_client = ControllerFakeWallet.new
+      config.amount_for = ->(_reference) { { "sats" => 1 } }
+      config.on_paid = ->(_settlement) {}
+      config.opportunistic_reconcile = false
+    end
+
+    status, headers, body = post_check(JSON.generate("reference" => "r", "payment_hash" => "ab" * 32))
+    assert_equal [500, "INTERNAL", "Internal server error."], [status, body.fetch("code"), body.fetch("message")]
+    assert_match(/\Areq_/, headers.fetch("x-request-id"))
+    refute_includes JSON.generate(body), "authorize"
+    assert_match(/OpenReceive::ConfigurationError: OpenReceive\.config\.authorize is required/, log.string)
+
+    # A refusal needs no configuration at all.
+    status, _headers, body = post_check("not json")
+    assert_equal [400, "INVALID_REQUEST"], [status, body.fetch("code")]
+  ensure
+    ::Rails.logger = previous_logger
   end
 end

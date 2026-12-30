@@ -66,7 +66,15 @@ module OpenReceive
             next if results.key?(hash) || %w[settled expired failed].include?(observation&.fetch("status"))
 
             result = { "payment_hash" => hash, "status" => observation.nil? ? "not_found" : observation.fetch("status"), "_coverage_started_at" => window.fetch("started_at") }
-            result["details"] = { "transaction" => { "transaction_state" => observation["transaction_state"] } } unless observation.nil?
+            unless observation.nil?
+              # payments/check may serve these details: `observed_at` is required
+              # there (OpenAPI PaymentDetails). The sweep saw the invoice unpaid
+              # from its start on, as the JS scanPaymentSlice reports it.
+              result["details"] = {
+                "observed_at" => window.fetch("started_at"),
+                "transaction" => { "payment_hash" => hash, "transaction_state" => observation["transaction_state"] }.compact
+              }
+            end
             results[hash] = result
           end
         end

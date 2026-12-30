@@ -66,6 +66,14 @@ module OpenReceive
 
                    list_transactions_within(remaining, deadline, params)
                  end
+      # A reply that is no result is not an empty history. Read as "the wallet
+      # has nothing", it would let a scan past expiry and grace close unpaid
+      # attempts the wallet never said anything about. nwc-ruby raises for a
+      # reply with neither a result nor an error itself; this is the same
+      # refusal for whatever client the adapter wraps, where the reply reaches
+      # the engine. Mirrors the JS historyRequest.
+      raise ArgumentError, "The wallet's list_transactions reply carried no result." if response.nil?
+
       OpenReceive.normalize_list_transactions_response(response)
     end
 

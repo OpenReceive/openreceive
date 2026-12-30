@@ -392,6 +392,108 @@ class OpenReceivePaymentModelTest < Minitest::Test
     refute_includes hashes, format("%064x", batch + 5)
   end
 
+  # A row whose saved invoice cannot be read is passed over and logged (the Go
+  # Store#Pending and .NET ReconcilableAttemptsAsync rule): raised, it stopped
+  # every other payment from being found, on every pass.
+  def test_reconcilable_attempts_passes_over_an_unreadable_row_and_logs_it
+    order = create_order
+    now = Time.now.to_i
+    hashes = Array.new(3) { unique_hash }
+    hashes.each_with_index do |hash, index|
+      OpenReceivePayment.create!(
+        reference: order.id, payment_hash: hash, status: "pending",
+        expires_at: Time.at(now + 600).utc,
+        checkout_data: index == 1 ? { "bolt11" => "lnbc-without-an-expiry" } : { "expires_at" => now + 600 },
+        created_at: Time.at(now - 10 + index).utc, inserted_at: Time.current
+      )
+    end
+    previous = ::Rails.logger
+    log = StringIO.new
+    ::Rails.logger = Logger.new(log)
+    begin
+      2.times do
+        assert_equal [hashes[0], hashes[2]],
+                     OpenReceivePayment.reconcilable_attempts.map { |attempt| attempt.fetch("payment_hash") }
+      end
+    ensure
+      ::Rails.logger = previous
+    end
+    lines = log.string.lines.grep(/payment\.reconcile\.unreadable_row/)
+    assert_equal 1, lines.length, "one line a minute for the same row"
+    assert_includes lines.first, hashes[1]
+    refute_includes lines.first, "lnbc-without-an-expiry"
+    assert_equal "pending", OpenReceivePayment.find_by!(payment_hash: hashes[1]).status
+  end
+
+  # The pass takes a short batch for the ledger's tail and starts over. So the
+  # list reads on past unreadable rows: a full batch with one of them in it
+  # must not look like the tail, or the rows after it would never be scanned.
+  def test_a_batch_is_short_only_at_the_ledgers_tail_whatever_rows_cannot_be_read
+    order = create_order
+    batch = OpenReceive::Server::RECONCILE_BATCH_SIZE
+    now = Time.now.to_i
+    unreadable = [3, batch]
+    (batch + 5).times do |index|
+      OpenReceivePayment.create!(
+        reference: order.id, payment_hash: format("%064x", index + 1), status: "pending",
+        expires_at: Time.at(now + 600).utc,
+        checkout_data: unreadable.include?(index + 1) ? { "expires_at" => "soon" } : { "expires_at" => now + 600 },
+        created_at: Time.at(now - (batch + 5) + index).utc, inserted_at: Time.current
+      )
+    end
+    _out, _err = capture_io do
+      first = OpenReceivePayment.reconcilable_attempts
+      assert_equal batch, first.length
+      hashes = first.map { |attempt| attempt.fetch("payment_hash") }
+      unreadable.each { |number| refute_includes hashes, format("%064x", number) }
+      assert_equal format("%064x", batch + 2), hashes.last
+      rest = OpenReceivePayment.reconcilable_attempts(after: first.last.slice("created_at", "payment_hash"))
+      assert_equal [batch + 3, batch + 4, batch + 5].map { |number| format("%064x", number) },
+                   rest.map { |attempt| attempt.fetch("payment_hash") }
+    end
+  end
+
+  # A database session standing in for MySQL's: it grants the named lock and
+  # then cannot release it, as a session that went away after the commit.
+  class LostMysqlSession < SimpleDelegator
+    attr_reader :statements
+
+    def select_value(sql, *rest)
+      (@statements ||= []) << sql
+      return 1 if sql.include?("GET_LOCK")
+      raise ActiveRecord::ConnectionNotEstablished, "MySQL server has gone away" if sql.include?("RELEASE_LOCK")
+
+      super
+    end
+  end
+
+  # MySQL's named lock is released in an ensure. A release that fails there
+  # must not replace what the transaction did, or the error it raised itself
+  # (the PHP withReferenceLock rule): a payment committed was reported failed.
+  def test_a_failed_mysql_lock_release_replaces_neither_the_result_nor_the_error
+    session = LostMysqlSession.new(OpenReceivePayment.connection)
+    OpenReceivePayment.define_singleton_method(:connection) { session }
+    order = create_order
+    hash = unique_hash
+
+    row = OpenReceivePayment.send(:with_mysql_reference_lock, order.id.to_s) do
+      OpenReceivePayment.create!(
+        reference: order.id, payment_hash: hash, status: "pending", expires_at: Time.at(Time.now.to_i + 600).utc,
+        checkout_data: { "expires_at" => Time.now.to_i + 600 }, created_at: Time.current, inserted_at: Time.current
+      )
+    end
+    assert_equal hash, row.payment_hash, "the transaction's result is the outcome"
+    assert OpenReceivePayment.exists?(payment_hash: hash), "and what it wrote is committed"
+
+    error = assert_raises(ArgumentError) do
+      OpenReceivePayment.send(:with_mysql_reference_lock, order.id.to_s) { raise ArgumentError, "the transaction's own" }
+    end
+    assert_equal "the transaction's own", error.message
+    assert_equal 2, session.statements.count { |sql| sql.include?("RELEASE_LOCK") }, "the release was tried each time"
+  ensure
+    OpenReceivePayment.singleton_class.send(:remove_method, :connection)
+  end
+
   def test_reconcilable_attempts_returns_pending_rows_only
     order = create_order
     pending_hash = unique_hash
@@ -1605,6 +1707,28 @@ class NotificationsTest < Minitest::Test
     assert_empty OpenReceivePayment.reconcilable_attempts
   end
 
+  def test_a_notification_whose_settled_at_has_a_fraction_of_a_second_settles
+    now = Time.now.to_i
+    order = create_order
+    hash = unique_hash
+    commit!(order, hash, expires_at: now + 600)
+    OpenReceive.listen_for_notifications!
+
+    @wallet.notify(
+      "notification_type" => "payment_received",
+      "notification" => {
+        "type" => "incoming", "payment_hash" => hash, "amount" => 100_000,
+        "created_at" => now - 60.75, "settled_at" => now - 1 + 0.5
+      }
+    )
+
+    payment = OpenReceivePayment.find_by(payment_hash: hash)
+    assert_equal "settled", payment.status
+    assert_equal now - 1, payment.paid_at.to_i
+    assert_equal [order.id], @fulfilled.map(&:reference)
+    assert_equal 0, @wallet.list_transactions_calls
+  end
+
   def test_notification_without_a_finality_signal_falls_back_to_reconcile
     now = Time.now.to_i
     order = create_order
@@ -1711,6 +1835,27 @@ class NotificationsWorkerBackoffTest < Minitest::Test
     source = File.read(File.expand_path("../lib/tasks/openreceive.rake", __dir__))
     assert_includes source, "OpenReceive.notifications_retry_delay"
     refute_includes source, "backoff = [backoff * 2"
+  end
+
+  # The seconds between the worker's periodic passes. `sleep 0` ran the passes
+  # back to back, and a negative number ended the pass thread at its first
+  # sleep while the worker went on listening, with no periodic pass behind it.
+  # Both are refused before the worker starts, as Django's worker refuses them.
+  def test_the_reconcile_interval_must_be_a_positive_whole_number_of_seconds
+    name = "OPENRECEIVE_NOTIFICATIONS_RECONCILE_INTERVAL_SECONDS"
+    assert_equal 15, OpenReceive.notifications_reconcile_interval_seconds({})
+    assert_equal 15, OpenReceive.notifications_reconcile_interval_seconds(name => "  ")
+    assert_equal 30, OpenReceive.notifications_reconcile_interval_seconds(name => " 30 ")
+    ["0", "-5", "1.5", "soon"].each do |raw|
+      error = assert_raises(OpenReceive::ConfigurationError, raw) do
+        OpenReceive.notifications_reconcile_interval_seconds(name => raw)
+      end
+      assert_includes error.message, name
+      assert_includes error.message, raw.inspect
+    end
+    source = File.read(File.expand_path("../lib/tasks/openreceive.rake", __dir__))
+    assert_includes source, "interval = OpenReceive.notifications_reconcile_interval_seconds"
+    refute_includes source, "Integer(ENV.fetch("
   end
 end
 
@@ -2156,6 +2301,97 @@ class OpportunisticReconcileTest < Minitest::Test
     assert_equal 0, scans[:count]
   end
 
+  # spec/openapi: PaymentCheck and everything under it is closed
+  # (additionalProperties: false). Whatever serves the answer (the pass that
+  # found the invoice settled, the pass that saw it still unpaid, the pass that
+  # did not see it, the row while the gate is busy), the body carries only what
+  # the schema declares, in the types it declares.
+  def test_every_payments_check_answer_fits_the_openapi_schema
+    now = Time.now.to_i
+    attempt_status = lambda do |requested|
+      payment = OpenReceivePayment.find_by(payment_hash: requested.to_s.downcase)
+      payment.nil? ? nil : { "status" => payment.status, "paid_at" => payment.paid_at&.to_i }.compact
+    end
+    check = lambda do |order, hash, pass|
+      status, _headers, body = OpenReceive.config.request_handler.check_payment(
+        raw_body: JSON.generate("reference" => order.id, "payment_hash" => hash),
+        request: JSON_REQUEST, request_id: "req-schema", reconcile_pass: pass, attempt_status: attempt_status
+      )
+      assert_equal 200, status
+      # As it goes on the wire.
+      JSON.parse(JSON.generate(body))
+    end
+    spec = YAML.safe_load(File.read(OpenReceiveRailsRouteContractTest::OPENAPI_PATH))
+    schema = spec.dig("components", "schemas", "PaymentCheck")
+
+    seen_unpaid_order, seen_unpaid = pending_attempt(expires_at: now + 600)
+    @wallet.add_transaction(seen_unpaid, state: "pending")
+    unseen_order, unseen = pending_attempt(expires_at: now + 600)
+    pass = OpenReceive.maybe_reconcile!(now: now)
+    assert_equal "ran", pass.fetch("reason")
+    assert_equal [seen_unpaid, unseen].sort, pass.fetch("checks").map { |checked| checked.fetch("payment_hash") }.sort
+    pass.fetch("checks").each { |checked| assert_empty checked.keys.grep(/\A_|coverage/) }
+
+    seen_unpaid_body = check.call(seen_unpaid_order, seen_unpaid, pass)
+    assert_equal "pending", seen_unpaid_body.fetch("status")
+    assert_equal now, seen_unpaid_body.fetch("details").fetch("observed_at")
+    assert_equal({ "payment_hash" => seen_unpaid, "transaction_state" => "pending" },
+                 seen_unpaid_body.fetch("details").fetch("transaction"))
+    unseen_body = check.call(unseen_order, unseen, pass)
+    assert_equal "pending", unseen_body.fetch("status")
+    busy_body = check.call(unseen_order, unseen, { "reason" => "gate_busy" })
+
+    @wallet.settle!(seen_unpaid, at: now - 5)
+    settled_pass = OpenReceive.maybe_reconcile!(now: now + 30)
+    assert_equal "ran", settled_pass.fetch("reason")
+    settled_body = check.call(seen_unpaid_order, seen_unpaid, settled_pass)
+    assert_equal ["settled", now - 5], settled_body.values_at("status", "paid_at")
+    assert_equal seen_unpaid, settled_body.fetch("paid").fetch("payment_hash")
+    paid_row_body = check.call(seen_unpaid_order, seen_unpaid, { "reason" => "gate_busy" })
+
+    { "seen unpaid by the pass" => seen_unpaid_body, "not seen by the pass" => unseen_body,
+      "row, gate busy" => busy_body, "settled by the pass" => settled_body,
+      "settled row, gate busy" => paid_row_body }.each do |name, body|
+      assert_empty openapi_violations(spec, schema, body), "payments/check (#{name}): #{JSON.generate(body)}"
+    end
+  end
+
+  # What in `value` the OpenAPI `schema` does not allow: an undeclared field of
+  # a closed object, a missing required one, a wrong type, enum or pattern.
+  def openapi_violations(spec, schema, value, path = "$")
+    schema = spec.dig("components", "schemas", schema.fetch("$ref").split("/").last) if schema.key?("$ref")
+    type = schema["type"]
+    fits = case type
+           when "object" then value.is_a?(Hash)
+           when "array" then value.is_a?(Array)
+           when "string" then value.is_a?(String)
+           when "integer" then value.is_a?(Integer)
+           when "boolean" then [true, false].include?(value)
+           else true
+           end
+    return ["#{path} is not #{type}: #{value.inspect}"] unless fits
+
+    problems = []
+    problems << "#{path} is not one of #{schema['enum']}" if schema.key?("enum") && !schema["enum"].include?(value)
+    problems << "#{path} does not match #{schema['pattern']}" if schema.key?("pattern") && !Regexp.new(schema["pattern"]).match?(value)
+    if value.is_a?(Hash)
+      properties = schema.fetch("properties", {})
+      problems.concat((schema.fetch("required", []) - value.keys).map { |key| "#{path}.#{key} is missing" })
+      value.each do |key, item|
+        if properties.key?(key)
+          problems.concat(openapi_violations(spec, properties.fetch(key), item, "#{path}.#{key}"))
+        elsif schema["additionalProperties"] == false
+          problems << "#{path}.#{key} is not in the schema"
+        end
+      end
+    elsif value.is_a?(Array) && schema.key?("items")
+      value.each_with_index do |item, index|
+        problems.concat(openapi_violations(spec, schema.fetch("items"), item, "#{path}[#{index}]"))
+      end
+    end
+    problems
+  end
+
   def test_check_payment_gate_busy_serves_the_row_and_attention_reads_pending
     now = Time.now.to_i
     order, hash = pending_attempt(expires_at: now + 600)
@@ -2288,11 +2524,26 @@ class OpenReceiveInstallGeneratorRunTest < Rails::Generators::TestCase
       assert_includes content, "INSERT IGNORE INTO openreceive_meta (`key`, value, rev)"
       assert_includes content, "'schema_version', '#{OpenReceive::Server::PAYMENTS_SCHEMA_VERSION}'"
       refute_includes content, "ON CONFLICT"
-      # Neither postgres `~` nor sqlite GLOB parse on MySQL; REGEXP_LIKE's 'c'
-      # flag keeps the check case-sensitive under ci collations.
-      assert_includes content, %q{"REGEXP_LIKE(payment_hash, '^[0-9a-f]{64}$', 'c')"}
+      # Neither postgres `~` nor sqlite GLOB parse on MySQL. The check is the
+      # expression the JS and Go engines write: MySQL 8 and MariaDB both read
+      # it, and `(?-i)` keeps it case-sensitive under any collation. MariaDB
+      # has no REGEXP_LIKE.
+      assert_includes content, %q{t.check_constraint "payment_hash REGEXP '(?-i)^[0-9a-f]{64}$'",}
+      refute_includes content, "REGEXP_LIKE"
       refute_includes content, "GLOB"
       assert_includes content, "status IN ('pending', 'settled', 'expired', 'failed', 'attention')"
+      # Both tables compare text byte for byte, as the JS and Go schemas do:
+      # the server default ignores case, and "ab3X" and "AB3x" are two orders.
+      assert_includes content,
+                      'create_table :openreceive_payments, charset: "utf8mb4", collation: "utf8mb4_bin" do |t|'
+      assert_includes content,
+                      'create_table :openreceive_meta, id: false, charset: "utf8mb4", collation: "utf8mb4_bin" do |t|'
+      # MySQL and MariaDB do not roll DDL back, so nothing is added to a table
+      # after the statement that creates it.
+      assert_includes content, "t.index :payment_hash, unique: true"
+      assert_includes content, "t.index [:reference, :created_at]"
+      refute_includes content, "add_index"
+      refute_includes content, "add_check_constraint"
       RubyVM::InstructionSequence.compile(content)
     end
   end
@@ -3210,6 +3461,46 @@ class EarlierAttemptCheckTest < Minitest::Test
     assert_equal "paid", @order.reload.status
   end
 
+  # Twin of the Go TestAPaidInvoiceIsFoundWhenTheWalletsClockRunsAhead. A
+  # wallet whose clock runs three minutes ahead lists the payment after the
+  # host's "now". The check before a new attempt ends by the wallet's clock
+  # (its own expiry plus the grace), so it still finds the order paid; ending
+  # at the host's time plus a minute, it handed out a deposit address.
+  def test_a_paid_invoice_is_found_when_the_wallets_clock_runs_ahead
+    made_at = 1000 + 180
+    paid_at = made_at + 20
+    OpenReceivePayment.commit_attempt!(
+      reference: REFERENCE, payment_hash: HASH,
+      checkout: {
+        "reference" => REFERENCE, "payment_hash" => HASH, "bolt11" => "lnbc-ahead", "amount_msats" => 1000,
+        "created_at" => made_at, "created_at_source" => "wallet", "expires_at" => made_at + 600
+      }
+    )
+    close_gate!
+    asked = []
+    # The wallet lists a payment at the time it was paid, as Alby Hub does.
+    @wallet.define_singleton_method(:list_transactions) do |request|
+      asked << request
+      listed = request.fetch("offset", 0).zero? && request.fetch("from", 0) <= paid_at &&
+               (!request.key?("until") || paid_at <= request.fetch("until"))
+      row = { "type" => "incoming", "payment_hash" => HASH, "amount_msats" => 1000,
+              "created_at" => made_at, "settled_at" => paid_at, "transaction_state" => "settled" }
+      { "transactions" => listed ? [row] : [] }
+    end
+
+    status, body = post(OpenReceive::SwapsController, :create, "/openreceive/swaps",
+      { "reference" => REFERENCE, "pay_in_asset" => "USDT_TRON" })
+
+    assert_equal 409, status, body.inspect
+    assert_equal "This reference is already paid.", body.fetch("message")
+    assert_equal [[HASH]], @walks
+    assert_equal made_at - 60, asked.first.fetch("from")
+    assert_equal made_at + 600 + OpenReceive::Server::Reconciliation::EXPIRY_GRACE_SECONDS, asked.first.fetch("until")
+    assert_equal "settled", OpenReceivePayment.find_by!(payment_hash: HASH).status
+    assert_equal "paid", @order.reload.status
+    assert_equal 1, OpenReceivePayment.where(reference: REFERENCE).count
+  end
+
   # An attempt the request's own gated pass already checked is not walked a
   # second time: the create mints after one scan, not two.
   def test_attempts_the_gated_pass_checked_are_not_walked_again
@@ -3251,6 +3542,61 @@ end
 
 class PaymentSafetyProgressTest
   include ActiveSupport::Testing::TimeHelpers
+
+  # Twin of the JS "a pass that ends inside its time bound keeps its result
+  # when ten clock seconds have ticked". A pass may read the wallet for nine
+  # seconds, and the gate counts whole seconds: claimed at 1100.9 it reads
+  # 1100, and ending at 1110.3 it reads 1110. A lease of ten seconds was over
+  # by then, so the pass lost its last checkpoint and with it its results.
+  def test_a_pass_that_ends_inside_its_time_bound_keeps_its_result_when_ten_clock_seconds_have_ticked
+    hash = unique_hash
+    travel_to(Time.at(1100).utc)
+    store(hash, "slow", 1090)
+    test = self
+    @wallet.define_singleton_method(:list_transactions) do |_request|
+      test.travel_to(Time.at(1110).utc)
+      { "transactions" => [] }
+    end
+
+    result = OpenReceive.gated_reconcile!
+
+    assert_equal "ran", result.fetch("reason")
+    assert_equal [hash], result.fetch("checks").map { |check| check.fetch("payment_hash") }
+  end
+
+  # A pass that died holds the gate for its lease and no longer.
+  def test_a_pass_that_died_holds_the_gate_for_its_lease_and_no_longer
+    now = 1100
+    travel_to(Time.at(now).utc)
+    store(unique_hash, "died", 1090)
+    @wallet.define_singleton_method(:list_transactions) { |_request| raise "relay closed" }
+
+    capture_log { assert_equal "scan_failed", OpenReceive.gated_reconcile!(now: now).fetch("reason") }
+
+    assert_equal 12, OpenReceive::RECONCILE_GATE_LEASE_SECONDS
+    assert_nil OpenReceiveMeta.claim_reconcile_gate(now: now + 11, interval_seconds: 3)
+    refute_nil OpenReceiveMeta.claim_reconcile_gate(now: now + 12, interval_seconds: 3)
+  end
+
+  # One pending row whose saved invoice cannot be read stopped the whole pass
+  # ("scan_failed", every time), so no other payment was found while it stayed
+  # pending. It is passed over and logged, and the others are checked.
+  def test_an_unreadable_pending_row_does_not_stop_the_pass_from_checking_the_others
+    now = Time.now.to_i
+    paid = unique_hash
+    broken = unique_hash
+    store(broken, "broken", now - 5)
+    store(paid, "paid", now)
+    OpenReceivePayment.find_by!(payment_hash: broken).update_columns(checkout_data: { "bolt11" => "lnbc-without-an-expiry" })
+    @wallet.add_transaction(paid, state: "settled", settled_at: now)
+
+    lines = capture_log { assert_equal "ran", OpenReceive.gated_reconcile!(now: now + 1).fetch("reason") }
+
+    assert_equal "settled", OpenReceivePayment.find_by!(payment_hash: paid).status
+    assert_equal 1, @paid.length
+    assert_equal "pending", OpenReceivePayment.find_by!(payment_hash: broken).status
+    assert(lines.any? { |line| line.include?("payment.reconcile.unreadable_row") && line.include?(broken) })
+  end
 
   def test_positive_finality_survives_a_later_invalid_page
     now = Time.now.to_i

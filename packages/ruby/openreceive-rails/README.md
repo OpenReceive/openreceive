@@ -97,7 +97,7 @@ overrides it. Keep ordinary settings such as `config.price_currencies` in
 - API reference: [Configuration, hooks, and reconciliation](https://github.com/OpenReceive/openreceive/blob/master/docs/guides/api-reference.md)
 - Host testing: [Test your integration without a wallet](https://github.com/OpenReceive/openreceive/blob/master/docs/guides/host-testing.md)
 - Source and issues: <https://github.com/openreceive/openreceive>
-- Changelog: [CHANGELOG.md](CHANGELOG.md)
+- Changelog: [CHANGELOG.md](https://github.com/OpenReceive/openreceive/blob/master/packages/ruby/openreceive-rails/CHANGELOG.md)
 
 MIT license.
 

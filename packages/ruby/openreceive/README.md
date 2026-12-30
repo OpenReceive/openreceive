@@ -71,7 +71,7 @@ cross-language vectors in `spec/test-vectors`.
 - API reference: [Ruby and Rails APIs](https://github.com/OpenReceive/openreceive/blob/master/docs/guides/api-reference.md)
 - Website: <https://openreceive.org>
 - Source: <https://github.com/openreceive/openreceive>
-- Changelog: [CHANGELOG.md](CHANGELOG.md)
+- Changelog: [CHANGELOG.md](https://github.com/OpenReceive/openreceive/blob/master/packages/ruby/openreceive/CHANGELOG.md)
 
 MIT license.
 

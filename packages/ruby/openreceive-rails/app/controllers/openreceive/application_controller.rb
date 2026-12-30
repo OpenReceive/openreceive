@@ -55,13 +55,20 @@ module OpenReceive
     # error page — the same last-resort rescue as Server::RackApp#call. The
     # handler's error_response redacts unexpected exceptions and reports them
     # through Rails.error before the opaque 500 goes on the wire.
+    #
+    # Both rescues answer through RequestHandler.error_response, which reads
+    # the error alone, never through the configured handler: building that
+    # builds the service, and the service's constructor is the wallet check. A
+    # refusal must not cost a wallet read, and when the configuration is what
+    # failed, building the handler here raised again and the host's HTML error
+    # page went out after all.
     rescue_from StandardError do |error|
-      openreceive_respond(openreceive_handler.error_response(error, openreceive_request_id))
+      openreceive_respond(Server::RequestHandler.error_response(error, openreceive_request_id))
     end
 
     rescue_from ActionController::InvalidAuthenticityToken do
       forbidden = Server::ForbiddenError.new("Invalid or missing CSRF token.")
-      openreceive_respond(openreceive_handler.error_response(forbidden, openreceive_request_id))
+      openreceive_respond(Server::RequestHandler.error_response(forbidden, openreceive_request_id))
     end
 
     private
@@ -93,8 +100,19 @@ module OpenReceive
     end
 
     # The memoized shared request handler (Service + configured host callbacks).
+    #
+    # When it cannot be built, the install is not ready: a hook is missing,
+    # there is no wallet code, or the wallet failed its check. The payer gets
+    # the opaque 500, and the reason, which is written for the operator, goes
+    # to the log here, redacted and on one line: the rescue above logs an
+    # unexpected error's class only.
     def openreceive_handler
       OpenReceive.config.request_handler
+    rescue StandardError => error
+      reason = OpenReceive.sanitize_failure_message(error).gsub(/\s*\n\s*/, " ")
+      line = "[openreceive] the payment routes cannot be served: #{reason}"
+      ::Rails.logger.nil? ? warn(line) : ::Rails.logger.error(line)
+      raise
     end
 
     # Engine mode checks a reference's earlier unpaid attempts against the

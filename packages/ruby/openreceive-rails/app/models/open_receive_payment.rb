@@ -17,6 +17,13 @@ class OpenReceivePayment < ActiveRecord::Base
   self.table_name = "openreceive_payments"
   self.filter_attributes += [:swap_data]
 
+  # Declared, not left to the column type: MariaDB's JSON is LONGTEXT with a
+  # JSON_VALID check, so Active Record reads these two as plain text there and
+  # would write a Ruby Hash as its `inspect` text, which the check refuses. On
+  # Postgres, MySQL and SQLite this is the type the json column already has.
+  attribute :checkout_data, :json
+  attribute :swap_data, :json
+
   REUSE_BUFFER_SECONDS = 60
   STATUSES = %w[pending settled expired failed attention].freeze
 
@@ -56,6 +63,10 @@ class OpenReceivePayment < ActiveRecord::Base
   ABSENCE_REQUEUE_LOOKBACK_SECONDS = 90 * 86_400
   # The repair takes the newest attempts, at most this many: half a scan batch, so live attempts share its window.
   ABSENCE_REQUEUE_LIMIT = 100
+
+  # Seconds between two log lines about the same unreadable pending row.
+  UNREADABLE_ATTEMPT_LOG_INTERVAL_SECONDS = 60
+  UNREADABLE_ATTEMPT_LOG_LOCK = Mutex.new
 
   class LockTimeout < StandardError; end
 
@@ -108,7 +119,14 @@ class OpenReceivePayment < ActiveRecord::Base
     begin
       transaction { yield }
     ensure
-      connection.select_value(sanitize_sql_array(["SELECT RELEASE_LOCK(?)", name]))
+      begin
+        connection.select_value(sanitize_sql_array(["SELECT RELEASE_LOCK(?)", name]))
+      rescue StandardError
+        # The release fails only on a session that is gone, and MySQL frees a
+        # session's locks when it ends. What the transaction did, or its own
+        # error, is the outcome: an error raised here would replace either.
+        nil
+      end
     end
   end
 
@@ -268,21 +286,59 @@ class OpenReceivePayment < ActiveRecord::Base
   # closest to their closure deadline are always covered, and a backlog drains
   # over several passes instead of widening one wallet scan window without
   # bound. Terminal rows never return.
+  #
+  # A row whose saved invoice cannot be read is logged and passed over: it must
+  # not stop every other payment from being found. It stays pending, for a
+  # person to look at. The list reads on past such rows, so a batch is short
+  # only at the ledger's tail, which is how the pass tells that it got there.
   def self.reconcilable_attempts(after: nil, limit: OpenReceive::Server::RECONCILE_BATCH_SIZE)
     OpenReceiveMeta.assert_supported_schema!
-    query = pending.order(created_at: :asc, payment_hash: :asc)
-    if after
-      created = Time.at(after.fetch("created_at")).utc
-      query = query.where("created_at > ? OR (created_at = ? AND payment_hash > ?)", created, created, after.fetch("payment_hash"))
+    wanted = [limit, OpenReceive::Server::RECONCILE_BATCH_SIZE].min
+    cursor = after && [Time.at(after.fetch("created_at")).utc, after.fetch("payment_hash")]
+    attempts = []
+    loop do
+      query = pending.order(created_at: :asc, payment_hash: :asc)
+      query = query.where("created_at > ? OR (created_at = ? AND payment_hash > ?)", cursor[0], cursor[0], cursor[1]) if cursor
+      room = wanted - attempts.length
+      rows = query.limit(room).pluck(:payment_hash, :created_at, :checkout_data)
+      rows.each do |hash, created_at, checkout|
+        attempts << {
+          "payment_hash" => hash, "created_at" => created_at.to_i,
+          "expires_at" => settlement_expires_at(checkout, hash),
+          "created_at_source" => checkout["created_at_source"] || checkout[:created_at_source] || "host"
+        }
+      rescue RuntimeError => e
+        log_unreadable_attempt(hash, e)
+      end
+      return attempts if rows.length < room || attempts.length >= wanted
+
+      cursor = [rows.last[1], rows.last[0]]
     end
-    query.limit([limit, OpenReceive::Server::RECONCILE_BATCH_SIZE].min)
-         .pluck(:payment_hash, :created_at, :checkout_data).map do |hash, created_at, checkout|
-      {
-        "payment_hash" => hash, "created_at" => created_at.to_i,
-        "expires_at" => settlement_expires_at(checkout, hash),
-        "created_at_source" => checkout["created_at_source"] || checkout[:created_at_source] || "host"
-      }
+  end
+
+  # One line a minute for each pending row that cannot be read: every
+  # OpenReceive request lists the pending rows, and a line for each would bury
+  # the log. The message names the payment hash, never the saved value.
+  def self.log_unreadable_attempt(payment_hash, error)
+    now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    due = UNREADABLE_ATTEMPT_LOG_LOCK.synchronize do
+      logged = (@unreadable_attempt_logged_at ||= {})
+      last = logged[payment_hash]
+      next false if last && now - last < UNREADABLE_ATTEMPT_LOG_INTERVAL_SECONDS
+
+      logged.clear if logged.length >= 1000
+      logged[payment_hash] = now
+      true
     end
+    return unless due
+
+    line = "[openreceive] payment.reconcile.unreadable_row: a pending payment attempt cannot be " \
+           "checked and is passed over: #{error.message}"
+    logger = defined?(::Rails) && ::Rails.respond_to?(:logger) ? ::Rails.logger : nil
+    logger.nil? ? warn(line) : logger.error(line)
+  rescue StandardError
+    # Diagnostics must never affect the pass.
+    nil
   end
 
   # One reference's pending attempts, superseded ones included (a superseded
@@ -496,5 +552,5 @@ class OpenReceivePayment < ActiveRecord::Base
 
   private_class_method :reusable?, :matches_create_action?, :live_attempt_commit_decision,
                        :same_rail_and_asset?, :swap_provider_order_value, :swap_pay_in_asset,
-                       :attempt_expires_at, :attempt_created_at
+                       :attempt_expires_at, :attempt_created_at, :log_unreadable_attempt
 end

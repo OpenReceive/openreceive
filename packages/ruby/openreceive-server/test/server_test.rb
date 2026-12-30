@@ -253,6 +253,43 @@ class StorageFreeServerTest < Minitest::Test
     assert_equal "Table 4", @wallet.requests.last["description"]
   end
 
+  # `memo` is a string in the contract. A number, a list or an object in its
+  # place is the same as none (the JS and Go handlers read it so): it must not
+  # reach the wallet as the invoice's description.
+  def test_a_memo_that_is_not_text_never_reaches_the_wallet
+    [123, true, ["Table 4"], { "text" => "Table 4" }].each_with_index do |memo, index|
+      status, = post_checkout(described_app, { "reference" => "order-odd-#{index}", "memo" => memo })
+      assert_equal 201, status, memo.inspect
+      assert_equal "2 kg Ataulfo mangoes", @wallet.requests.last["description"], memo.inspect
+
+      status, = post_checkout(described_app(description: nil), { "reference" => "order-bare-#{index}", "memo" => memo })
+      assert_equal 201, status, memo.inspect
+      refute @wallet.requests.last.key?("description"), memo.inspect
+    end
+  end
+
+  # `metadata` is an object in the contract. Anything else in its place is the
+  # payer's mistake and a 400 with the JS handler's message, before any wallet
+  # call: read as "none", null made an invoice and a string or a list a 500.
+  def test_metadata_that_is_not_an_object_is_a_400_and_never_reaches_the_wallet
+    [nil, "note", 7, true, ["a"], []].each_with_index do |metadata, index|
+      status, _headers, chunks = post_checkout(described_app, { "reference" => "order-meta-#{index}", "metadata" => metadata })
+      body = JSON.parse(chunks.join)
+      assert_equal [400, "INVALID_REQUEST", "metadata must be an object."],
+                   [status, body.fetch("code"), body.fetch("message")], metadata.inspect
+    end
+    assert_empty @wallet.requests
+
+    # An object reaches the invoice beside the reference; left out, the
+    # reference stands alone.
+    status, = post_checkout(described_app, { "reference" => "order-meta-ok", "metadata" => { "table" => "4" } })
+    assert_equal 201, status
+    assert_equal({ "table" => "4", "reference" => "order-meta-ok" }, @wallet.requests.last.fetch("metadata"))
+    status, = post_checkout(described_app, { "reference" => "order-meta-none" })
+    assert_equal 201, status
+    assert_equal({ "reference" => "order-meta-none" }, @wallet.requests.last.fetch("metadata"))
+  end
+
   def test_host_without_description_mints_an_invoice_without_one
     status, = post_checkout(described_app(description: nil), { "reference" => "order-bare" })
     assert_equal 201, status
@@ -702,10 +739,10 @@ class StorageFreeServerTest < Minitest::Test
   end
 
   # A complete walk (the wallet ran out of rows) still proves absence and
-  # reports not_found, and the scan window pads BOTH ends by overlap_seconds —
-  # an unpadded `until` on the host clock hides an invoice a skew-ahead wallet
-  # just stamped into the future (mirrors the JS reconcile window).
-  def test_complete_scan_reports_not_found_and_pads_the_until_window
+  # reports not_found. The window's start is padded by overlap_seconds against
+  # a wallet clock that lags. Its end is never this host's own time: an attempt
+  # that carries no wallet-given expiry has no end at all.
+  def test_complete_scan_reports_not_found_and_never_ends_at_the_hosts_time
     requests = []
     wallet = Object.new
     wallet.define_singleton_method(:list_transactions) do |request|
@@ -717,7 +754,63 @@ class StorageFreeServerTest < Minitest::Test
     )
     assert_equal [{ "payment_hash" => "3" * 64, "status" => "not_found" }], results
     assert_equal 940, requests.first.fetch("from")
-    assert_equal 1060, requests.first.fetch("until")
+    refute requests.first.key?("until")
+    # A caller's own end is still sent as given.
+    requests.clear
+    paged_service(wallet).reconcile_payments(
+      "attempts" => [{ "payment_hash" => "3" * 64, "created_at" => 1000 }], "until" => 5000
+    )
+    assert_equal 5000, requests.first.fetch("until")
+  end
+
+  # Twin of the Go TestWalkEndsByTheWalletsClock. The walk before a new invoice
+  # or swap ends where a scheduled window does: at the wallet's own expiry plus
+  # the grace, and never at this host's own time. A wallet whose clock runs
+  # ahead lists a payment after the host's "now"; a walk that ended at the
+  # host's time plus a minute took that paid order for unpaid.
+  def test_the_walk_ends_by_the_wallets_clock
+    hash = ("0" * 62) + "aa"
+    created_at = 10_000 # by the wallet's clock, three minutes ahead of the host's
+    paid_at = created_at + 20
+    host_now = created_at - 180 + 30
+    grace = OpenReceive::Server::Reconciliation::EXPIRY_GRACE_SECONDS
+    asked = []
+    # The wallet lists a payment at the time it was paid, as Alby Hub does.
+    wallet = Object.new
+    wallet.define_singleton_method(:list_transactions) do |request|
+      asked << request
+      listed = request.fetch("offset", 0).zero? && request.fetch("from", 0) <= paid_at &&
+               (!request.key?("until") || paid_at <= request.fetch("until"))
+      row = { "type" => "incoming", "payment_hash" => hash, "amount_msats" => 1000,
+              "created_at" => created_at, "settled_at" => paid_at }
+      { "transactions" => listed ? [row] : [] }
+    end
+    service = OpenReceive::Server::Service.new(nwc_client: wallet, clock: -> { host_now })
+
+    timed = { "payment_hash" => hash, "created_at" => created_at, "expires_at" => created_at + 600,
+              "created_at_source" => "wallet" }
+    checks = service.reconcile_payments("attempts" => [timed])
+    assert_equal ["settled"], checks.map { |check| check.fetch("status") }
+    assert_equal created_at - 60, asked.first.fetch("from")
+    assert_equal created_at + 600 + grace, asked.first.fetch("until")
+
+    # An invoice the host timed has no end the wallet gave: the walk has none.
+    asked.clear
+    hosted = { "payment_hash" => hash, "created_at" => host_now - 30, "expires_at" => host_now + 570,
+               "created_at_source" => "host" }
+    checks = service.reconcile_payments("attempts" => [hosted])
+    assert_equal ["settled"], checks.map { |check| check.fetch("status") }
+    refute asked.first.key?("until")
+
+    # One host-timed attempt among wallet-timed ones leaves the walk without an
+    # end; all wallet-timed, it ends at the last one's expiry plus the grace.
+    asked.clear
+    later = timed.merge("payment_hash" => "b" * 64, "expires_at" => created_at + 900)
+    service.reconcile_payments("attempts" => [timed, later])
+    assert_equal created_at + 900 + grace, asked.first.fetch("until")
+    asked.clear
+    service.reconcile_payments("attempts" => [timed, hosted.merge("payment_hash" => "c" * 64)])
+    refute asked.first.key?("until")
   end
 
   # A truncated list_transactions walk omits the hash rather than reporting
@@ -1203,7 +1296,8 @@ class StorageFreeServerTest < Minitest::Test
 
   # Errors carrying a code from the canonical contract enum keep their
   # status/code/message; a canonical code without a status maps like the JS
-  # wallet shape (retryable 503, refusal 502).
+  # wallet shape (retryable 503, refusal 502), and like every failed wallet
+  # call it tells the payer the fixed sentence for the code.
   def test_contract_coded_errors_keep_their_canonical_code
     status, _headers, body = create_checkout_response(
       build_raising_handler(OpenReceive::WalletUnavailableError.new)
@@ -1215,13 +1309,64 @@ class StorageFreeServerTest < Minitest::Test
     status_only_code = Class.new(StandardError) do
       def code = "TIMEOUT"
     end
-    status, _headers, body = create_checkout_response(
-      build_raising_handler(status_only_code.new("The wallet timed out."))
-    )
+    response = nil
+    _out, logged = capture_io do
+      response = create_checkout_response(
+        build_raising_handler(status_only_code.new("wss://relay.example/v1 timed out after 12s")),
+        request_id: "req-timeout"
+      )
+    end
+    status, _headers, body = response
     assert_equal 503, status
     assert_equal "TIMEOUT", body.fetch("code")
     assert_equal true, body.fetch("retryable")
-    assert_equal "The wallet timed out.", body.fetch("message")
+    assert_equal "NWC wallet service request timed out.", body.fetch("message")
+    assert_match(
+      /http\.wallet\.failed: a wallet call failed \(TIMEOUT, request req-timeout\): .*relay\.example\/v1 timed out/, logged
+    )
+  end
+
+  # A wallet call that fails says so in the wallet's or the relay's own words,
+  # and those can name the relay or quote the wallet node: the payer reads the
+  # fixed sentence for the code (the same ones as Node and Go), and the words go
+  # to the log, redacted, with the request id.
+  def test_a_failed_wallet_call_tells_the_payer_a_fixed_sentence_and_logs_the_wallets_words
+    assert_equal OpenReceive::Nwc::ERROR_CODES.sort, OpenReceive::Nwc::ERROR_MESSAGES.keys.sort
+    not_sent = Class.new(StandardError) { def self.name = "NwcRuby::NotSentError" }
+    wallet_refusal = Class.new(StandardError) do
+      def self.name = "NwcRuby::WalletServiceError"
+      def code = "INTERNAL"
+    end
+    cases = [
+      [not_sent.new("not sent: relay relay.example failed before the request was written (timed out)"),
+       503, "WALLET_UNAVAILABLE", "NWC wallet service is unavailable."],
+      [RuntimeError.new("Failed to connect to wss://relay.example/v1?token=relay-credential"),
+       502, "OTHER", "NWC wallet service returned an unknown error."],
+      [wallet_refusal.new("lnd: rpc error: code = Unknown desc = node 02abc at 10.0.0.7:9735 unreachable"),
+       503, "INTERNAL", "NWC wallet service returned an internal error."]
+    ]
+    cases.each_with_index do |(failure, expected_status, code, sentence), index|
+      wallet = Wallet.new
+      wallet.define_singleton_method(:make_invoice) { |_request| raise failure }
+      handler = OpenReceive::Server::RequestHandler.new(
+        service: OpenReceive::Server::Service.new(nwc_client: wallet, price_provider: false, clock: -> { 1000 }),
+        authorize: ->(_context) { true },
+        resolve_checkout: ->(**_context) { { "amount" => { "sats" => 1 } } },
+        on_checkout_created: ->(**_payment) { flunk "nothing was minted" },
+        on_paid: ->(_payment) {}
+      )
+      response = nil
+      _out, logged = capture_io { response = create_checkout_response(handler, request_id: "req-wallet-#{index}") }
+      status, _headers, body = response
+
+      assert_equal [expected_status, code, sentence], [status, body.fetch("code"), body.fetch("message")]
+      wire = JSON.generate(body)
+      %w[relay.example 10.0.0.7 lnd relay-credential].each { |word| refute_includes wire, word }
+      assert_equal %w[code message request_id retryable], body.keys.sort
+      assert_match(/http\.wallet\.failed: a wallet call failed \(#{code}, request req-wallet-#{index}\): /, logged)
+      assert_includes logged, failure.message.sub("relay-credential", "[REDACTED]")
+      refute_includes logged, "relay-credential"
+    end
   end
 
   # Redacting an unexpected exception must not also swallow it: without a
@@ -1543,6 +1688,32 @@ class ClientIpBucketTest < Minitest::Test
     assert_equal "not-an-ip:zz", bucket("not-an-ip:zz")
   end
 
+  # Twin of "an IPv4-mapped address is the IPv4 address in every spelling" in
+  # tests/rate-limit.test.mjs. Read as IPv6, such an address bucketed to the
+  # all-zero /64, which is never counted, so the client had no limit at all.
+  def test_an_ipv4_mapped_address_is_the_ipv4_address_in_every_spelling
+    payer = ->(value) { OpenReceive::Server::ClientIp.payer_address?(value) }
+    [
+      "::ffff:203.0.113.9",
+      "::FFFF:203.0.113.9",
+      "::ffff:cb00:7109",
+      "0:0:0:0:0:ffff:203.0.113.9",
+      "0:0:0:0:0:ffff:cb00:7109",
+      "0000:0000:0000:0000:0000:ffff:cb00:7109"
+    ].each do |mapped|
+      assert_equal "203.0.113.9", bucket(mapped), mapped
+      assert payer.call(mapped), mapped
+    end
+    # The proxy's own address stays the proxy's own address.
+    ["::ffff:7f00:1", "0:0:0:0:0:ffff:10.0.0.7", "::ffff:c0a8:101"].each do |mapped|
+      refute payer.call(mapped), mapped
+      refute payer.call(bucket(mapped)), mapped
+    end
+    assert_equal "127.0.0.1", bucket("::ffff:7f00:1")
+    # Not mapped: an ordinary IPv6 address that only happens to hold ffff.
+    assert_equal "2001:db8:0:0::/64", bucket("2001:db8::ffff:cb00:7109")
+  end
+
   def test_attributed_fails_open_without_an_ip
     assert_nil OpenReceive::Server::ClientIp.attributed(nil)
     assert_nil OpenReceive::Server::ClientIp.attributed("")
@@ -1608,11 +1779,16 @@ class StorageFreeServerTest
       "details" => { "nested" => [{ "provider_token" => "test-private" }] }
     )
     handler = build_raising_handler(error)
-    status, _headers, body = handler.error_response(error, "req-fixture")
+    response = nil
+    _out, logged = capture_io { response = handler.error_response(error, "req-fixture") }
+    status, _headers, body = response
     assert_equal 503, status
     assert_equal "WALLET_UNAVAILABLE", body.fetch("code")
     assert_equal true, body.fetch("retryable")
+    assert_equal "NWC wallet service is unavailable.", body.fetch("message")
     refute_includes JSON.generate(body), "test-private"
+    assert_includes logged, "via [REDACTED_NWC]"
+    refute_includes logged, "test-private"
     assert_includes error.message, "test-private"
   end
 end
