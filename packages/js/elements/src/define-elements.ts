@@ -344,7 +344,14 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       const identityChanged =
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.reference ||
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.prefix;
-      if (!this.isConnected && !identityChanged) return;
+      // `refund-only` picks the start path, and in that mode
+      // `resume-payment-hash` is the attempt on screen. Like the order itself
+      // they are heard while detached too: what the element learned in one
+      // mode, or about one attempt, must not come back on screen in another.
+      const refundOnlyChanged =
+        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.refundOnly ||
+        (name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentHash && this.isRefundOnly());
+      if (!this.isConnected && !identityChanged && !refundOnlyChanged) return;
       if (oldValue === newValue) return;
       if (
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.prefix &&
@@ -364,8 +371,9 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       // back used to rebuild the poll here, one more status request each time.
       // React's resume props are read the same way (CheckoutCreate's resumeRef).
       if (
-        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentHash ||
-        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentRail
+        !refundOnlyChanged &&
+        (name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentHash ||
+          name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentRail)
       )
         return;
 
@@ -401,22 +409,16 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         return;
       }
 
-      // `refund-only` picks the start path, as `invoice` does: setting or
-      // removing it on a connected element starts over in the other mode.
       const createInputChanged =
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.reference ||
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.prefix ||
         name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.invoice ||
-        name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.refundOnly;
+        refundOnlyChanged;
       if (createInputChanged) {
         this.ignoreResumePaymentHash = false;
         this.forgetCheckout({
           clearOwnAttributes: name !== OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.invoice,
         });
-      }
-      // The mode that hid the element is over; the checkout it becomes shows.
-      if (name === OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.refundOnly && !this.isRefundOnly()) {
-        this.removeAttribute("hidden");
       }
 
       if (!this.isConnected) return;
@@ -561,6 +563,9 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       );
     }
 
+    /** Refund-only mode set `hidden`; the next ordinary render takes it off. */
+    private hiddenByRefundOnly = false;
+
     /**
      * The attempt a refund-only element has on screen: the one it opened,
      * while its provider state is a refund to request, one on its way, or one
@@ -596,6 +601,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         // the element were not there.
         this.shadowRoot?.replaceChildren();
         this.setAttributeIfChanged("hidden", "");
+        this.hiddenByRefundOnly = true;
         return;
       }
       const { root, inlineStyles } = this.prepareShadowRoot();
@@ -609,6 +615,7 @@ export function defineElements(options: DefineElementsOptions = {}): void {
         },
       });
       this.removeAttribute("hidden");
+      this.hiddenByRefundOnly = false;
       // Binds what the panel holds: the copy buttons and the refund form.
       this.bindWizard(root, "", options.logger);
       this.attachAnnouncer(root);
@@ -757,6 +764,11 @@ export function defineElements(options: DefineElementsOptions = {}): void {
       if (this.isRefundOnly()) {
         this.renderRefundOnly(focusWasInside);
         return;
+      }
+      if (this.hiddenByRefundOnly) {
+        // The mode that hid the element is over; the checkout it becomes shows.
+        this.hiddenByRefundOnly = false;
+        this.removeAttribute("hidden");
       }
       const invoiceAttr = this.getAttribute(OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.invoice);
       const deferredReady =

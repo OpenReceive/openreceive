@@ -3351,3 +3351,77 @@ test("refund-only: a status change is read out, and focus follows a payer who is
     element.remove();
   }
 });
+
+test("refund-only: a new resume-payment-hash is a new attempt; the same order written back is not", async () => {
+  const otherHash = "8".repeat(64);
+  const fetchStub = createFetchStub({
+    "/swaps/status": (body) =>
+      body.payment_hash === otherHash
+        ? refundOnlySwap("refund_pending", { payment_hash: otherHash })
+        : refundOnlySwap("refund_required"),
+  });
+  globalThis.fetch = fetchStub;
+  const element = mountRefundOnly("order-closed");
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    // A wrapper that re-renders writes the same values again.
+    element.setAttribute("reference", "order-closed");
+    element.setAttribute("resume-payment-hash", REFUND_ONLY_HASH);
+    element.setAttribute("refund-only", "");
+    await flush(10);
+    assert.equal(fetchStub.calls.length, 1, "the same values start nothing");
+
+    element.setAttribute("resume-payment-hash", otherHash);
+    assert.ok(showsNothing(element), "the old attempt's screen is gone at once");
+    await untilLocal(() => /Refund pending/.test(element.shadowRoot?.textContent ?? ""), {
+      label: "the other attempt's screen",
+    });
+    assert.deepEqual(
+      fetchStub.calls.map((call) => call.body.payment_hash),
+      [REFUND_ONLY_HASH, otherHash],
+    );
+    assert.ok(element.shadowRoot.querySelector('input[name="refund_address"]') === null);
+  } finally {
+    element.remove();
+  }
+});
+
+test("refund-only: a mode changed while the element is off the page starts clean when it returns", async () => {
+  const fetchStub = createFetchStub({
+    "/checkouts/prepare": (body) => prepareBody(body.reference, 21_000),
+    "/swaps/status": () => refundOnlySwap("refund_required"),
+    "/payments/check": () => ({ status: "pending" }),
+  });
+  globalThis.fetch = fetchStub;
+  const element = mountRefundOnly("order-closed");
+  try {
+    await untilLocal(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      label: "the refund form",
+    });
+    // Off the page and back, unchanged: the same screen at once, and the poll
+    // restarts with one status read, as an ordinary checkout's does.
+    element.remove();
+    document.body.appendChild(element);
+    assert.ok(element.shadowRoot.querySelector('input[name="refund_address"]') !== null);
+    assert.equal(element.hasAttribute("hidden"), false);
+    await flush(10);
+    assert.equal(fetchStub.pathCount("/swaps/status"), 2);
+    assert.equal(fetchStub.calls.length, 2);
+
+    element.remove();
+    element.removeAttribute("refund-only");
+    element.removeAttribute("resume-payment-hash");
+    document.body.appendChild(element);
+    await untilLocal(() => element.shadowRoot?.querySelector('[data-or-method="bitcoin"]'), {
+      label: "the method list",
+    });
+    assert.equal(element.hasAttribute("hidden"), false);
+    assert.ok(element.shadowRoot.querySelector('input[name="refund_address"]') === null);
+    assert.ok(element.shadowRoot.querySelector('[part="swap-panel"]') === null);
+    assert.equal(fetchStub.pathCount("/checkouts/prepare"), 1);
+  } finally {
+    element.remove();
+  }
+});
