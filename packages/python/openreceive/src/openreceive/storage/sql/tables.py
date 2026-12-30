@@ -70,6 +70,27 @@ def hash_check_sql(dialect: str) -> str:
     return "length(payment_hash) = 64 AND payment_hash NOT GLOB '*[^0-9a-f]*'"
 
 
+MYSQL_EXACT_COLLATION = "utf8mb4_bin"
+# The names SQLAlchemy gives the one dialect family: "mysql" for a mysql://
+# URL, "mariadb" for a mariadb:// one. A column variant names both.
+MYSQL_FAMILY = ("mysql", "mariadb")
+
+
+def _exact_string(length: int) -> String:
+    """A string column compared byte for byte. PostgreSQL and SQLite do that
+    already; MySQL and MariaDB compare by the column's collation, and the
+    default one ignores case and accents, so orders `ab3X` and `AB3x` would be
+    one reference. The identity columns get the binary collation the JS DDL
+    gives the whole table. Both names are given: SQLAlchemy calls the dialect
+    "mariadb" for a mariadb:// URL, and a variant for "mysql" alone is not
+    used there."""
+    exact: String = String(length).with_variant(
+        mysql.VARCHAR(length, charset="utf8mb4", collation=MYSQL_EXACT_COLLATION),
+        *MYSQL_FAMILY,
+    )
+    return exact
+
+
 @dataclass(frozen=True)
 class PaymentsTables:
     metadata: MetaData
@@ -97,8 +118,8 @@ def payments_tables(
             autoincrement=True,
         ),
         # The host's order id, as it passed it.
-        Column("reference", String(255), nullable=False),
-        Column("payment_hash", String(64), nullable=False, unique=True),
+        Column("reference", _exact_string(255), nullable=False),
+        Column("payment_hash", _exact_string(64), nullable=False, unique=True),
         # Attempt lifecycle: pending | settled | expired | failed | attention.
         Column("status", String(32), nullable=False, server_default="pending"),
         # Operator-facing detail for the current status (e.g. "superseded").
@@ -128,11 +149,11 @@ def payments_tables(
     meta = Table(
         meta_table_name,
         metadata,
-        Column("key", String(255), primary_key=True),
+        Column("key", _exact_string(255), primary_key=True),
         # A reconcile checkpoint can outgrow MySQL's 64 KiB TEXT (strict mode
         # then refuses it as "Data too long"): MEDIUMTEXT there, like the JS DDL.
         # checkout_data and swap_data are native JSON on MySQL, already larger.
-        Column("value", Text().with_variant(mysql.MEDIUMTEXT(), "mysql"), nullable=False),
+        Column("value", Text().with_variant(mysql.MEDIUMTEXT(), *MYSQL_FAMILY), nullable=False),
         Column("rev", BigInteger(), nullable=False, server_default="0"),
     )
     return PaymentsTables(metadata=metadata, payments=payments, meta=meta, dialect=normalized)

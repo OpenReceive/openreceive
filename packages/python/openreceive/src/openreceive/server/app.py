@@ -117,7 +117,7 @@ class OpenReceiveApp:
             client_ip=extract_ip,
             prefix=self.prefix,
             report_unexpected_error=report_unexpected_error,
-            before_mint=self._assert_earlier_attempts_unpaid,
+            before_mint=self._before_mint,
         )
 
     # ------------------------------------------------------------- requests
@@ -231,6 +231,17 @@ class OpenReceiveApp:
             raise ConflictError(str(error))
         except Exception as error:
             raise HostPersistenceError() from error
+
+    def _before_mint(self, *, reference: str, reconcile_pass: Mapping[str, Any] | None) -> None:
+        """What runs immediately before a create asks the wallet for an invoice."""
+        # A repository that knows it could not commit the attempt from where it
+        # was called (optional `assert_can_commit`; the Django one inside a
+        # transaction on MySQL/MariaDB) says so now, not after the wallet made
+        # an invoice that then has no row.
+        guard = getattr(self.repository, "assert_can_commit", None)
+        if callable(guard):
+            guard()
+        self._assert_earlier_attempts_unpaid(reference=reference, reconcile_pass=reconcile_pass)
 
     def _assert_earlier_attempts_unpaid(
         self, *, reference: str, reconcile_pass: Mapping[str, Any] | None

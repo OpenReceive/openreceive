@@ -16,7 +16,7 @@ from typing import Any
 
 from openreceive.nwc import requests
 from openreceive.nwc.client import NotificationHandler
-from openreceive.nwc.errors import WalletError
+from openreceive.nwc.errors import WalletError, normalize_error_code
 from openreceive.nwc.uri import NwcConnection, parse_uri
 
 # TransportError.kind → canonical error code (nwc/errors.py aliases the rest).
@@ -77,13 +77,23 @@ class NwcReceiveClient:
 
         The event stands in for the method list only when the wallet has no
         `get_info`, or answers it without one.
+
+        Every check reads the event again, as the Node and Go engines do. The
+        transport keeps it for the calls that follow a check, and a check that
+        was refused for what the event said must be able to pass once the
+        wallet is corrected, without a new process.
         """
+        forget = getattr(self.transport, "forget_info", None)
+        if callable(forget):
+            forget()
         event = self._guard(lambda: self.transport.info())
         service = dict(event) if isinstance(event, dict) else {}
         try:
             answer = self._request("get_info", {})
         except WalletError as error:
-            if error.code != "NOT_IMPLEMENTED":
+            # The wallet's own spelling of the code counts ("NotImplemented"),
+            # as wherever else a wallet's error code is read.
+            if normalize_error_code(error.code) != "NOT_IMPLEMENTED":
                 raise
             return service
         info = dict(answer) if isinstance(answer, dict) else {}
@@ -107,9 +117,14 @@ class NwcReceiveClient:
         )
         if remaining is not None and remaining <= 0:
             raise WalletError("TIMEOUT", "Wallet history scan deadline exceeded.")
-        return requests.normalize_list_transactions_response(
-            self._request("list_transactions", nip47, deadline_seconds=remaining)
-        )
+        result = self._request("list_transactions", nip47, deadline_seconds=remaining)
+        # A reply that is no result is not an empty history. Read as "the wallet
+        # has nothing", it would let a scan past expiry and grace close unpaid
+        # attempts the wallet never said anything about. The Node client's
+        # history request refuses it the same way.
+        if result is None:
+            raise WalletError("OTHER", "The wallet's list_transactions reply carried no result.")
+        return requests.normalize_list_transactions_response(result)
 
     def subscribe_notifications(
         self, handler: NotificationHandler, *, stop: threading.Event

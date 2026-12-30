@@ -250,6 +250,62 @@ def test_lifespan_starts_with_the_relay_down_and_checkouts_answer_the_retryable_
     assert "Use a receive-only NWC connection" not in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("code", "words", "status", "retryable", "sentence"),
+    [
+        (
+            "WALLET_UNAVAILABLE",
+            "connect: could not connect to wss://relay.internal.example:7447: [Errno 111] refused",
+            503,
+            True,
+            "NWC wallet service is unavailable.",
+        ),
+        (
+            "TIMEOUT",
+            "deadline: wss://relay.internal.example:7447 did not answer before the deadline",
+            503,
+            True,
+            "NWC wallet service request timed out.",
+        ),
+        (
+            "RESTRICTED",
+            "lnd rpc error at node-7.internal.example: refused for wss://relay.internal.example",
+            502,
+            False,
+            "NWC wallet service restricted this request.",
+        ),
+    ],
+)
+def test_a_failed_wallet_call_answers_the_fixed_sentence_and_logs_the_wallets_words(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    code: str,
+    words: str,
+    status: int,
+    retryable: bool,
+    sentence: str,
+) -> None:
+    # What a wallet or relay says can name the relay or the wallet node: the
+    # payer gets the sentence for the code, the server log gets the words.
+    from openreceive.nwc.errors import WalletError, normalize_wallet_error
+
+    class Failing(FakeWallet):
+        def make_invoice(self, params: dict[str, Any]) -> dict[str, Any]:
+            raise WalletError(code, words)
+
+    normalized = normalize_wallet_error(WalletError(code, words))
+    assert (normalized["code"], normalized["retryable"]) == (code, retryable)
+    assert normalized["message"] == words  # normalization itself is unchanged
+    app, _shop, _wallet, _engine = build(tmp_path, wallet=Failing())
+    with TestClient(app) as client:
+        response = post(alice(client), "/checkouts", {"reference": REFERENCE})
+    body = response.json()
+    assert response.status_code == status
+    assert (body["code"], body["retryable"], body["message"]) == (code, retryable, sentence)
+    assert "internal.example" not in response.text and "wss://" not in response.text
+    assert f"request {body['request_id']}: wallet call failed ({code}): {words}" in caplog.text
+
+
 def test_missing_nwc_uri_fails_closed_and_never_prints_a_secret(tmp_path: Path) -> None:
     app, _shop, _wallet, _engine = build(tmp_path, inject_wallet=False, env={})
     with pytest.raises(ConfigurationError, match="NWC_URI is not set") as failure:
@@ -260,7 +316,12 @@ def test_missing_nwc_uri_fails_closed_and_never_prints_a_secret(tmp_path: Path) 
     assert SCHEME not in str(failure.value)
 
 
-def test_lazy_lifespan_answers_503_until_configured(tmp_path: Path) -> None:
+BOOT_FAILURE_SENTENCE = "The payment service is not available. Please try again shortly."
+
+
+def test_lazy_lifespan_answers_503_until_configured(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     app, _shop, _wallet, _engine = build(tmp_path, inject_wallet=False, env={}, lazy=True)
     with TestClient(app) as client:
         alice(client)
@@ -268,7 +329,39 @@ def test_lazy_lifespan_answers_503_until_configured(tmp_path: Path) -> None:
         assert response.status_code == 503
         body = response.json()
         assert body["code"] == "WALLET_UNAVAILABLE" and body["retryable"] is True
-        assert "NWC_URI is not set" in body["message"]
+        # What is wrong with the server is the operator's to read, in the log,
+        # under the id the payer was given: the Django views' answer.
+        assert body["message"] == BOOT_FAILURE_SENTENCE
+        assert body["request_id"].startswith("req_")
+        assert response.headers["x-request-id"] == body["request_id"]
+        assert "NWC_URI" not in response.text
+    assert f"request {body['request_id']} failed: OpenReceive could not start" in caplog.text
+    assert "NWC_URI is not set" in caplog.text
+
+
+def test_a_malformed_wallet_code_answers_the_same_503_and_never_prints_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A code that does not parse is not a ConfigurationError: it went to the
+    # payer as the framework's plain 500.
+    secret = "c" * 64
+    code = f"nostr+walletconnect://not-a-pubkey?relay=wss%3A%2F%2Frelay.example&secret={secret}"
+    app, _shop, _wallet, _engine = build(
+        tmp_path, inject_wallet=False, env={"NWC_URI": code}, lazy=True
+    )
+    with TestClient(app) as client:
+        alice(client)
+        response = post(client, "/checkouts", {"reference": REFERENCE})
+        assert response.status_code == 503
+        body = response.json()
+        assert (body["code"], body["retryable"], body["message"]) == (
+            "WALLET_UNAVAILABLE",
+            True,
+            BOOT_FAILURE_SENTENCE,
+        )
+        assert response.headers["x-request-id"] == body["request_id"]
+    assert "NWC wallet public key must be 64 hex characters" in caplog.text
+    assert secret not in caplog.text and secret not in response.text
 
 
 def test_built_in_rate_limit_counts_the_starlette_client(tmp_path: Path) -> None:

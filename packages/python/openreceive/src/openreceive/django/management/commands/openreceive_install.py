@@ -120,7 +120,7 @@ class Host:
     #     def on_paid(self, settlement: PaymentSettlement) -> None:
     #         claimed = Order.objects.filter(
     #             pk=settlement.reference, state="awaiting_payment"
-    #         ).update(state="paid", paid_at=datetime.fromtimestamp(settlement.paid_at, tz=UTC))
+    #         ).update(state="paid", paid_at=datetime.fromtimestamp(settlement.paid_at, tz=timezone.utc))
     #         if claimed == 0:
     #             return  # someone else already fulfilled it
     #         FulfillOrder.run(settlement.reference, payment_hash=settlement.payment_hash)

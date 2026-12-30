@@ -40,9 +40,11 @@ class NwcTransport:
 
     Every RPC is one short websocket session: connect, REQ for the reply,
     publish the request, wait for the reply e-tagged to our event id, close.
-    Relays are tried in order; a relay that refuses the connection is skipped,
-    any other failure is raised as ``TransportError``. The history pages of one
-    reconcile pass share a session: see ``reusing_connection``.
+    Relays are tried in order, the one that answered last first. A relay that
+    refuses the connection is skipped, and so is one that does not answer in
+    its share of the call's time or drops the connection (see
+    ``_with_relay``); any other failure is raised as ``TransportError``. The history pages of one reconcile pass share
+    a session: see ``reusing_connection``.
     """
 
     def __init__(
@@ -56,15 +58,22 @@ class NwcTransport:
     ) -> None:
         if not relays:
             raise ValueError("at least one relay is required")
-        self.wallet_pubkey = wallet_pubkey
+        # Events carry a pubkey in lower case. A code written in capitals names
+        # the same key and passes the URI check, so the filter, the `p` tag and
+        # the author check all use the lower-case form (the Go client's rule).
+        self.wallet_pubkey = wallet_pubkey.lower()
         self.relays = list(relays)
         self.deadline_seconds = deadline_seconds
         self._keys = KeyPair(secret)
-        self._shared_x = self._keys.shared_x(wallet_pubkey)
+        self._shared_x = self._keys.shared_x(self.wallet_pubkey)
         self._conversation_key = nip44.conversation_key(self._shared_x)
         self._encryption = encryption
+        # A mode the caller fixed is never negotiated again.
+        self._negotiates_encryption = encryption is None
         self._info: dict[str, Any] | None = None
         self._subscription: RelaySession | None = None
+        # The relay that answered the last call; asked first on the next one.
+        self._answering_relay: str | None = None
         self._lock = threading.Lock()
         self._reuse = threading.local()
 
@@ -84,6 +93,19 @@ class NwcTransport:
             self._info = self._with_relay(deadline_at, self._fetch_info)
         return self._info
 
+    def forget_info(self) -> None:
+        """Drop the cached info event and the encryption negotiated from it.
+
+        The next call reads the event again. The wallet check starts with this:
+        a check that failed on what the event said (no encryption this client
+        speaks, a spend method, a missing receive method) would otherwise fail
+        the same way until the process restarts, whatever the wallet was
+        changed to since.
+        """
+        self._info = None
+        if self._negotiates_encryption:
+            self._encryption = None
+
     def _fetch_info(self, session: RelaySession, deadline_at: float) -> dict[str, Any]:
         sub_id = _sub_id("info")
         session.subscribe(
@@ -91,11 +113,11 @@ class NwcTransport:
         )
         while True:
             frame = session.read_until(deadline_at)
-            if frame[0] == "EVENT" and frame[1] == sub_id:
-                event = frame[2]
+            if frame[0] == "EVENT" and _part(frame, 1) == sub_id:
+                event = _part(frame, 2)
                 if self._authentic(event) and event.get("kind") == KIND_INFO:
                     return _summarize_info(event)
-            elif frame[0] in ("EOSE", "CLOSED") and frame[1] == sub_id:
+            elif frame[0] in ("EOSE", "CLOSED") and _part(frame, 1) == sub_id:
                 raise TransportError(
                     "protocol", f"{session.url} holds no info event for the wallet pubkey"
                 )
@@ -142,8 +164,8 @@ class NwcTransport:
             session.publish(event)
             while True:
                 frame = session.read_until(deadline_at)
-                if frame[0] == "EVENT" and frame[1] == sub_id:
-                    reply = frame[2]
+                if frame[0] == "EVENT" and _part(frame, 1) == sub_id:
+                    reply = _part(frame, 2)
                     if (
                         self._authentic(reply)
                         and reply.get("kind") == KIND_RESPONSE
@@ -155,9 +177,11 @@ class NwcTransport:
                             with contextlib.suppress(TransportError):
                                 session.send(["CLOSE", sub_id])
                         return answer
-                elif frame[0] == "OK" and frame[1] == event["id"] and frame[2] is False:
+                elif (
+                    frame[0] == "OK" and _part(frame, 1) == event["id"] and _part(frame, 2) is False
+                ):
                     raise TransportError("protocol", f"relay rejected the request: {frame[3:]}")
-                elif frame[0] == "CLOSED" and frame[1] == sub_id:
+                elif frame[0] == "CLOSED" and _part(frame, 1) == sub_id:
                     raise TransportError("protocol", f"relay closed the subscription: {frame[2:]}")
 
         reply: dict[str, Any] = (
@@ -204,7 +228,7 @@ class NwcTransport:
         mode = self.encryption()
         kind = _NOTIFICATION_KIND[mode]
         deadline_at = time.monotonic() + self.deadline_seconds
-        session = self._with_relay(deadline_at, lambda s, _: s)
+        session = self._with_relay(deadline_at, lambda s, _: s, answered=False)
         with self._lock:
             self._subscription = session
         try:
@@ -217,13 +241,13 @@ class NwcTransport:
                 frame = session.read(_STOP_POLL_SECONDS)
                 if frame is None:
                     continue
-                if frame[0] == "CLOSED" and len(frame) > 1 and frame[1] == sub_id:
+                if frame[0] == "CLOSED" and _part(frame, 1) == sub_id:
                     raise TransportError(
                         "closed", f"relay closed the notification subscription: {frame[2:]}"
                     )
                 if frame[0] != "EVENT":
                     continue
-                event = frame[2]
+                event = _part(frame, 2)
                 if not self._authentic(event) or event.get("kind") != kind:
                     continue
                 try:
@@ -257,21 +281,50 @@ class NwcTransport:
         self,
         deadline_at: float,
         action: Callable[[RelaySession, float], Any],
+        *,
+        answered: bool = True,
     ) -> Any:
+        """``action`` on the first relay that connects and answers in time.
+
+        With several relays, each one gets an equal share of the time that is
+        left, and the last one all of it. A relay that takes the connection and
+        then says nothing would otherwise use up the whole call, and the next
+        relay in the code would never be asked. A relay that takes the
+        connection and drops it is passed over the same way. A request left
+        unanswered on one relay goes to the next as the same signed event, so a
+        wallet that did see it has one request, not two. A single relay keeps
+        the whole budget.
+
+        The relay ``action`` got its answer from is asked first on later calls
+        (``answered=False`` for an action that only opens the connection).
+        """
         last: TransportError | None = None
-        for url in self.relays:
+        answering = self._answering_relay
+        relays = sorted(self.relays, key=lambda url: url != answering)
+        for position, url in enumerate(relays):
+            relays_left = len(relays) - position
+            now = time.monotonic()
+            share_ends_at = (
+                deadline_at if relays_left == 1 else now + (deadline_at - now) / relays_left
+            )
             try:
-                session = RelaySession.open(url, deadline_at)
+                session = RelaySession.open(url, share_ends_at)
             except TransportError as exc:
-                if exc.kind != "connect":
-                    raise
-                last = exc
-                continue
+                if exc.kind == "connect" or (exc.kind == "deadline" and relays_left > 1):
+                    last = exc
+                    continue
+                raise
             keep_open = False
             try:
-                result = action(session, deadline_at)
+                result = action(session, share_ends_at)
                 keep_open = result is session
+                if answered:
+                    self._answering_relay = url
                 return result
+            except TransportError as exc:
+                if exc.kind not in ("deadline", "closed") or relays_left == 1:
+                    raise
+                last = exc
             finally:
                 if not keep_open:
                     session.close()
@@ -340,6 +393,13 @@ def _summarize_info(event: dict[str, Any]) -> dict[str, Any]:
         "encryption": (tag_value(event, "encryption") or "").split(),
         "raw_content": content,
     }
+
+
+def _part(frame: list[Any], index: int) -> Any:
+    """A relay frame's element, or None where the frame ends before it. The
+    relay is not trusted to send whole frames: one cut short says nothing and
+    is passed over, where indexing it failed the call with an IndexError."""
+    return frame[index] if len(frame) > index else None
 
 
 def _sub_id(prefix: str) -> str:

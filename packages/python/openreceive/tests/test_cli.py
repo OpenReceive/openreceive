@@ -487,3 +487,15 @@ def test_skills_install_replaces_only_our_skills_and_respects_dir(tmp_path: Path
         assert (target / "integrate-openreceive/references/php.md").is_file()
         assert unrelated.read_text() == "keep"
         assert "--dir .claude/skills" in out
+
+
+def test_the_package_says_it_is_typed() -> None:
+    # PEP 561: without the marker a type checker ignores the package's own
+    # annotations and reads every OpenReceive call in a host's code as Any.
+    import openreceive
+
+    package = Path(openreceive.__file__).parent
+    assert (package / "py.typed").is_file()
+    # The wheel lists what it carries by pattern, and `*.py` does not match the marker.
+    pyproject = (package.parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"src/openreceive/py.typed"' in pyproject

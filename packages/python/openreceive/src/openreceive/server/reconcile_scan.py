@@ -12,6 +12,7 @@ from openreceive import settlement
 from openreceive.nwc.requests import normalize_list_transactions_response, skipped_row_may_match
 from openreceive.payments.reconciliation import ATTEMPT_EXPIRY_GRACE_SECONDS
 from openreceive.server.errors import WalletFailureError
+from openreceive.values import compact
 
 
 def new_window(attempts: list[dict[str, Any]], now: int, overlap: int) -> dict[str, Any]:
@@ -105,8 +106,18 @@ def scan_slice(
                     "_coverage_started_at": window["started_at"],
                 }
                 if observation is not None:
+                    # payments/check may serve these details, and `observed_at`
+                    # is required there (OpenAPI PaymentDetails): the sweep saw
+                    # the invoice unpaid from its start on, as the JS
+                    # scanPaymentSlice reports it.
                     result["details"] = {
-                        "transaction": {"transaction_state": observation["transaction_state"]}
+                        "observed_at": window["started_at"],
+                        "transaction": compact(
+                            {
+                                "payment_hash": payment_hash,
+                                "transaction_state": observation["transaction_state"],
+                            }
+                        ),
                     }
                 results[payment_hash] = result
         return list(results.values()), True, False

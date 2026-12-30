@@ -23,8 +23,10 @@ The payment_hash UNIQUE constraint is the backstop on every backend.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import logging
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -63,10 +65,20 @@ from openreceive.storage.repository import (
     settlement_expires_at,
 )
 
+log = logging.getLogger("openreceive")
+
 MYSQL_LOCK_TIMEOUT_SECONDS = 10
 RECONCILE_GATE_CAS_RETRIES = 6
 
 STORAGE_GUIDE_URL = "https://openreceive.org/guides/storage.md"
+AMBIENT_TRANSACTION_MESSAGE = (
+    "OpenReceive on MySQL/MariaDB requires an outermost transaction: it was called inside "
+    "transaction.atomic() (or a view under ATOMIC_REQUESTS), where its per-order lock cannot be "
+    "held until the commit. Call it outside the atomic block, and put "
+    "@transaction.non_atomic_requests on a view of your own that calls it. The views mounted "
+    "from openreceive.django.urls already opt out. "
+    "https://openreceive.org/guides/quickstart-django.md"
+)
 
 
 def to_datetime(unix_seconds: int) -> datetime:
@@ -120,20 +132,44 @@ class DjangoPaymentRepository:
     def list_reconcilable_attempts(
         self, *, after: dict[str, Any] | None = None, limit: int = RECONCILE_BATCH_SIZE
     ) -> list[ReconcilableAttempt]:
+        """The oldest pending attempts after a cursor, at most a batch. A row
+        whose saved invoice cannot be read is logged and passed over: it must
+        not stop every other payment from being found. It stays pending, for a
+        person to look at. The list is short only at the ledger's tail, so a
+        page with an unreadable row is filled from the rows after it."""
         self.assert_supported_schema()
-        query = self._payments().filter(status="pending")
-        if after is not None:
-            query = query.filter(
-                Q(created_at__gt=to_datetime(after["created_at"]))
-                | Q(
-                    created_at=to_datetime(after["created_at"]),
-                    payment_hash__gt=after["payment_hash"],
+        bounded = min(limit, RECONCILE_BATCH_SIZE)
+        attempts: list[ReconcilableAttempt] = []
+        while len(attempts) < bounded:
+            wanted = bounded - len(attempts)
+            query = self._payments().filter(status="pending")
+            if after is not None:
+                query = query.filter(
+                    Q(created_at__gt=to_datetime(after["created_at"]))
+                    | Q(
+                        created_at=to_datetime(after["created_at"]),
+                        payment_hash__gt=after["payment_hash"],
+                    )
                 )
+            rows = list(
+                query.order_by("created_at", "payment_hash").values_list(
+                    "payment_hash", "created_at", "checkout_data"
+                )[:wanted]
             )
-        rows = query.order_by("created_at", "payment_hash").values_list(
-            "payment_hash", "created_at", "checkout_data"
-        )[: min(limit, RECONCILE_BATCH_SIZE)]
-        return [self._reconcilable(row) for row in rows]
+            for row in rows:
+                try:
+                    attempts.append(self._reconcilable(row))
+                except (ValueError, TypeError, SchemaError) as error:
+                    # The message names the column and the payment hash, never the value.
+                    log.error(
+                        "[openreceive] payment.reconcile.unreadable_row: a pending "
+                        "payment attempt cannot be checked: %s",
+                        error,
+                    )
+            if len(rows) < wanted:
+                break
+            after = {"created_at": to_unix(rows[-1][1]), "payment_hash": str(rows[-1][0])}
+        return attempts
 
     def find_pending_attempt(self, payment_hash: str) -> ReconcilableAttempt | None:
         self.assert_supported_schema()
@@ -479,15 +515,27 @@ class DjangoPaymentRepository:
 
     # --------------------------------------------------------- internals
 
+    def assert_can_commit(self) -> None:
+        """Refuses a write this repository could not make from where it was
+        called: on MySQL/MariaDB, inside a transaction the caller already
+        opened (`transaction.atomic()`, or `ATOMIC_REQUESTS` on a view of the
+        host's own). The per-reference lock there is connection-scoped
+        (`GET_LOCK`), taken before the transaction and released after its
+        commit; under an outer transaction it would be released while the
+        write is still uncommitted, and a second worker could commit against
+        state this one already read. `OpenReceiveApp` calls this before it
+        asks the wallet for an invoice, so the refusal costs no wallet call."""
+        connection = connections[self.using]
+        if connection.vendor == "mysql" and (
+            connection.in_atomic_block or not connection.get_autocommit()
+        ):
+            raise RuntimeError(AMBIENT_TRANSACTION_MESSAGE)
+
     @contextmanager
     def _reference_transaction(self, reference: str) -> Iterator[None]:
         connection = connections[self.using]
         if connection.vendor == "mysql":
-            if connection.in_atomic_block or not connection.get_autocommit():
-                raise RuntimeError(
-                    "OpenReceive MySQL reference operations require an outermost transaction; "
-                    "ambient atomic blocks cannot retain the connection-scoped reference lock."
-                )
+            self.assert_can_commit()
             name = "openreceive:" + hashlib.sha256(reference.encode("utf-8")).hexdigest()[:40]
             with connection.cursor() as cursor:
                 cursor.execute("SELECT GET_LOCK(%s, %s)", [name, MYSQL_LOCK_TIMEOUT_SECONDS])
@@ -498,9 +546,17 @@ class DjangoPaymentRepository:
                 with transaction.atomic(using=self.using):
                     yield
             finally:
-                with connection.cursor() as cursor:
-                    cursor.execute("SELECT RELEASE_LOCK(%s)", [name])
-                    cursor.fetchone()
+                try:
+                    with connection.cursor() as cursor:
+                        cursor.execute("SELECT RELEASE_LOCK(%s)", [name])
+                        cursor.fetchone()
+                except Exception:
+                    # The release fails only on a session that is gone, and MySQL
+                    # frees a session's locks when it ends. What the transaction
+                    # did, or its own error, is the outcome. The session is
+                    # dropped so this thread cannot go on with it.
+                    with contextlib.suppress(Exception):
+                        connection.close()
             return
         with transaction.atomic(using=self.using):
             if connection.vendor == "postgresql":
@@ -518,6 +574,10 @@ class DjangoPaymentRepository:
             for model in self._payments()
             .filter(reference=reference)
             .order_by("-created_at", "-payment_hash")
+            # A MySQL/MariaDB column still on the database's default collation
+            # (migration 0002 not applied yet) matches "Order-1" to "order-1";
+            # only the exact reference counts, as in the JS repository.
+            if model.reference == reference
         ]
 
     @staticmethod

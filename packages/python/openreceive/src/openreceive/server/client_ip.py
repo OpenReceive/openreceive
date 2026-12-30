@@ -1,8 +1,10 @@
 """Client-IP bucketing shared by rate limiting and attempt-row stamping; the
 same input string produces the same bucket in every engine. IPv4-mapped IPv6
-collapses to the IPv4; IPv6 buckets to its /64 (privacy extensions rotate the
-low 64 bits); IPv4 and already-bucketed values pass through; unparsable input
-passes through as-is so an odd value still gets SOME consistent bucket."""
+collapses to the IPv4 in every spelling (`::ffff:a.b.c.d`, `::ffff:cb00:7109`,
+the zero groups written out); IPv6 buckets to its /64 (privacy extensions
+rotate the low 64 bits); IPv4 and already-bucketed values pass through;
+unparsable input passes through as-is so an odd value still gets SOME
+consistent bucket."""
 
 from __future__ import annotations
 
@@ -29,7 +31,7 @@ def bucket(ip: object) -> str:
     hextets = _expand_ipv6(address)
     if hextets is None:
         return value
-    return ":".join(hextets[:4]) + "::/64"
+    return _mapped_ipv4(hextets) or ":".join(hextets[:4]) + "::/64"
 
 
 def is_payer_address(value: object) -> bool:
@@ -48,25 +50,45 @@ def is_payer_address(value: object) -> bool:
     if address.startswith("::ffff:") and "." in address:
         address = address[len("::ffff:") :]
     if ":" not in address:
-        octets = _parse_ipv4(address)
-        if octets is None:
-            return True
-        first, second = octets[0], octets[1]
-        return not (
-            first in (0, 10, 127)
-            or (first == 100 and 64 <= second <= 127)
-            or (first == 169 and second == 254)
-            or (first == 172 and 16 <= second <= 31)
-            or (first == 192 and second == 168)
-        )
+        return _is_payer_ipv4(address)
     hextets = _expand_ipv6(address.split("%", 1)[0].removesuffix("/64"))
     if hextets is None:
         return True
+    mapped = _mapped_ipv4(hextets)
+    if mapped is not None:
+        return _is_payer_ipv4(mapped)
     # :: and ::1 (a /64 bucket of either is all zeros in its first four groups).
     if all(group == "0" for group in hextets[:7]) and hextets[7] in ("0", "1"):
         return False
     leading = int(hextets[0], 16)
     return not ((leading & 0xFE00) == 0xFC00 or (leading & 0xFFC0) == 0xFE80)
+
+
+def _is_payer_ipv4(address: str) -> bool:
+    octets = _parse_ipv4(address)
+    if octets is None:
+        return True
+    first, second = octets[0], octets[1]
+    return not (
+        first in (0, 10, 127)
+        or (first == 100 and 64 <= second <= 127)
+        or (first == 169 and second == 254)
+        or (first == 172 and 16 <= second <= 31)
+        or (first == 192 and second == 168)
+    )
+
+
+def _mapped_ipv4(hextets: list[str]) -> str | None:
+    """The IPv4 address inside an IPv4-mapped IPv6 address (`::ffff:0:0/96`),
+    from its eight groups. `::ffff:cb00:7109` and `0:0:0:0:0:ffff:203.0.113.9`
+    are 203.0.113.9 too; read as IPv6 they would share the all-zero /64, which
+    is never counted."""
+    if len(hextets) != 8 or hextets[5] != "ffff":
+        return None
+    if any(group != "0" for group in hextets[:5]):
+        return None
+    high, low = int(hextets[6], 16), int(hextets[7], 16)
+    return f"{high >> 8}.{high & 0xFF}.{low >> 8}.{low & 0xFF}"
 
 
 def _parse_ipv4(value: str) -> list[int] | None:

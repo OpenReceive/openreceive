@@ -383,10 +383,9 @@ components.
 - `swap.deposit_amount` is the only amount a payer is told to send. Never put
   a fiat valuation of it (`swap.fee.pay_in_fiat`) next to a stablecoin amount:
   "$50.03" under "50.05 USDC" reads as a typo, and the payer asks which one to
-  send. The one fiat figure on a USDT/USDC deposit panel is the cart total
-  (`payout_fiat`); express "you send" and the fee in the token. Use
-  `createSwapFeeBreakdown(fee, swap)` — with the swap, not the fee alone — and
-  it applies this for you; SOL and ETH keep a fiat breakdown.
+  send. While a swap waits to be paid, show no order total and add no "Total"
+  row. Render `display.feeBreakdown` (`youSend`, `fee`, `feePercent`) as
+  the model gives it; do not build the rows from `swap.fee`.
 - `createCheckoutSession` owns mint and swap start. To start swaps, pass its
   `swap` option (`selection`, `prefix`, `fetch`) together. Without it
   `startSwap` reports through `onError`.
@@ -699,7 +698,16 @@ for some seconds, so leave `http.Server.WriteTimeout` unset or give it at least
 **With `html/template`:** every
 [GitHub release](https://github.com/OpenReceive/openreceive/releases) has a
 `standalone-checkout-<version>.tar.gz` with one script and one stylesheet.
-Unpack it into a folder of your app and serve that folder:
+Unpack it into a folder of your app. The files sit in one top folder inside the
+tarball, and `--strip-components=1` leaves it out:
+
+```sh
+mkdir -p openreceive-checkout
+curl -fsSL https://github.com/OpenReceive/openreceive/releases/download/v<version>/standalone-checkout-<version>.tar.gz \
+  | tar -xz --strip-components=1 -C openreceive-checkout
+```
+
+Then serve that folder:
 
 ```go
 mux.Handle("GET /openreceive-checkout/",

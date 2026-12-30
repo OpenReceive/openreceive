@@ -189,6 +189,26 @@ class TestOpenReceive(OpenReceiveCommon):
         with self.assertRaises(AttemptConflict):
             repository.commit_attempt(checkout("ORDER-1", HASH_B, 1_800_000_000))
 
+    def test_one_unreadable_pending_row_does_not_hide_the_others(self):
+        now = 1_800_000_000
+        repository = OdooPaymentRepository(self.database(), clock=lambda: now)
+        repository.commit_attempt(checkout("ORDER-1", HASH_A, now))
+        repository.commit_attempt(checkout("ORDER-2", HASH_B, now + 1))
+        self.env.cr.execute(
+            "UPDATE openreceive_payments SET checkout_data = %s WHERE payment_hash = %s",
+            ["[]", HASH_A],
+        )
+        with self.assertLogs("odoo.addons.payment_openreceive.repository", "ERROR") as logged:
+            listed = repository.list_reconcilable_attempts()
+        self.assertEqual([attempt.payment_hash for attempt in listed], [HASH_B])
+        self.assertIn("payment.reconcile.unreadable_row", logged.output[0])
+        self.assertIn(HASH_A, logged.output[0])
+        self.assertEqual(
+            [attempt.payment_hash for attempt in repository.list_reconcilable_attempts(limit=1)],
+            [HASH_B],
+            "A page with an unreadable row is filled from the rows after it.",
+        )
+
     def test_the_reconcile_gate_admits_one_scan(self):
         repository = OdooPaymentRepository(self.database())
         claim = repository.claim_reconcile_gate(now=1_800_000_000, interval_seconds=3)

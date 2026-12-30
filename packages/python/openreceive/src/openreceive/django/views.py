@@ -16,6 +16,14 @@ page — the Rails engine's `rescue_from InvalidAuthenticityToken` twin. A host
 with no CSRF middleware installed gets no CSRF check, exactly as before; the
 engine's own JSON-only and same-site gates still apply.
 
+Transactions: the views opt out of `ATOMIC_REQUESTS` on the database that holds
+the OpenReceive tables (`transaction.non_atomic_requests`). A request-wide
+transaction would keep the payment attempt uncommitted until the response is
+built, hold the reconcile gate's row lock across the wallet scan, and on
+MySQL/MariaDB make every create fail, because the per-order lock there is taken
+before a transaction starts. The engine opens its own short transactions, and
+`on_paid` still runs inside the settlement's.
+
 A stack that cannot start (no NWC_URI, a malformed one, or a wallet the check
 refuses) answers the shared 503 `WALLET_UNAVAILABLE` contract, retryable, like
 the Node adapters: never Django's HTML 500 page, which a checkout cannot read.
@@ -27,9 +35,10 @@ answer the same 503, and the first one after a short wait checks again.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from django.conf import settings
+from django.db import DEFAULT_DB_ALIAS, transaction
 from django.http import HttpRequest as DjangoRequest
 from django.http import HttpResponse as DjangoResponse
 from django.middleware.csrf import CsrfViewMiddleware
@@ -145,7 +154,17 @@ def _dispatch(request: DjangoRequest, route: str) -> DjangoResponse:
     return _render(app.handle(_wire_request(request, route, app.prefix)))
 
 
+def _database_alias() -> str:
+    """The DATABASES alias the OpenReceive tables live in, as the repository
+    reads it. Read without validation: a malformed setting is the system
+    check's to report (openreceive.E001), not an import error in the URLconf."""
+    configured = getattr(settings, conf.SETTING_NAME, None)
+    alias = configured.get("DATABASE") if isinstance(configured, Mapping) else None
+    return str(alias or DEFAULT_DB_ALIAS)
+
+
 def _route(route: str) -> Callable[[DjangoRequest], DjangoResponse]:
+    @transaction.non_atomic_requests(using=_database_alias())
     @csrf_exempt
     def view(request: DjangoRequest) -> DjangoResponse:
         return _dispatch(request, route)

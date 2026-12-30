@@ -59,8 +59,18 @@ class TransientSwapCache:
                 and state.get("failed_at") is not None
                 and now - state["failed_at"] < claim_seconds
             ):
+                # Raised again as the error it was (the Go cache keeps it too):
+                # a caller tells an outage or a 429 from a bug by its class.
+                # Its text alone made every call of this minute the opaque 500.
+                remembered = state.get("failure")
                 return self._stale_or_raise(
-                    key, state, now, max_stale_seconds, serve_stale_on_failure, deserialize
+                    key,
+                    state,
+                    now,
+                    max_stale_seconds,
+                    serve_stale_on_failure,
+                    deserialize,
+                    cause=None if remembered is None else remembered.with_traceback(None),
                 )
             active = self._inflight.get(key)
             if active is not None:
@@ -83,7 +93,7 @@ class TransientSwapCache:
                     self._states[key] = {"value": serialize(value), "fetched_at": now}
                 result = value
             except Exception as error:
-                failed: dict[str, Any] = {"failed_at": now, "error": str(error)}
+                failed: dict[str, Any] = {"failed_at": now, "error": str(error), "failure": error}
                 if state and state.get("value") is not None:
                     failed["value"] = state["value"]
                 if state and state.get("fetched_at") is not None:

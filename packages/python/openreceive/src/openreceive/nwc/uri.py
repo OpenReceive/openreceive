@@ -76,11 +76,15 @@ def parse_uri(uri: object) -> NwcConnection:
             "invalid_secret", "NWC client secret must be 64 hex characters.", uri
         )
     lud16 = next((value for key, value in pairs if key == "lud16" and value), None)
+    # Events carry a pubkey in lower case. A code written in capitals names the
+    # same key, so what the parser hands on (and logs) is the lower-case form:
+    # every reader of the connection then compares the same string.
+    lowered = wallet.lower()
     return NwcConnection(
-        wallet_pubkey=wallet,
+        wallet_pubkey=lowered,
         relays=tuple(relays),
         client_secret=secrets[0],
-        redacted=redact_uri(uri),
+        redacted=redact_uri(uri).replace(wallet, lowered, 1),
         lud16=lud16,
     )
 

@@ -127,6 +127,66 @@ def test_receive_client_normalizes_requests_replies_and_errors() -> None:
         client.close()
 
 
+def test_a_wallet_check_refused_for_its_info_event_passes_once_the_wallet_is_corrected() -> None:
+    # The transport keeps the info event for the calls after a check. A check
+    # must not be answered from that copy: a refusal for what the event said
+    # would last until the process restarts.
+    from openreceive.server.errors import WalletFailureError
+
+    now = {"monotonic": 100.0}
+    # No get_info at this wallet (wallet_handler refuses it), so the event is the method list.
+    wallet = FakeWallet(WALLET_SECRET, encryption=("nip99",), handler=wallet_handler)
+    with FakeRelay(wallet, silent=True) as relay:
+        transport = NwcTransport(
+            wallet.keys.pubkey, [relay.url], CLIENT_SECRET, deadline_seconds=0.4
+        )
+        client = NwcReceiveClient.__new__(NwcReceiveClient)
+        client._transport = transport
+        client._deadline_seconds = 0.4
+        client.redacted_connection_uri = "[test]"
+        # The relay does not answer at start-up: the service starts and checks later.
+        service = Service(
+            client,
+            price_provider=False,
+            swap_providers=[],
+            clock=lambda: 1000,
+            monotonic=lambda: now["monotonic"],
+            env={},
+        )
+        assert service.wallet_pending is not None
+        relay.silent = False
+
+        def check_again() -> str | None:
+            now["monotonic"] += 120
+            try:
+                service.ensure_wallet()
+            except WalletFailureError:
+                pass
+            return service.wallet_pending
+
+        # 1. An encryption list this client does not speak.
+        assert "no supported encryption" in str(check_again())
+        wallet.encryption = ["nip44_v2", "nip04"]
+        # 2. Corrected, but now the event lists a spend method.
+        wallet.methods = ["make_invoice", "list_transactions", "pay_invoice"]
+        assert "NOT receive-only" in str(check_again())
+        # 3. Corrected, but a receive method is missing.
+        wallet.methods = ["make_invoice"]
+        assert "does not advertise make_invoice and list_transactions" in str(check_again())
+        # 4. A wallet that can receive and cannot spend: the same client passes.
+        wallet.methods = ["make_invoice", "list_transactions"]
+        assert check_again() is None
+        assert (
+            service.create_checkout({"reference": "ord-1", "amount": {"sats": 1}})["payment_hash"]
+            == HASH
+        )
+        # A check that passed is not repeated: the calls after it use the kept event.
+        asked = relay.connections_opened
+        client.make_invoice({"amount_msats": 1000})
+        assert relay.connections_opened == asked + 1
+        client.close()
+
+
 def info_handler(result: dict[str, Any] | None, error: str | None = None) -> Any:
     """A wallet that answers get_info with `result`, or refuses it with `error`."""
 
@@ -179,11 +239,16 @@ def test_a_connection_whose_own_get_info_lists_a_spend_method_is_refused() -> No
         client.close()
 
 
-@pytest.mark.parametrize("answer", [None, {"alias": "no list"}, {"methods": "make_invoice"}])
+@pytest.mark.parametrize(
+    "answer", [None, "NotImplemented", {"alias": "no list"}, {"methods": "make_invoice"}]
+)
 def test_the_event_stands_in_only_when_the_wallet_has_no_get_info_or_no_list(answer) -> None:
-    handler = (
-        info_handler(None, error="NOT_IMPLEMENTED") if answer is None else info_handler(answer)
-    )
+    # A wallet's own spelling of the code ("NotImplemented") reads as the code,
+    # as it does everywhere else an error code is read, and in the Go engine.
+    if answer is None or isinstance(answer, str):
+        handler = info_handler(None, error=answer or "NOT_IMPLEMENTED")
+    else:
+        handler = info_handler(answer)
     wallet = FakeWallet(WALLET_SECRET, methods=HUB_EVENT_METHODS, handler=handler)
     with FakeRelay(wallet) as relay:
         client = client_for(relay, wallet)
@@ -320,3 +385,40 @@ def test_the_pass_a_route_runs_uses_one_connection(tmp_path: Path) -> None:
         walks = [method for method, _ in wallet.requests if method == "list_transactions"]
         assert len(walks) >= 2
         assert relay.connections_opened == before + 1
+
+
+@pytest.mark.parametrize(
+    "reply", [{}, {"result": None, "error": None}], ids=["no result", "a null result"]
+)
+def test_a_history_reply_with_neither_a_result_nor_an_error_fails_the_scan(
+    reply: dict[str, Any],
+) -> None:
+    # A reply that is no result is not an empty history: read as "the wallet has
+    # nothing", it would let a scan past expiry and grace close unpaid attempts
+    # the wallet never said anything about. The Node client's history request
+    # refuses it too. An empty object IS a result, and still reads as no rows.
+    from openreceive.server.errors import WalletFailureError
+
+    replies = dict(reply)
+
+    def handler(method: str, params: dict[str, Any]) -> dict[str, Any]:
+        if method == "list_transactions":
+            return {"result_type": method, **replies}
+        return wallet_handler(method, params)
+
+    wallet = FakeWallet(WALLET_SECRET, handler=handler)
+    with FakeRelay(wallet) as relay:
+        client = client_for(relay, wallet)
+        with pytest.raises(WalletError, match="no result") as raised:
+            client.list_transactions({"type": "incoming", "limit": 20})
+        assert raised.value.code == "OTHER"
+        # The walk before a new invoice fails with it, and reports nothing absent.
+        service = Service(client, price_provider=False, swap_providers=[], clock=lambda: 1000)
+        with pytest.raises(WalletFailureError):
+            service.reconcile_payments({"attempts": [{"payment_hash": HASH, "created_at": 1000}]})
+        replies.clear()
+        replies["result"] = {}
+        assert client.list_transactions({"type": "incoming", "limit": 20}) == {"transactions": []}
+        replies["result"] = {"transactions": []}
+        assert client.list_transactions({"type": "incoming", "limit": 20}) == {"transactions": []}
+        client.close()

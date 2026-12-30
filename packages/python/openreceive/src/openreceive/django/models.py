@@ -25,7 +25,9 @@ PAYMENT_HASH_REGEX = r"^[0-9a-f]{64}$"
 class OpenReceivePayment(models.Model):
     id: models.BigAutoField[int, int] = models.BigAutoField(primary_key=True)
     # The host's order id, as it passed it. Indexed, never unique: a reference
-    # may have many historical attempts.
+    # may have many historical attempts. Compared byte for byte: migration 0002
+    # gives it (and payment_hash, and the meta key) a binary collation on
+    # MySQL/MariaDB, where the default one ignores case.
     reference: models.CharField[str, str] = models.CharField(max_length=255)
     payment_hash: models.CharField[str, str] = models.CharField(max_length=64, unique=True)
     # Attempt lifecycle: pending | settled | expired | failed | attention.

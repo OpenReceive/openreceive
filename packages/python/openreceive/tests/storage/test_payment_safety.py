@@ -15,7 +15,13 @@ from openreceive.storage import PaymentInsert
 from openreceive.storage.repository import ABSENCE_REQUEUE_LOOKBACK_SECONDS
 from openreceive.testing import FakeWallet
 from tests.conftest import load_vector
-from tests.storage.test_sql_repository import H1, H2, checkout, close_as_not_found
+from tests.storage.test_sql_repository import (
+    H1,
+    H2,
+    checkout,
+    close_as_not_found,
+    set_checkout_data,
+)
 
 
 class HistoryWallet(FakeWallet):
@@ -737,3 +743,69 @@ def test_late_page_cannot_apply_absence_after_request_deadline(monkeypatch):
         False,
     )
     assert window["view"] == "default" and window["offset"] == 0
+
+
+def test_one_unreadable_pending_row_does_not_stop_the_pass(repository, clock, caplog):
+    """A row whose saved invoice cannot be read failed every pass at its first
+    step, so no payment of any order was found until the row was repaired by
+    hand. The pass now skips it, says so, and checks the others."""
+    now = clock["now"]
+    for name, payment_hash in (("unreadable", H1), ("paid", H2)):
+        saved = checkout(name, payment_hash, now, now + 600)
+        saved["created_at_source"] = "wallet"
+        repository.commit_attempt(PaymentInsert(name, payment_hash, saved))
+    set_checkout_data(repository, H1, "[]")
+    wallet = HistoryWallet([{"payment_hash": H2, "created_at": now, "settled_at": now + 1}])
+    paid = []
+    clock["now"] = now + 5
+    with caplog.at_level(logging.ERROR, logger="openreceive"):
+        outcome = reconciler(repository, clock, wallet, paid).gated_reconcile()
+    assert outcome["reason"] == "ran", outcome
+    assert [check["payment_hash"] for check in outcome["checks"]] == [H2]
+    assert repository.find_by_payment_hash(H2).status == "settled"
+    assert [payment.payment_hash for payment in paid] == [H2]
+    assert "payment.reconcile.unreadable_row" in caplog.text and H1 in caplog.text
+    # Passed over, not closed: once repaired it is checked like any other.
+    set_checkout_data(repository, H1, json.dumps(checkout("unreadable", H1, now, now + 600)))
+    assert repository.find_by_payment_hash(H1).status == "pending"
+
+
+def test_the_gate_lease_outlasts_a_pass_that_used_its_whole_time(repository, clock):
+    """A pass is bounded to 9 seconds of real time, but the gate counts whole
+    seconds: claimed at 100.9 it reads 100, and ending at 110.3 it reads 110.
+    A lease of ten seconds was over by then, so the pass lost its last
+    checkpoint: its absence results and its place in a long wallet history.
+    The JS gate's rule: the pass's bound in whole seconds, plus two."""
+    now = clock["now"]
+    saved = checkout("slow", H1, now - 10, now + 590)
+    saved["created_at_source"] = "wallet"
+    repository.commit_attempt(PaymentInsert("slow", H1, saved))
+    wallet = HistoryWallet([])
+
+    def slow(request):
+        wallet.calls.append(dict(request))
+        clock["now"] = now + 10
+        return {"transactions": []}
+
+    wallet.list_transactions = slow
+    paid = []
+    outcome = reconciler(repository, clock, wallet, paid).gated_reconcile()
+    assert outcome["reason"] == "ran", outcome
+    assert [check["payment_hash"] for check in outcome["checks"]] == [H1]
+    assert paid == []
+
+
+def test_a_pass_that_died_holds_the_gate_for_its_lease_and_no_longer(repository, clock):
+    now = clock["now"]
+    saved = checkout("died", H1, now - 10, now + 590)
+    saved["created_at_source"] = "wallet"
+    repository.commit_attempt(PaymentInsert("died", H1, saved))
+    wallet = HistoryWallet([])
+
+    def relay_closed(request):
+        raise WalletError("WALLET_UNAVAILABLE", "relay closed")
+
+    wallet.list_transactions = relay_closed
+    assert reconciler(repository, clock, wallet, []).gated_reconcile()["reason"] == "scan_failed"
+    assert repository.claim_reconcile_gate(now=now + 10, interval_seconds=3) is None
+    assert repository.claim_reconcile_gate(now=now + 11, interval_seconds=3) is not None

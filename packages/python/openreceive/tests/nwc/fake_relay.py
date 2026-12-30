@@ -11,7 +11,11 @@ hands ``(method, params)`` to ``wallet.handler`` and replies with a signed,
 encrypted kind 23195 carrying ``e`` and ``p`` tags. ``push_notification``
 signs a 23197 (nip44_v2) or 23196 (nip04) event and delivers it to every
 connection subscribed to that kind. ``silent=True`` accepts connections and
-never answers anything. ``tls=True`` serves ``wss://`` with a throwaway
+never answers anything. ``forge`` scripts a hostile relay: called with each
+request, it returns events the relay hands to the requesting connection ahead
+of the wallet's reply, whatever its subscriptions asked for. ``noise`` scripts a
+careless one: called with each frame the client sends, it returns frames the
+relay sends back first, exactly as given. ``tls=True`` serves ``wss://`` with a throwaway
 self-signed certificate (``relay.ca_file``), TLS 1.2 or 1.3, sending several
 TLS 1.3 session tickets per connection, as public relays do.
 """
@@ -162,6 +166,14 @@ class FakeRelay:
         self._subscriptions: dict[ServerConnection, dict[str, list[dict[str, Any]]]] = {}
         self.connections_opened = 0
         self.url = ""
+        #: A hostile relay's part: events to send the requesting connection, on every
+        #: subscription it holds and ahead of the wallet's own reply. A relay cannot
+        #: be trusted to honour a filter, so these go out unfiltered.
+        self.forge: Callable[[dict[str, Any]], Sequence[dict[str, Any]]] | None = None
+        #: A careless relay's part: frames sent as they are, ahead of anything else,
+        #: in answer to each frame the client sends. A relay cannot be trusted to
+        #: send well-formed frames either.
+        self.noise: Callable[[list[Any]], Sequence[list[Any]]] | None = None
 
     def __enter__(self) -> FakeRelay:
         return self.start()
@@ -259,6 +271,9 @@ class FakeRelay:
                 if self.silent:
                     continue
                 frame = json.loads(raw)
+                if self.noise is not None:
+                    for noisy in self.noise(frame):
+                        _send(connection, noisy)
                 if frame[0] == "REQ":
                     self._handle_req(connection, str(frame[1]), list(frame[2:]))
                 elif frame[0] == "EVENT":
@@ -281,6 +296,12 @@ class FakeRelay:
 
     def _handle_event(self, connection: ServerConnection, event: dict[str, Any]) -> None:
         _send(connection, ["OK", event["id"], True, ""])
+        if self.forge is not None and event.get("kind") == KIND_REQUEST:
+            with self._lock:
+                sub_ids = list(self._subscriptions.get(connection, {}))
+            for forged in self.forge(event):
+                for sub_id in sub_ids:
+                    _send(connection, ["EVENT", sub_id, forged])
         if self.wallet is not None and event.get("kind") == KIND_REQUEST:
             self._broadcast(self.wallet.answer(event))
 

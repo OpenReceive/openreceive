@@ -84,6 +84,8 @@ packages = ["src/openreceive"]
 # (hatchling needs the explicit include; verify with `unzip -l` in CI).
 include = [
   "src/openreceive/**/*.py",
+  # PEP 561: the package is fully annotated (mypy --strict runs in the lane).
+  "src/openreceive/py.typed",
   "src/openreceive/django/static/**",
   "src/openreceive/skills/**",
   "src/openreceive/django/migrations/**",

@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from django.core.management import call_command, execute_from_command_line
+from django.db import close_old_connections
 
 from openreceive.django import conf
 from openreceive.django.management.commands import openreceive_notifications as worker_command
@@ -34,6 +35,8 @@ def test_install_writes_the_host_module_and_prints_the_wiring(tmp_path: Path) ->
     assert "Fulfilling exactly once" in written and "`openreceive_payments` rows" in written
     assert "WHERE id = :reference" in written
     assert not any(line.endswith(" ") for line in written.splitlines())
+    # The package supports Python 3.10, which has no `datetime.UTC`.
+    assert "tz=timezone.utc" in written and "tz=UTC" not in written
     # It compiles, and its placeholders are the engine's own objects.
     namespace: dict[str, Any] = {}
     exec(compile(written, "openreceive_host.py", "exec"), namespace)
@@ -139,10 +142,13 @@ def test_notifications_wraps_the_engine_worker(
 ) -> None:
     captured: dict[str, Any] = {}
 
-    def fake_worker(reconciler: Any, *, interval_seconds: int, stop: threading.Event) -> None:
+    def fake_worker(
+        reconciler: Any, *, interval_seconds: int, stop: threading.Event, before_work: Any
+    ) -> None:
         captured["reconciler"] = reconciler
         captured["interval"] = interval_seconds
         captured["stop"] = stop
+        captured["before_work"] = before_work
 
     monkeypatch.setattr(worker_command, "run_notifications_worker", fake_worker)
     monkeypatch.setenv(RECONCILE_INTERVAL_ENV, "7")
@@ -150,6 +156,9 @@ def test_notifications_wraps_the_engine_worker(
     call_command("openreceive_notifications", stdout=out)
     assert captured["reconciler"] is conf.get_app().reconciler
     assert captured["interval"] == 7 and isinstance(captured["stop"], threading.Event)
+    # The worker outlives any request: Django closes a connection the database
+    # dropped, or one past CONN_MAX_AGE, only when this is called.
+    assert captured["before_work"] is close_old_connections
     assert "reconciling every 7s" in out.getvalue()
     monkeypatch.setenv(RECONCILE_INTERVAL_ENV, "0")
     with pytest.raises(Exception, match="positive integer"):

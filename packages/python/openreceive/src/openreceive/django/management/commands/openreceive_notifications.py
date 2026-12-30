@@ -15,6 +15,7 @@ import threading
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db import close_old_connections
 
 from openreceive.django import conf
 from openreceive.server.errors import ConfigurationError
@@ -57,6 +58,14 @@ class Command(BaseCommand):
             f"every {interval}s. The periodic pass covers notifications missed while this worker was down."
         )
         try:
-            run_notifications_worker(app.reconciler, interval_seconds=interval, stop=stop)
+            # Django closes a connection the database dropped, or one past
+            # CONN_MAX_AGE, only around a request. This worker has none, so it
+            # asks before each pass and each notification.
+            run_notifications_worker(
+                app.reconciler,
+                interval_seconds=interval,
+                stop=stop,
+                before_work=close_old_connections,
+            )
         except ConfigurationError as error:
             raise CommandError(str(error))

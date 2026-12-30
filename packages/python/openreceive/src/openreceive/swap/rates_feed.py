@@ -26,8 +26,9 @@ class RatesFeedError(RuntimeError):
 
 
 class RatesFeedUnreachableError(RatesFeedError):
-    """The provider's public rates did not answer: no response, a timeout or a
-    non-2xx status. A swap route maps it to the retryable 503."""
+    """The provider's public rates did not answer: no response, a timeout, a
+    non-2xx status, or an answer with no rate in it. A swap route maps it to
+    the retryable 503."""
 
 
 def pair_key(from_code: object, to_code: object) -> str:
@@ -70,9 +71,17 @@ def fetch_index(
         raise RatesFeedUnreachableError(
             f"FixedFloat rates {rate_type}.xml failed with HTTP {status}."
         )
+    body = str(response.get("body") or "")
+    if _ITEM_PATTERN.search(body) is None:
+        # A page or an empty answer, whatever its status says. As an error it
+        # lets a backup provider stand in; as an empty list it would not. A
+        # list that has rates, and none for what this shop takes, is an answer.
+        raise RatesFeedUnreachableError(
+            f"FixedFloat rates {rate_type}.xml answered with no rate in it."
+        )
     return {
         "fetched_at": now(),
-        "pairs": retain_lightning_payout_pairs(parse_xml(str(response["body"]))),
+        "pairs": retain_lightning_payout_pairs(parse_xml(body)),
     }
 
 
@@ -249,6 +258,9 @@ def ceil_div(numerator: int, denominator: int) -> int:
 def _strip_currency_suffix(value: str) -> str:
     match = re.match(r"\A([0-9]+(?:\.[0-9]+)?)", value.strip())
     return value.strip() if match is None else match.group(1)
+
+
+_ITEM_PATTERN = re.compile(r"<item\b[^>]*>.*?</item>", re.IGNORECASE | re.DOTALL)
 
 
 def _match_tags(xml: str, tag: str) -> list[str]:

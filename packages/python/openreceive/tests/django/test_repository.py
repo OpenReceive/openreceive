@@ -49,6 +49,31 @@ test_concurrent_commits_for_one_reference_serialize = (
 test_concurrent_settlement_fulfills_exactly_once = (
     contract.test_concurrent_settlement_fulfills_exactly_once
 )
+test_references_that_differ_only_by_case_are_two_orders = (
+    contract.test_references_that_differ_only_by_case_are_two_orders
+)
+
+
+def test_a_mysql_table_on_the_default_collation_still_compares_references_exactly(
+    repository: DjangoPaymentRepository, clock: dict[str, int]
+) -> None:
+    # A project that upgraded the package and has not run `migrate` yet: the
+    # column is as migration 0001 made it, on the database's default collation.
+    if repository.vendor != "mysql":
+        pytest.skip("MySQL/MariaDB only: the other databases compare byte for byte")
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "ALTER TABLE openreceive_payments MODIFY reference "
+            "varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL"
+        )
+    try:
+        contract.test_references_that_differ_only_by_case_are_two_orders(repository, clock)
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "ALTER TABLE openreceive_payments MODIFY reference "
+                "varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL"
+            )
 
 
 def test_on_paid_runs_inside_the_ambient_transaction_with_no_connection_handle(
@@ -235,3 +260,68 @@ def test_after_commit_uses_configured_alias(repository, clock, django_db_blocker
         connections[alias].close()
         del connections[alias]
         del connections.databases[alias]
+
+
+# Skipping an unreadable pending row is a repository behaviour: both backends.
+test_an_unreadable_pending_row_is_passed_over_and_logged = (
+    contract.test_an_unreadable_pending_row_is_passed_over_and_logged
+)
+test_one_unreadable_pending_row_does_not_stop_the_pass = (
+    safety.test_one_unreadable_pending_row_does_not_stop_the_pass
+)
+test_the_gate_lease_outlasts_a_pass_that_used_its_whole_time = (
+    safety.test_the_gate_lease_outlasts_a_pass_that_used_its_whole_time
+)
+
+
+def test_a_failed_mysql_lock_release_does_not_replace_the_outcome(
+    repository: DjangoPaymentRepository, clock: dict[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # MySQL/MariaDB take the per-reference lock with GET_LOCK before the
+    # transaction and release it after. A release that failed (the session went
+    # away) was raised from the `finally`: a committed attempt was reported as
+    # a failure, and a failure of the transaction itself was replaced by the
+    # release's. SQLite stands in here with the two functions scripted.
+    from django.db import connections
+    from django.db.backends.signals import connection_created
+
+    if repository.vendor != "sqlite":
+        pytest.skip("the lock functions are scripted on SQLite")
+    released: list[str] = []
+
+    def release(name: str) -> int:
+        released.append(name)
+        raise RuntimeError("MySQL server has gone away")
+
+    def lock_functions(sender: object, connection: object, **_: object) -> None:
+        raw = connection.connection  # type: ignore[attr-defined]
+        raw.create_function("GET_LOCK", 2, lambda name, timeout: 1)
+        raw.create_function("RELEASE_LOCK", 1, release)
+
+    wrapper = connections[repository.using]
+    wrapper.ensure_connection()
+    lock_functions(None, wrapper)
+    # The session is dropped after a failed release: the next one needs them too.
+    connection_created.connect(lock_functions)
+    monkeypatch.setattr(wrapper, "vendor", "mysql")
+    try:
+        now = clock["now"]
+        # What the transaction did is the outcome.
+        record = repository.commit_attempt(
+            PaymentInsert("ord-1", H1, checkout("ord-1", H1, now, now + 600))
+        )
+        assert record.status == "pending" and len(released) == 1
+        assert repository.find_by_payment_hash(H1).status == "pending"  # type: ignore[union-attr]
+
+        # Its own error is the outcome, not the release's.
+        def refuse(_settlement: PaymentSettlement) -> None:
+            raise RuntimeError("host fulfillment failed")
+
+        with pytest.raises(RuntimeError, match="host fulfillment failed"):
+            repository.record_settlement(SettlementRecord(H1, now + 10), refuse)
+        assert len(released) == 2
+        assert repository.find_by_payment_hash(H1).status == "pending"  # type: ignore[union-attr]
+        assert repository.record_settlement(SettlementRecord(H1, now + 10), lambda _s: None) is True
+        assert len(released) == 3
+    finally:
+        connection_created.disconnect(lock_functions)

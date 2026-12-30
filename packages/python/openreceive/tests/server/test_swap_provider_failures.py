@@ -441,6 +441,61 @@ def test_a_quote_whose_rates_do_not_answer_is_a_retryable_503(shop: Shop, answer
     assert "fixed.xml" in shop.calls
 
 
+def test_a_second_quote_within_the_minute_gets_the_same_retryable_503(shop: Shop) -> None:
+    # A rates fetch that failed is not tried again for a minute. Only the text
+    # of the failure was kept, so the payer's next press in that minute read
+    # the opaque 500 instead of "try again shortly".
+    shop.answers["fixed.xml"] = {"status": 503, "body": ""}
+    status, body = shop.post("/swaps/quote", QUOTE)
+    assert status == 503, body
+    asked = shop.calls.count("fixed.xml")
+    for _ in range(2):
+        shop.now += 5
+        status, body = shop.post("/swaps/quote", QUOTE)
+        assert status == 503, body
+        assert body == {
+            **body,
+            "code": "INTERNAL",
+            "message": UNREACHABLE_MESSAGE,
+            "retryable": True,
+        }
+    assert shop.calls.count("fixed.xml") == asked, "the provider was not asked again"
+    # After the minute the provider is asked again, and its answer is used.
+    shop.now += 60
+    shop.post("/swaps/quote", QUOTE)
+    assert shop.calls.count("fixed.xml") == asked + 1
+
+
+def test_a_remembered_failure_is_raised_as_the_error_it_was() -> None:
+    from openreceive.swap.cache import TransientSwapCache
+
+    now = [1_700_000_000]
+    cache = TransientSwapCache(lambda: now[0])
+    fetches: list[int] = []
+
+    def fetch() -> dict[str, Any]:
+        fetches.append(now[0])
+        raise RatesFeedUnreachableError("FixedFloat rates fixed.xml failed with HTTP 503.")
+
+    def resolve() -> Any:
+        return cache.resolve(
+            "rates",
+            refresh_seconds=60,
+            max_stale_seconds=3600,
+            serve_stale_on_failure=False,
+            fetch=fetch,
+            serialize=json.dumps,
+            deserialize=json.loads,
+        )
+
+    for _ in range(3):
+        with pytest.raises(RatesFeedUnreachableError) as raised:
+            resolve()
+        assert classify_transport_failure(raised.value) == "unreachable"
+        now[0] += 10
+    assert len(fetches) == 1
+
+
 @pytest.mark.parametrize(
     ("kind", "status_code", "expected"),
     [("network", None, 503), ("rate_limited", 429, 503), ("api", None, 502)],
@@ -456,3 +511,243 @@ def test_a_quote_maps_provider_failures_like_the_other_swap_calls(
     assert status == expected, body
     assert body["code"] == "INTERNAL"
     assert body.get("retryable", False) is (expected == 503)
+
+
+# --- an answer with no rate in it is no answer
+
+RATES_WITHOUT_A_RATE = {
+    "a page": "<!DOCTYPE html><html><head><title>Just a moment...</title></head>"
+    "<body>Checking your browser</body></html>",
+    "nothing": "",
+    "an empty list": '<?xml version="1.0" encoding="UTF-8"?><rates></rates>',
+}
+
+
+@pytest.mark.parametrize(
+    "body", list(RATES_WITHOUT_A_RATE.values()), ids=list(RATES_WITHOUT_A_RATE)
+)
+def test_a_rates_answer_with_no_rate_in_it_is_a_failed_fetch(body: str) -> None:
+    # The Go engine's TestAnAnswerWithNoRatesIsNoAnswer. A page or an empty
+    # answer under a 200 read as "the provider lists nothing": every coin was
+    # "temporarily unavailable" and a backup provider was never asked.
+    from openreceive.swap import rates_feed
+
+    def fetch(answer: str) -> dict[str, Any]:
+        return rates_feed.fetch_index(
+            base_url="https://swap.example",
+            now=lambda: 1_700_000_000,
+            http=lambda **_: {"status": 200, "body": answer},
+        )
+
+    with pytest.raises(RatesFeedUnreachableError, match="no rate in it") as raised:
+        fetch(body)
+    assert classify_transport_failure(raised.value) == "unreachable"
+    # A list that has rates, and none for what this shop takes, is an answer.
+    other = (
+        "<rates><item><from>SOL</from><to>BTC</to><in>1</in><out>0.002</out>"
+        "<amount>5</amount><minamount>1</minamount><maxamount>2</maxamount></item></rates>"
+    )
+    assert fetch(other) == {"fetched_at": 1_700_000_000, "pairs": {}}
+
+
+@pytest.mark.parametrize(
+    "body", list(RATES_WITHOUT_A_RATE.values()), ids=list(RATES_WITHOUT_A_RATE)
+)
+def test_a_quote_whose_rates_answer_holds_no_rate_is_a_retryable_503(shop: Shop, body: str) -> None:
+    shop.answers["fixed.xml"] = {"status": 200, "body": body}
+    status, answer = shop.post("/swaps/quote", QUOTE)
+    assert status == 503, answer
+    assert answer == {
+        **answer,
+        "code": "INTERNAL",
+        "message": UNREACHABLE_MESSAGE,
+        "retryable": True,
+    }
+    # The list is asked for again a minute later, like any failed one.
+    asked = shop.calls.count("fixed.xml")
+    shop.now += 5
+    assert shop.post("/swaps/quote", QUOTE)[0] == 503
+    assert shop.calls.count("fixed.xml") == asked
+    shop.now += 60
+    shop.post("/swaps/quote", QUOTE)
+    assert shop.calls.count("fixed.xml") == asked + 1
+
+
+# --- the quote and the order follow the provider the payer was shown
+#
+# A provider's currency list is cached for a day and served for two after a
+# failed refresh, so "the list answered" says nothing about the provider now.
+# The payment-method list already judged a provider by its whole catalog
+# (currencies and rates); the quote and the order did not, so with the primary
+# gone and a healthy backup the payer saw the backup's options and then got an
+# error for each of them. The cases of tests/swap-provider-failover.test.mjs.
+
+CCIES = [
+    {"code": "USDTTRC", "coin": "USDT", "network": "TRC20", "recv": True, "send": True},
+    {"code": "SOL", "coin": "SOL", "network": "SOL", "recv": True, "send": True},
+    {"code": "BTCLN", "coin": "BTC", "network": "LIGHTNING", "recv": False, "send": True},
+]
+RATES_XML = """<?xml version="1.0"?>
+<rates>
+  <item><from>USDTTRC</from><to>BTCLN</to><in>315</in><out>0.005</out>
+    <amount>1000</amount><minamount>10</minamount><maxamount>11340</maxamount></item>
+  <item><from>SOL</from><to>BTCLN</to><in>1</in><out>0.001</out>
+    <amount>100</amount><minamount>0.01</minamount><maxamount>50</maxamount></item>
+  <item><from>DOGE</from><to>BTC</to><in>1</in><out>0.000001</out>
+    <amount>100000</amount><minamount>10</minamount><maxamount>500000</maxamount></item>
+</rates>"""
+
+
+class TwoProviders:
+    """A primary and a backup FixedFloat-compatible provider over one scripted
+    transport, whose hosts and clock a test changes while the service runs."""
+
+    def __init__(self) -> None:
+        self.now = 1_700_000_000
+        self.hosts = {"primary.example": "ok", "backup.example": "ok"}
+        self.ccies: dict[str, list[dict[str, Any]]] = {}
+        self.calls: list[tuple[str, str]] = []
+        self.service = Service(
+            FakeWallet(clock=lambda: self.now),
+            price_provider=False,
+            swap_providers=[
+                FixedFloatProvider(
+                    key=f"{name}-key",
+                    secret=f"{name}-secret",
+                    id=f"{name}-example",
+                    base_url=f"https://{name}.example",
+                    http=self._transport,
+                    now=lambda: self.now,
+                )
+                for name in ("primary", "backup")
+            ],
+            clock=lambda: self.now,
+        )
+
+    def _transport(self, **request: Any) -> dict[str, Any]:
+        host, _, path = request["url"].removeprefix("https://").partition("/")
+        mode = self.hosts[host]
+        self.calls.append((host, path.rsplit("/", 1)[-1]))
+        if mode == "down":
+            raise ConnectionError(f"connect ECONNREFUSED {host}")
+        if path == "rates/fixed.xml":
+            if mode == "rates-down":
+                return {"status": 503, "body": "upstream error"}
+            return {"status": 200, "body": RATES_WITHOUT_A_RATE.get(mode, RATES_XML)}
+        if path == "api/v2/ccies":
+            data = self.ccies.get(host, CCIES)
+            return {"status": 200, "body": json.dumps({"code": 0, "msg": "OK", "data": data})}
+        if path == "api/v2/create":
+            sent = json.loads(request["body"])
+            order = {
+                "id": f"ORDER-{host}",
+                "token": "fixture-private-token",
+                "status": "NEW",
+                "from": {
+                    "code": sent["fromCcy"],
+                    "amount": "12.5",
+                    "address": ORDER["from"]["address"],
+                    "usd": "12.60",
+                },
+                "to": {"code": "BTCLN", "amount": sent["amount"], "usd": "12.40"},
+                "time": {"expiration": self.now + 550},
+            }
+            return {"status": 200, "body": json.dumps({"code": 0, "msg": "OK", "data": order})}
+        return {"status": 500, "body": json.dumps({"code": 1, "msg": f"unexpected {path}"})}
+
+    def quote(self) -> dict[str, Any]:
+        return self.service.quote_swap({"amount": {"sats": 20_000}, "pay_in_asset": "USDT_TRON"})
+
+    def create(self, reference: str) -> dict[str, Any]:
+        return self.service.create_swap(
+            {"reference": reference, "amount": {"sats": 20_000}, "pay_in_asset": "USDT_TRON"}
+        )
+
+    def shown(self) -> dict[str, Any]:
+        options = self.service.list_swap_options(20_000_000)
+        return next(option for option in options if option["pay_in_asset"] == "USDT_TRON")
+
+    def asked(self, host: str, path: str | None = None) -> bool:
+        return any(call[0] == host and path in (None, call[1]) for call in self.calls)
+
+
+@pytest.mark.parametrize("outage", ["rates-down", "down", *RATES_WITHOUT_A_RATE])
+def test_a_primary_that_is_away_hands_the_quote_and_the_order_to_the_backup(outage: str) -> None:
+    two = TwoProviders()
+    assert two.quote()["provider"] == "primary-example"
+    assert not two.asked("backup.example")
+
+    two.hosts["primary.example"] = outage
+    two.now += 3600  # the rates are due again; the currency list is not
+
+    assert two.shown()["provider"] == "backup-example"
+    quoted = two.quote()
+    assert (quoted["provider"], quoted["available"]) == ("backup-example", True)
+    swap = two.create(f"order-{outage}")
+    assert swap["provider"] == "backup-example"
+    assert swap["swap_data"]["provider_order"]["provider_order_id"] == "ORDER-backup.example"
+    assert not two.asked("primary.example", "create"), "no order for the provider that is away"
+
+    # Back again: the primary takes the next quote once its rates are due.
+    two.hosts["primary.example"] = "ok"
+    two.now += 3600
+    assert two.quote()["provider"] == "primary-example"
+
+
+def test_a_rates_outage_with_no_backup_to_turn_to_is_a_retryable_503_on_every_call() -> None:
+    two = TwoProviders()
+    two.quote()
+    two.hosts.update({"primary.example": "rates-down", "backup.example": "down"})
+    two.now += 3600
+    # The second call is answered from the remembered failure, not a new fetch:
+    # it must be the same answer.
+    for later in (0, 5):
+        two.now += later
+        with pytest.raises(ServiceError) as raised:
+            two.quote()
+        assert (raised.value.status, raised.value.retryable) == (503, True)
+        assert "temporarily unreachable" in str(raised.value)
+    # The currency list still answers from its cache, so an order is still
+    # asked of the primary, as before: its rates feed is not needed for one.
+    assert two.create("order-rates-only")["provider"] == "primary-example"
+
+
+def test_a_healthy_backup_that_does_not_list_the_asset_does_not_take_it_from_the_primary() -> None:
+    two = TwoProviders()
+    two.quote()
+    two.hosts["primary.example"] = "rates-down"
+    two.ccies["backup.example"] = CCIES[1:]  # the backup learns its list now, without USDT
+    two.now += 3600
+    with pytest.raises(ServiceError) as raised:
+        two.quote()
+    assert raised.value.status == 503
+    assert two.create("order-backup-lacks")["provider"] == "primary-example"
+
+
+def test_a_healthy_primary_that_omits_an_asset_does_not_fall_through_to_the_backup() -> None:
+    two = TwoProviders()
+    two.ccies["primary.example"] = CCIES[1:]
+    with pytest.raises(ServiceError, match="No configured swap provider supports USDT_TRON"):
+        two.quote()
+    assert not two.asked("backup.example"), "the backup stays idle when the primary answered"
+
+
+def test_a_dust_amount_sent_as_a_json_number_is_read_as_plain_decimal_digits() -> None:
+    # Python writes the JSON number 0.0000001 as "1e-07", which is no decimal
+    # amount (the JS reader's plainNumberString). The digits are the number's
+    # own; only the point moves.
+    from openreceive.swap.fixedfloat import read_string
+
+    order = json.loads('{"from": {"amount": 0.0000001, "tx": {"amount": 1.5e-7}}, "big": 1e21}')
+    assert str(order["from"]["amount"]) == "1e-07"
+    assert read_string(order["from"]["amount"]) == "0.0000001"
+    assert read_string(order["from"]["tx"]["amount"]) == "0.00000015"
+    assert read_string(order["big"]) == "1000000000000000000000"
+    assert read_string(json.loads("12.50")) == "12.5"
+    provider = FixedFloatProvider(key="synthetic-key", secret="synthetic-secret")
+    normalized = provider._normalize_order(
+        {**ORDER, "from": {**ORDER["from"], "amount": 0.0000001, "tx": {"amount": 1.5e-7}}},
+        pay_in_asset="USDT_TRON",
+    )
+    assert normalized["deposit_amount"] == "0.0000001"
+    assert normalized["deposit_received_amount"] == "0.00000015"

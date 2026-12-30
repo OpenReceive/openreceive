@@ -144,6 +144,23 @@ def test_mint_poll_settle_fulfills_exactly_once(harness: Harness) -> None:
     assert status == 409 and body["message"] == "This reference is already paid."
 
 
+def test_a_check_that_saw_the_invoice_unpaid_says_when_it_saw_it(harness: Harness) -> None:
+    # OpenAPI PaymentDetails: `observed_at` is required and a whole number.
+    # A pass that found the invoice in the wallet, unpaid, answered it as null.
+    status, body, _ = harness.call("POST", "/checkouts", {"reference": REFERENCE})
+    payment_hash = body["checkout"]["payment_hash"]
+    harness.now += 3  # past the 3 s gate floor for a young invoice
+    status, body, _ = harness.call(
+        "POST", "/payments/check", {"reference": REFERENCE, "payment_hash": payment_hash}
+    )
+    assert status == 200 and body["status"] == "pending"
+    assert body["details"] == {
+        "transaction": {"payment_hash": payment_hash, "transaction_state": "pending"},
+        "observed_at": harness.now,
+    }
+    assert harness.paid == []
+
+
 def test_authorization_and_unknown_reference(harness: Harness) -> None:
     status, body, _ = harness.call("POST", "/checkouts", {"reference": REFERENCE}, user="mallory")
     assert status == 403 and body["code"] == "FORBIDDEN"
@@ -195,6 +212,69 @@ def test_notification_settles_directly_without_a_wallet_scan(harness: Harness) -
         )
         == "ignored"
     )
+
+
+def test_the_worker_runs_the_hosts_upkeep_before_each_piece_of_work(harness: Harness) -> None:
+    # The worker lives for days, and a web framework only looks after its
+    # database connections around a request. `before_work` is where the host
+    # does that (Django: close_old_connections), on the thread that then works.
+    status, body, _ = harness.call("POST", "/checkouts", {"reference": REFERENCE})
+    payment_hash = body["checkout"]["payment_hash"]
+    # Each call: the thread it ran on, and how many payments were recorded by then.
+    upkeep: list[tuple[str, int]] = []
+    stop = threading.Event()
+    worker = threading.Thread(
+        target=run_notifications_worker,
+        args=(harness.app.reconciler,),
+        kwargs={
+            "interval_seconds": 3600,
+            "stop": stop,
+            "before_work": lambda: upkeep.append(
+                (threading.current_thread().name, len(harness.paid))
+            ),
+        },
+    )
+    worker.start()
+    try:
+        for _ in range(200):
+            if harness.wallet._handlers and upkeep:
+                break
+            threading.Event().wait(0.01)
+        # Before the periodic pass, on the thread that runs it.
+        assert upkeep == [("openreceive-reconcile", 0)]
+        harness.wallet.settle_invoice(payment_hash, notify=True)
+        for _ in range(200):
+            if harness.paid:
+                break
+            threading.Event().wait(0.01)
+    finally:
+        stop.set()
+        worker.join(timeout=10)
+    assert [item.payment_hash for item in harness.paid] == [payment_hash]
+    # Before the notification was handled, on the thread that delivered it.
+    assert upkeep[1:] == [(threading.current_thread().name, 0)]
+
+
+def test_a_notification_with_sub_second_times_settles_directly(harness: Harness) -> None:
+    # A wallet that keeps sub-second times: the whole second is the payment time.
+    status, body, _ = harness.call("POST", "/checkouts", {"reference": REFERENCE})
+    payment_hash = body["checkout"]["payment_hash"]
+    notification = {
+        "notification_type": "payment_received",
+        "notification": {
+            "type": "incoming",
+            "payment_hash": payment_hash,
+            "amount": body["checkout"]["amount_msats"],
+            "created_at": 1_700_000_000.25,
+            "expires_at": 1_700_000_600.999,
+            "settled_at": 1_700_000_017.5,
+        },
+    }
+    assert harness.app.reconciler.handle_notification(notification) == "settled"
+    assert [(item.payment_hash, item.paid_at) for item in harness.paid] == [
+        (payment_hash, 1_700_000_017)
+    ]
+    assert harness.paid[0].details["paid_at_source"] == "settled_at"
 
 
 def test_closure_waits_for_a_scan_past_expiry_plus_grace(harness: Harness) -> None:
@@ -497,6 +577,21 @@ def test_an_explicit_body_memo_beats_the_host_description(harness: Harness) -> N
     assert minted[-1]["description"] == "Table 4"
 
 
+@pytest.mark.parametrize("memo", [123, True, ["x" * 600], {"text": "Table 4"}])
+def test_a_body_memo_that_is_not_text_is_not_sent_to_the_wallet(
+    harness: Harness, memo: object
+) -> None:
+    # The memo is payer input. One that is not text went to the wallet as the
+    # invoice description as it was, whatever its size; it counts as none, as
+    # in the JS handler.
+    minted = _record_mints(harness)
+    _describing_host(harness)
+
+    status, body, _ = harness.call("POST", "/checkouts", {"reference": "order-odd", "memo": memo})
+    assert status == 201, body
+    assert minted[-1]["description"] == DESCRIBED
+
+
 def test_a_host_without_a_description_mints_an_invoice_without_one(harness: Harness) -> None:
     minted = _record_mints(harness)
     _describing_host(harness, None)
@@ -688,3 +783,91 @@ def test_a_garbage_post_is_refused_before_any_database_read_or_scan(
     assert answer == status, body
     assert body["request_id"].startswith("req_")
     assert touched == []
+
+
+def test_a_paid_invoice_is_found_when_the_wallets_clock_runs_ahead(harness: Harness) -> None:
+    # The Go engine's TestAPaidInvoiceIsFoundWhenTheWalletsClockRunsAhead. The
+    # wallet's clock is three minutes ahead of this host's, so it lists the
+    # invoice after the host's "now". The walk before a new invoice ended at the
+    # host's time plus a minute, missed the payment, and a swap deposit address
+    # was handed out for an order already paid.
+    harness.wallet._clock = lambda: harness.now + 180
+    status, body, _ = harness.call("POST", "/checkouts", {"reference": REFERENCE})
+    assert status == 201, body
+    first = body["checkout"]
+    assert first["created_at"] == harness.now + 180
+    harness.now += 20
+    # A scheduled pass sees the invoice unpaid and closes the gate for 3 s.
+    status, body, _ = harness.call(
+        "POST", "/payments/check", {"reference": REFERENCE, "payment_hash": first["payment_hash"]}
+    )
+    assert status == 200 and body["status"] == "pending", body
+    harness.wallet.settle_invoice(first["payment_hash"])
+    harness.now += 1
+    # The payer comes back before any scan and picks another way to pay.
+    status, body, _ = harness.call(
+        "POST", "/swaps", {"reference": REFERENCE, "pay_in_asset": "USDT_TRON"}
+    )
+    assert status == 409 and body["message"] == "This reference is already paid.", body
+    assert [item.payment_hash for item in harness.paid] == [first["payment_hash"]]
+    assert len(harness.wallet.list_invoices()) == 1
+    assert harness.provider._create_calls == 0
+
+
+def test_the_walk_before_a_new_invoice_ends_by_the_wallets_clock() -> None:
+    # The Go engine's TestWalkEndsByTheWalletsClock: the walk ends where a
+    # scheduled window does (the wallet's own expiry plus the grace), and has no
+    # end when an attempt carries no wallet time. `from` is as it was.
+    payment_hash = "aa" * 32
+    created_at = 10_000  # by the wallet's clock, three minutes ahead of the host's
+    paid_at = created_at + 20
+    host_now = created_at - 180 + 30
+    asked: list[dict[str, Any]] = []
+    wallet = FakeWallet(clock=lambda: created_at)
+
+    def lists_by_payment_time(request: dict[str, Any]) -> dict[str, Any]:
+        # The wallet lists a payment at the time it was paid, as Alby Hub does.
+        asked.append(dict(request))
+        inside = (
+            request.get("offset", 0) == 0
+            and request["from"] <= paid_at
+            and (request.get("until") is None or paid_at <= request["until"])
+        )
+        row = {
+            "type": "incoming",
+            "payment_hash": payment_hash,
+            "amount_msats": 1000,
+            "created_at": created_at,
+            "settled_at": paid_at,
+        }
+        return {"transactions": [row] if inside else []}
+
+    wallet.list_transactions = lists_by_payment_time  # type: ignore[method-assign,assignment]
+    service = Service(wallet, price_provider=False, swap_providers=[], clock=lambda: host_now)
+    timed = {
+        "payment_hash": payment_hash,
+        "created_at": created_at,
+        "expires_at": created_at + 600,
+        "created_at_source": "wallet",
+    }
+    checks = service.reconcile_payments({"attempts": [timed]})
+    assert [check["status"] for check in checks] == ["settled"], checks
+    assert (asked[0]["from"], asked[0]["until"]) == (
+        created_at - 60,
+        created_at + 600 + ATTEMPT_EXPIRY_GRACE_SECONDS,
+    )
+    # The latest expiry of several decides.
+    asked.clear()
+    later = {**timed, "payment_hash": "bb" * 32, "expires_at": created_at + 1800}
+    service.reconcile_payments({"attempts": [timed, later]})
+    assert asked[0]["until"] == created_at + 1800 + ATTEMPT_EXPIRY_GRACE_SECONDS
+    # An invoice the host timed has no end the wallet gave: the walk has none.
+    # Neither has one without an expiry, nor a walk with one such attempt in it.
+    hosted = {**timed, "created_at": host_now - 30, "created_at_source": "host"}
+    bare = {"payment_hash": payment_hash, "created_at": host_now - 30}
+    for attempts in ([hosted], [bare], [timed, {**hosted, "payment_hash": "bb" * 32}]):
+        asked.clear()
+        checks = service.reconcile_payments({"attempts": attempts})
+        assert checks[0]["status"] == "settled", checks
+        assert all("until" not in request for request in asked), asked
+        assert asked[0]["from"] == min(a["created_at"] for a in attempts) - 60

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Collection, Mapping
 from typing import Any
 
@@ -63,8 +64,10 @@ def normalize_make_invoice_response(response: object) -> dict[str, Any]:
             "amount_msats": to_int(
                 data["amount_msats"] if data.get("amount_msats") is not None else data["amount"]
             ),
-            "created_at": optional_int(_first(data, "created_at", "createdAt")),
-            "expires_at": optional_int(_first(data, "expires_at", "expiresAt")),
+            # Read as a transaction's times are: a wallet that keeps sub-second
+            # times sends them here too.
+            "created_at": _optional_unix_seconds(_first(data, "created_at", "createdAt")),
+            "expires_at": _optional_unix_seconds(_first(data, "expires_at", "expiresAt")),
         }
     )
 
@@ -157,13 +160,31 @@ def normalize_transaction(transaction: object) -> dict[str, Any]:
             "payment_hash": _optional_payment_hash(_first(data, "payment_hash", "paymentHash")),
             "amount_msats": optional_int(_first(data, "amount_msats", "amount")),
             "transaction_state": transaction_state(data),
-            "created_at": optional_int(_first(data, "created_at", "createdAt")),
-            "expires_at": optional_int(_first(data, "expires_at", "expiresAt")),
-            "settled_at": optional_int(_first(data, "settled_at", "settledAt")),
-            "fees_paid_msats": optional_int(_first(data, "fees_paid", "feesPaid")),
+            "created_at": _optional_unix_seconds(_first(data, "created_at", "createdAt")),
+            "expires_at": _optional_unix_seconds(_first(data, "expires_at", "expiresAt")),
+            "settled_at": _optional_unix_seconds(_first(data, "settled_at", "settledAt")),
+            # A row this function already normalized carries the fee under its
+            # normalized name: the wallet walk normalizes a client's page again.
+            "fees_paid_msats": optional_int(
+                _first(data, "fees_paid_msats", "fees_paid", "feesPaid")
+            ),
             "preimage": data.get("preimage"),
         }
     )
+
+
+def _optional_unix_seconds(value: object) -> int | None:
+    """A wallet timestamp, of a transaction or of a new invoice, in whole Unix
+    seconds. A wallet that keeps sub-second times sends a fraction
+    (`settled_at: 1717171717.5`); the whole second is what the row means, as
+    the JS and .NET clients read a transaction and the Go client reads both.
+    Refusing it left a paid row unreadable: never settled, never closed.
+    Only a finite, non-negative float is floored. Everything else is read as
+    an amount is, so a negative fraction, NaN, an infinity and text that is
+    not a whole number are still refused."""
+    if isinstance(value, float) and math.isfinite(value) and value >= 0:
+        return math.floor(value)
+    return optional_int(value)
 
 
 def transaction_state(data: dict[str, Any]) -> str | None:

@@ -19,8 +19,10 @@ The payment_hash UNIQUE constraint is the backstop on every dialect.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import logging
 import time
 import weakref
 from collections.abc import Callable, Iterator
@@ -75,6 +77,8 @@ from openreceive.storage.sql.tables import (
     PaymentsTables,
     payments_tables,
 )
+
+log = logging.getLogger("openreceive")
 
 MYSQL_LOCK_TIMEOUT_SECONDS = 10
 SQLITE_BUSY_TIMEOUT_MS = 10_000
@@ -150,26 +154,52 @@ class SqlPaymentRepository:
     def list_reconcilable_attempts(
         self, *, after: dict[str, Any] | None = None, limit: int = RECONCILE_BATCH_SIZE
     ) -> list[ReconcilableAttempt]:
+        """The oldest pending attempts after a cursor, at most a batch. A row
+        whose saved invoice cannot be read is logged and passed over: it must
+        not stop every other payment from being found. It stays pending, for a
+        person to look at. The list is short only at the ledger's tail, so a
+        page with an unreadable row is filled from the rows after it."""
         self.assert_supported_schema()
         payments = self.tables.payments
-        query = (
-            select(payments.c.payment_hash, payments.c.created_at, payments.c.checkout_data)
-            .where(payments.c.status == "pending")
-            .order_by(payments.c.created_at.asc(), payments.c.payment_hash.asc())
-            .limit(min(limit, RECONCILE_BATCH_SIZE))
-        )
-        if after is not None:
-            query = query.where(
-                or_(
-                    payments.c.created_at > to_datetime(after["created_at"]),
-                    and_(
-                        payments.c.created_at == to_datetime(after["created_at"]),
-                        payments.c.payment_hash > after["payment_hash"],
-                    ),
-                )
-            )
+        bounded = min(limit, RECONCILE_BATCH_SIZE)
+        attempts: list[ReconcilableAttempt] = []
         with self.engine.connect() as connection:
-            return [self._reconcilable(row) for row in connection.execute(query)]
+            while len(attempts) < bounded:
+                wanted = bounded - len(attempts)
+                query = (
+                    select(payments.c.payment_hash, payments.c.created_at, payments.c.checkout_data)
+                    .where(payments.c.status == "pending")
+                    .order_by(payments.c.created_at.asc(), payments.c.payment_hash.asc())
+                    .limit(wanted)
+                )
+                if after is not None:
+                    query = query.where(
+                        or_(
+                            payments.c.created_at > to_datetime(after["created_at"]),
+                            and_(
+                                payments.c.created_at == to_datetime(after["created_at"]),
+                                payments.c.payment_hash > after["payment_hash"],
+                            ),
+                        )
+                    )
+                rows = connection.execute(query).all()
+                for row in rows:
+                    try:
+                        attempts.append(self._reconcilable(row))
+                    except (ValueError, TypeError, SchemaError) as error:
+                        # The message names the column and the payment hash, never the value.
+                        log.error(
+                            "[openreceive] payment.reconcile.unreadable_row: a pending "
+                            "payment attempt cannot be checked: %s",
+                            error,
+                        )
+                if len(rows) < wanted:
+                    break
+                after = {
+                    "created_at": to_unix(rows[-1].created_at),
+                    "payment_hash": str(rows[-1].payment_hash),
+                }
+        return attempts
 
     def find_pending_attempt(self, payment_hash: str) -> ReconcilableAttempt | None:
         self.assert_supported_schema()
@@ -620,8 +650,16 @@ class SqlPaymentRepository:
                     with connection.begin():
                         yield connection
                 finally:
-                    connection.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": name})
-                    connection.commit()
+                    try:
+                        connection.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": name})
+                        connection.commit()
+                    except Exception:
+                        # The release fails only on a session that is gone, and
+                        # MySQL frees a session's locks when it ends. What the
+                        # transaction did, or its own error, is the outcome. The
+                        # session is dropped so the pool cannot hand it out again.
+                        with contextlib.suppress(Exception):
+                            connection.invalidate()
             return
         with self.engine.begin() as connection:
             if self.dialect == "postgresql":
@@ -638,7 +676,14 @@ class SqlPaymentRepository:
             .where(payments.c.reference == reference)
             .order_by(payments.c.created_at.desc(), payments.c.payment_hash.desc())
         )
-        return [self._record(row._mapping) for row in connection.execute(query)]
+        # A MySQL/MariaDB table made before the binary collation (or by another
+        # tool) keeps the database's default one, which matches "Order-1" to
+        # "order-1"; only the exact reference counts, as in the JS repository.
+        return [
+            self._record(row._mapping)
+            for row in connection.execute(query)
+            if row._mapping["reference"] == reference
+        ]
 
     def _find_by_hash(self, connection: Connection, payment_hash: str) -> PaymentRecord | None:
         payments = self.tables.payments

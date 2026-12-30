@@ -91,8 +91,9 @@ same diagnostics redacted, always exit 0 — safe to share.
   packaged checkout renders a USD stablecoin's breakdown in the token and never
   shows `pay_in_fiat`; on an older bundle, upgrade `@openreceive/*`. To verify,
   read the row's `deposit_amount` and `fee` and confirm the UI shows only the
-  deposit amount. A custom UI must call `createSwapFeeBreakdown(fee, swap)`
-  with the swap, not the fee alone.
+  deposit amount. A custom UI renders the `feeBreakdown` of
+  `createSwapDisplayModel(invoice)` (`@openreceive/browser/headless`) as given
+  and does not build the rows from `swap.fee`.
 
 ## 6. Checkout UI shows nothing
 

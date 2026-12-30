@@ -214,3 +214,40 @@ def test_behind_a_proxy_the_app_mints_past_the_limit_and_still_stamps_the_addres
     warnings = warnings_of(caplog)
     assert sum("a private or loopback address" in line for line in warnings) == 1
     assert sum("refused a new payment from 203.0.113.9" in line for line in warnings) == 1
+
+
+def test_ipv4_written_inside_ipv6_in_hex_is_that_ipv4_address() -> None:
+    # `::ffff:cb00:7109` is 203.0.113.9 with its last 32 bits in hex. Read as
+    # IPv6 it fell into the all-zero /64, which is never counted: a payer whose
+    # address reached the host in that spelling had no limit at all, and shared
+    # no budget with the same address written with dots.
+    from openreceive.server import client_ip
+
+    for spelling in (
+        "203.0.113.9",
+        "::ffff:203.0.113.9",
+        "::FFFF:203.0.113.9",
+        "::ffff:cb00:7109",
+        "0:0:0:0:0:ffff:203.0.113.9",
+        "0:0:0:0:0:FFFF:cb00:7109",
+        "0000:0000:0000:0000:0000:ffff:cb00:7109",
+    ):
+        assert client_ip.bucket(spelling) == "203.0.113.9", spelling
+        assert client_ip.is_payer_address(spelling) is True, spelling
+    # A proxy's own address in the same spelling is still never counted.
+    for mapped in ("::ffff:7f00:1", "0:0:0:0:0:ffff:10.0.0.7", "::ffff:c0a8:101"):
+        assert client_ip.is_payer_address(mapped) is False, mapped
+        assert client_ip.is_payer_address(client_ip.bucket(mapped)) is False, mapped
+    assert client_ip.bucket("::ffff:7f00:1") == "127.0.0.1"
+    # Only ::ffff:0:0/96 is IPv4: the same groups elsewhere are plain IPv6.
+    assert client_ip.bucket("2001:db8::ffff:cb00:7109") == "2001:db8:0:0::/64"
+    assert client_ip.bucket("::1:ffff:cb00:7109") == "0:0:0:0::/64"
+
+
+def test_the_limiter_counts_a_hex_mapped_payer_under_its_ipv4_address() -> None:
+    clock = {"now": 1_700_000_000}
+    counter = Counter(lambda address: 5 if address == "203.0.113.9" else 0)
+    limiter = limiter_for(counter, "::ffff:cb00:7109", clock, limit_per_hour=5)
+    with pytest.raises(RateLimitedError):
+        limiter(create())
+    assert [address for address, _since in counter.asked] == ["203.0.113.9"]

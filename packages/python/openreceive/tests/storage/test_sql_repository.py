@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import threading
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
 
 from openreceive.storage import (
     AttemptConflict,
@@ -440,6 +441,59 @@ def test_schema_sql_renders_per_dialect() -> None:
         payments_schema_sql("oracle")
 
 
+def test_references_that_differ_only_by_case_are_two_orders(repository, clock) -> None:
+    # MySQL and MariaDB compare a string by its column's collation, and the
+    # default one ignores case: `ab3X` and `AB3x` were one reference there.
+    now = clock["now"]
+    repository.commit_attempt(PaymentInsert("ab3X", H1, checkout("ab3X", H1, now, now + 600)))
+    # Refused as "already in progress for this reference" when the two collide.
+    repository.commit_attempt(PaymentInsert("AB3x", H2, checkout("AB3x", H2, now, now + 600)))
+    assert [row.payment_hash for row in repository.list_for_reference("ab3X")] == [H1]
+    assert [row.payment_hash for row in repository.list_for_reference("AB3x")] == [H2]
+    assert repository.list_for_reference("ab3x") == []
+    # Paying one neither pays the other nor uses up its fulfillment.
+    fulfilled: list[str] = []
+
+    def record(settlement: PaymentSettlement) -> None:
+        fulfilled.append(settlement.reference)
+
+    assert repository.record_settlement(SettlementRecord(H1, now + 10), record) is True
+    assert [row.status for row in repository.list_for_reference("AB3x")] == ["pending"]
+    assert repository.record_settlement(SettlementRecord(H2, now + 11), record) is True
+    assert fulfilled == ["ab3X", "AB3x"]
+
+
+def test_a_mysql_table_on_the_default_collation_still_compares_references_exactly(
+    repository: SqlPaymentRepository, engine: Engine, clock: dict[str, int]
+) -> None:
+    # An install made before the binary collation keeps its column: the
+    # repository's own comparison is what keeps two such orders apart there.
+    if engine.dialect.name != "mysql":
+        pytest.skip("MySQL/MariaDB only: the other databases compare byte for byte")
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                f"ALTER TABLE {repository.tables.payments.name} MODIFY reference "
+                "VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL"
+            )
+        )
+    test_references_that_differ_only_by_case_are_two_orders(repository, clock)
+
+
+def test_mysql_identity_columns_compare_byte_for_byte() -> None:
+    # No database needed: the DDL a MySQL/MariaDB host runs names the binary
+    # collation on the columns compared for identity, as the JS DDL does.
+    mysql_sql = payments_schema_sql("mysql")
+    exact = "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"
+    assert f"reference VARCHAR(255) {exact} NOT NULL" in mysql_sql
+    assert f"payment_hash VARCHAR(64) {exact} NOT NULL" in mysql_sql
+    assert f"`key` VARCHAR(255) {exact} NOT NULL" in mysql_sql
+    for dialect in ("postgres", "sqlite"):
+        sql = payments_schema_sql(dialect)
+        assert "COLLATE" not in sql and "CHARACTER SET" not in sql
+        assert "reference VARCHAR(255) NOT NULL" in sql
+
+
 def test_mysql_meta_value_holds_a_checkpoint_past_64_kib() -> None:
     # TEXT stops at 64 KiB on MySQL; a reconcile checkpoint can reach 128 KiB.
     mysql_sql = payments_schema_sql("mysql")
@@ -448,6 +502,28 @@ def test_mysql_meta_value_holds_a_checkpoint_past_64_kib() -> None:
     assert "checkout_data JSON NOT NULL" in mysql_sql and "swap_data JSON" in mysql_sql
     for dialect in ("postgres", "sqlite"):
         assert "value TEXT NOT NULL" in payments_schema_sql(dialect)
+
+
+def test_an_engine_opened_as_mariadb_gets_the_same_columns() -> None:
+    # SQLAlchemy names the dialect "mariadb" for a mariadb:// URL, and a column
+    # variant given for "mysql" alone is not used there: `create_tables()` on
+    # such an engine made the meta value plain TEXT and left the identity
+    # columns on the default collation, which ignores case.
+    from sqlalchemy.dialects.mysql.mariadb import MariaDBDialect
+    from sqlalchemy.schema import CreateTable
+
+    from openreceive.storage.sql.tables import payments_tables
+
+    dialect = MariaDBDialect()
+    assert dialect.name == "mariadb"
+    tables = payments_tables(dialect.name)
+    payments_sql = str(CreateTable(tables.payments).compile(dialect=dialect))
+    meta_sql = str(CreateTable(tables.meta).compile(dialect=dialect))
+    exact = "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"
+    assert f"reference VARCHAR(255) {exact} NOT NULL" in payments_sql
+    assert f"payment_hash VARCHAR(64) {exact} NOT NULL" in payments_sql
+    assert f"`key` VARCHAR(255) {exact} NOT NULL" in meta_sql
+    assert "value MEDIUMTEXT NOT NULL" in meta_sql
 
 
 def test_a_large_reconcile_checkpoint_round_trips(
@@ -629,3 +705,121 @@ def test_rescan_repair_skips_an_unreadable_attempt(
         ).scalar()
     assert status == "expired"
     assert repository.absence_closures_requeued() is True
+
+
+def set_checkout_data(repository: Any, payment_hash: str, value: str) -> None:
+    """Overwrites one row's saved checkout behind the repository's back, on
+    either backend. `[]` is JSON every column type takes and no checkout."""
+    if hasattr(repository, "engine"):
+        payments = repository.tables.payments.name
+        with repository.engine.begin() as connection:
+            connection.execute(
+                text(f"UPDATE {payments} SET checkout_data = :value WHERE payment_hash = :hash"),
+                {"value": value, "hash": payment_hash},
+            )
+        return
+    from django.db import connection as django_connection
+
+    from openreceive.django.models import OpenReceivePayment
+
+    with django_connection.cursor() as cursor:
+        cursor.execute(
+            f"UPDATE {OpenReceivePayment._meta.db_table} SET checkout_data = %s "
+            "WHERE payment_hash = %s",
+            [value, payment_hash],
+        )
+
+
+@pytest.mark.parametrize(
+    "unreadable",
+    ["[]", '{"reference": "ord-1", "bolt11": "lnbc-secret-looking-value"}'],
+    ids=["not a checkout", "no wallet expiry"],
+)
+def test_an_unreadable_pending_row_is_passed_over_and_logged(
+    repository: Any, clock: dict[str, int], caplog: pytest.LogCaptureFixture, unreadable: str
+) -> None:
+    # One row whose saved invoice cannot be read stopped the whole list, and
+    # with it every pass: no other payment was found until someone repaired the
+    # row by hand. The Go and .NET stores pass it over and log it.
+    now = clock["now"]
+    for index, payment_hash in enumerate((H1, H2, H3)):
+        reference = f"ord-{index}"
+        repository.commit_attempt(
+            PaymentInsert(
+                reference, payment_hash, checkout(reference, payment_hash, now + index, now + 600)
+            )
+        )
+    set_checkout_data(repository, H2, unreadable)
+    with caplog.at_level(logging.ERROR, logger="openreceive"):
+        listed = repository.list_reconcilable_attempts()
+    assert [attempt.payment_hash for attempt in listed] == [H1, H3]
+    lines = [record.getMessage() for record in caplog.records if "unreadable_row" in record.msg]
+    assert len(lines) == 1 and H2 in lines[0] and "checkout_data" in lines[0]
+    # The line names the column and the payment hash, never the value.
+    assert "lnbc" not in lines[0]
+    # A page is short only at the ledger's tail: one with an unreadable row in
+    # it is filled from the rows after it, or a batch of 200 with one such row
+    # would read as the tail and the rows after it would never be checked.
+    page = repository.list_reconcilable_attempts(limit=2)
+    assert [attempt.payment_hash for attempt in page] == [H1, H3]
+    first = repository.list_reconcilable_attempts(limit=1)
+    assert [attempt.payment_hash for attempt in first] == [H1]
+    after = {"created_at": first[0].created_at, "payment_hash": H1}
+    assert [
+        a.payment_hash for a in repository.list_reconcilable_attempts(after=after, limit=1)
+    ] == [H3]
+    assert (
+        repository.list_reconcilable_attempts(after={"created_at": now + 2, "payment_hash": H3})
+        == []
+    )
+    # Nothing but unreadable rows is an empty list, not an error.
+    set_checkout_data(repository, H1, unreadable)
+    set_checkout_data(repository, H3, unreadable)
+    assert repository.list_reconcilable_attempts() == []
+
+
+def test_a_failed_mysql_lock_release_does_not_replace_the_outcome(
+    repository: SqlPaymentRepository,
+    engine: Engine,
+    clock: dict[str, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # MySQL/MariaDB take the per-reference lock with GET_LOCK before the
+    # transaction and release it after. A release that failed (the session went
+    # away) was raised from the `finally`: a committed attempt was reported as
+    # a failure, and a failure of the transaction itself was replaced by the
+    # release's. SQLite stands in here with the two functions scripted.
+    if engine.dialect.name != "sqlite":
+        pytest.skip("the lock functions are scripted on SQLite")
+    released: list[str] = []
+
+    def release(name: str) -> int:
+        released.append(name)
+        raise RuntimeError("MySQL server has gone away")
+
+    @event.listens_for(engine, "connect")
+    def _lock_functions(dbapi_connection: Any, _record: Any) -> None:
+        dbapi_connection.create_function("GET_LOCK", 2, lambda name, timeout: 1)
+        dbapi_connection.create_function("RELEASE_LOCK", 1, release)
+
+    engine.dispose()
+    monkeypatch.setattr(repository, "dialect", "mysql")
+    now = clock["now"]
+    # What the transaction did is the outcome.
+    record = repository.commit_attempt(
+        PaymentInsert("ord-1", H1, checkout("ord-1", H1, now, now + 600))
+    )
+    assert record.status == "pending" and len(released) == 1
+    assert repository.find_by_payment_hash(H1).status == "pending"  # type: ignore[union-attr]
+
+    # Its own error is the outcome, not the release's.
+    def refuse(_settlement: PaymentSettlement) -> None:
+        raise RuntimeError("host fulfillment failed")
+
+    with pytest.raises(RuntimeError, match="host fulfillment failed"):
+        repository.record_settlement(SettlementRecord(H1, now + 10), refuse)
+    assert len(released) == 2
+    assert repository.find_by_payment_hash(H1).status == "pending"  # type: ignore[union-attr]
+    # A session whose release failed is not handed out again holding the lock.
+    assert repository.record_settlement(SettlementRecord(H1, now + 10), lambda _s: None) is True
+    assert len(released) == 3

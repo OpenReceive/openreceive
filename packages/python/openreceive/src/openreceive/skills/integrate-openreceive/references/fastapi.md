@@ -418,10 +418,9 @@ components.
 - `swap.deposit_amount` is the only amount a payer is told to send. Never put
   a fiat valuation of it (`swap.fee.pay_in_fiat`) next to a stablecoin amount:
   "$50.03" under "50.05 USDC" reads as a typo, and the payer asks which one to
-  send. The one fiat figure on a USDT/USDC deposit panel is the cart total
-  (`payout_fiat`); express "you send" and the fee in the token. Use
-  `createSwapFeeBreakdown(fee, swap)` — with the swap, not the fee alone — and
-  it applies this for you; SOL and ETH keep a fiat breakdown.
+  send. While a swap waits to be paid, show no order total and add no "Total"
+  row. Render `display.feeBreakdown` (`youSend`, `fee`, `feePercent`) as
+  the model gives it; do not build the rows from `swap.fee`.
 - `createCheckoutSession` owns mint and swap start. To start swaps, pass its
   `swap` option (`selection`, `prefix`, `fetch`) together. Without it
   `startSwap` reports through `onError`.
@@ -614,7 +613,7 @@ host = Host(
     # settled attempt. Use `settlement.connection` (that transaction) for the
     # order write, never a second session. The WHERE clause is the lock.
     # `settlement.paid_at` is Unix seconds: a DateTime column takes
-    # `datetime.fromtimestamp(settlement.paid_at, tz=UTC)`.
+    # `datetime.fromtimestamp(settlement.paid_at, tz=timezone.utc)`.
     on_paid=lambda settlement: settlement.connection.execute(
         orders.claim_paid(settlement.reference, settlement.paid_at)
     ),

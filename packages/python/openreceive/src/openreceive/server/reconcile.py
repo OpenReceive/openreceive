@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import math
 import time
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -155,7 +156,17 @@ class Reconciler:
             interval = reconcile_gate_interval_seconds(
                 attempts, observed_at, self.opportunistic_reconcile
             )
-            claim = self.repository.claim_reconcile_gate(now=observed_at, interval_seconds=interval)
+            claim = self.repository.claim_reconcile_gate(
+                now=observed_at,
+                interval_seconds=interval,
+                # The pass may run for the scan timeout, and the gate counts
+                # whole seconds: claimed late in a second, a pass that ends
+                # inside its bound reads one second more. The lease covers
+                # both, with a second for the storage calls on either side, or
+                # the last checkpoint of a pass that used its whole time would
+                # find the lease over (the JS gate's rule).
+                lease_seconds=math.ceil(RECONCILE_SCAN_TIMEOUT_SECONDS) + 2,
+            )
             if claim is None:
                 return {"reason": "gate_busy"}
             scheduler = copy.deepcopy(claim["scheduler"])

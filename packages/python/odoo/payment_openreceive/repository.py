@@ -19,6 +19,7 @@ transaction that settles the attempt.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -54,6 +55,8 @@ from openreceive.storage.repository import (
 )
 
 from .schema import META_TABLE, PAYMENTS_TABLE
+
+_logger = logging.getLogger(__name__)
 
 RECONCILE_GATE_CAS_RETRIES = 6
 PAYMENT_COLUMNS = (
@@ -98,21 +101,47 @@ class OdooPaymentRepository:
     def list_reconcilable_attempts(
         self, *, after: dict[str, Any] | None = None, limit: int = RECONCILE_BATCH_SIZE
     ) -> list[ReconcilableAttempt]:
+        """The oldest pending attempts after a cursor, at most a batch. A row
+        whose saved invoice cannot be read is logged and passed over: it must
+        not stop every other payment from being found. The list is short only
+        at the ledger's tail, so a page with an unreadable row is filled from
+        the rows after it."""
         self.assert_supported_schema()
-        query = (
-            f"SELECT payment_hash, created_at, checkout_data FROM {PAYMENTS_TABLE} "
-            "WHERE status = 'pending'"
-        )
-        params: list[Any] = []
-        if after is not None:
-            query += " AND (created_at > %s OR (created_at = %s AND payment_hash > %s))"
-            stamp = to_datetime(after["created_at"])
-            params += [stamp, stamp, after["payment_hash"]]
-        query += " ORDER BY created_at ASC, payment_hash ASC LIMIT %s"
-        params.append(min(limit, RECONCILE_BATCH_SIZE))
+        bounded = min(limit, RECONCILE_BATCH_SIZE)
+        attempts: list[ReconcilableAttempt] = []
         with self.database.transaction() as cr:
-            cr.execute(query, params)
-            return [self._reconcilable(row) for row in cr.fetchall()]
+            while len(attempts) < bounded:
+                wanted = bounded - len(attempts)
+                query = (
+                    f"SELECT payment_hash, created_at, checkout_data FROM {PAYMENTS_TABLE} "
+                    "WHERE status = 'pending'"
+                )
+                params: list[Any] = []
+                if after is not None:
+                    query += " AND (created_at > %s OR (created_at = %s AND payment_hash > %s))"
+                    stamp = to_datetime(after["created_at"])
+                    params += [stamp, stamp, after["payment_hash"]]
+                query += " ORDER BY created_at ASC, payment_hash ASC LIMIT %s"
+                params.append(wanted)
+                cr.execute(query, params)
+                rows = cr.fetchall()
+                for row in rows:
+                    try:
+                        attempts.append(self._reconcilable(row))
+                    except (ValueError, TypeError, SchemaError) as error:
+                        # The message names the column and the payment hash, never the value.
+                        _logger.error(
+                            "[openreceive] payment.reconcile.unreadable_row: a pending "
+                            "payment attempt cannot be checked: %s",
+                            error,
+                        )
+                if len(rows) < wanted:
+                    break
+                after = {
+                    "created_at": to_unix(rows[-1][1]),
+                    "payment_hash": str(rows[-1][0]),
+                }
+        return attempts
 
     def find_pending_attempt(self, payment_hash: str) -> ReconcilableAttempt | None:
         self.assert_supported_schema()

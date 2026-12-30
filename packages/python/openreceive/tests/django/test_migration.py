@@ -30,6 +30,37 @@ def test_migration_created_both_tables_and_seeded_the_schema_version() -> None:
     assert marker.value == str(PAYMENTS_SCHEMA_VERSION) and marker.rev == 0
 
 
+def test_migration_0002_gives_mysql_identity_columns_the_binary_collation() -> None:
+    # No MySQL needed for the statements themselves; on MySQL/MariaDB the
+    # applied schema is read back too.
+    import importlib
+
+    migration = importlib.import_module("openreceive.django.migrations.0002_mysql_exact_references")
+    assert migration.mysql_exact_collation_sql(lambda name: f"`{name}`") == [
+        "ALTER TABLE `openreceive_payments` MODIFY `reference` varchar(255) "
+        "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
+        "ALTER TABLE `openreceive_payments` MODIFY `payment_hash` varchar(64) "
+        "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
+        "ALTER TABLE `openreceive_meta` MODIFY `key` varchar(255) "
+        "CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL",
+    ]
+    if connection.vendor != "mysql":
+        return
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT TABLE_NAME, COLUMN_NAME, COLLATION_NAME FROM information_schema.COLUMNS "
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN "
+            "('openreceive_payments', 'openreceive_meta') "
+            "AND COLUMN_NAME IN ('reference', 'payment_hash', 'key')"
+        )
+        collations = {(table, column): collation for table, column, collation in cursor.fetchall()}
+    assert collations == {
+        ("openreceive_payments", "reference"): "utf8mb4_bin",
+        ("openreceive_payments", "payment_hash"): "utf8mb4_bin",
+        ("openreceive_meta", "key"): "utf8mb4_bin",
+    }
+
+
 def test_models_and_migration_agree() -> None:
     out = StringIO()
     call_command("makemigrations", "openreceive", check=True, dry_run=True, stdout=out)

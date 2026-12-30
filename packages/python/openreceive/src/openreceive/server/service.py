@@ -41,6 +41,7 @@ from openreceive.server.errors import (
     WalletFailureError,
     WalletPreflightError,
 )
+from openreceive.server.reconcile_scan import window_until
 from openreceive.swap import assets, providers_from_environment
 from openreceive.swap.address import valid_for_pay_in_asset
 from openreceive.swap.assets import is_pay_in_asset
@@ -351,7 +352,10 @@ class Service:
     def reconcile_payments(self, payload: Mapping[str, Any]) -> list[dict[str, Any]]:
         """One wallet-history pass over `attempts` ({payment_hash, created_at}):
         a settled walk, then an inclusive-unpaid walk for the misses, over one
-        padded creation-time window. `max_pages` caps each walk and `deadline`
+        window: from the oldest creation time less the overlap, to where the
+        last attempt may be closed by the wallet's own clock (its expiry plus
+        the grace), or open-ended when an attempt carries no wallet time.
+        `max_pages` caps each walk and `deadline`
         is a monotonic instant checked between page fetches and passed to each
         wallet call as its internal `_deadline`. A hash the walk
         could not decide is OMITTED (never not_found)."""
@@ -360,18 +364,24 @@ class Service:
         if not attempts:
             return []
         expected: dict[str, int] = {}
+        rows: list[dict[str, Any]] = []
         for attempt in attempts:
             row = stringify(attempt)
+            rows.append(row)
             expected[
                 self._normalize_payment_hash(row.get("payment_hash", row.get("paymentHash")))
             ] = to_int(row.get("created_at", row.get("createdAt")))
         overlap = to_int(data.get("overlap_seconds", 60))
         if overlap < 0:
             raise ValueError("overlap_seconds must be a non-negative integer")
+        # `from` is padded against a wallet clock that lags.
         scan_from = max(min(expected.values()) - overlap, 0)
-        # Both window ends are padded: `from` against a wallet clock that lags,
-        # `until` against one that runs ahead.
-        scan_until = to_int(data.get("until") or (self._clock() + overlap))
+        # The walk ends where a scheduled window does, and never at this host's
+        # own time: a wallet whose clock runs ahead lists a payment after the
+        # host's "now", and a walk that ended there missed it right before a
+        # second invoice was made. A host-timed attempt, or one without the
+        # wallet's expiry, leaves the walk open-ended (the Go engine's Walk).
+        scan_until = to_int(data["until"]) if data.get("until") else window_until(rows)
         max_pages = data.get("max_pages")
         deadline = data.get("deadline")
         with self.reusing_wallet_connection():
@@ -779,7 +789,7 @@ class Service:
         self,
         expected: list[str],
         scan_from: int,
-        scan_until: int,
+        scan_until: int | None,
         unpaid: bool,
         max_pages: object,
         deadline: object,
@@ -886,8 +896,33 @@ class Service:
         self._log("warning", f"swap.provider.rate_limited: {message}")
 
     def _select_provider(self, asset: str) -> Any:
-        """Primary-only while healthy; backup only when primary raises, never to
+        """The provider the payment-method list shows the payer, so the quote
+        and the order come from the provider whose options they chose from.
+        Primary-only while healthy; backup only when primary raises, never to
         fill gaps for assets the primary simply does not list."""
+        # First the provider whose whole catalog answers now (currencies and
+        # rates), as `_resolve_swap_provider_catalog` judges it. The currency
+        # list alone cannot say a provider is there: it is cached for a day and
+        # served for two more after a failed refresh, so a primary that is gone
+        # still "supported" the asset, and the payer who chose from the backup's
+        # options got an error for each of them (the JS selectProvider).
+        for provider in self._swap_providers:
+            try:
+                if hasattr(provider, "pay_in_asset_catalog"):
+                    live = [
+                        str(stringify(item)["pay_asset"])
+                        for item in provider.pay_in_asset_catalog()
+                    ]
+                else:
+                    live = [str(name) for name in provider.supported_pay_in_assets()]
+            except Exception:
+                continue
+            if asset in live:
+                return provider
+            # A provider that answers and omits the asset settles nothing here;
+            # the rule below decides.
+            break
+        # No provider answers in full.
         for provider in self._swap_providers:
             try:
                 supported = list(provider.supported_pay_in_assets())
@@ -1011,7 +1046,8 @@ class Service:
     @staticmethod
     def _wallet_not_ready() -> WalletFailureError:
         return WalletFailureError(
-            {"code": "WALLET_UNAVAILABLE", "message": WALLET_NOT_READY_MESSAGE, "retryable": True}
+            {"code": "WALLET_UNAVAILABLE", "message": WALLET_NOT_READY_MESSAGE, "retryable": True},
+            payer_safe=True,
         )
 
 

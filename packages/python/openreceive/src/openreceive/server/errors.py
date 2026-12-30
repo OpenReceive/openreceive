@@ -140,9 +140,16 @@ class WalletUnavailableError(ServiceError):
 
 class WalletFailureError(ServiceError):
     """A wallet/relay failure normalized per the error-normalization vectors:
-    a retryable outage is a 503, an upstream refusal a 502."""
+    a retryable outage is a 503, an upstream refusal a 502.
 
-    def __init__(self, normalized: dict[str, Any]) -> None:
+    The message is what the wallet or the relay said, for the server's own
+    logs and callers. It can name the relay or quote the wallet node's
+    internals, so the HTTP handler answers a payer with the fixed sentence for
+    the code instead, unless the message was written for a payer
+    (`payer_safe`)."""
+
+    def __init__(self, normalized: dict[str, Any], *, payer_safe: bool = False) -> None:
+        self.payer_safe = payer_safe
         retryable = bool(normalized.get("retryable", False))
         super().__init__(
             503 if retryable else 502,

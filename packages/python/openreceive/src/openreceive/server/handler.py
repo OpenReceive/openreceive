@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 from urllib.parse import parse_qsl
 
-from openreceive.nwc.errors import redact_error_text
+from openreceive.nwc.errors import ERROR_MESSAGES, redact_error_text
 from openreceive.server import client_ip as client_ip_module
 from openreceive.server.errors import (
     ERROR_CODES,
@@ -42,6 +42,7 @@ from openreceive.server.errors import (
     RateLimitedError,
     UnsupportedMediaTypeError,
     ValidationError,
+    WalletFailureError,
     WalletUnavailableError,
 )
 from openreceive.server.service import Service
@@ -544,14 +545,29 @@ class RequestHandler:
             )
         retryable = getattr(error, "retryable", None)
         status = getattr(error, "status", None)
+        # What a wallet or a relay said itself can name the relay or quote the
+        # wallet node's internals: the payer reads the fixed sentence for the
+        # code, and the words go to the server log.
+        wallet_words = status is None or (
+            isinstance(error, WalletFailureError) and not error.payer_safe
+        )
         if status is None:
             # A canonical code without a status is the wallet shape.
             if retryable is None:
                 retryable = code in RETRYABLE_ERROR_CODES
             status = 503 if retryable else 502
+        message = redact_error_text(str(error))
+        if wallet_words:
+            log.warning(
+                "[openreceive] request %s: wallet call failed (%s): %s",
+                request_id,
+                code,
+                re.sub(r"\s*\n\s*", " ", message),
+            )
+            message = ERROR_MESSAGES.get(code, ERROR_MESSAGES["OTHER"])
         body: dict[str, Any] = {
             "code": code,
-            "message": redact_error_text(str(error)),
+            "message": message,
             "request_id": request_id,
         }
         if retryable is not None:
@@ -856,7 +872,10 @@ class RequestHandler:
         description is host data exactly like the price beside it.
         """
         memo = cls._validated_memo(body)
-        blank = memo is None or (isinstance(memo, str) and not memo.strip())
+        # A memo that is not text is none at all (the JS trimmedField): sent
+        # on, the wallet got a number or a list as the invoice description,
+        # and a list is not held to the length cap.
+        blank = not isinstance(memo, str) or not memo.strip()
         return cls._resolved_description(resolved) if blank else memo
 
     @staticmethod

@@ -30,10 +30,17 @@ def run_notifications_worker(
     stop: threading.Event | None = None,
     sleep: Callable[[float], None] = time.sleep,
     overlap_seconds: int = 60,
+    before_work: Callable[[], None] | None = None,
 ) -> None:
     """Blocks until `stop` is set. Raises ConfigurationError when the wallet
     client cannot notify (no `subscribe_notifications`): the periodic pass
-    alone would be a silent downgrade the operator asked this worker to exceed."""
+    alone would be a silent downgrade the operator asked this worker to exceed.
+
+    `before_work` runs before each periodic pass and before each notification
+    is handled, on the thread that then does the work. It is the host's place
+    for what its framework does around a web request and this worker never
+    gets: Django passes `close_old_connections`, so a database connection
+    the server dropped overnight is replaced instead of failing every pass."""
     client = reconciler.service.nwc_client
     subscribe = getattr(client, "subscribe_notifications", None)
     if not callable(subscribe):
@@ -51,6 +58,8 @@ def run_notifications_worker(
     def periodic() -> None:
         while not stop.is_set():
             try:
+                if before_work is not None:
+                    before_work()
                 reconciler.reconcile(overlap_seconds=overlap_seconds)
             except Exception as error:
                 log.warning(
@@ -64,6 +73,8 @@ def run_notifications_worker(
 
     def handler(notification: dict[str, Any]) -> None:
         try:
+            if before_work is not None:
+                before_work()
             reconciler.handle_notification(notification, overlap_seconds=overlap_seconds)
         except Exception as error:
             log.warning(
