@@ -32,6 +32,7 @@ export {
 export {
   createSwapDisplayModel,
   createSwapFeeBreakdown,
+  isSwapRefundState,
   selectCurrentSwapInvoice,
   swapAssetMatchesRoute,
   swapDepositRisk,

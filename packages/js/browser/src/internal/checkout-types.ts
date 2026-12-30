@@ -428,6 +428,12 @@ export interface CheckoutElementAttributeOptions {
   readonly resumePaymentHash?: string;
   readonly resumePaymentRail?: "lightning" | "swap";
   /**
+   * Emitted as the element's `refund-only` attribute: only the refund screens
+   * of the swap attempt `resumePaymentHash` names, and nothing when no refund
+   * is owed. See `CheckoutComponentProps.refundOnly`.
+   */
+  readonly refundOnly?: boolean;
+  /**
    * Does a payer who closes this tab have a URL that brings them back? Emitted
    * in every mode, because the refund screen it governs shows in every mode.
    */

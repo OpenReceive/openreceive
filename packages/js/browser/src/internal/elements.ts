@@ -53,6 +53,9 @@ function createModeAttributes(options: CheckoutElementAttributeOptions): Checkou
     attributes[OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.resumePaymentRail] =
       options.resumePaymentRail;
   }
+  if (options.refundOnly === true) {
+    attributes[OPENRECEIVE_CHECKOUT_ELEMENT_ATTRIBUTES.refundOnly] = "";
+  }
   return attributes;
 }
 
@@ -272,6 +275,9 @@ export function createCheckoutShellModel(
   const theme = createStoredThemeModel(options);
   // themeToggle: false → host (e.g. ThemeScope) owns theming; don't stamp a conflicting theme.
   const ownTheme = options.themeToggle !== false;
+  // A refund-only checkout shows nothing at all when no refund is owed, and a
+  // theme toggle left standing beside it would be the one thing on the page.
+  const ownToggle = ownTheme && options.refundOnly !== true;
   return {
     theme,
     // The scope marker is unconditional: the shipped stylesheet only reaches
@@ -289,7 +295,7 @@ export function createCheckoutShellModel(
       }),
       listeners: createCheckoutElementListeners(options),
     },
-    themeToggle: ownTheme
+    themeToggle: ownToggle
       ? {
           tagName: OPENRECEIVE_THEME_TOGGLE_ELEMENT_TAG_NAME,
           attributes: createThemeToggleElementAttributes({
