@@ -110,7 +110,7 @@ if (swapLeg === undefined) {
   await step("checkout minted", async () => {
     // The checkout offers its payment methods; the payer picks Bitcoin over Lightning.
     await page
-      .locator("openreceive-checkout")
+      .locator("openreceive-checkout:not([refund-only])")
       .getByRole("button", { name: /bitcoin/i })
       .first()
       .click();
@@ -125,7 +125,7 @@ if (swapLeg === undefined) {
   console.log(
     `checkout minted through /openreceive/checkouts: ${checkout.checkout.amount_msats / 1000} sats, payment hash ${hash}`,
   );
-  await page.locator("openreceive-checkout").waitFor({ state: "visible" });
+  await page.locator("openreceive-checkout:not([refund-only])").waitFor({ state: "visible" });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/pay-page.png`, fullPage: true });
 

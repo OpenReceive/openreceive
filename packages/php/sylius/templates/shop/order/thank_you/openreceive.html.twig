@@ -1,10 +1,22 @@
-{# The order's checkout on the thank-you page while its Lightning payment is open, so a payer who left can come back and pay. #}
+{#
+    The order's checkout on the thank-you page while its Lightning payment is open, so a payer who left can come back and pay.
+    On an order that can no longer be paid: the refund screens of its earlier swaps, with the checkout's files only when there is one.
+#}
 {% set checkout = openreceive_sylius_checkout(hookable_metadata.context.order) %}
 
 {% if checkout is not null %}
-    {% if checkout.paid %}
-        <div class="alert alert-success my-3" {{ sylius_test_html_attribute('openreceive-paid') }}>{{ 'openreceive_sylius.ui.paid'|trans }}</div>
-    {% else %}
+    {% if checkout.payable %}
         {% include '@OpenReceiveSyliusPlugin/shop/checkout.html.twig' with { checkout: checkout, on_settled: null } %}
+    {% else %}
+        {% if checkout.paid %}
+            <div class="alert alert-success my-3" {{ sylius_test_html_attribute('openreceive-paid') }}>{{ 'openreceive_sylius.ui.paid'|trans }}</div>
+        {% endif %}
+        {% if checkout.refunds is not empty %}
+            <link rel="stylesheet" href="{{ checkout.stylesheet }}">
+            <script type="module" src="{{ checkout.script }}"></script>
+            <div class="openreceive-sylius-checkout mx-auto my-4" style="max-width: 32rem;" {{ sylius_test_html_attribute('openreceive-refunds') }}>
+                {% include '@OpenReceiveSyliusPlugin/shop/refunds.html.twig' with { checkout: checkout } only %}
+            </div>
+        {% endif %}
     {% endif %}
 {% endif %}

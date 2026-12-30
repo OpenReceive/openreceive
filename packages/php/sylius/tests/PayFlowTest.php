@@ -36,6 +36,31 @@ final class PayFlowTest extends PluginTestCase
         self::assertSame(PaymentInterface::STATE_NEW, $this->reload($order)->getLastPayment()?->getState(), 'the payment waits for the invoice');
     }
 
+    public function testThePayPageResumesTheInvoiceThePayerLeftOpen(): void
+    {
+        $order = $this->placeOrder();
+        $this->openPayPage($order);
+        $hash = $this->createCheckout($order);
+
+        $html = $this->openPayPage($order);
+        self::assertStringContainsString('<openreceive-checkout reference="' . $order->getId() . '" prefix="/openreceive" resumable="true" resume-payment-hash="' . $hash . '" resume-payment-rail="lightning">', $html);
+        self::assertStringNotContainsString('<openreceive-checkout refund-only', $html, 'a Lightning invoice has no refund screen');
+    }
+
+    public function testThePayPageResumesTheNewestSwapAndKeepsARefundScreenForTheEarlierOne(): void
+    {
+        $order = $this->placeOrder();
+        $first = $this->swapAttempt($order, 'USDT_TRON', 120);
+        $second = $this->swapAttempt($order, 'SOL_SOL', 60);
+
+        $html = $this->openPayPage($order);
+        $checkout = '<openreceive-checkout reference="' . $order->getId() . '" prefix="/openreceive" resumable="true" resume-payment-hash="' . $second . '" resume-payment-rail="swap">';
+        self::assertStringContainsString($checkout, $html);
+        self::assertStringContainsString(self::refundScreen($order, $first), $html);
+        self::assertLessThan(strpos($html, $checkout), strpos($html, self::refundScreen($order, $first)), 'the refund screen is above the checkout');
+        self::assertSame(1, substr_count($html, '<openreceive-checkout refund-only'), 'the resumed swap shows its own refund screen in the checkout');
+    }
+
     public function testTheCheckoutQuotesTheOrdersOwnTotal(): void
     {
         $order = $this->placeOrder(amount: 1250);

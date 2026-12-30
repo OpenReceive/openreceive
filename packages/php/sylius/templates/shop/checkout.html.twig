@@ -1,17 +1,24 @@
 {#
     The checkout element for one order. `checkout` is openreceive_sylius_checkout(order);
     `on_settled` is where the browser goes once the payment settled (null reloads the page).
-    The element makes the Lightning invoice or swap itself, through the OpenReceive routes.
+    The element makes the Lightning invoice or swap itself, through the OpenReceive routes,
+    and takes up the attempt the payer left (`checkout.resume`). Above it, a refund screen
+    for each earlier swap of the order.
 #}
 <link rel="stylesheet" href="{{ checkout.stylesheet }}">
 <script type="module" src="{{ checkout.script }}"></script>
 <div class="openreceive-sylius-checkout mx-auto my-4" style="max-width: 32rem;" {{ sylius_test_html_attribute('openreceive-checkout') }}>
-    <openreceive-checkout reference="{{ checkout.reference }}" prefix="{{ checkout.prefix }}" resumable="true"></openreceive-checkout>
+    {% include '@OpenReceiveSyliusPlugin/shop/refunds.html.twig' with { checkout: checkout } only %}
+    <openreceive-checkout reference="{{ checkout.reference }}" prefix="{{ checkout.prefix }}" resumable="true"{% if checkout.resume %} resume-payment-hash="{{ checkout.resume.payment_hash }}" resume-payment-rail="{{ checkout.resume.rail }}"{% endif %}></openreceive-checkout>
 </div>
 <script>
     // "Payment received" stays for two seconds before the order's page takes
     // over. The settled event does not bubble; a capturing listener still sees it.
-    document.addEventListener('openreceive-settled', function () {
+    // A refund screen of an earlier swap is not the order's payment.
+    document.addEventListener('openreceive-settled', function (event) {
+        if (event.target && event.target.hasAttribute && event.target.hasAttribute('refund-only')) {
+            return;
+        }
         window.setTimeout(function () {
             {% if on_settled|default(null) %}
                 window.location.assign({{ on_settled|json_encode|raw }});

@@ -1,0 +1,7 @@
+{#
+    One refund screen per earlier swap of the order (`checkout.refunds`) and nothing around it:
+    each element asks the swap provider, and stays off the page unless its swap has a refund to give.
+#}
+{% for hash in checkout.refunds %}
+    <openreceive-checkout refund-only reference="{{ checkout.reference }}" prefix="{{ checkout.prefix }}" resume-payment-hash="{{ hash }}"></openreceive-checkout>
+{% endfor %}
