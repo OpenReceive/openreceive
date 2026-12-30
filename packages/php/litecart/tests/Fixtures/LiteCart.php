@@ -51,3 +51,23 @@ if (!class_exists('notices', false)) {
         }
     }
 }
+
+if (!defined('WS_DIR_APP')) {
+    // Where the shop lives on its own address, as LiteCart defines it.
+    define('WS_DIR_APP', '/shop/');
+}
+
+if (!class_exists('document', false)) {
+    final class document
+    {
+        /**
+         * A page's address on the shop, as LiteCart builds it.
+         *
+         * @param array<string, int|string> $params
+         */
+        public static function ilink(string $page, array $params = []): string
+        {
+            return 'https://shop.example' . WS_DIR_APP . $page . ($params === [] ? '' : '?' . http_build_query($params));
+        }
+    }
+}

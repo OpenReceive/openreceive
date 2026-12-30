@@ -2,7 +2,8 @@
 
 // The page where an order placed with OpenReceive is paid. Its link carries
 // the order's public key, like LiteCart's own order links, so it also works
-// later and on another device.
+// later and on another device. A customer who comes back finds the attempt
+// they left, and the refund screen of an earlier swap that may still owe one.
 
   require_once FS_DIR_APP . 'ext/openreceive/boot.inc.php';
 
@@ -25,7 +26,7 @@
     return;
   }
 
-// Once paid, LiteCart's own order page is the right one
+// Once paid, LiteCart's own order page is the right one; receipt() shows a refund screen there
   if (\OpenReceiveLiteCart\Runtime::settled($openreceive_order['id'])) {
     \OpenReceiveLiteCart\Completion::repair();
     header('Location: '. document::ilink('order_success', ['order_id' => $openreceive_order['id'], 'public_key' => $openreceive_order['key']]));
@@ -35,6 +36,7 @@
   document::$snippets['title'][] = language::translate('title_payment', 'Payment');
 
   $openreceive_waiting = $openreceive_order['status'] === \OpenReceiveLiteCart\Runtime::awaitingStatus();
+  $openreceive_attempts = \OpenReceiveLiteCart\Runtime::returnAttempts($openreceive_order['id'], $openreceive_waiting);
 
 ?>
 <main id="content">
@@ -47,8 +49,9 @@
 
     <div class="card-body">
       <?php if ($openreceive_waiting) { ?>
-      <?php echo \OpenReceiveLiteCart\Runtime::checkoutHtml($openreceive_order['id'], $openreceive_order['key']); ?>
+      <?php echo \OpenReceiveLiteCart\Runtime::checkoutHtml($openreceive_order['id'], $openreceive_order['key'], $openreceive_attempts); ?>
       <?php } else { ?>
+      <?php echo \OpenReceiveLiteCart\Runtime::refundScreensHtml($openreceive_order['id'], $openreceive_order['key'], $openreceive_attempts['refunds']); ?>
       <p><?php echo functions::escape_html(language::translate('pm_openreceive:text_not_waiting', 'This order is no longer waiting for a payment.')); ?></p>
       <?php } ?>
     </div>

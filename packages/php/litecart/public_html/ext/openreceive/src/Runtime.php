@@ -7,7 +7,9 @@ namespace OpenReceiveLiteCart;
 use OpenReceive\Nwc\Errors;
 use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
+use OpenReceive\Server\ReturnAttempts;
 use OpenReceive\Server\Service;
+use OpenReceive\Storage\PaymentRepository;
 use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\SqlPaymentRepository;
 use OpenReceive\Swap\LscUri;
@@ -423,26 +425,105 @@ final class Runtime
     }
 
     /**
-     * The checkout for an unpaid order, on a page that already compared the
-     * order's secret public key. Its own requests carry the same key.
+     * What an order's page brings back of its earlier attempts: the one the
+     * checkout of an order still waiting for its payment resumes, and the
+     * swaps that may still owe the customer a refund, newest first, without
+     * the resumed one. Nothing when the attempts cannot be read: the checkout
+     * shows that error itself.
+     *
+     * @return array{resume: array{payment_hash: string, rail: 'swap'|'lightning'}|null, refunds: list<string>}
      */
-    public static function checkoutHtml(int $orderId, string $publicKey): string
+    public static function returnAttempts(int $orderId, bool $waiting, ?PaymentRepository $repository = null): array
+    {
+        try {
+            $repository ??= self::repository();
+            $resume = $waiting ? ReturnAttempts::resumableAttempt($repository, (string) $orderId) : null;
+            return ['resume' => $resume, 'refunds' => ReturnAttempts::refundableSwapAttempts($repository, (string) $orderId, $resume['payment_hash'] ?? null)];
+        } catch (\Throwable) {
+            return ['resume' => null, 'refunds' => []];
+        }
+    }
+
+    /**
+     * The checkout for an unpaid order, on a page that already compared the
+     * order's secret public key. Its own requests carry the same key. It
+     * opens on the attempt the customer left, and above it is the refund
+     * screen of each earlier swap that may still owe them one.
+     *
+     * @param array{resume: array{payment_hash: string, rail: string}|null, refunds: list<string>} $attempts from returnAttempts
+     */
+    public static function checkoutHtml(int $orderId, string $publicKey, array $attempts = ['resume' => null, 'refunds' => []]): string
     {
         $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $asset = static fn (string $file): string => WS_DIR_APP . 'ext/openreceive/assets/' . $file . '?v=' . self::VERSION;
         $paidPage = (string) \document::ilink('order_success', ['order_id' => $orderId, 'public_key' => $publicKey]);
+        $resume = $attempts['resume'] === null ? '' : ' resume-payment-hash="' . $e($attempts['resume']['payment_hash']) . '" resume-payment-rail="' . $e($attempts['resume']['rail']) . '"';
+        $refunds = self::refundElements($orderId, $publicKey, $attempts['refunds']);
 
         return <<<HTML
             <link rel="stylesheet" href="{$e($asset('openreceive-checkout.css'))}">
-            <openreceive-checkout reference="{$orderId}" prefix="{$e(self::apiPrefix($orderId, $publicKey))}" resumable="true" data-paid-page="{$e($paidPage)}"></openreceive-checkout>
+            {$refunds}
+            <openreceive-checkout reference="{$orderId}" prefix="{$e(self::apiPrefix($orderId, $publicKey))}"{$resume} resumable="true" data-paid-page="{$e($paidPage)}"></openreceive-checkout>
             <script type="module" src="{$e($asset('openreceive-checkout.js'))}"></script>
             <script>
               document.addEventListener("openreceive-settled", function (event) {
+                if (event.target.hasAttribute("refund-only")) { return; }
                 var page = event.target.getAttribute("data-paid-page");
                 window.setTimeout(function () { window.location.replace(page); }, 2000);
               }, true);
             </script>
             HTML;
+    }
+
+    /**
+     * For an order that can no longer be paid, on a page that already
+     * compared the order's secret public key: the refund screen of each of
+     * its swaps that may still owe the customer a refund, with the checkout's
+     * files, and nothing around them. Each screen asks the swap provider and
+     * stays off the page unless that swap has a refund to give. '' when the
+     * order has no such swap.
+     *
+     * @param list<string> $hashes payment hashes, from returnAttempts
+     */
+    public static function refundScreensHtml(int $orderId, string $publicKey, array $hashes): string
+    {
+        if ($hashes === []) {
+            return '';
+        }
+        $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $asset = static fn (string $file): string => WS_DIR_APP . 'ext/openreceive/assets/' . $file . '?v=' . self::VERSION;
+        $refunds = self::refundElements($orderId, $publicKey, $hashes);
+
+        return <<<HTML
+            <link rel="stylesheet" href="{$e($asset('openreceive-checkout.css'))}">
+            {$refunds}
+            <script type="module" src="{$e($asset('openreceive-checkout.js'))}"></script>
+            HTML;
+    }
+
+    /**
+     * LiteCart's own order page (order_success), for an order that is no
+     * longer waiting: the same refund screens, when the address the page was
+     * opened with carries the order's secret public key.
+     */
+    public static function orderPageRefundScreens(int $orderId, string $publicKey, mixed $sentKey, ?PaymentRepository $repository = null): string
+    {
+        if ($publicKey === '' || !is_string($sentKey) || !hash_equals($publicKey, $sentKey)) {
+            return '';
+        }
+        return self::refundScreensHtml($orderId, $publicKey, self::returnAttempts($orderId, false, $repository)['refunds']);
+    }
+
+    /** @param list<string> $hashes */
+    private static function refundElements(int $orderId, string $publicKey, array $hashes): string
+    {
+        $e = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $prefix = $e(self::apiPrefix($orderId, $publicKey));
+        $html = '';
+        foreach ($hashes as $hash) {
+            $html .= '<openreceive-checkout refund-only reference="' . $orderId . '" prefix="' . $prefix . '" resume-payment-hash="' . $e($hash) . '"></openreceive-checkout>';
+        }
+        return $html;
     }
 
     /**
