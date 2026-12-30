@@ -457,6 +457,47 @@ test("characterization: lightning expired", () => {
   });
 });
 
+// --------------------------------------------------------- 3b. lightning failed
+
+test("characterization: lightning failed by the wallet with time still on the clock", () => {
+  // The wallet's word, not the clock's: ten minutes are left, and the invoice
+  // can never be paid.
+  const failedInvoice = {
+    ...lightningInvoice,
+    invoice_id: "or_inv_ln_failed",
+    transaction_state: "failed",
+  };
+  const state = browserState({
+    ...lightningPending,
+    active: failedInvoice,
+    invoices: [failedInvoice],
+  });
+  // The phase tells the truth: a failed attempt is not reported as expired.
+  assert.equal(state.phase, "failed");
+  assert.equal(state.terminal, true);
+  assert.equal(state.expires_in_seconds, 600);
+
+  // Its own title, the expired state's way on, nothing waited for, no countdown.
+  const failedModel = {
+    phase: "failed",
+    waiting: false,
+    title: "Invoice no longer valid",
+    detail: "Create a fresh invoice to keep going.",
+    countdownPrefix: "Invoice expires in",
+  };
+  assert.deepStrictEqual(createCheckoutStatusModel(state, { now: NOW }), failedModel);
+  // The bare form a custom UI passes: `waiting` cannot be talked back on, and
+  // the clock running out later does not turn the phase into `expired`.
+  assert.deepStrictEqual(
+    createCheckoutStatusModel({ phase: "failed", waiting: true, expires_in_seconds: 600 }),
+    failedModel,
+  );
+  assert.deepStrictEqual(
+    createCheckoutStatusModel({ phase: "failed", expires_in_seconds: 0 }),
+    failedModel,
+  );
+});
+
 // -------------------------------------------------------------- 4. swap pending
 
 test("characterization: swap pending", () => {
