@@ -24,7 +24,12 @@ class Completion
     public const EMAIL_DAYS = 7;
 
     /**
-     * Orders paid through this module, in Processing, whose order email has not gone out.
+     * Orders paid through this module whose order email has not gone out.
+     *
+     * A settled payment leaves an order in Processing, or in Complete when
+     * it has nothing to ship (virtual or downloadable products only):
+     * Magento moves such an order on in the same save. Host::sendEmails
+     * decides whether a Complete order is this module's to mail.
      *
      * @param DatabaseConnection $db
      * @param string $orders the sales_order table
@@ -37,9 +42,9 @@ class Completion
         $rows = $db->query(
             'SELECT DISTINCT o.entity_id FROM ' . $orders . ' o'
             . ' INNER JOIN ' . $payments . ' p ON p.reference = o.entity_id'
-            . ' WHERE p.status = ? AND p.paid_at >= ? AND o.state = ? AND o.email_sent IS NULL'
+            . ' WHERE p.status = ? AND p.paid_at >= ? AND o.state IN (?, ?) AND o.email_sent IS NULL'
             . ' ORDER BY o.entity_id LIMIT ' . self::BATCH,
-            ['settled', gmdate('Y-m-d H:i:s', $now - self::EMAIL_DAYS * 86400), 'processing'],
+            ['settled', gmdate('Y-m-d H:i:s', $now - self::EMAIL_DAYS * 86400), 'processing', 'complete'],
         );
         return array_map(static fn (array $row): int => (int) $row['entity_id'], $rows);
     }

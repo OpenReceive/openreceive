@@ -424,7 +424,13 @@ final class FixedFloatProvider implements SwapProvider, SwapProviderRuntime, Gua
             return $index;
         } catch (\Throwable $e) {
             $this->logApiResponse($path, 0, false, null, $e->getMessage());
-            throw $e;
+            // Without its rates the provider cannot be reached for a quote,
+            // whatever stopped the feed: no connection, no answer in time, an
+            // error page, or a page with no rate in it (the Go client rules the
+            // same). Raised as the API error the service answers with the
+            // retryable 503; the feed's bare error reached the payer as the
+            // opaque 500.
+            throw new FixedFloatApiError($path, 'network', $e->getMessage());
         }
     }
 

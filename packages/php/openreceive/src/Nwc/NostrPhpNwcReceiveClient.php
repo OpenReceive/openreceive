@@ -54,6 +54,12 @@ final class NostrPhpNwcReceiveClient implements ReceiveNwcClient
     {
         $params = Requests::listTransactionsRequest($request);
         $response = $this->execute(new Nip47Command('list_transactions', $params), ListTransactionsResponse::class, isset($request['_deadline']) ? (float) $request['_deadline'] : null);
+        // A reply that is no result is not an empty history: read as "the wallet
+        // has nothing", it would let a scan past expiry and grace close unpaid
+        // attempts. It fails the scan, as a page in an unknown shape does.
+        if ($response === null) {
+            throw new \InvalidArgumentException("The wallet's list_transactions reply carried no result.");
+        }
         return Requests::normalizeListTransactionsResponse($response);
     }
 
@@ -125,7 +131,9 @@ final class NostrPhpNwcReceiveClient implements ReceiveNwcClient
         }
         $response = $this->client->executeCommand($command, $responseClass);
         $this->assertNoError($response, $command->getMethod());
-        return Records::asArray($response->getResult());
+        // No result stays no result: only the caller knows what that means for its method.
+        $result = $response->getResult();
+        return $result === null ? null : Records::asArray($result);
     }
 
     /** @param array<string, mixed> $info */

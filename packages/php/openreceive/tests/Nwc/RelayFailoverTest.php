@@ -202,6 +202,29 @@ final class RelayFailoverTest extends TestCase
         self::assertSame([], $result->transactions, 'a NIP-01 three-element e tag still names the request');
     }
 
+    /**
+     * Over the relay, a signed reply to this request that carries no result is
+     * handed on as no result (null), never as an empty object: the client refuses
+     * it for list_transactions, where an empty page would close unpaid attempts.
+     */
+    public function testAReplyWithNoResultIsHandedOnAsNoResult(): void
+    {
+        $connection = [...$this->connection(), 'relays' => ['wss://only.invalid']];
+        foreach ([['result_type' => 'list_transactions'], ['result_type' => 'list_transactions', 'result' => null, 'error' => null]] as $body) {
+            $socket = new ScriptedRelaySocket(static fn (array $message): string => $message[0] === 'EVENT'
+                ? self::frames('rpc', StrictWallet::replyEvent($message[1], $body)) : '');
+            $rpc = new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket), timeoutSeconds: 2.0);
+            self::assertNull($rpc->execute(new Nip47Command('list_transactions', [])));
+            self::assertSame(1, $socket->dispatches, 'it is an answer: nothing is sent again');
+        }
+        // An empty result object is a result.
+        $socket = new ScriptedRelaySocket(static fn (array $message): string => $message[0] === 'EVENT'
+            ? self::frames('rpc', StrictWallet::replyEvent($message[1], ['result_type' => 'list_transactions', 'result' => new \stdClass()])) : '');
+        $raw = (new RelayRpcClient($connection, new RelayConnector($connection['relays'], static fn () => $socket)))->execute(new Nip47Command('list_transactions', []));
+        self::assertNotNull($raw);
+        self::assertSame(['transactions' => []], \OpenReceive\Nwc\Requests::normalizeListTransactionsResponse($raw));
+    }
+
     public function testACommandWithNoParamsIsSentAsAnObjectNotAList(): void
     {
         // PHP writes an empty array as [] and NIP-47's params is an object. From 0.6.8
@@ -314,6 +337,24 @@ final class RelayFailoverTest extends TestCase
         self::assertSame([23197], $socket->sent[0][2]['kinds'], 'only the negotiated kind is requested');
         self::assertCount(1, $received);
         self::assertSame(3, $received[0]['notification']['settled_at'], 'the unsigned event and the NIP-04 twin are dropped');
+    }
+
+    public function testARelayThatNeverFinishesAMessageIsDroppedNotBufferedWithoutEnd(): void
+    {
+        $connection = $this->connection();
+        // A relay is not trusted: this one opens a message and keeps sending. The socket hands
+        // it over in large pieces so the test stays fast; the listener only counts what it holds.
+        $socket = new UnfinishedMessageRelaySocket(NotificationListener::MAX_BUFFERED_BYTES + 1);
+        $listener = new NotificationListener($connection, connector: new RelayConnector($connection['relays'], static fn () => $socket), encryption: 'nip44_v2');
+        $received = [];
+        try {
+            $listener->listen(static function (array $notification) use (&$received): void { $received[] = $notification; });
+            self::fail('the listener kept reading');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('without finishing a message', $error->getMessage());
+        }
+        self::assertSame([], $received);
+        self::assertTrue($socket->closed, 'the socket is closed, so the worker subscribes again');
     }
 
     /** @return array<string, mixed> */
@@ -608,5 +649,37 @@ final class ScriptedRelaySocket extends Stream
     }
 
     public function eof(): bool { return ($this->disconnectAfterDispatch && $this->dispatches > 0) || $this->dropped(); }
+    public function close(): void { $this->closed = true; parent::close(); }
+}
+
+/** A relay that answers the subscription with the start of one message, of the given size, and never ends it. */
+final class UnfinishedMessageRelaySocket extends Stream
+{
+    public bool $closed = false;
+    private string $inbound = '';
+
+    public function __construct(private readonly int $bytes)
+    {
+        parent::__construct(fopen('php://temp', 'r+'));
+    }
+
+    public function write($string): int
+    {
+        $message = json_decode($string, true, flags: JSON_THROW_ON_ERROR);
+        if ($message[0] === 'REQ') {
+            $this->inbound .= '["EVENT","' . $message[1] . '",{"content":"' . str_repeat('a', $this->bytes);
+        }
+        return strlen($string);
+    }
+
+    /** All of it at once, whatever was asked for: the listener's bound is on what it holds. */
+    public function read($length): string
+    {
+        $next = $this->inbound;
+        $this->inbound = '';
+        return $next;
+    }
+
+    public function eof(): bool { return false; }
     public function close(): void { $this->closed = true; parent::close(); }
 }

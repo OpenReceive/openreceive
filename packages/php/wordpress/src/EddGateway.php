@@ -174,6 +174,10 @@ final class EddGateway
             echo '<p class="openreceive-edd-checkout">' . esc_html__('A payment arrived for this order, but for a different total than the order has now. Please contact the shop, which can see the payment.', 'openreceive') . '</p>';
             return;
         }
+        if (!Plugin::canPrice((string) $order->currency)) {
+            Plugin::unpriceable('#' . $order->get_number(), (string) $order->currency, '');
+            return;
+        }
         $reference = EddOrderHost::reference((int) $order->id);
         $hash = '';
         $rail = 'swap';
@@ -197,11 +201,14 @@ final class EddGateway
     {
         $settings = get_option('woocommerce_openreceive_settings', []);
         try { $env = Secrets::environment($settings); } catch (\Throwable) { $env = []; }
+        $unreadable = Secrets::unreadable($settings);
         $fields = [
             'nwc_uri' => [__('NWC code', 'openreceive'), __('Receive-only code from your Lightning wallet. Stored encrypted; never displayed.', 'openreceive'), 'https://openreceive.org/get_a_nwc_code_to_receive_payments'],
             'lsc_uri_primary' => [__('Lightning Swap Connect code', 'openreceive'), __('Optional. Lets customers pay with USDT, USDC, SOL or ETH, converted to BTC over Lightning into your wallet; assets depend on the provider. Swap refunds go through the order\'s receipt page, so keep it available.', 'openreceive'), 'https://openreceive.org/set_up_swap_provider'],
         ];
         wp_nonce_field('openreceive_edd_settings', 'openreceive_edd_nonce');
+        $notice = Configuration::unreadableNotice($settings);
+        if ($notice !== null) { echo '<div class="notice notice-error inline"><p>' . esc_html($notice) . '</p></div>'; }
         echo '<p>' . esc_html__('Bitcoin Lightning payments straight into your own wallet. Turn the method on under Payments → General → Active gateways.', 'openreceive') . '</p>';
         echo '<table class="form-table" role="presentation"><tbody>';
         foreach ($fields as $field => [$title, $description, $guide]) {
@@ -210,7 +217,9 @@ final class EddGateway
             $constant = defined('OPENRECEIVE_' . $name);
             echo '<tr><th scope="row"><label for="openreceive_' . esc_attr($field) . '">' . esc_html($title) . '</label></th><td>';
             echo '<input type="password" class="regular-text" id="openreceive_' . esc_attr($field) . '" name="openreceive[' . esc_attr($field) . ']" value="" autocomplete="new-password" spellcheck="false"'
-                . ($constant ? ' disabled placeholder="' . esc_attr__('Set in wp-config.php', 'openreceive') . '"' : ($set ? ' placeholder="' . esc_attr__('Set — enter a new value to replace', 'openreceive') . '"' : '')) . '>';
+                . ($constant ? ' disabled placeholder="' . esc_attr__('Set in wp-config.php', 'openreceive') . '"'
+                    : (in_array($name, $unreadable, true) ? ' placeholder="' . esc_attr__('Can no longer be read: enter it again', 'openreceive') . '"'
+                    : ($set ? ' placeholder="' . esc_attr__('Set — enter a new value to replace', 'openreceive') . '"' : ''))) . '>';
             echo '<p class="description">' . esc_html($description) . ' <a href="' . esc_url($guide) . '" target="_blank" rel="noopener">' . esc_html__('How to get one', 'openreceive') . '</a></p></td></tr>';
         }
         echo '<tr><th scope="row"><label for="openreceive_title">' . esc_html__('Title', 'openreceive') . '</label></th><td>';

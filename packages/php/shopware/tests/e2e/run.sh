@@ -27,7 +27,7 @@
 #
 #   packages/php/shopware/tests/e2e/run.sh
 #
-# Environment: SHOPWARE_VERSION (default 6.7.16.2; 6.6.10.x works too),
+# Environment: SHOPWARE_VERSION (default 6.7.17.1; 6.6.10.x works too),
 # OPENRECEIVE_E2E_WORK (a work directory; default a new temp dir; reusing
 # one skips create-project), OPENRECEIVE_STANDALONE_DIR (the built
 # standalone checkout; default packages/js/elements/dist/standalone, from
@@ -51,7 +51,7 @@ work="${OPENRECEIVE_E2E_WORK:-$(mktemp -d)}"
 standalone="${OPENRECEIVE_STANDALONE_DIR:-$repo/packages/js/elements/dist/standalone}"
 testkit="${TESTKIT_URL:-http://127.0.0.1:17890}"
 port="${OPENRECEIVE_E2E_PORT:-18432}"
-version="${SHOPWARE_VERSION:-6.7.16.2}"
+version="${SHOPWARE_VERSION:-6.7.17.1}"
 php_version="${PHP_VERSION:-8.3}"
 base="http://127.0.0.1:$port"
 name="${OPENRECEIVE_E2E_NAME:-or-shopware-e2e}"

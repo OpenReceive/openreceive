@@ -213,7 +213,9 @@ final class RelayRpcClient
                             continue;
                         }
                         $answered = true;
-                        return $reply['result'];
+                        // A reply with no result is handed on as null: it is an answer,
+                        // and the caller refuses it where an empty one would mislead.
+                        return $reply['result'] ?? null;
                     }
                     usleep(10_000);
                 }

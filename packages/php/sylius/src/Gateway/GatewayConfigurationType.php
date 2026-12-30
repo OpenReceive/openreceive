@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenReceive\SyliusPlugin\Gateway;
 
 use OpenReceive\Server\Service;
+use OpenReceive\Swap\LscUri;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\PasswordType;
@@ -18,7 +19,9 @@ use Symfony\Component\Form\FormEvents;
  * the optional swap codes. Sylius encrypts the gateway configuration in the
  * database. The codes are never shown again: a blank field keeps the saved
  * code, and a new wallet code is saved only after the wallet answered as
- * receive-only.
+ * receive-only. A new swap code is saved only when it is a
+ * lightning+swapconnect:// code: the engine does not start on one it cannot
+ * read, and that would take the Lightning checkout down with the swaps.
  */
 final class GatewayConfigurationType extends AbstractType
 {
@@ -42,7 +45,7 @@ final class GatewayConfigurationType extends AbstractType
             ))
             ->add('lsc_uri_primary', PasswordType::class, $code(
                 'Swap provider code (optional)',
-                'An lsc:// code from a swap provider, for payers who pay with USDT, USDC, SOL or ETH; the provider converts them to BTC over Lightning. Leave blank to keep the saved code.',
+                'A lightning+swapconnect:// code from a swap provider, for payers who pay with USDT, USDC, SOL or ETH; the provider converts them to BTC over Lightning. Leave blank to keep the saved code.',
             ))
             ->add('lsc_uri_backup', PasswordType::class, $code(
                 'Backup swap provider code (optional)',
@@ -67,6 +70,17 @@ final class GatewayConfigurationType extends AbstractType
                 $config['lsc_uri_backup'] = '';
             }
             $event->setData($config);
+
+            foreach (['lsc_uri_primary', 'lsc_uri_backup'] as $key) {
+                if ($config[$key] === '' || $config[$key] === trim((string) ($saved[$key] ?? ''))) {
+                    continue;
+                }
+                try {
+                    LscUri::parse($config[$key]);
+                } catch (\InvalidArgumentException $error) {
+                    $event->getForm()->get($key)->addError(new FormError('This is not a swap provider code, so it was not saved: ' . $error->getMessage()));
+                }
+            }
 
             $nwc = $event->getForm()->get('nwc_uri');
             if ($config['nwc_uri'] === '' && trim((string) (Service::processEnvironment()['NWC_URI'] ?? '')) === '') {

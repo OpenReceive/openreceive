@@ -172,6 +172,12 @@ final class Doctor
         }
     }
 
+    /** What a doctor says of a wallet that can spend and runs on the override: the JS and Python doctors' words. */
+    public static function spendCapableLine(): string
+    {
+        return 'reachable but SPEND-CAPABLE (override active). A leaked code can drain this wallet — mint a receive-only code: ' . Kernel::NWC_CODE_HELP_URL;
+    }
+
     private static function walletReport(?callable $walletCheck): string
     {
         if ($walletCheck === null) {
@@ -181,6 +187,9 @@ final class Doctor
             $service = $walletCheck();
             if ($service instanceof Service) {
                 self::proveCodeAccepted($service->nwcClient());
+                if ($service->spendCapableMethods() !== []) {
+                    return 'FAILED — ' . self::spendCapableLine();
+                }
             }
             return 'ok — the wallet answered and is receive-only';
         } catch (\Throwable $e) {

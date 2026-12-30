@@ -111,7 +111,7 @@ final class ConfigureTest extends PluginTestCase
     public function testLaterRunsUpdateTheFirstMethodByPosition(): void
     {
         $this->configure(['--nwc-uri' => '-'], self::code('1'));
-        $swap = 'lsc://' . str_repeat('f', 40);
+        $swap = 'lightning+swapconnect://swaps.example/v1?key=key-one&secret=' . str_repeat('f', 40);
         $tester = $this->configure(['--lsc-uri-primary' => '-', '--name' => 'Pay with Bitcoin'], $swap);
         self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
         self::assertStringNotContainsString(str_repeat('f', 40), $tester->getDisplay());
@@ -126,6 +126,19 @@ final class ConfigureTest extends PluginTestCase
         self::assertSame(0, $tester->getStatusCode(), $tester->getDisplay());
         self::assertSame('', GatewaySettings::codesOf($this->methods()[0])['lsc_uri_primary']);
         self::assertSame(self::code('1'), GatewaySettings::codesOf($this->methods()[0])['nwc_uri'], 'the wallet code stays');
+    }
+
+    public function testASwapCodeThatIsNotOneIsRefusedAndNothingIsSaved(): void
+    {
+        $this->configure(['--nwc-uri' => '-'], self::code('1'));
+        foreach (['--lsc-uri-primary', '--lsc-uri-backup'] as $flag) {
+            $tester = $this->configure([$flag => '-'], 'lsc://swaps.example/v1?key=key-one&secret=secret-one');
+            self::assertSame(1, $tester->getStatusCode(), $tester->getDisplay());
+            self::assertStringContainsString('Nothing was saved', $tester->getDisplay());
+            self::assertStringContainsString('not a swap provider code', $tester->getDisplay());
+            self::assertStringNotContainsString('secret-one', $tester->getDisplay());
+        }
+        self::assertSame(['nwc_uri' => self::code('1'), 'lsc_uri_primary' => '', 'lsc_uri_backup' => ''], GatewaySettings::codesOf($this->methods()[0]));
     }
 
     public function testASpendCapableCodeIsRefusedAndNothingIsSaved(): void
@@ -163,7 +176,7 @@ final class ConfigureTest extends PluginTestCase
 
         self::assertSame(1, $this->configure(['--nwc-uri' => '-', '--lsc-uri-primary' => '-'], 'x')->getStatusCode(), 'one code per run');
         self::assertSame(1, $this->configure(['--nwc-uri' => '-'], '')->getStatusCode(), 'empty stdin');
-        self::assertSame(1, $this->configure(['--lsc-uri-primary' => '-'], 'lsc://x')->getStatusCode(), 'a swap code needs the method first');
+        self::assertSame(1, $this->configure(['--lsc-uri-primary' => '-'], 'lightning+swapconnect://swaps.example?key=k&secret=s')->getStatusCode(), 'a swap code needs the method first');
         self::assertSame([], $this->methods());
     }
 

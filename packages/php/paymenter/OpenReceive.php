@@ -10,6 +10,8 @@ use App\Attributes\ExtensionMeta;
 use App\Classes\Extension\Gateway;
 use App\Models\Invoice;
 use Paymenter\Extensions\Gateways\OpenReceive\Support\Runtime;
+use Paymenter\Extensions\Gateways\OpenReceive\Support\SwapCodeRule;
+use Paymenter\Extensions\Gateways\OpenReceive\Support\WalletCodeRule;
 
 /**
  * The Paymenter gateway. Paymenter owns clients, invoices and prices; the
@@ -41,7 +43,9 @@ class OpenReceive extends Gateway
                 'type' => 'password',
                 'required' => true,
                 'encrypted' => true,
-                'description' => 'A Nostr Wallet Connect code that can only create invoices and read payments. Every payment goes straight to this wallet.',
+                'description' => 'A Nostr Wallet Connect code that can only create invoices and read payments. Every payment goes straight to this wallet. A new code is saved only after the wallet answered as receive-only.',
+                // Paymenter runs a field's rules before it saves the gateway.
+                'validation' => [new WalletCodeRule()],
             ],
             [
                 'name' => 'lsc_uri_primary',
@@ -50,6 +54,8 @@ class OpenReceive extends Gateway
                 'required' => false,
                 'encrypted' => true,
                 'description' => 'Lets buyers pay with USDT, USDC, SOL or ETH. The provider converts the payment to BTC over Lightning into the wallet above.',
+                // A code that does not read as one would stop every checkout, so it is not saved.
+                'validation' => [new SwapCodeRule()],
             ],
         ];
     }

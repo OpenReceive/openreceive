@@ -61,6 +61,8 @@ final class Offers
     {
         $result = '';
         $at = 0;
+        /** @var array<string, Offer> $sold the first tag that sells each download or locked part */
+        $sold = [];
         while (preg_match(self::SCAN, $markdown, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL, $at) === 1) {
             [$text, $start] = $match[0];
             $end = $start + strlen((string) $text);
@@ -83,7 +85,16 @@ final class Offers
             }
             $alone = preg_match('~(?:\A|\n)[ \t]*\z~', substr($markdown, max(0, $start - 80), min(80, $start))) === 1
                 && preg_match('~\G[ \t\r]*(?:\n|\z)~', $markdown, $rest, 0, $at) === 1;
-            $result .= $put(self::offer($paywall, $attributes, $inner, $route, $currency), $alone);
+            $offer = self::offer($paywall, $attributes, $inner, $route, $currency);
+            if ($offer->kind !== Offer::BUTTON && $offer->sellable()) {
+                // One payment opens every tag with a key, and an order is priced from the first of
+                // them. A later one that names another price would show a price nobody is charged.
+                $first = $sold[$offer->key] ??= $offer;
+                if ($first->priceKey() !== $offer->priceKey()) {
+                    $offer = $offer->withProblem("an earlier tag on this page sells the same thing for {$first->priceText()}; give this tag the same price, or an id=\"…\" of its own");
+                }
+            }
+            $result .= $put($offer, $alone);
         }
         if (preg_last_error() !== PREG_NO_ERROR) {
             // A page PCRE gives up on (a backtrack limit) must not print a locked part.

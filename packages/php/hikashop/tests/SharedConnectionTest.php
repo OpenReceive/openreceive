@@ -20,7 +20,9 @@ use PHPUnit\Framework\TestCase;
  * pdomysql driver), so the history row the plugin writes on the order inside
  * onPaid commits with the payment row or rolls back with it, once per
  * payment. And a settled payment whose order HikaShop still counts as unpaid
- * is found again by the repair query, until the order moves on.
+ * is found again by the repair query, until the order moves on. A payment
+ * whose invoice was made for another price than the order's is noted on the
+ * order once and left to the merchant.
  *
  * Runs on SQLite always, and on MySQL through both mysqli and PDO when
  * OPENRECEIVE_TEST_MYSQL_DSN is set, as in CI's php-engine job.
@@ -83,7 +85,8 @@ final class SharedConnectionTest extends TestCase
         return new SqlPaymentRepository($db, null, $table, $meta);
     }
 
-    private static function commit(SqlPaymentRepository $repository, string $reference, string $hash): void
+    /** @param array{currency: string, value: string}|null $fiat The price the invoice was made for; null for an order priced in bitcoin. */
+    private static function commit(SqlPaymentRepository $repository, string $reference, string $hash, ?array $fiat = null): void
     {
         $repository->commitAttempt($reference, $hash, [
             'reference' => $reference,
@@ -92,7 +95,7 @@ final class SharedConnectionTest extends TestCase
             'amount_msats' => 1_000_000,
             'created_at' => 1_000,
             'expires_at' => 1_600,
-            'fiat_quote' => null,
+            'fiat_quote' => $fiat === null ? null : ['fiat' => $fiat],
         ]);
     }
 
@@ -212,5 +215,84 @@ final class SharedConnectionTest extends TestCase
         $this->assertSame([9, 10], PaymentHistory::pending($db, self::PREFIX, ['created', 'pending']));
         $this->assertSame([9], PaymentHistory::pending($db, self::PREFIX, ['created']));
         $this->assertSame([], PaymentHistory::pending($db, self::PREFIX, []));
+    }
+
+    /**
+     * An invoice stays payable in the wallet after the merchant changed its
+     * order. What Completion asks before it marks an order paid: was the
+     * settled invoice made for the order's price as it is now.
+     *
+     * @return iterable<string, array{0: string, 1: array{currency: string, value: string}|null, 2: array{currency: string, value: string}|null, 3: string, 4: string}>
+     */
+    public static function changedOrders(): iterable
+    {
+        $usd50 = ['currency' => 'USD', 'value' => '50.00'];
+        foreach (self::drivers() as $name => [$driver]) {
+            yield "{$name}: another total" => [$driver, $usd50, ['currency' => 'USD', 'value' => '80.00'], '50.00 USD', '80.00 USD'];
+            yield "{$name}: another currency" => [$driver, $usd50, ['currency' => 'EUR', 'value' => '50.00'], '50.00 USD', '50.00 EUR'];
+            yield "{$name}: a currency HikaShop no longer has" => [$driver, $usd50, null, '50.00 USD', 'an unknown amount'];
+            yield "{$name}: sats, and the order is now in dollars" => [$driver, null, $usd50, '1000 sats', '50.00 USD'];
+        }
+    }
+
+    /**
+     * @param array{currency: string, value: string}|null $invoiced
+     * @param array{currency: string, value: string}|null $now
+     */
+    #[DataProvider('changedOrders')]
+    public function testAPaymentForAnEarlierPriceIsNotedOnceAndLeftToTheMerchant(string $driver, ?array $invoiced, ?array $now, string $paid, string $nowLabel): void
+    {
+        $db = self::connect($driver);
+        $repository = self::fresh($db);
+        self::order($db, 7, 'created');
+        $hash = hash('sha256', 'earlier price');
+        self::commit($repository, '7', $hash, $invoiced);
+        // The merchant changes the order; then the wallet reports the invoice paid.
+        $this->assertTrue($repository->markPaidOnce($hash, 1_100, null, static fn (PaymentSettlement $settlement) => self::record($db, $settlement)), 'the money is recorded');
+        $this->assertSame([7], PaymentHistory::pending($db, self::PREFIX, ['created']));
+        $this->assertFalse(PaymentHistory::otherPriceNoted($db, self::PREFIX, 7));
+
+        $this->assertSame(['paid' => $paid, 'noted' => true], PaymentHistory::otherPrice($db, self::PREFIX, 7, $hash, $now, 1_200));
+
+        $this->assertSame('created', $db->query('SELECT order_status FROM ' . self::PREFIX . 'hikashop_order WHERE order_id = 7')[0]['order_status'], 'not marked paid');
+        $notes = $db->query('SELECT history_new_status, history_amount, history_payment_method, history_type, history_data, history_created FROM ' . self::PREFIX . 'hikashop_history WHERE history_reason = ?', [PaymentHistory::OTHER_PRICE_REASON]);
+        $this->assertCount(1, $notes);
+        $this->assertSame(['created', $paid, 'openreceive', 'payment', 1_200], [$notes[0]['history_new_status'], $notes[0]['history_amount'], $notes[0]['history_payment_method'], $notes[0]['history_type'], (int) $notes[0]['history_created']]);
+        $this->assertStringContainsString("The Lightning invoice was made for {$paid}; the order now comes to {$nowLabel}.", $notes[0]['history_data']);
+        $this->assertStringContainsString($hash, $notes[0]['history_data']);
+        $this->assertSame(2, self::historyRows($db), 'the payment, and the note');
+        $this->assertSame([], PaymentHistory::pending($db, self::PREFIX, ['created']), 'the repair leaves it to the merchant');
+        $this->assertTrue(PaymentHistory::otherPriceNoted($db, self::PREFIX, 7), 'Host::amountFor makes no further invoice for it');
+
+        // Later passes: the checkout's next poll, the cron pass, the settlement again.
+        $this->assertSame(['paid' => $paid, 'noted' => false], PaymentHistory::otherPrice($db, self::PREFIX, 7, $hash, $now, 1_300));
+        $this->assertFalse($repository->markPaidOnce($hash, 1_400, null, fn () => $this->fail('fulfilled twice')));
+        $this->assertSame(2, self::historyRows($db));
+        $this->assertSame('settled', $repository->findByPaymentHash($hash)?->status);
+    }
+
+    #[DataProvider('drivers')]
+    public function testAPaymentForTheOrdersPriceIsNotNoted(string $driver): void
+    {
+        $db = self::connect($driver);
+        $repository = self::fresh($db);
+        self::order($db, 7, 'created');
+        $hash = hash('sha256', 'the price');
+        self::commit($repository, '7', $hash, ['currency' => 'USD', 'value' => '50.00']);
+        self::order($db, 8, 'created');
+        $sats = hash('sha256', 'priced in sats');
+        self::commit($repository, '8', $sats);
+        foreach ([$hash, $sats] as $settled) {
+            $repository->markPaidOnce($settled, 1_100, null, static fn (PaymentSettlement $settlement) => self::record($db, $settlement));
+        }
+
+        // The same price, as HikaShop's currency writes it: usd and 50.0 are USD 50.00.
+        $this->assertNull(PaymentHistory::otherPrice($db, self::PREFIX, 7, $hash, ['currency' => 'usd', 'value' => '50.0'], 1_200));
+        // 1,000,000 msats were invoiced for an order of 1000 sats.
+        $this->assertNull(PaymentHistory::otherPrice($db, self::PREFIX, 8, $sats, ['currency' => 'SATS', 'value' => '1000'], 1_200));
+
+        $this->assertSame(2, self::historyRows($db), 'the two payments, no note');
+        $this->assertFalse(PaymentHistory::otherPriceNoted($db, self::PREFIX, 7));
+        $this->assertSame([7, 8], PaymentHistory::pending($db, self::PREFIX, ['created']), 'Completion marks them paid');
     }
 }

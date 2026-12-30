@@ -10,6 +10,7 @@ use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\SqlPaymentRepository;
+use OpenReceive\Swap\LscUri;
 
 /**
  * Everything the module wires into LiteCart: the sealed codes, the order
@@ -57,24 +58,51 @@ final class Runtime
     public static function codes(): array
     {
         $codes = [];
-        foreach (self::SECRET_KEYS as $key => $name) {
+        foreach (self::savedCodes() as $key => $code) {
+            if ($code === null) {
+                throw new \RuntimeException('The saved ' . self::SECRET_KEYS[$key] . ' cannot be decrypted with the key in data/openreceive.inc.php. Save the code again.');
+            }
+            $codes[$key] = $code;
+        }
+        return $codes;
+    }
+
+    /** @return array<string, string|null> setting name => code; '' when unset, null when the key file no longer opens it */
+    private static function savedCodes(): array
+    {
+        $codes = [];
+        foreach (array_keys(self::SECRET_KEYS) as $key) {
             $stored = self::meta($key);
-            if ($stored === '') {
-                $codes[$key] = '';
-                continue;
-            }
-            $plain = Codes::open($stored, self::shopFile()->key());
-            if ($plain === null) {
-                throw new \RuntimeException("The saved {$name} cannot be decrypted with the key in data/openreceive.inc.php. Save the code again.");
-            }
-            $codes[$key] = trim($plain);
+            $plain = $stored === '' ? '' : Codes::open($stored, self::shopFile()->key());
+            $codes[$key] = $plain === null ? null : trim($plain);
         }
         return $codes;
     }
 
     /**
+     * The environment a new wallet code is checked in: the codes as they
+     * will be once this save is through. A typed code stands in for the
+     * saved one, which is not read at all, so a code the key file no longer
+     * opens can be replaced. A saved code that cannot be opened and is not
+     * being replaced is left out; codes() goes on naming it until it is.
+     *
+     * @param array<string, string> $typed setting name => code, no blanks
+     * @param array<string, string|null> $saved from savedCodes()
+     * @param array<string, mixed> $env the process environment
+     * @return array<string, mixed>
+     */
+    public static function environmentAfterSave(array $typed, array $saved, array $env): array
+    {
+        foreach (self::SECRET_KEYS as $key => $name) {
+            $env[$name] = $typed[$key] ?? $saved[$key] ?? '';
+        }
+        unset($env['LSC_URI_BACKUP']);
+        return $env;
+    }
+
+    /**
      * Saves the codes, one or both. A wallet code is saved only after the
-     * wallet answered as receive-only. The command line and the settings page
+     * wallet answered as receive-only, a swap code only when it reads as one. The command line and the settings page
      * both come here.
      *
      * @param array<string, string> $codes setting name => code; a blank code keeps the saved one
@@ -88,9 +116,13 @@ final class Runtime
         if ($codes === []) {
             return;
         }
+        if (isset($codes['lsc_uri_primary'])) {
+            // A swap code that cannot be read would take every checkout down with it, Lightning too.
+            LscUri::parse($codes['lsc_uri_primary']);
+        }
         self::migrate();
         if (isset($codes['nwc_uri'])) {
-            Service::fromEnvironment(['NWC_URI' => $codes['nwc_uri']] + self::environment(), self::currencies(), walletInfoCacheSeconds: 0);
+            Service::fromEnvironment(self::environmentAfterSave($codes, self::savedCodes(), Service::processEnvironment()), self::currencies(), walletInfoCacheSeconds: 0);
         }
         $key = self::shopFile()->ensureKey();
         foreach ($codes as $name => $code) {

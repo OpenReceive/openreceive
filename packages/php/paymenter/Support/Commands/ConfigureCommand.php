@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Paymenter\Extensions\Gateways\OpenReceive\Support\Commands;
 
 use Illuminate\Console\Command;
-use OpenReceive\Server\Service;
+use OpenReceive\Swap\LscUri;
 use Paymenter\Extensions\Gateways\OpenReceive\Support\Runtime;
 
 /**
@@ -51,7 +51,10 @@ final class ConfigureCommand extends Command
             $key = array_values($given)[0] ?? null;
             if ($key === 'nwc_uri') {
                 // The wallet must answer as a receive-only wallet before its code is saved.
-                Service::fromEnvironment(['NWC_URI' => $code] + Runtime::environment($gateway), Runtime::currencies(), walletInfoCacheSeconds: 0);
+                Runtime::checkWalletCode((string) $code, $gateway);
+            } elseif ($key === 'lsc_uri_primary') {
+                // A code that does not read as a swap provider code would stop every checkout.
+                LscUri::parse((string) $code);
             }
             if ($key !== null) {
                 $gateway->settings()->updateOrCreate(['key' => $key], ['value' => $code, 'encrypted' => true, 'type' => 'string']);

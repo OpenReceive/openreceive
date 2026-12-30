@@ -61,6 +61,10 @@ final class SwapStandOffAcrossRequestsTest extends TestCase
             ]]),
             'create' => self::api(self::ORDER),
             'order' => self::api(self::ORDER),
+            // The rates export, a file beside the API. A new swap goes to the provider
+            // whose coins and rates both answer, so a create reads it when it is due
+            // (every 15 s); the guard counts API calls and never counts this file.
+            'fixed.xml' => ['status' => 200, 'body' => '<rates><item><from>USDTTRC</from><to>BTCLN</to><in>1 USDTTRC</in><out>0.00001 BTCLN</out><amount>1000</amount><minamount>10 USDTTRC</minamount><maxamount>5000 USDTTRC</maxamount><tofee>0.000001 BTC</tofee></item></rates>'],
         ];
     }
 
@@ -147,7 +151,7 @@ final class SwapStandOffAcrossRequestsTest extends TestCase
         // Request one: the provider refuses the create and names its wait.
         $this->replies['create'] = self::tooManyRequests(30);
         self::assertRateLimited($this->createSwap($this->request(self::LIGHTNING_SWAP)));
-        self::assertSame(['ccies', 'create'], $this->calls);
+        self::assertSame(['ccies', 'fixed.xml', 'create'], $this->calls);
         self::assertCount(1, $this->wallet->listInvoices(), 'the create the provider answered had its invoice');
         self::assertSame(['create_backoff_until' => $this->now + 30], $this->storedStandOff());
         self::assertSame(31, $this->cache->entries[self::KEY]['ttl']);
@@ -158,7 +162,7 @@ final class SwapStandOffAcrossRequestsTest extends TestCase
         $second = $this->request(self::LIGHTNING_SWAP);
         self::assertRateLimited($this->createSwap($second));
         self::assertSame([], $this->wallet->listInvoices(), 'refused before an invoice was made');
-        self::assertSame(['ccies', 'create'], $this->calls, 'and before any provider call');
+        self::assertSame(['ccies', 'fixed.xml', 'create'], $this->calls, 'and before any provider call');
         // The same denial the process that was told gives: a stand-off, and when it ends.
         self::assertCount(1, $this->warnings);
         self::assertSame("swap.provider.rate_limited: Swap provider call refused locally: standing off after the provider's 429.", $this->warnings[0]['message']);
@@ -169,7 +173,7 @@ final class SwapStandOffAcrossRequestsTest extends TestCase
         // Lightning Swap counts new swaps apart: a swap that exists is still read, by this request and the next.
         self::assertNull($this->swapStatus($second));
         self::assertNull($this->swapStatus($this->request(self::LIGHTNING_SWAP)));
-        self::assertSame(['ccies', 'create', 'order', 'order'], $this->calls);
+        self::assertSame(['ccies', 'fixed.xml', 'create', 'order', 'order'], $this->calls);
 
         // Still waiting one second before the end; allowed when the wait is over.
         $this->now += 29;
@@ -178,7 +182,8 @@ final class SwapStandOffAcrossRequestsTest extends TestCase
         $this->now += 1;
         self::assertNull($this->createSwap($this->request(self::LIGHTNING_SWAP)));
         self::assertCount(1, $this->wallet->listInvoices());
-        self::assertSame(['ccies', 'create', 'order', 'order', 'create'], $this->calls);
+        // The rates were due again by then; no API call was made before the wait was over.
+        self::assertSame(['ccies', 'fixed.xml', 'create', 'order', 'order', 'fixed.xml', 'create'], $this->calls);
     }
 
     public function testAFixedFloatStandOffStopsEveryCallOfTheNextRequest(): void
@@ -202,7 +207,7 @@ final class SwapStandOffAcrossRequestsTest extends TestCase
         $after = $this->request(self::FIXEDFLOAT);
         self::assertNull($this->swapStatus($after));
         self::assertNull($this->createSwap($after));
-        self::assertSame([...$calls, 'order', 'create'], $this->calls);
+        self::assertSame([...$calls, 'order', 'fixed.xml', 'create'], $this->calls);
     }
 
     public function testFourFixedFloatCreatesInOneRequestDoNotCountAgainstTheNext(): void
@@ -216,14 +221,14 @@ final class SwapStandOffAcrossRequestsTest extends TestCase
         // The fifth is this process's own per-minute limit for FixedFloat...
         self::assertRateLimited($this->createSwap($busy));
         self::assertSame('exhausted', end($this->warnings)['context']['reason']);
-        self::assertSame(['ccies', 'create', 'create', 'create', 'create'], $this->calls);
+        self::assertSame(['ccies', 'fixed.xml', 'create', 'create', 'create', 'create'], $this->calls);
         self::assertArrayNotHasKey(self::KEY, $this->cache->entries, 'which is not a stand-off and is never stored');
-        self::assertSame(['openreceive:swap_limits:swap'], array_keys($this->cache->entries));
+        self::assertSame(['openreceive:swap_limits:swap', 'openreceive:swap_rates:swap:fixed'], array_keys($this->cache->entries));
         // ...and not the next request's: counts are not shared.
         $next = $this->request(self::FIXEDFLOAT);
         self::assertNull($this->createSwap($next));
         self::assertNull($this->createSwap($next));
-        self::assertSame(['ccies', 'create', 'create', 'create', 'create', 'create', 'create'], $this->calls);
+        self::assertSame(['ccies', 'fixed.xml', 'create', 'create', 'create', 'create', 'create', 'create'], $this->calls);
     }
 
     public function testAnotherProviderIsNeverRefusedLocallyButItsCreateStandOffIsShared(): void
@@ -320,7 +325,7 @@ final class SwapStandOffAcrossRequestsTest extends TestCase
         $this->replies['create'] = self::tooManyRequests(30);
         self::assertRateLimited($this->createSwap($this->request(self::LIGHTNING_SWAP, false)));
         self::assertRateLimited($this->createSwap($this->request(self::LIGHTNING_SWAP, false)));
-        self::assertSame(['ccies', 'create', 'ccies', 'create'], $this->calls, 'each request asked the provider');
+        self::assertSame(['ccies', 'fixed.xml', 'create', 'ccies', 'fixed.xml', 'create'], $this->calls, 'each request asked the provider');
         self::assertCount(1, $this->wallet->listInvoices());
         self::assertSame([], $this->cache->entries);
     }

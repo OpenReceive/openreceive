@@ -188,8 +188,21 @@ final class Endpoint
      */
     private static function engine(string $method, string $path, array $headers, string $body, array $server): Response
     {
-        $answer = Runtime::engine()->psr15Handler()->handle(new ServerRequest($method, 'http://localhost' . Runtime::PREFIX . $path, $headers, $body, '1.1', $server));
+        $answer = Runtime::engine()->psr15Handler()->handle(new ServerRequest($method, self::engineUrl($path, $server), $headers, $body, '1.1', $server));
         return new Response($answer->getStatusCode(), $answer->getHeaders() + ['Cache-Control' => ['no-store']], (string) $answer->getBody());
+    }
+
+    /**
+     * The address the engine sees: the route, with the request's own query
+     * (GET /rates?currencies=USD) when it is a plain one.
+     *
+     * @param array<string, mixed> $server
+     */
+    public static function engineUrl(string $path, array $server): string
+    {
+        $query = $server['QUERY_STRING'] ?? '';
+        $plain = is_string($query) && preg_match('/\A[A-Za-z0-9_=&,.%+\-]{1,200}\z/', $query) === 1;
+        return 'http://localhost' . Runtime::PREFIX . $path . ($plain ? '?' . $query : '');
     }
 
     /**

@@ -49,6 +49,13 @@ use Sylius\Component\Payment\Repository\PaymentRequestRepositoryInterface;
  * An order someone cancelled, or whose payment someone moved on, is the
  * merchant's decision: it is never moved again. The payment is in the
  * wallet and in openreceive_payments, and the log says so.
+ *
+ * An invoice stays payable in the wallet whatever happens to the order
+ * behind it. So under the same lock as the write, what the paid invoice was
+ * made for is compared, amount and currency, with what the order's payment
+ * comes to then. When they differ the payment is not completed: the order
+ * stays unpaid, its payment's details name the payment hash and the paid
+ * price, and the log tells the merchant, once.
  */
 final class Completion implements SettlementRepair
 {
@@ -240,6 +247,12 @@ final class Completion implements SettlementRepair
             return false;
         }
         $manager->refresh($payment);
+        $paid = $this->paidPrice($paymentHash);
+        $price = ['currency' => strtoupper((string) $payment->getCurrencyCode()), 'value' => Amounts::decimal(max(0, (int) $payment->getAmount()))];
+        if (!PaidPrice::is($paid, $price)) {
+            $this->noteOtherTotal($manager, $order, $payment, $reference, $paymentHash, PaidPrice::label($paid), $price['value'] . ' ' . $price['currency']);
+            return false;
+        }
         if (!$this->stateMachine->can($payment, PaymentTransitions::GRAPH, PaymentTransitions::TRANSITION_COMPLETE)) {
             $this->logger->warning("OpenReceive: payment {$paymentHash} settled for order {$order->getNumber()}, but Sylius does not let its payment complete now. The next reconcile pass tries again.");
             return false;
@@ -258,6 +271,39 @@ final class Completion implements SettlementRepair
         }
         $manager->flush();
         return $order->getPaymentState() === OrderPaymentStates::STATE_PAID;
+    }
+
+    /** What the invoice behind a payment hash was made for (PaidPrice), read in the open transaction. */
+    private function paidPrice(string $paymentHash): string
+    {
+        $rows = $this->engine->connection()->query('SELECT checkout_data FROM ' . PaymentsSchema::DEFAULT_TABLE . ' WHERE payment_hash = ?', [$paymentHash]);
+        return PaidPrice::ofCheckout((string) ($rows[0]['checkout_data'] ?? ''));
+    }
+
+    /**
+     * The paid invoice was made for another price than the order's payment
+     * has now. The payment stays open and the order unpaid; the payment's
+     * details keep the hash and the paid price, and the log says it once.
+     */
+    private function noteOtherTotal(EntityManagerInterface $manager, OrderInterface $order, PaymentInterface $payment, string $reference, string $paymentHash, string $paid, string $now): void
+    {
+        $details = $payment->getDetails();
+        if (($details['openreceive']['other_total'] ?? null) === $paymentHash) {
+            return;
+        }
+        $payment->setDetails(array_merge($details, [
+            'openreceive' => ['payment_hash' => $paymentHash, 'reference' => $reference, 'paid_price' => $paid, 'other_total' => $paymentHash],
+        ]));
+        $manager->flush();
+        $this->logger->warning(sprintf(
+            'OpenReceive: order %s (id %s) was paid by Lightning payment %s, but its invoice was made for %s and the order\'s payment now comes to %s.'
+            . ' OpenReceive left the order unpaid: settle the difference with the customer and complete the payment, or refund it. The payment is in the wallet.',
+            (string) $order->getNumber(),
+            $reference,
+            $paymentHash,
+            $paid,
+            $now,
+        ));
     }
 
     private function manager(): EntityManagerInterface

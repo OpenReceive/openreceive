@@ -31,6 +31,14 @@ use Psr\Log\NullLogger;
  * the merchant's or the customer's decision: it is never moved. The payment
  * is in the wallet and in openreceive_payments, the log says so, and
  * `openreceive:doctor` lists the order.
+ *
+ * An invoice stays payable in the wallet after the order behind it changed.
+ * So under the same lock as the write, what the paid invoice was made for is
+ * compared, amount and currency, with what the order's transaction comes to
+ * then. When they differ the transaction is not marked paid: it moves to
+ * Shopware's "paid (partially)" with the payment hash and the paid price in
+ * its custom fields, once, and the log and `openreceive:doctor` name it for
+ * the merchant to settle the difference or refund.
  */
 final class Settlement
 {
@@ -113,6 +121,10 @@ final class Settlement
         if (Orders::paid($order)) {
             return true;
         }
+        if ($order['transaction']['other_total'] === $paymentHash) {
+            // Noted on the transaction when it settled; the merchant has it from here.
+            return false;
+        }
         if (!Orders::settleable($order) || !$this->orders->paidTransitionFrom($order['transaction']['state_id'])) {
             $this->logger->warning(sprintf(
                 'OpenReceive: order %s was paid by Lightning payment %s while the order was %s and its payment %s.'
@@ -121,6 +133,23 @@ final class Settlement
                 $paymentHash,
                 $order['state'],
                 $order['transaction']['state'],
+            ));
+
+            return false;
+        }
+        $paid = $this->orders->paidPrice($paymentHash);
+        $price = Orders::price($order);
+        if (!PaidPrice::is($paid, $price)) {
+            $partially = $this->orders->paidPartiallyTransitionFrom($order['transaction']['state_id']);
+            $this->states->markOtherTotal($order['transaction']['id'], $paymentHash, PaidPrice::label($paid), $partially);
+            $this->logger->warning(sprintf(
+                'OpenReceive: order %s was paid by Lightning payment %s, but its invoice was made for %s and the order\'s payment now comes to %s.'
+                . ' OpenReceive %s instead of paid: settle the difference with the customer and mark it paid, or refund the payment. The payment is in the wallet.',
+                $order['number'],
+                $paymentHash,
+                PaidPrice::label($paid),
+                $price === null ? 'an unknown amount' : $price['value'] . ' ' . $price['currency'],
+                $partially ? 'marked it partially paid' : 'left it as it is',
             ));
 
             return false;

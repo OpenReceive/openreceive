@@ -52,6 +52,25 @@ final class SeamsTest extends TestCase
         self::assertSame(['USD', 'EUR'], $this->factory()->service()->priceCurrencies());
     }
 
+    public function testAKernelThatLivesOnBuildsTheEngineAgainFromTheSettingsSavedSince(): void
+    {
+        $this->boot(withSeams: true);
+        $this->migrate();
+        try {
+            $first = $this->factory()->service();
+            self::assertSame(['USD', 'EUR'], $first->priceCurrencies());
+            // The shop's admin saves other settings, in another process.
+            ShopSettings::$currencies = ['gbp'];
+            self::assertSame($first, $this->factory()->service(), 'one request works with one engine');
+            // What Symfony does between two requests of a worker-mode kernel, and after each Messenger message.
+            $this->kernel?->getContainer()->get('services_resetter')->reset();
+            self::assertSame(['USD', 'GBP'], $this->factory()->service()->priceCurrencies());
+            self::assertSame(['USD', 'GBP'], $this->factory()->engine()->service()->priceCurrencies(), 'the engine too');
+        } finally {
+            ShopSettings::$currencies = ['eur'];
+        }
+    }
+
     public function testDoctorSeesTheSettingsCodeAsSetWithoutPrintingIt(): void
     {
         $this->boot(withSeams: true);

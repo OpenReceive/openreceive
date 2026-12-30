@@ -128,6 +128,15 @@ it.
   to another method, is never moved. The payment is in the wallet and in
   `openreceive_payments`, the log says so, and `openreceive:doctor` lists
   the order.
+- **Changed orders.** An invoice stays payable in the wallet after the
+  order behind it changed. In the settlement transaction the invoice's
+  amount and currency are compared with the order transaction's as they are
+  then. When they differ the transaction is not marked paid: it moves to
+  **Paid (partially)** where Shopware's state machine allows that, its
+  custom fields keep the payment hash and what was paid
+  (`openreceive_paid_price`), the log says both amounts once, and
+  `openreceive:doctor` lists the order. No further invoice is made for it:
+  the customer has paid once, and the rest is the merchant's to settle.
 - **Coming back.** The transaction stays open until the invoice settles, so
   Shopware's own "complete payment" button on the customer's order page
   leads back to the same pay page and the same invoice. Once paid, the pay

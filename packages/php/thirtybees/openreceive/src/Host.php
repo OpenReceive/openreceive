@@ -95,31 +95,41 @@ final class Host implements OpenReceiveHost, AfterPaid
         if ((int) $group[0]['id_order'] !== (int) $order->id) {
             return null;
         }
-        $due = self::due($group, (int) $order->id_currency);
-        if (!Amounts::isPositive($due)) {
+        $price = self::price($order, $group);
+        if (!Amounts::isPositive($price['value'])) {
             return null;
         }
-        return [
-            'currency' => strtoupper((string) (new \Currency((int) $order->id_currency))->iso_code),
-            'value' => $due,
-            'description' => 'Order ' . $order->reference,
-        ];
+        return $price + ['description' => 'Order ' . $order->reference];
     }
 
-    /** @param list<array{total_paid_tax_incl: string, total_paid_real: string}> $group */
-    private static function due(array $group, int $currencyId): string
+    /**
+     * What a cart's orders owe now, and in which currency. $ownPayments are
+     * amounts already on the orders that must not count as paid: Completion
+     * passes the payment being settled, to ask what the orders owed before it.
+     *
+     * @param list<array{total_paid_tax_incl: string, total_paid_real: string}> $group
+     * @param list<string> $ownPayments
+     * @return array{currency: string, value: string}
+     */
+    public static function price(\Order $order, array $group, array $ownPayments = []): array
     {
-        return Amounts::due(
-            array_column($group, 'total_paid_tax_incl'),
-            array_column($group, 'total_paid_real'),
-            (int) (new \Currency($currencyId))->getDisplayPrecision(),
-        );
+        $currency = new \Currency((int) $order->id_currency);
+        return [
+            'currency' => strtoupper((string) $currency->iso_code),
+            'value' => Amounts::due(
+                [...array_column($group, 'total_paid_tax_incl'), ...$ownPayments],
+                array_column($group, 'total_paid_real'),
+                (int) $currency->getDisplayPrecision(),
+            ),
+        ];
     }
 
     /**
      * Records the payment inside the settlement transaction, so the two
      * commit together: an order payment whose transaction id is the payment
-     * hash, for the amount the customer was charged.
+     * hash, for the amount the customer was charged, in the currency they
+     * were charged in. Whether that is what the order owes is Completion's
+     * question, asked under its lock.
      */
     public function onPaid(PaymentSettlement $settlement): void
     {
@@ -134,8 +144,13 @@ final class Host implements OpenReceiveHost, AfterPaid
         if ($recorded !== []) {
             return;
         }
+        $charged = self::charged($settlement, $order);
+        if ($charged === null) {
+            // thirty bees has no currency to say this payment in. Completion reports it.
+            return;
+        }
         // thirty bees' payment API takes a float; the value is the exact decimal string, rounded to cents.
-        if (!$order->addOrderPayment((float) self::paidAmount($settlement, $order), null, $settlement->paymentHash)) {
+        if (!$order->addOrderPayment((float) $charged['value'], null, $settlement->paymentHash, $charged['currency'])) {
             throw new \RuntimeException("thirty bees did not record the payment {$settlement->paymentHash} on order {$order->reference}.");
         }
     }
@@ -146,16 +161,29 @@ final class Host implements OpenReceiveHost, AfterPaid
         Completion::complete((int) $settlement->reference);
     }
 
-    /** The amount the customer was charged: what the order owed when the Lightning invoice was made. */
-    private static function paidAmount(PaymentSettlement $settlement, \Order $order): string
+    /**
+     * The amount the customer was charged, as an order payment takes it:
+     * what the order owed when the Lightning invoice was made, and the
+     * currency that was in when it is no longer the order's (null for the
+     * order's own). An invoice without a quote was made for an order priced
+     * in bitcoin: its amount is the order's, while the order still owes
+     * those sats. Null when the shop has no currency to say the payment in.
+     *
+     * @return array{value: string, currency: ?\Currency}|null
+     */
+    private static function charged(PaymentSettlement $settlement, \Order $order): ?array
     {
         $rows = $settlement->connection?->query('SELECT checkout_data FROM ' . Runtime::table() . ' WHERE payment_hash = ?', [$settlement->paymentHash]) ?? [];
-        $checkout = json_decode((string) ($rows[0]['checkout_data'] ?? ''), true);
-        $fiat = is_array($checkout) ? ($checkout['fiat_quote']['fiat'] ?? null) : null;
-        $currency = new \Currency((int) $order->id_currency);
-        if (is_array($fiat) && strtoupper((string) ($fiat['currency'] ?? '')) === strtoupper((string) $currency->iso_code) && is_string($fiat['value'] ?? null)) {
-            return $fiat['value'];
+        $paid = PaidPrice::ofCheckout((string) ($rows[0]['checkout_data'] ?? ''));
+        $fiat = PaidPrice::fiat($paid);
+        $price = self::price($order, self::group($order));
+        if ($fiat === null) {
+            return PaidPrice::is($paid, $price) ? ['value' => $price['value'], 'currency' => null] : null;
         }
-        return self::due(self::group($order), (int) $order->id_currency);
+        if ($fiat['currency'] === $price['currency']) {
+            return ['value' => $fiat['value'], 'currency' => null];
+        }
+        $currency = new \Currency((int) \Currency::getIdByIsoCode($fiat['currency']));
+        return \Validate::isLoadedObject($currency) ? ['value' => $fiat['value'], 'currency' => $currency] : null;
     }
 }

@@ -21,6 +21,17 @@ final class CacheTest extends TestCase
         self::assertNull($cache->get('missing'));
     }
 
+    public function testTwoCodesForOneWalletKeyAndRelayDoNotShareAnAnswer(): void
+    {
+        // A wallet service can issue a receive-only code and a spend-capable one for the same
+        // wallet key and relay. The second must never be served what the first was told.
+        $code = static fn (string $secret): string => 'nostr+walletconnect://' . str_repeat('a', 64) . '?relay=wss://relay.example&secret=' . str_repeat($secret, 64);
+        self::assertNotSame(CachedWalletInfo::keyFor($code('1')), CachedWalletInfo::keyFor($code('2')));
+        self::assertSame(CachedWalletInfo::keyFor($code('1')), CachedWalletInfo::keyFor(' ' . $code('1') . "\n"));
+        self::assertStringStartsWith('openreceive.wallet_info.', CachedWalletInfo::keyFor($code('1')));
+        self::assertStringNotContainsString(str_repeat('1', 64), CachedWalletInfo::keyFor($code('1')));
+    }
+
     public function testWalletInfoIsRememberedAcrossClients(): void
     {
         $pool = new ArrayAdapter();

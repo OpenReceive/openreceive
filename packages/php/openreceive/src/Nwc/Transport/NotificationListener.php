@@ -25,6 +25,13 @@ final class NotificationListener
     public const NIP04_KIND = 23196;
     public const NIP44_KIND = 23197;
 
+    /**
+     * The most a relay may send without finishing a message. A notification
+     * is a few hundred bytes and relays cap an event far below this; a relay
+     * that keeps sending past it is dropped, and the worker subscribes again.
+     */
+    public const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
+
     private readonly string $walletPubkey;
     private readonly string $clientSecret;
     private readonly string $clientPubkey;
@@ -102,6 +109,9 @@ final class NotificationListener
                 $buffer .= $chunk;
                 foreach (self::drainMessages($buffer) as $message) {
                     $this->handleMessage($message, $handler);
+                }
+                if (strlen($buffer) > self::MAX_BUFFERED_BYTES) {
+                    throw new \RuntimeException('NWC relay sent more than ' . self::MAX_BUFFERED_BYTES . ' bytes without finishing a message');
                 }
             }
         } finally {

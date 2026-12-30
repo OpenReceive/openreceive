@@ -15,13 +15,19 @@ use OpenReceive\Storage\SqlPaymentRepository;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Everything the plugin wires into Shopware: the codes from its sealed
  * settings, the engine's two tables in Shopware's database on Shopware's
  * own connection, and the engine itself, built once per request or command.
+ *
+ * A queue worker lives for many messages. The service is tagged
+ * `kernel.reset`, so the worker forgets the engine after each message it
+ * handled, as it forgets Shopware's own copy of the system configuration:
+ * the next reconcile task builds the engine from the codes saved then.
  */
-final class Runtime
+final class Runtime implements ResetInterface
 {
     public const VERSION = '0.6.19';
 
@@ -196,7 +202,8 @@ final class Runtime
     }
 
     /**
-     * Forgets the engine, after the codes changed.
+     * Forgets the engine: after the codes changed in this process, and
+     * between a worker's messages, since another process may have changed them.
      */
     public function reset(): void
     {

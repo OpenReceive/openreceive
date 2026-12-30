@@ -55,10 +55,11 @@ final class EarlierAttemptsBeforeMintTest extends TestCase
         }
     }
 
-    private function engine(): Engine
+    /** @param int $walletAhead how far the wallet's clock runs ahead of this host's, in seconds */
+    private function engine(int $walletAhead = 0): Engine
     {
         $clock = fn (): int => $this->now;
-        $this->wallet = new FakeWallet($clock);
+        $this->wallet = new FakeWallet(fn (): int => $this->now + $walletAhead);
         $this->provider = new FakeSwapProvider('fixedfloat', $clock);
         $db = new PdoConnection(new \PDO('sqlite::memory:'));
         PaymentsSchema::migrate($db);
@@ -167,6 +168,33 @@ final class EarlierAttemptsBeforeMintTest extends TestCase
         self::assertSame(0, $this->provider->counters()['create_calls'], 'no deposit address for a paid order');
         self::assertSame([[$invoice, 'settled']], $this->attempts('order-1'), 'the payment is recorded and nothing new is minted');
         self::assertSame([$invoice], $this->paid, 'onPaid ran once, from the check');
+    }
+
+    /**
+     * The check ends by the wallet's clock, never by this host's (the Go engine's
+     * TestAPaidInvoiceIsFoundWhenTheWalletsClockRunsAhead). The wallet timed the
+     * invoice three minutes ahead of the host; a walk that ended at the host's
+     * "now" plus a minute asked for nothing after it, saw no payment, and the shop
+     * opened a provider order for an order that was already paid.
+     */
+    public function testAPaidInvoiceIsFoundWhenTheWalletsClockRunsAhead(): void
+    {
+        $engine = $this->engine(180);
+        $checkout = self::json($this->call($engine, '/checkouts', ['reference' => 'order-1']))['checkout'];
+        self::assertSame($this->now + 180, $checkout['created_at'], 'the invoice carries the wallet\'s time');
+        $this->now += 20;
+        $this->wallet->settleInvoice($checkout['payment_hash']);
+        $this->now += 10;
+        $this->closeTheGate();
+
+        $swap = $this->call($engine, '/swaps', ['reference' => 'order-1', 'pay_in_asset' => 'USDT_TRON']);
+
+        self::assertSame(409, $swap->getStatusCode(), (string) $swap->getBody());
+        self::assertSame('This reference is already paid.', self::json($swap)['message']);
+        self::assertSame(0, $this->provider->counters()['create_calls']);
+        self::assertSame([[$checkout['payment_hash'], 'settled']], $this->attempts('order-1'));
+        self::assertSame([$checkout['payment_hash']], $this->paid);
+        self::assertCount(1, $this->wallet->listInvoices(), 'no second invoice was made');
     }
 
     public function testACheckThatCannotFinishRefusesAsRetryableThenTheRetryMints(): void

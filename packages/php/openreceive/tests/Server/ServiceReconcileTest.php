@@ -89,6 +89,158 @@ final class ServiceReconcileTest extends TestCase
         self::assertLessThanOrEqual(4, $pages, 'the walk replays the previous page and stops instead of paging to the cap');
     }
 
+    /**
+     * The walk ends by the wallet's clock, never by this host's (the Go engine's
+     * TestWalkEndsByTheWalletsClock): where its last attempt may be closed when
+     * the wallet timed every attempt, and nowhere when the host timed one.
+     */
+    public function testTheWalkEndsByTheWalletsClock(): void
+    {
+        $hash = str_repeat('0', 62) . 'aa';
+        $createdAt = 10_000; // by the wallet's clock, three minutes ahead of the host's
+        $paidAt = $createdAt + 20;
+        $hostNow = $createdAt - 180 + 30;
+        $asked = [];
+        // The wallet lists a payment at the time it was paid, as Alby Hub does.
+        $wallet = self::wallet(static function (array $request) use (&$asked, $hash, $createdAt, $paidAt): array {
+            $asked[] = $request;
+            $listed = $request['offset'] === 0 && $request['from'] <= $paidAt && (!isset($request['until']) || $paidAt <= $request['until']);
+            return ['transactions' => $listed ? [['type' => 'incoming', 'payment_hash' => $hash, 'amount_msats' => 1000, 'created_at' => $createdAt, 'settled_at' => $paidAt]] : []];
+        });
+        $service = new Service($wallet, false, [], ['USD'], static fn (): int => $hostNow);
+
+        $timed = ['payment_hash' => $hash, 'created_at' => $createdAt, 'expires_at' => $createdAt + 600, 'created_at_source' => 'wallet'];
+        $checks = $service->reconcilePayments(['attempts' => [$timed]]);
+        self::assertSame(['settled'], array_column($checks, 'status'), "a payment the wallet lists after the host's time");
+        self::assertSame($createdAt - 60, $asked[0]['from']);
+        self::assertSame($createdAt + 600 + \OpenReceive\Payments\Reconciliation::EXPIRY_GRACE_SECONDS, $asked[0]['until']);
+
+        // An invoice the host timed has no end the wallet gave: the walk has none.
+        $asked = [];
+        $hosted = ['payment_hash' => $hash, 'created_at' => $hostNow - 30, 'expires_at' => $hostNow + 570, 'created_at_source' => 'host'];
+        $checks = $service->reconcilePayments(['attempts' => [$hosted]]);
+        self::assertSame(['settled'], array_column($checks, 'status'));
+        self::assertArrayNotHasKey('until', $asked[0]);
+        // So has one that names no source and no expiry, as payments/check passes it.
+        $asked = [];
+        $service->reconcilePayments(['attempts' => [['payment_hash' => $hash, 'created_at' => $hostNow - 30]]]);
+        self::assertArrayNotHasKey('until', $asked[0]);
+        // A caller's own end is still the end.
+        $asked = [];
+        $service->reconcilePayments(['attempts' => [$timed], 'until' => $createdAt + 5]);
+        self::assertSame($createdAt + 5, $asked[0]['until']);
+    }
+
+    /** @param list<string> $lines */
+    private static function lineLogger(array &$lines): \Psr\Log\LoggerInterface
+    {
+        return new class ($lines) extends \Psr\Log\AbstractLogger {
+            /** @param list<string> $lines */
+            public function __construct(private array &$lines)
+            {
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = "{$level}: {$message}";
+            }
+        };
+    }
+
+    /** @param callable(): int $clock */
+    private static function ledger(callable $clock): \OpenReceive\Storage\SqlPaymentRepository
+    {
+        $db = new \OpenReceive\Storage\PdoConnection(new \PDO('sqlite::memory:'));
+        \OpenReceive\Storage\PaymentsSchema::migrate($db);
+        return new \OpenReceive\Storage\SqlPaymentRepository($db, $clock);
+    }
+
+    /** @return array<string, mixed> */
+    private static function checkout(string $reference, string $hash, int $createdAt): array
+    {
+        return ['reference' => $reference, 'payment_hash' => $hash, 'bolt11' => 'lnbc-test', 'amount_msats' => 21_000,
+            'created_at' => $createdAt, 'created_at_source' => 'wallet', 'expires_at' => $createdAt + 600, 'fiat_quote' => null];
+    }
+
+    /**
+     * One pending row that cannot be read must not stop the pass from finding
+     * the payments of the others. It is passed over and named in the engine's
+     * own log (the reconciler hands its logger to the repository).
+     */
+    public function testAPassFindsAPaymentBesideAnUnreadablePendingRow(): void
+    {
+        $now = 1_700_000_100;
+        $clock = static fn (): int => $now;
+        $repository = self::ledger($clock);
+        $broken = str_repeat('b', 64);
+        $paid = str_repeat('c', 64);
+        $repository->commitAttempt('order-broken', $broken, self::checkout('order-broken', $broken, 1_700_000_000));
+        $repository->commitAttempt('order-paid', $paid, self::checkout('order-paid', $paid, 1_700_000_010));
+        $repository->connection()->execute('UPDATE openreceive_payments SET checkout_data = ? WHERE payment_hash = ?', ['{truncated', $broken]);
+        $wallet = self::wallet(static fn (array $request): array => ['transactions' => $request['offset'] === 0 && !isset($request['unpaid'])
+            ? [self::row($paid, 'settled', 1_700_000_010, ['settled_at' => 1_700_000_050, 'preimage' => str_repeat('00', 32)])] : []]);
+        $lines = [];
+        $settled = [];
+        $reconciler = new \OpenReceive\Server\Reconciler(
+            new Service($wallet, false, [], ['USD'], $clock),
+            $repository,
+            static function (array $event) use ($repository, &$settled): void {
+                $repository->markPaidOnce($event['payment_hash'], $event['paid_at'], $event['details'], static function () use (&$settled, $event): void {
+                    $settled[] = $event['payment_hash'];
+                });
+            },
+            true,
+            self::lineLogger($lines),
+            $clock,
+        );
+
+        $pass = $reconciler->gatedReconcile();
+
+        self::assertSame('ran', $pass['reason'], implode("\n", $lines));
+        self::assertSame([$paid], $settled, 'the other order is paid');
+        self::assertSame('pending', $repository->connection()->query('SELECT status FROM openreceive_payments WHERE payment_hash = ?', [$broken])[0]['status']);
+        $unreadable = array_values(array_filter($lines, static fn (string $line): bool => str_contains($line, 'payment.reconcile.unreadable_row')));
+        self::assertNotSame([], $unreadable);
+        self::assertStringContainsString($broken, $unreadable[0]);
+    }
+
+    /**
+     * The gate's lease outlasts the longest pass. A pass may run for the whole
+     * scan timeout (9 s), and the gate counts whole seconds, so its last
+     * checkpoint can come ten seconds after its claim: with a 10 s lease that
+     * checkpoint found the lease over and what the pass had found was dropped.
+     */
+    public function testAPassThatUsedItsWholeTimeStillRecordsWhatItFound(): void
+    {
+        $now = 1_700_000_100;
+        $clock = static function () use (&$now): int {
+            return $now;
+        };
+        $repository = self::ledger($clock);
+        $hash = str_repeat('d', 64);
+        $repository->commitAttempt('order-slow', $hash, self::checkout('order-slow', $hash, 1_700_000_000));
+        $calls = 0;
+        // The first page takes the whole scan timeout and the second it was claimed in.
+        $wallet = self::wallet(static function () use (&$now, &$calls): array {
+            if ($calls++ === 0) {
+                $now += 10;
+            }
+            return ['transactions' => []];
+        });
+        $lines = [];
+        $reconciler = new \OpenReceive\Server\Reconciler(new Service($wallet, false, [], ['USD'], $clock), $repository, static function (): void {
+        }, true, self::lineLogger($lines), $clock);
+
+        $pass = $reconciler->gatedReconcile();
+
+        self::assertSame('ran', $pass['reason'], implode("\n", $lines));
+        self::assertSame([$hash], array_column($pass['checks'] ?? [], 'payment_hash'), 'the last checkpoint is still inside the lease');
+        // The pass also released the gate: the next one waits for the interval, not for a lease.
+        $gate = json_decode((string) $repository->connection()->query("SELECT value FROM openreceive_meta WHERE key = 'transaction_scan_gate'")[0]['value'], true);
+        self::assertSame(0, $gate['lease_until']);
+        self::assertSame($now, $gate['finished_at']);
+    }
+
     public function testANegativeOverlapIsRefused(): void
     {
         $service = new Service(self::wallet(static fn (): array => ['transactions' => []]), false, []);

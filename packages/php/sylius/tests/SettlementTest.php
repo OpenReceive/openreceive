@@ -165,6 +165,57 @@ final class SettlementTest extends PluginTestCase
         self::assertSame([], $this->completion()->pending(), 'a cancelled order is not repaired');
     }
 
+    /**
+     * An invoice stays payable after the order behind it changed. The
+     * payment row settles, the order is not paid, the payment's details say
+     * what was paid, and later passes change nothing.
+     *
+     * @return iterable<string, array{0: int, 1: string, 2: string}>
+     */
+    public static function changedOrders(): iterable
+    {
+        yield 'another total' => [8000, 'USD', '80.00 USD'];
+        yield 'another currency' => [5000, 'EUR', '50.00 EUR'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('changedOrders')]
+    public function testAPaymentForAnEarlierPriceLeavesTheOrderUnpaid(int $amount, string $currency, string $now): void
+    {
+        $order = $this->placeOrder(amount: 5000);
+        $hash = $this->payInWallet($order);
+        // The order's payment changes after its invoice was made for $50.00.
+        $payment = $this->reload($order)->getLastPayment();
+        \assert($payment instanceof PaymentInterface);
+        $payment->setAmount($amount);
+        $payment->setCurrencyCode($currency);
+        $this->manager()->flush();
+
+        $this->json('POST', '/openreceive/payments/check', ['reference' => (string) $order->getId(), 'payment_hash' => $hash]);
+        self::assertSame('settled', $this->rowStatus($hash), 'the money is recorded');
+        $order = $this->reload($order);
+        self::assertSame(OrderPaymentStates::STATE_AWAITING_PAYMENT, $order->getPaymentState(), 'not paid: the invoice was for 50.00 USD, the payment is ' . $now);
+        $payment = $order->getLastPayment();
+        self::assertSame(PaymentInterface::STATE_NEW, $payment?->getState());
+        self::assertSame(
+            ['payment_hash' => $hash, 'reference' => (string) $order->getId(), 'paid_price' => '50.00 USD', 'other_total' => $hash],
+            $payment?->getDetails()['openreceive'] ?? null,
+        );
+        $notedAt = $payment?->getUpdatedAt();
+        self::assertNull($this->host()->amountFor((string) $order->getId()), 'no further invoice: the customer has paid once');
+        [$status] = $this->json('POST', '/openreceive/checkouts', ['reference' => (string) $order->getId()]);
+        self::assertNotSame(201, $status);
+
+        // Replays: the cron pass, the repair, onPaid again.
+        $this->reconcileCommand();
+        self::assertFalse($this->completion()->completeIfSettled($this->reload($order)));
+        $this->engine()->connection()->transaction(fn () => $this->host()->onPaid(new PaymentSettlement((string) $order->getId(), $hash, time(), null)));
+        $order = $this->reload($order);
+        self::assertSame(OrderPaymentStates::STATE_AWAITING_PAYMENT, $order->getPaymentState());
+        self::assertCount(1, $order->getPayments());
+        self::assertSame(PaymentInterface::STATE_NEW, $order->getLastPayment()?->getState());
+        self::assertEquals($notedAt, $order->getLastPayment()?->getUpdatedAt(), 'noted once');
+    }
+
     public function testAReplayedSettlementChangesNothing(): void
     {
         $order = $this->placeOrder();

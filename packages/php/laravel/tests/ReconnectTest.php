@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OpenReceive\Laravel\Tests;
 
 use Illuminate\Support\Facades\DB;
+use OpenReceive\Laravel\Storage\IlluminateConnection;
 use OpenReceive\Server\Engine;
-use OpenReceive\Storage\PdoConnection;
 use OpenReceive\Storage\SqlPaymentRepository;
 
 /**
@@ -23,7 +23,7 @@ final class ReconnectTest extends TestCase
         $repository = $engine->repository();
         self::assertInstanceOf(SqlPaymentRepository::class, $repository);
         $connection = $repository->connection();
-        self::assertInstanceOf(PdoConnection::class, $connection);
+        self::assertInstanceOf(IlluminateConnection::class, $connection);
         $before = DB::connection()->getPdo();
         self::assertSame($before, $connection->pdo());
 
@@ -31,6 +31,7 @@ final class ReconnectTest extends TestCase
         $after = DB::connection()->getPdo();
         self::assertNotSame($before, $after);
         self::assertSame($after, $connection->pdo(), 'the engine resolves the PDO again after a reconnect');
+        self::assertSame(DB::connection(), $connection->connection(), 'and opens its transactions on the new connection');
 
         // The fresh in-memory database has no tables yet: the engine reads through the new handle.
         $this->migrateOpenReceiveTables();

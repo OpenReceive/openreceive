@@ -199,12 +199,12 @@ try {
       const settled = await fetch(`${testkit}/settle/${result.paymentHash}`, { method: "POST" });
       if (!settled.ok) throw new Error(`testkit settle: ${settled.status} ${await settled.text()}`);
     }
-    await page.locator("[data-openreceive-status='paid']").waitFor({ timeout: 90_000 });
-    await shot("4-paid");
-    await page.locator("[data-openreceive-continue]").click();
-    await page.waitForURL(/\/checkout\/finish|\/account\/order/, { timeout: 60_000 });
+    // "Payment received" stays for two seconds, then the pay page sends the
+    // customer on to Shopware's own page for a finished order, with no
+    // button to press.
+    await page.waitForURL(/\/checkout\/finish|\/account\/order/, { timeout: 90_000 });
     result.continuedTo = new URL(page.url()).pathname;
-    await shot("5-finish");
+    await shot("4-finish");
   }
 
   const order = first(

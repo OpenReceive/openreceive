@@ -52,7 +52,11 @@ final class Gateway extends \WC_Payment_Gateway
     {
         $stored = $this->settings[$key] ?? '';
         $this->settings[$key] = '';
-        if ($stored !== '') { $data['placeholder'] = __('Set — enter a new value to replace', 'openreceive'); }
+        if ($stored !== '') {
+            $data['placeholder'] = in_array(Secrets::FIELDS[$key] ?? '', Secrets::unreadable([$key => $stored]), true)
+                ? __('Can no longer be read: enter it again', 'openreceive')
+                : __('Set — enter a new value to replace', 'openreceive');
+        }
         try { return parent::generate_password_html($key, $data); }
         finally { $this->settings[$key] = $stored; }
     }
@@ -94,10 +98,22 @@ final class Gateway extends \WC_Payment_Gateway
         return true;
     }
 
-    /** No network call: see Plugin::checkoutAvailable. */
+    /**
+     * No network call: see Plugin::checkoutAvailable. On the pay page of an
+     * existing order the currency is that order's, which need not be the
+     * store's today; WooCommerce's own gateways read the order there too.
+     */
     public function is_available()
     {
-        return parent::is_available() && Plugin::checkoutAvailable((string) get_woocommerce_currency());
+        return parent::is_available() && Plugin::checkoutAvailable(self::payPageCurrency() ?? (string) get_woocommerce_currency());
+    }
+
+    /** The currency of the order being paid on the order-pay page, or null anywhere else. */
+    private static function payPageCurrency(): ?string
+    {
+        if (!function_exists('is_checkout_pay_page') || !is_checkout_pay_page()) { return null; }
+        $order = wc_get_order(absint(get_query_var('order-pay')));
+        return $order instanceof \WC_Order ? (string) $order->get_currency() : null;
     }
 
     public function process_payment($order_id)
@@ -139,6 +155,10 @@ final class Gateway extends \WC_Payment_Gateway
             echo '<p>' . esc_html__('A payment arrived for this order, but for a different total than the order has now. Please contact the shop, which can see the payment.', 'openreceive') . '</p>';
             return;
         }
+        if (!Plugin::canPrice((string) $order->get_currency())) {
+            Plugin::unpriceable('#' . $order->get_order_number(), (string) $order->get_currency(), $order->get_checkout_payment_url());
+            return;
+        }
         $hash = '';
         $rail = 'swap';
         try {
@@ -161,6 +181,8 @@ final class Gateway extends \WC_Payment_Gateway
         // checkout leaves the method out until a code is saved.
         try { $unset = Secrets::environment($this->settings)['NWC_URI'] === '' && !Plugin::testkit(); } catch (\Throwable) { $unset = false; }
         if ($unset) { $this->form_fields['enabled']['description'] = __('Enter your NWC code below first. Checkout offers this method once a code is saved.', 'openreceive'); }
+        $unreadable = Configuration::unreadableNotice($this->settings);
+        if ($unreadable !== null) { echo '<div class="notice notice-error inline"><p>' . esc_html($unreadable) . '</p></div>'; }
         parent::admin_options();
         echo '<h3>' . esc_html__('OpenReceive Doctor', 'openreceive') . '</h3><ul>';
         foreach (Plugin::diagnostics() as $line) { echo '<li>' . esc_html($line) . '</li>'; }

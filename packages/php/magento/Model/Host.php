@@ -33,6 +33,12 @@ use OpenReceive\Magento\Vendor\OpenReceive\Storage\PaymentsSchema;
  * with the payment row or roll back with it. The order and invoice emails,
  * held back while the order waited for its payment, go out after the
  * commit (afterPaid), and the cron job sends any that did not (Completion).
+ *
+ * An invoice stays payable in the wallet whatever happens to its order. So
+ * in that same transaction, what the paid Lightning invoice was made for is
+ * compared, amount and currency, with what the order comes to then. When
+ * they differ the order is not invoiced: it is put on hold with a comment
+ * that says both amounts, for the merchant to settle.
  */
 class Host implements OpenReceiveHost, AfterPaid
 {
@@ -172,16 +178,27 @@ class Host implements OpenReceiveHost, AfterPaid
         if ($order === null || $order->getState() !== Order::STATE_PENDING_PAYMENT) {
             return null;
         }
-        $price = self::price(
+        $price = self::priceOf($order);
+        if ($price === null) {
+            return null;
+        }
+        return $price + ['description' => 'Order #' . $order->getIncrementId()];
+    }
+
+    /**
+     * What an order comes to now, and in which currency (see price()).
+     *
+     * @param Order $order
+     * @return array{currency: string, value: string}|null
+     */
+    private static function priceOf(Order $order): ?array
+    {
+        return self::price(
             (string) $order->getOrderCurrencyCode(),
             self::decimal($order->getGrandTotal()),
             (string) $order->getBaseCurrencyCode(),
             self::decimal($order->getBaseGrandTotal())
         );
-        if ($price === null) {
-            return null;
-        }
-        return $price + ['description' => 'Order #' . $order->getIncrementId()];
     }
 
     /**
@@ -216,6 +233,10 @@ class Host implements OpenReceiveHost, AfterPaid
      * moved. The payment is recorded on it as a comment, and the settled
      * payment row is the record that the money is in the wallet.
      *
+     * An order whose Lightning invoice was made for another amount or
+     * currency than the order comes to now is not invoiced: it is put on
+     * hold, with the payment and both amounts in a comment.
+     *
      * @param PaymentSettlement $settlement
      * @return void
      */
@@ -241,6 +262,30 @@ class Host implements OpenReceiveHost, AfterPaid
             $this->orderResource->save($order);
             $this->logger->warning(
                 "Order {$order->getIncrementId()} was paid (payment {$settlement->paymentHash}) while it was {$order->getState()}; it was left as it is."
+            );
+            return;
+        }
+
+        $paid = $this->paidPrice($settlement);
+        $price = self::priceOf($order);
+        if (!PaidPrice::is($paid, $price)) {
+            $now = $price === null ? 'an unknown amount' : $price['value'] . ' ' . $price['currency'];
+            $order->addCommentToStatusHistory(sprintf(
+                'OpenReceive: a payment of %s sats settled in your wallet, payment hash %s, but its Lightning invoice was made for %s'
+                . ' and the order now comes to %s. The order was put on hold, not invoiced: settle the difference with the customer'
+                . ' and invoice the order, or refund the payment.',
+                $sats,
+                $settlement->paymentHash,
+                PaidPrice::label($paid),
+                $now
+            ));
+            if ($order->canHold()) {
+                $order->hold();
+            }
+            $this->orderResource->save($order);
+            $this->logger->warning(
+                "Order {$order->getIncrementId()} was paid (payment {$settlement->paymentHash}), but its invoice was made for "
+                . PaidPrice::label($paid) . " and the order now comes to {$now}; it was put on hold, not invoiced."
             );
             return;
         }
@@ -283,17 +328,56 @@ class Host implements OpenReceiveHost, AfterPaid
      */
     public function sendEmails(Order $order): void
     {
-        if ($order->getState() !== Order::STATE_PROCESSING) {
+        $hash = (string) $order->getPayment()->getLastTransId();
+        $ours = [];
+        foreach ($order->getInvoiceCollection() as $invoice) {
+            if ($invoice instanceof Invoice && $hash !== '' && $invoice->getTransactionId() === $hash) {
+                $ours[] = $invoice;
+            }
+        }
+        if (!self::emailsDue((string) $order->getState(), $ours !== [])) {
             return;
         }
         if (!$order->getEmailSent()) {
             $this->orderSender->send($order);
         }
-        foreach ($order->getInvoiceCollection() as $invoice) {
-            if ($invoice instanceof Invoice && !$invoice->getEmailSent() && $invoice->getTransactionId() === $order->getPayment()->getLastTransId()) {
+        foreach ($ours as $invoice) {
+            if (!$invoice->getEmailSent()) {
                 $this->invoiceSender->send($invoice);
             }
         }
+    }
+
+    /**
+     * Whether an order in this state is paid, so its held-back emails go out.
+     *
+     * Processing is where a settled payment puts an order. An order with
+     * nothing to ship (virtual or downloadable products only) is moved on to
+     * Complete by Magento in the same save, so Complete counts too, but only
+     * when this module's invoice is on the order: a Complete order has
+     * otherwise been through the merchant's hands.
+     *
+     * @param string $state
+     * @param bool $hasOurInvoice an invoice whose transaction id is the payment hash
+     * @return bool
+     */
+    public static function emailsDue(string $state, bool $hasOurInvoice): bool
+    {
+        // Order::STATE_PROCESSING and Order::STATE_COMPLETE, as plain strings: this is tested without Magento.
+        return $state === 'processing' || ($state === 'complete' && $hasOurInvoice);
+    }
+
+    /**
+     * What the payment's Lightning invoice was made for (PaidPrice), from its attempt row.
+     *
+     * @param PaymentSettlement $settlement
+     * @return string
+     */
+    private function paidPrice(PaymentSettlement $settlement): string
+    {
+        $table = $this->resource->getTableName(PaymentsSchema::DEFAULT_TABLE);
+        $rows = $settlement->connection?->query('SELECT checkout_data FROM ' . $table . ' WHERE payment_hash = ?', [$settlement->paymentHash]) ?? [];
+        return PaidPrice::ofCheckout((string) ($rows[0]['checkout_data'] ?? ''));
     }
 
     /**

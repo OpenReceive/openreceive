@@ -52,7 +52,8 @@ final class EddOrderHost implements Host, AfterPaid
     public function amountFor(string $reference): ?array
     {
         $order = self::order($reference);
-        if (!$order || $order->status !== 'pending' || (float) $order->total <= 0) { return null; }
+        // The order's own currency is the one that counts; one that cannot be priced has no price here.
+        if (!$order || $order->status !== 'pending' || (float) $order->total <= 0 || !Plugin::canPrice((string) $order->currency)) { return null; }
         // translators: %s is the store's order number.
         $description = sprintf(__('Order #%s', 'openreceive'), $order->get_number());
         return [...self::price($order->total, (string) $order->currency), 'description' => $description];

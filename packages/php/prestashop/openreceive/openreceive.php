@@ -83,7 +83,7 @@ class OpenReceive extends PaymentModule
     /** @param array{cart: Cart} $params */
     public function hookPaymentOptions(array $params): array
     {
-        if (!$this->active || !Runtime::ready() || Runtime::awaitingState() === 0 || !$this->offersCurrency((int) $params['cart']->id_currency)) {
+        if (!$this->offeredFor($params['cart'] ?? null)) {
             return [];
         }
         $option = new PaymentOption();
@@ -92,6 +92,21 @@ class OpenReceive extends PaymentModule
             ->setAction($this->context->link->getModuleLink($this->name, 'validation', [], true))
             ->setAdditionalInformation('<p>' . htmlspecialchars(self::methods(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ' You pay on the next page, after placing the order.</p>');
         return [$option];
+    }
+
+    /**
+     * Whether this module takes the payment for a cart: a wallet code is
+     * saved, and the cart's currency is ticked for the module and quoted by
+     * the price feeds. No network call. Checkout asks before it shows the
+     * option, and again before it places the order.
+     */
+    public function offeredFor(mixed $cart): bool
+    {
+        return $this->active
+            && $cart instanceof Cart
+            && Runtime::ready()
+            && Runtime::awaitingState() > 0
+            && $this->offersCurrency((int) $cart->id_currency);
     }
 
     /** The order confirmation page: the checkout, for an order this module made. */
@@ -119,14 +134,15 @@ class OpenReceive extends PaymentModule
                 ], $name === Runtime::paymentName() ? null : $name);
                 $html .= $this->displayConfirmation('Saved. A wallet code is saved only after the wallet answered as receive-only.');
             } catch (\Throwable $error) {
-                $html .= $this->displayError('Nothing was saved: ' . Runtime::errorMessage($error));
+                // displayError prints its text as HTML, and an error can carry a wallet's or a database's own words.
+                $html .= $this->displayError('Nothing was saved: ' . self::escape(Runtime::errorMessage($error)));
             }
         }
         try {
             $codes = Runtime::codes();
         } catch (\Throwable $error) {
             $codes = ['nwc_uri' => '', 'lsc_uri_primary' => ''];
-            $html .= $this->displayError(Runtime::errorMessage($error));
+            $html .= $this->displayError(self::escape(Runtime::errorMessage($error)));
         }
         $status = static fn (string $code): string => $code === '' ? 'not set' : 'set';
         $html .= $this->displayInformation(sprintf(
@@ -137,7 +153,7 @@ class OpenReceive extends PaymentModule
         // Only once checkout offers the option: before that there is nothing to settle.
         $cron = $codes['nwc_uri'] === '' ? null : CronStatus::warning(Runtime::lastCronRun(), time(), _PS_ROOT_DIR_ . '/bin/console');
         if ($cron !== null) {
-            $html .= $this->displayWarning(htmlspecialchars($cron, ENT_QUOTES));
+            $html .= $this->displayWarning(self::escape($cron));
         }
         return $html . $this->settingsForm();
     }
@@ -210,6 +226,11 @@ class OpenReceive extends PaymentModule
             }
         }
         return false;
+    }
+
+    private static function escape(string $text): string
+    {
+        return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     private static function methods(): string

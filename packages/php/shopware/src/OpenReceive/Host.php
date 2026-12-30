@@ -59,16 +59,9 @@ final class Host implements OpenReceiveHost
         if ($order === null || !Orders::mintable($order)) {
             return null;
         }
-        $value = Amounts::totalPrice($order['transaction']['amount'], $order['decimals']);
-        if ($value === null || !Amounts::isPositive($value)) {
-            return null;
-        }
+        $price = Orders::price($order);
 
-        return [
-            'currency' => $order['currency'],
-            'value' => $value,
-            'description' => 'Order ' . $order['number'],
-        ];
+        return $price === null ? null : $price + ['description' => 'Order ' . $order['number']];
     }
 
     public function onPaid(PaymentSettlement $settlement): void

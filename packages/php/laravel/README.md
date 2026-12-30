@@ -48,9 +48,12 @@ render `<openreceive-checkout reference="{{ $order->id }}">` with
 ## What the provider does
 
 - Binds `OpenReceive\Host` from `config('openreceive.host')`, the
-  `SqlPaymentRepository` over `DB::connection(config('openreceive.connection'))`'s
-  PDO, and `OpenReceive\Server\Service` from `NWC_URI` (with swap providers
-  auto-built from `LSC_URI_PRIMARY` / `LSC_URI_BACKUP`), all lazily.
+  `SqlPaymentRepository` over `DB::connection(config('openreceive.connection'))`,
+  and `OpenReceive\Server\Service` from `NWC_URI` (with swap providers
+  auto-built from `LSC_URI_PRIMARY` / `LSC_URI_BACKUP`), all lazily. The
+  settlement transaction is Laravel's own: a `DB::transaction()` or an
+  Eloquent save inside `onPaid` nests in it, and `DB::afterCommit()` runs
+  once the payment has committed.
 - Mounts one catch-all route under `config('openreceive.route_prefix')`
   (`/openreceive`) and `config('openreceive.middleware')` (`['web']`): the
   engine's PSR-15 handler decides 404/405 inside the prefix, reads the body

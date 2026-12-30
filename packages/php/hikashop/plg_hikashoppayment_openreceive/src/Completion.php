@@ -24,6 +24,13 @@ namespace OpenReceiveHikaShop;
  * An order someone moved out of the unpaid statuses, cancelled for example,
  * is the merchant's decision: it is never moved again. Its payment is in its
  * history.
+ *
+ * An invoice stays payable in the wallet after the merchant changed the
+ * order behind it. So under the same lock as the status change, what the
+ * paid invoice was made for is compared, amount and currency, with what the
+ * order comes to then. When they differ the order stays unpaid: its history
+ * gets one line with both amounts beside the payment's own, the log says so
+ * once, and the repair leaves the order to the merchant.
  */
 final class Completion
 {
@@ -57,6 +64,14 @@ final class Completion
             if (!Host::unpaid($order)) {
                 if ($order['order_status'] !== $paid) {
                     (new Logger())->warning('Order ' . $order['order_number'] . ' (id ' . $orderId . ') was paid, payment ' . $hash . ', but someone moved it to "' . $order['order_status'] . '" first. OpenReceive left its status as it is; the payment is in the order\'s history.');
+                }
+                return;
+            }
+            $price = Host::price($order);
+            $other = PaymentHistory::otherPrice($connection, Runtime::prefix(), $orderId, $hash, $price, time());
+            if ($other !== null) {
+                if ($other['noted']) {
+                    (new Logger())->warning('Order ' . $order['order_number'] . ' (id ' . $orderId . ') was paid, payment ' . $hash . ', but its invoice was made for ' . $other['paid'] . ' and the order now comes to ' . PaymentHistory::priceLabel($price) . '. OpenReceive left it unpaid: settle the difference with the customer and confirm the order, or refund the payment. The money is in your wallet, and the payment is in the order\'s history.');
                 }
                 return;
             }

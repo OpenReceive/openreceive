@@ -16,7 +16,8 @@ use OpenReceive\Storage\DatabaseConnection;
  *
  * An order someone moved out of the awaiting status, cancelled for example,
  * is the merchant's decision: it is never moved again, and the payment is
- * noted on it once.
+ * noted on it once. So is an order that was edited after its invoice was
+ * made: a payment for another total or currency never moves it to paid.
  */
 final class Completion
 {
@@ -29,6 +30,13 @@ final class Completion
      * the customer's phone number. A note only the shop sees has all of it.
      */
     public const TRANSACTION_LENGTH = 24;
+
+    /** The invoice was made for what the order owes: the order moves to the paid status. */
+    public const PAID = 'paid';
+    /** The order owes something else now: the payment is noted, the order stays in the awaiting status. */
+    public const OTHER_TOTAL = 'other_total';
+    /** Someone moved the order out of the awaiting status: the payment is noted, the status is theirs. */
+    public const MOVED = 'moved';
 
     public static function complete(int $orderId): void
     {
@@ -46,13 +54,16 @@ final class Completion
             }
             $order = new \ent_order($orderId);
             $hash = (string) $settled[0]['payment_hash'];
-            $notes = self::paidNote($hash, $settled[0]['checkout_data'], $row);
+            $due = Amounts::due($row['total'], $row['rate'], Runtime::decimals($row['currency']));
+            $decision = self::decide($hash, $settled[0]['checkout_data'], $row['status'] === Runtime::awaitingStatus(), $row['currency'], $due);
+            $notes = $decision['notes'];
+            // The transaction number is also what marks the payment as noted: repair() skips the order from here on.
             $order->data['payment_transaction_id'] = substr($hash, 0, self::TRANSACTION_LENGTH);
-            $order->data['date_paid'] = date('Y-m-d H:i:s');
-            if ($row['status'] === Runtime::awaitingStatus()) {
+            if ($decision['outcome'] === self::PAID) {
+                $order->data['date_paid'] = date('Y-m-d H:i:s');
                 $order->data['order_status_id'] = Runtime::paidStatus();
-            } else {
-                $notes[] = 'Someone had already moved this order out of "' . Runtime::AWAITING_NAME . '", so OpenReceive left its status as it is.';
+            } elseif ($decision['outcome'] === self::MOVED) {
+                $order->data['date_paid'] = date('Y-m-d H:i:s');
             }
             if (count($notes) > 1) {
                 (new Logger())->warning("Order {$orderId}: " . implode(' ', $notes));
@@ -72,26 +83,35 @@ final class Completion
     }
 
     /**
-     * What staff read about the payment on the order: what the customer paid,
-     * and that the order's total has changed since, if it has. LiteCart lets
-     * staff edit an order while a customer holds an invoice for it.
+     * What a settled payment does to its order, and what staff read about it
+     * on the order. LiteCart lets staff edit an order while a customer holds
+     * an invoice for it, so the order is moved to the paid status only when
+     * the invoice was made for what the order owes now, in the same currency.
+     * Otherwise the payment is noted and the order stays where it is: the
+     * difference is for the shop to settle.
      *
-     * @param array{currency: string, total: string, rate: string} $row
-     * @return non-empty-list<string>
+     * @param bool $awaiting whether the order is still in the awaiting status
+     * @param string $currency the order's currency now
+     * @param string $due what the order owes now, in that currency (Amounts::due)
+     * @return array{outcome: self::PAID|self::OTHER_TOTAL|self::MOVED, notes: non-empty-list<string>}
      */
-    private static function paidNote(string $hash, mixed $checkoutData, array $row): array
+    public static function decide(string $hash, mixed $checkoutData, bool $awaiting, string $currency, string $due): array
     {
-        $checkout = json_decode((string) $checkoutData, true);
-        $charged = is_array($checkout) ? ($checkout['fiat_quote']['fiat'] ?? null) : null;
-        if (!is_array($charged) || !is_string($charged['value'] ?? null) || !is_string($charged['currency'] ?? null)) {
-            return ["OpenReceive: paid. Payment hash: {$hash}"];
+        $paid = PaidPrice::ofCheckout($checkoutData);
+        if (!$awaiting) {
+            return ['outcome' => self::MOVED, 'notes' => [
+                'OpenReceive: paid ' . PaidPrice::label($paid) . ". Payment hash: {$hash}",
+                'Someone had already moved this order out of "' . Runtime::AWAITING_NAME . '", so OpenReceive left its status as it is.',
+            ]];
         }
-        $notes = ["OpenReceive: paid {$charged['value']} {$charged['currency']}. Payment hash: {$hash}"];
-        $due = Amounts::due($row['total'], $row['rate'], Runtime::decimals($row['currency']));
-        if (strtoupper($charged['currency']) !== $row['currency'] || !Amounts::same($charged['value'], $due)) {
-            $notes[] = "The order's total was changed after the customer opened this payment: it is now {$due} {$row['currency']}.";
+        if (PaidPrice::is($paid, ['currency' => $currency, 'value' => $due])) {
+            return ['outcome' => self::PAID, 'notes' => ["OpenReceive: paid {$paid}. Payment hash: {$hash}"]];
         }
-        return $notes;
+        return ['outcome' => self::OTHER_TOTAL, 'notes' => [
+            'OpenReceive: a payment of ' . PaidPrice::label($paid) . " arrived for this order. Payment hash: {$hash}",
+            "The order was changed after the customer opened this payment: it now comes to {$due} {$currency}."
+            . ' OpenReceive left it in "' . Runtime::AWAITING_NAME . '". The money is in your wallet: settle the difference with the customer or refund the payment, then set the order\'s status yourself.',
+        ]];
     }
 
     /** Completes the orders whose payment settled but that do not carry it yet. */

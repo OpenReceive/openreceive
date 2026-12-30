@@ -32,7 +32,8 @@ php artisan openreceive:doctor
 ```
 
 Read the code from your secret manager rather than typing it into the
-command. You can also paste it in the admin area under **Gateways**. The
+command. You can also paste it in the admin area under **Gateways**: there
+too, a new code is saved only after the wallet answered as receive-only. The
 source directory is not an installable extension: the release ZIP bundles the
 dependencies, prefixed inside `vendor.phar`, and the checkout's script.
 

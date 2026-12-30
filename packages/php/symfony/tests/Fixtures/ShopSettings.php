@@ -9,6 +9,9 @@ use OpenReceive\Symfony\RuntimeSettings;
 /** Codes and currencies from "the shop's own data", as a plugin keeps them in its admin settings. */
 final class ShopSettings implements RuntimeSettings
 {
+    /** @var list<string> what the shop's own data adds; a test changes it to stand for a save made since */
+    public static array $currencies = ['eur'];
+
     /** A well-formed code that names no wallet: the tests never reach a relay with it. */
     public static function code(): string
     {
@@ -22,6 +25,6 @@ final class ShopSettings implements RuntimeSettings
 
     public function priceCurrencies(array $configured): array
     {
-        return [...$configured, 'eur'];
+        return [...$configured, ...self::$currencies];
     }
 }

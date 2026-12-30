@@ -243,12 +243,19 @@ class SharedConnectionTest extends TestCase
         $repository->connection()->execute('UPDATE openreceive_payments SET status = ? WHERE reference = ?', ['expired', '14']);
         self::order($pdo, 15, 'pending_payment', 'checkmo');
         self::commit($repository, '15', hash('sha256', 'another method'));
+        // Nothing to ship (virtual or downloadable): Magento moved it from Processing on to Complete in the paying save.
+        self::order($pdo, 16, 'complete');
+        $settle('16', 'paid, complete, email not sent');
+        self::order($pdo, 17, 'complete', 'openreceive', 1);
+        $settle('17', 'paid, complete, email sent');
+        self::order($pdo, 18, 'holded');
+        $settle('18', 'paid for another price, on hold');
 
-        $this->assertSame([10], Completion::unsentEmails($db, 'sales_order', 'openreceive_payments', $now));
+        $this->assertSame([10, 16], Completion::unsentEmails($db, 'sales_order', 'openreceive_payments', $now));
         $this->assertSame([], Completion::unsentEmails($db, 'sales_order', 'openreceive_payments', $now + 8 * 86400), 'emails are retried for a week');
         $closed = Completion::paidWhileClosed($db, 'sales_order', 'openreceive_payments');
-        $this->assertSame([12], array_column($closed, 'entity_id'));
-        $this->assertSame('canceled', $closed[0]['state']);
+        $this->assertSame([18, 12], array_column($closed, 'entity_id'));
+        $this->assertSame(['holded', 'canceled'], array_column($closed, 'state'));
         $this->assertSame([13], Completion::stillPayable($db, 'sales_order', 'sales_order_payment', 'openreceive_payments'));
     }
 }

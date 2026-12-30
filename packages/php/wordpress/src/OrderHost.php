@@ -50,7 +50,8 @@ final class OrderHost implements Host, AfterPaid
     public function amountFor(string $reference): ?array
     {
         $order = self::order($reference);
-        if (!$order || !$order->needs_payment()) { return null; }
+        // The order's own currency is the one that counts; one that cannot be priced has no price here.
+        if (!$order || !$order->needs_payment() || !Plugin::canPrice((string) $order->get_currency())) { return null; }
         // translators: %s is the store's order number.
         $description = sprintf(__('Order #%s', 'openreceive'), $order->get_order_number());
         return ['currency' => $order->get_currency(), 'value' => $order->get_total(), 'description' => $description];

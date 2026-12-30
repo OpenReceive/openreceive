@@ -11,6 +11,7 @@ use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\PdoConnection;
 use OpenReceive\Storage\SqlPaymentRepository;
+use OpenReceive\Swap\LscUri;
 
 /**
  * Everything the module wires into PrestaShop: the codes in its encrypted
@@ -57,6 +58,25 @@ final class Runtime
     public static function codes(): array
     {
         $codes = [];
+        foreach (self::savedCodes() as $key => $code) {
+            if ($code === null) {
+                throw new \RuntimeException('The saved ' . self::SECRET_KEYS[$key] . ' cannot be decrypted with this shop\'s key. Save the code again.');
+            }
+            $codes[$key] = $code;
+        }
+        return $codes;
+    }
+
+    /**
+     * The saved codes as far as they can be read: '' for one that is unset,
+     * null for one this shop's key cannot decrypt (the key changed, or the
+     * database came from another install).
+     *
+     * @return array<string, ?string> setting name => code
+     */
+    public static function savedCodes(): array
+    {
+        $codes = [];
         foreach (self::CODE_SETTINGS as $key => $setting) {
             $stored = (string) \Configuration::getGlobalValue($setting);
             if ($stored === '') {
@@ -64,12 +84,55 @@ final class Runtime
                 continue;
             }
             $plain = (new \PhpEncryption(_NEW_COOKIE_KEY_))->decrypt($stored);
-            if (!is_string($plain)) {
-                throw new \RuntimeException('The saved ' . self::SECRET_KEYS[$key] . ' cannot be decrypted with this shop\'s key. Save the code again.');
-            }
-            $codes[$key] = trim($plain);
+            $codes[$key] = is_string($plain) ? trim($plain) : null;
         }
         return $codes;
+    }
+
+    /**
+     * The codes a save was given: trimmed, without the blank ones (a blank
+     * code keeps the saved one). A swap provider code that is not a
+     * lightning+swapconnect:// code is refused here, before anything is
+     * saved: the engine does not start on one, and that would take the
+     * Lightning checkout down with the swaps.
+     *
+     * @param array<string, string> $codes setting name => code
+     * @return array<string, string>
+     */
+    public static function givenCodes(array $codes): array
+    {
+        $codes = array_filter(
+            array_map(static fn (string $code): string => trim($code), array_intersect_key($codes, self::SECRET_KEYS)),
+            static fn (string $code): bool => $code !== '',
+        );
+        if (isset($codes['lsc_uri_primary'])) {
+            try {
+                LscUri::parse($codes['lsc_uri_primary']);
+            } catch (\InvalidArgumentException $error) {
+                throw new \InvalidArgumentException(self::SECRET_KEYS['lsc_uri_primary'] . ' is not a swap provider code: ' . $error->getMessage(), 0, $error);
+            }
+        }
+        return $codes;
+    }
+
+    /**
+     * The environment a new wallet code's receive-only check runs in: the
+     * codes as they will be after this save. A saved code that can no longer
+     * be decrypted is left out, since saving the codes again is the way out
+     * of that and must not be what it stops.
+     *
+     * @param array<string, string> $given setting name => code being saved (givenCodes)
+     * @param array<string, ?string> $saved setting name => saved code (savedCodes)
+     * @param array<string, mixed> $env the process environment
+     * @return array<string, mixed>
+     */
+    public static function checkEnvironment(array $given, array $saved, array $env): array
+    {
+        foreach (self::SECRET_KEYS as $key => $name) {
+            $env[$name] = $given[$key] ?? $saved[$key] ?? '';
+        }
+        unset($env['LSC_URI_BACKUP']);
+        return $env;
     }
 
     /**
@@ -81,14 +144,11 @@ final class Runtime
      */
     public static function saveCodes(array $codes, ?string $name = null): string
     {
-        $codes = array_filter(
-            array_map(static fn (string $code): string => trim($code), array_intersect_key($codes, self::SECRET_KEYS)),
-            static fn (string $code): bool => $code !== '',
-        );
+        $codes = self::givenCodes($codes);
         self::migrate();
         self::ensureAwaitingState();
         if (isset($codes['nwc_uri'])) {
-            Service::fromEnvironment(['NWC_URI' => $codes['nwc_uri']] + self::environment(), self::currencies(), walletInfoCacheSeconds: 0);
+            Service::fromEnvironment(self::checkEnvironment($codes, self::savedCodes(), Service::processEnvironment()), self::currencies(), walletInfoCacheSeconds: 0);
         }
         $cipher = new \PhpEncryption(_NEW_COOKIE_KEY_);
         foreach ($codes as $key => $code) {
@@ -260,9 +320,24 @@ final class Runtime
     public static function migrate(): void
     {
         $connection = self::connection();
-        foreach (PaymentsSchema::statements('mysql', self::table(), self::metaTable()) as $statement) {
-            $connection->execute(str_starts_with($statement, 'CREATE TABLE') ? $statement . ' ENGINE=' . _MYSQL_ENGINE_ : $statement);
+        foreach (self::migrationStatements(self::table(), self::metaTable()) as $statement) {
+            $connection->execute($statement);
         }
+    }
+
+    /**
+     * The statements migrate() runs. InnoDB always: the settlement
+     * transaction and its row locks need it, and _MYSQL_ENGINE_ can name
+     * another engine.
+     *
+     * @return list<string>
+     */
+    public static function migrationStatements(string $table, string $metaTable): array
+    {
+        return array_map(
+            static fn (string $statement): string => str_starts_with($statement, 'CREATE TABLE') ? $statement . ' ENGINE=InnoDB' : $statement,
+            PaymentsSchema::statements('mysql', $table, $metaTable),
+        );
     }
 
     public static function engine(): Engine

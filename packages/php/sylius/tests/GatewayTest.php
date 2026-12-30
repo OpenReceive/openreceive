@@ -76,6 +76,34 @@ final class GatewayTest extends PluginTestCase
         self::assertStringContainsString('Paste the receive-only NWC code', (string) $form->get('nwc_uri')->getErrors());
     }
 
+    public function testASwapCodeThatIsNotOneIsRefused(): void
+    {
+        $wallet = self::code(str_repeat('5', 64));
+        $swap = 'lightning+swapconnect://swaps.example/v1?key=key-one&secret=secret-one';
+        foreach (['lsc_uri_primary', 'lsc_uri_backup'] as $field) {
+            $refused = ['lsc://swaps.example/v1?key=key-one&secret=secret-one', 'https://swaps.example/v1?key=key-one&secret=secret-one', 'lightning+swapconnect://swaps.example/v1?key=key-one'];
+            foreach ($refused as $code) {
+                $form = $this->form(['nwc_uri' => $wallet, 'lsc_uri_primary' => '', 'lsc_uri_backup' => '']);
+                $form->submit([$field => $code]);
+                self::assertFalse($form->isValid(), $field . ' took ' . $code);
+                $errors = (string) $form->get($field)->getErrors();
+                self::assertStringContainsString('not a swap provider code', $errors);
+                self::assertStringNotContainsString('secret-one', $errors);
+            }
+            $form = $this->form(['nwc_uri' => $wallet, 'lsc_uri_primary' => '', 'lsc_uri_backup' => '']);
+            $form->submit([$field => ' ' . $swap . ' ']);
+            self::assertTrue($form->isValid(), (string) $form->getErrors(true));
+            self::assertSame($swap, $form->getData()[$field]);
+        }
+    }
+
+    public function testTheSwapFieldNamesTheCodeASwapProviderGives(): void
+    {
+        $help = (string) $this->form([])->createView()->children['lsc_uri_primary']->vars['help'];
+        self::assertStringContainsString('lightning+swapconnect://', $help);
+        self::assertStringNotContainsString('lsc://', $help);
+    }
+
     public function testTheSwapCodesCanBeRemoved(): void
     {
         $form = $this->form(['nwc_uri' => self::code(str_repeat('4', 64)), 'lsc_uri_primary' => 'lsc://a', 'lsc_uri_backup' => 'lsc://b']);

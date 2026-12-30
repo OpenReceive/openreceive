@@ -90,8 +90,10 @@ final class Doctor
         });
         if ($service instanceof Service) {
             $this->check('Price feed', static function () use ($service): string {
-                $service->listRates(['currencies' => [Runtime::currency()]]);
-                return 'available for ' . Runtime::currency();
+                // The site's own currency, or the first quoted one for a site that prices in sats.
+                $currency = Runtime::priceCurrencies(Runtime::currency())[0];
+                $service->listRates(['currencies' => [$currency]]);
+                return 'available for ' . $currency;
             });
             foreach ($service->swapProviders() as $provider) {
                 $this->check('Swap provider ' . $provider->name(), static fn (): string => self::swapProviderStatus($provider));

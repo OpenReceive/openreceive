@@ -7,6 +7,7 @@ namespace OpenReceive\SyliusPlugin\Command;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use OpenReceive\Nwc\Errors;
+use OpenReceive\Swap\LscUri;
 use OpenReceive\SyliusPlugin\Gateway\GatewaySettings;
 use OpenReceive\SyliusPlugin\Gateway\WalletCheck;
 use OpenReceive\SyliusPlugin\OpenReceiveSyliusPlugin;
@@ -31,7 +32,8 @@ use Symfony\Component\Console\Output\OutputInterface;
  * command prints only whether each code is set.
  *
  * A new wallet code is saved only after the wallet answered as receive-only,
- * as the admin form does. The first OpenReceive method by position is
+ * and a swap code only when it is a lightning+swapconnect:// code, as the
+ * admin form does. The first OpenReceive method by position is
  * updated; without one, the command makes it ("Bitcoin Lightning", code
  * `openreceive`, on every channel).
  */
@@ -99,6 +101,14 @@ final class ConfigureCommand extends Command
                 return Command::FAILURE;
             }
             $codes[array_values($given)[0]] = $code;
+        }
+        foreach (array_diff_key($codes, ['nwc_uri' => true]) as $code) {
+            try {
+                LscUri::parse($code);
+            } catch (\InvalidArgumentException $error) {
+                $output->writeln('<error>Nothing was saved: this is not a swap provider code: ' . $error->getMessage() . '</error>');
+                return Command::FAILURE;
+            }
         }
         if (isset($codes['nwc_uri'])) {
             $problem = $this->walletCheck->problem($codes['nwc_uri']);

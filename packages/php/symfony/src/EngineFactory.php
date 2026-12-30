@@ -26,13 +26,20 @@ use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
- * Builds the engine lazily, once per process: the Host from your service, the
+ * Builds the engine lazily, once per request or command: the Host from your service, the
  * repository over the configured DBAL connection, the Service (wallet from
  * NWC_URI unless a client service is set), the routes' prefix. Nothing here
  * runs until an OpenReceive route, command or the production boot check asks,
  * so `cache:clear` and `doctrine:migrations:migrate` need no wallet code.
+ *
+ * A kernel that lives on between requests (FrankenPHP's worker mode,
+ * RoadRunner, a Messenger worker) keeps its services. This one is tagged
+ * `kernel.reset`, so Symfony makes it forget the engine between two requests
+ * and after each message: the next one builds it from the codes the runtime
+ * settings hold then, as a new PHP-FPM request would.
  *
  * Seams a host (or a test) may define as services, read through the locator:
  *   openreceive.wallet_client   a ReceiveNwcClient (replaces NWC_URI)
@@ -40,7 +47,7 @@ use Symfony\Component\HttpFoundation\Request;
  *   openreceive.runtime_settings  a RuntimeSettings: codes and currencies from the app's own data
  *   services tagged openreceive.swap_provider (replace the LSC_URI_* auto-build)
  */
-final class EngineFactory
+final class EngineFactory implements ResetInterface
 {
     private ?Service $service = null;
     private ?Engine $engine = null;
@@ -54,6 +61,13 @@ final class EngineFactory
         private readonly ContainerInterface $locator,
         private readonly iterable $swapProviders = [],
     ) {
+    }
+
+    /** Forgets the engine and its service; the next call builds them again. */
+    public function reset(): void
+    {
+        $this->service = null;
+        $this->engine = null;
     }
 
     public function host(): Host
@@ -192,7 +206,7 @@ final class EngineFactory
         if ($ttl <= 0 || $pool === null) {
             return $client;
         }
-        return new CachedWalletInfo($client, $pool, CachedWalletInfo::keyFor($client), $ttl, $logger);
+        return new CachedWalletInfo($client, $pool, CachedWalletInfo::keyFor($connection), $ttl, $logger);
     }
 
     private function runtimeSettings(): ?RuntimeSettings

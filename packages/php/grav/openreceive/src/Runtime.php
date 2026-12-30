@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace OpenReceiveGrav;
 
+use Grav\Common\Data\Data;
 use Grav\Common\Grav;
 use Grav\Common\Page\Interfaces\PageInterface;
+use Grav\Common\User\Interfaces\UserInterface;
 use OpenReceive\Nwc\Errors;
+use OpenReceive\Rates\Rates;
 use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\PdoConnection;
 use OpenReceive\Storage\SqlPaymentRepository;
+use OpenReceive\Swap\LscUri;
 
 /**
  * Everything the plugin wires into Grav: the codes in its settings, one
@@ -74,11 +78,34 @@ final class Runtime
         return (string) $page->rawRoute();
     }
 
-    /** A published page by that name, with the offers it has now; null when there is none. */
+    /** A published page by that name that this visitor may read, with the offers it has now; null when there is none. */
     public static function page(string $route): ?PageInterface
     {
         $page = $route === '' ? null : Grav::instance()['pages']->find($route, true);
-        return $page instanceof PageInterface && $page->published() && self::route($page) === $route ? $page : null;
+        return $page instanceof PageInterface && $page->published() && self::route($page) === $route && self::mayRead($page) ? $page : null;
+    }
+
+    /**
+     * Whether this visitor may read the page by the site's own access rules:
+     * the Login plugin's `access:` in a page's header, or in a parent's when
+     * the site has parent_acl on. Login applies them once Grav has routed a
+     * page; the plugin's routes answer before that, so they ask Login
+     * themselves. A page a visitor may not open sells and opens nothing to
+     * them. A site without Login has no such rules.
+     */
+    public static function mayRead(PageInterface $page): bool
+    {
+        $grav = Grav::instance();
+        $login = $grav['login'] ?? null;
+        $user = $grav['user'] ?? null;
+        if (!is_object($login) || !method_exists($login, 'isUserAuthorizedForPage') || !$user instanceof UserInterface) {
+            return true;
+        }
+        // Login's settings with the page's own `login:` header over them, as Login reads them for a page.
+        $header = $page->header();
+        $own = is_object($header) ? ($header->login ?? null) : null;
+        $config = new Data(array_merge((array) $grav['config']->get('plugins.login', []), is_array($own) ? $own : []));
+        return (bool) $login->isUserAuthorizedForPage($user, $page, $config);
     }
 
     /**
@@ -147,7 +174,21 @@ final class Runtime
     /** @param array<string, mixed>|null $env */
     public static function service(?array $env = null): Service
     {
-        return Service::fromEnvironment($env ?? self::environment(), [self::currency()], logger: new Logger());
+        return Service::fromEnvironment($env ?? self::environment(), self::priceCurrencies(self::currency()), logger: new Logger());
+    }
+
+    /**
+     * The currencies a price may be in. A tag names its own
+     * (currency="EUR"), whatever the site's is, so it is every currency the
+     * price feeds quote, the site's own first. A price in sats needs no quote.
+     *
+     * @return list<string>
+     */
+    public static function priceCurrencies(string $own): array
+    {
+        $quoted = explode(',', strtoupper(Rates::PRICE_FEED_VS_CURRENCIES));
+        $own = strtoupper(trim($own));
+        return array_values(array_unique(in_array($own, $quoted, true) ? [$own, ...$quoted] : $quoted));
     }
 
     /** Whether a wallet code is saved. */
@@ -176,10 +217,27 @@ final class Runtime
         }
     }
 
-    /** Throws unless this wallet code answers as receive-only. */
-    public static function checkWalletCode(string $code): void
+    /**
+     * Throws unless this wallet code answers as receive-only. A settings
+     * form that carries the swap code too passes it, so the wallet is asked
+     * beside the swap code about to be saved, not the one it replaces.
+     */
+    public static function checkWalletCode(string $code, ?string $swapCode = null): void
     {
-        Service::fromEnvironment(['NWC_URI' => $code] + self::environment(), [self::currency()], walletInfoCacheSeconds: 0);
+        $env = self::environment();
+        if ($swapCode !== null) {
+            $env['LSC_URI_PRIMARY'] = trim($swapCode) ?: trim((string) (Service::processEnvironment()['LSC_URI_PRIMARY'] ?? ''));
+        }
+        Service::fromEnvironment(['NWC_URI' => $code] + $env, self::priceCurrencies(self::currency()), walletInfoCacheSeconds: 0);
+    }
+
+    /**
+     * Throws unless this reads as a swap code. One that does not would take
+     * every checkout down with it, Lightning too. The reason never holds the code.
+     */
+    public static function checkSwapCode(string $code): void
+    {
+        LscUri::parse($code);
     }
 
     /** An error's message with every saved code removed, safe for a log line, a terminal or the admin. */

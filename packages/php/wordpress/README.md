@@ -31,7 +31,7 @@ covers credentials, guest recovery, scheduled reconciliation and refunds.
 The [Docker demo](https://github.com/OpenReceive/openreceive/blob/master/examples/wordpress/README.md) runs a real WordPress
 shop and WooCommerce checkout using the shared demo product catalog.
 
-![OpenReceive checkout in the local WooCommerce demo](../../../docs/assets/wordpress/checkout.png)
+![OpenReceive checkout in the local WooCommerce demo](https://raw.githubusercontent.com/OpenReceive/openreceive/master/docs/assets/wordpress/checkout.png)
 
 ## Build from source
 

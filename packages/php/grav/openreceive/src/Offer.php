@@ -39,6 +39,19 @@ final class Offer
     ) {
     }
 
+    /** The same offer, not sold, for this reason. */
+    public function withProblem(string $problem): self
+    {
+        return new self($this->kind, $this->key, $this->name, $this->price, $this->currency, $this->button, $this->thanks, $this->file, $this->locked, $problem);
+    }
+
+    /** The price as one text for one amount: "5", "5.0" and "5.00" in a currency are the same price. */
+    public function priceKey(): string
+    {
+        [$whole, $cents] = explode('.', $this->price, 2) + [1 => ''];
+        return (ltrim($whole, '0') ?: '0') . '.' . str_pad(rtrim($cents, '0'), 2, '0') . ' ' . $this->currency;
+    }
+
     public function sellable(): bool
     {
         return $this->problem === '';

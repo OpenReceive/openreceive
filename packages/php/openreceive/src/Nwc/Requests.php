@@ -67,8 +67,11 @@ final class Requests
             'invoice' => $data['invoice'],
             'payment_hash' => strtolower((string) self::scalarText($hash)),
             'amount_msats' => Integers::parse($data['amount_msats'] ?? $data['amount'] ?? null, 'amount_msats'),
-            'created_at' => Integers::optional($data['created_at'] ?? $data['createdAt'] ?? null, 'created_at'),
-            'expires_at' => Integers::optional($data['expires_at'] ?? $data['expiresAt'] ?? null, 'expires_at'),
+            // The times of a new invoice are read as a history row's are: a
+            // wallet that keeps sub-second times sends a fraction, and the
+            // time is its whole second. The amount above is never rounded.
+            'created_at' => Integers::optionalUnixSeconds($data['created_at'] ?? $data['createdAt'] ?? null, 'created_at'),
+            'expires_at' => Integers::optionalUnixSeconds($data['expires_at'] ?? $data['expiresAt'] ?? null, 'expires_at'),
         ]);
     }
 
@@ -173,9 +176,9 @@ final class Requests
             'payment_hash' => self::optionalPaymentHash($data['payment_hash'] ?? $data['paymentHash'] ?? null),
             'amount_msats' => Integers::optional($data['amount_msats'] ?? $data['amount'] ?? null, 'amount_msats'),
             'transaction_state' => self::transactionState($data),
-            'created_at' => Integers::optional($data['created_at'] ?? $data['createdAt'] ?? null, 'created_at'),
-            'expires_at' => Integers::optional($data['expires_at'] ?? $data['expiresAt'] ?? null, 'expires_at'),
-            'settled_at' => Integers::optional($data['settled_at'] ?? $data['settledAt'] ?? null, 'settled_at'),
+            'created_at' => Integers::optionalUnixSeconds($data['created_at'] ?? $data['createdAt'] ?? null, 'created_at'),
+            'expires_at' => Integers::optionalUnixSeconds($data['expires_at'] ?? $data['expiresAt'] ?? null, 'expires_at'),
+            'settled_at' => Integers::optionalUnixSeconds($data['settled_at'] ?? $data['settledAt'] ?? null, 'settled_at'),
             'fees_paid_msats' => Integers::optional($data['fees_paid'] ?? $data['feesPaid'] ?? null, 'fees_paid'),
             'preimage' => $data['preimage'] ?? null,
         ]);

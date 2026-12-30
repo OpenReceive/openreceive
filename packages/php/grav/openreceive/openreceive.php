@@ -96,7 +96,7 @@ class OpenreceivePlugin extends Plugin
         $event['scheduler']->addFunction([Runtime::class, 'reconcile'], [], 'openreceive-reconcile')->at('*/5 * * * *')->onlyOne();
     }
 
-    /** A new wallet code is saved only after the wallet answered as receive-only. */
+    /** A new wallet code is saved only after the wallet answered as receive-only, a new swap code only when it reads as one. */
     public function onAdminSave(Event $event): void
     {
         $settings = $event['object'];
@@ -106,14 +106,22 @@ class OpenreceivePlugin extends Plugin
             return;
         }
         $code = trim((string) $settings->get('nwc_uri'));
-        if ($code === '' || $code === trim((string) $this->config->get('plugins.openreceive.nwc_uri'))) {
+        $swap = trim((string) $settings->get('lsc_uri_primary'));
+        $newCode = $code !== '' && $code !== trim((string) $this->config->get('plugins.openreceive.nwc_uri'));
+        $newSwap = $swap !== '' && $swap !== trim((string) $this->config->get('plugins.openreceive.lsc_uri_primary'));
+        if (!$newCode && !$newSwap) {
             return;
         }
         $this->autoload();
         try {
-            Runtime::checkWalletCode($code);
+            if ($newSwap) {
+                Runtime::checkSwapCode($swap);
+            }
+            if ($newCode) {
+                Runtime::checkWalletCode($code, $swap);
+            }
         } catch (\Throwable $error) {
-            $message = 'Nothing was saved. ' . Runtime::errorMessage($error, $code);
+            $message = 'Nothing was saved. ' . Runtime::errorMessage($error, $code, $swap);
             throw class_exists(Api\Exceptions\ValidationException::class) ? new Api\Exceptions\ValidationException($message) : new \RuntimeException($message);
         }
     }

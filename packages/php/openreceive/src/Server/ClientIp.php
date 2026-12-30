@@ -34,7 +34,7 @@ final class ClientIp
         if ($hextets === null) {
             return $value;
         }
-        return implode(':', array_slice($hextets, 0, 4)) . '::/64';
+        return self::mappedIpv4($hextets) ?? implode(':', array_slice($hextets, 0, 4)) . '::/64';
     }
 
     /**
@@ -59,25 +59,16 @@ final class ClientIp
             $address = substr($address, strlen('::ffff:'));
         }
         if (!str_contains($address, ':')) {
-            if (preg_match('/\A\d{1,3}(\.\d{1,3}){3}\z/', $address) !== 1) {
-                return true;
-            }
-            [$a, $b, $c, $d] = array_map('intval', explode('.', $address));
-            if (max($a, $b, $c, $d) > 255) {
-                return true;
-            }
-            return !($a === 0
-                || $a === 10
-                || $a === 127
-                || ($a === 100 && $b >= 64 && $b <= 127)
-                || ($a === 169 && $b === 254)
-                || ($a === 172 && $b >= 16 && $b <= 31)
-                || ($a === 192 && $b === 168));
+            return self::isPayerIpv4($address);
         }
         $withoutZone = explode('%', $address, 2)[0];
         $hextets = self::expandIpv6(str_ends_with($withoutZone, '/64') ? substr($withoutZone, 0, -3) : $withoutZone);
         if ($hextets === null) {
             return true;
+        }
+        $mapped = self::mappedIpv4($hextets);
+        if ($mapped !== null) {
+            return self::isPayerIpv4($mapped);
         }
         // :: and ::1 (a /64 bucket of either is all zeros in its first four groups).
         if (array_slice($hextets, 0, 7) === array_fill(0, 7, '0') && in_array($hextets[7] ?? '', ['0', '1'], true)) {
@@ -85,6 +76,42 @@ final class ClientIp
         }
         $first = (int) hexdec($hextets[0]);
         return !(($first & 0xfe00) === 0xfc00 || ($first & 0xffc0) === 0xfe80);
+    }
+
+    private static function isPayerIpv4(string $address): bool
+    {
+        if (preg_match('/\A\d{1,3}(\.\d{1,3}){3}\z/', $address) !== 1) {
+            return true;
+        }
+        [$a, $b, $c, $d] = array_map('intval', explode('.', $address));
+        if (max($a, $b, $c, $d) > 255) {
+            return true;
+        }
+        return !($a === 0
+            || $a === 10
+            || $a === 127
+            || ($a === 100 && $b >= 64 && $b <= 127)
+            || ($a === 169 && $b === 254)
+            || ($a === 172 && $b >= 16 && $b <= 31)
+            || ($a === 192 && $b === 168));
+    }
+
+    /**
+     * The IPv4 address inside an IPv4-mapped IPv6 address (`::ffff:0:0/96`),
+     * from its eight groups. `::ffff:cb00:7109` and
+     * `0:0:0:0:0:ffff:203.0.113.9` are 203.0.113.9 too; read as IPv6 they
+     * would share the all-zero /64, which is never counted.
+     *
+     * @param list<string> $hextets
+     */
+    private static function mappedIpv4(array $hextets): ?string
+    {
+        if (count($hextets) !== 8 || $hextets[5] !== 'ffff' || array_slice($hextets, 0, 5) !== array_fill(0, 5, '0')) {
+            return null;
+        }
+        $high = (int) hexdec($hextets[6]);
+        $low = (int) hexdec($hextets[7]);
+        return ($high >> 8) . '.' . ($high & 0xff) . '.' . ($low >> 8) . '.' . ($low & 0xff);
     }
 
     /** @return list<string>|null */

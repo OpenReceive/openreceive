@@ -60,6 +60,10 @@ final class Host implements OpenReceiveHost
         if ($order === null || $payment === null || $amount <= 0) {
             return null;
         }
+        // A payment made for another price is noted on it (Completion): the customer has paid, and the rest is the merchant's to settle.
+        if (isset($payment->getDetails()['openreceive']['other_total'])) {
+            return null;
+        }
         return [
             'currency' => strtoupper((string) $payment->getCurrencyCode()),
             'value' => Amounts::decimal($amount),

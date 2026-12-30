@@ -35,6 +35,43 @@ final class OffersTest extends TestCase
         self::assertTrue($button->sellable() && $file->sellable() && $paywall->sellable());
     }
 
+    public function testALaterTagForTheSameThingAtAnotherPriceIsNotSold(): void
+    {
+        // Two paywalls with no name share a key: one payment opens both, and an order is priced
+        // from the first. The second must not show a price nobody is charged.
+        $offers = Offers::parse("[openreceive-paywall price=\"2.00\"]\none\n[/openreceive-paywall]\n\n[openreceive-paywall price=\"9.00\"]\ntwo\n[/openreceive-paywall]", '/page', 'USD');
+        self::assertSame($offers[0]->key, $offers[1]->key);
+        self::assertTrue($offers[0]->sellable());
+        self::assertFalse($offers[1]->sellable());
+        self::assertStringContainsString('an earlier tag on this page sells the same thing for 2.00 USD', $offers[1]->problem);
+        self::assertSame('two', $offers[1]->locked, 'still read as a paywall, so its text stays locked');
+
+        // Another currency is another price too, and so it is for a download.
+        $offers = Offers::parse("[openreceive-paywall price=\"2.00\"]a[/openreceive-paywall] [openreceive-paywall price=\"2.00\" currency=eur]b[/openreceive-paywall]", '/page', 'USD');
+        self::assertSame([true, false], [$offers[0]->sellable(), $offers[1]->sellable()]);
+        $offers = Offers::parse("[openreceive price=5 file=guide.pdf]Guide[/openreceive] [openreceive price=7 file=guide.pdf]Guide, again[/openreceive]", '/page', 'USD');
+        self::assertSame([true, false], [$offers[0]->sellable(), $offers[1]->sellable()]);
+    }
+
+    public function testTagsForTheSameThingAtTheSamePriceAreAllSold(): void
+    {
+        // The documented use: several locked parts of one page, opened by one payment.
+        $offers = Offers::parse("[openreceive-paywall price=\"2.00\"]a[/openreceive-paywall] [openreceive-paywall price=2]b[/openreceive-paywall] [openreceive-paywall price=\"2.0\" currency=USD]c[/openreceive-paywall]", '/page', 'USD');
+        self::assertCount(3, $offers);
+        self::assertSame([true, true, true], array_map(static fn (Offer $offer): bool => $offer->sellable(), $offers));
+        self::assertCount(1, array_unique(array_map(static fn (Offer $offer): string => $offer->key, $offers)));
+
+        // Tags that are not the same thing keep their own prices: a name or an id of their own, or a button.
+        $offers = Offers::parse("[openreceive-paywall price=2 name=one]a[/openreceive-paywall] [openreceive-paywall price=9 name=two]b[/openreceive-paywall] [openreceive-paywall price=4 id=x]c[/openreceive-paywall] [openreceive price=1]Tip[/openreceive] [openreceive price=3]Tip[/openreceive]", '/page', 'USD');
+        self::assertSame([true, true, true, true, true], array_map(static fn (Offer $offer): bool => $offer->sellable(), $offers));
+
+        // A first tag with a mistake sells nothing, so the next one is the first that does.
+        $offers = Offers::parse("[openreceive-paywall price=free]a[/openreceive-paywall] [openreceive-paywall price=9]b[/openreceive-paywall]", '/page', 'USD');
+        self::assertSame([false, true], [$offers[0]->sellable(), $offers[1]->sellable()]);
+        self::assertSame('2100.00 SATS', Offers::parse('[openreceive-paywall price=2100 currency=sats]a', '/page', 'USD')[0]->priceKey());
+        self::assertSame('0.50 USD', Offers::parse('[openreceive-paywall price=00.5]a', '/page', 'USD')[0]->priceKey());
+    }
+
     public function testReplacesEachTagAndKeepsTheRestOfThePage(): void
     {
         self::assertSame(

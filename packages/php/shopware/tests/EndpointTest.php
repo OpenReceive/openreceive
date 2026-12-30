@@ -4,10 +4,19 @@ declare(strict_types=1);
 
 namespace OpenReceive\Shopware\Tests;
 
+use OpenReceive\Rates\StaticPriceProvider;
+use OpenReceive\Server\Service;
+use OpenReceive\Shopware\OpenReceive\Codes;
 use OpenReceive\Shopware\OpenReceive\Grants;
+use OpenReceive\Shopware\OpenReceive\Runtime;
+use OpenReceive\Shopware\OpenReceive\Settings;
 use OpenReceive\Shopware\Tests\Fixtures\Plugin;
 use OpenReceive\Shopware\Tests\Fixtures\Shop;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\FileLocator;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
+use Symfony\Component\HttpKernel\DependencyInjection\ServicesResetter;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
@@ -41,6 +50,45 @@ final class EndpointTest extends TestCase
         $check = $this->post('/payments/check', ['reference' => $order, 'payment_hash' => $checkout['payment_hash']], $session);
         self::assertSame(200, $check->getStatusCode(), (string) $check->getContent());
         self::assertSame('paid', $this->plugin->shop->transactionState($transaction));
+    }
+
+    /**
+     * A queue worker keeps the plugin's services for many messages, and the
+     * wallet code is changed in another process, the admin's. After each
+     * message Symfony's worker resets the services tagged `kernel.reset`,
+     * with the method the tag names: the next task must use the new code.
+     */
+    public function testAWorkerBuildsTheEngineFromTheNewCodeAfterItsReset(): void
+    {
+        $container = new ContainerBuilder();
+        (new PhpFileLoader($container, new FileLocator(\dirname(__DIR__) . '/src/Resources/config')))->load('services.php');
+        $tags = $container->getDefinition(Runtime::class)->getTag('kernel.reset');
+        self::assertCount(1, $tags, 'the worker never resets a service without the tag');
+
+        $built = [];
+        $wallet = $this->plugin->wallet;
+        $runtime = new Runtime(
+            $this->plugin->shop->connection,
+            $this->plugin->settings,
+            $this->plugin->host,
+            $this->plugin->orders,
+            serviceFactory: static function (array $env, array $currencies) use (&$built, $wallet): Service {
+                $built[] = $env['NWC_URI'];
+                return new Service($wallet, new StaticPriceProvider(), [], $currencies, env: $env);
+            },
+        );
+        // What the worker's ResetServicesListener calls after a handled message.
+        $worker = new ServicesResetter(new \ArrayIterator([Runtime::class => $runtime]), [Runtime::class => [$tags[0]['method'] ?? null]]);
+
+        $runtime->engine();
+        $runtime->engine();
+        self::assertSame([Plugin::PLACEHOLDER_CODE], $built, 'one engine for one message');
+
+        $second = 'nostr+walletconnect://placeholder-for-another-wallet';
+        $this->plugin->config->set(Settings::NWC_KEY, Codes::seal($second, Plugin::APP_SECRET));
+        $worker->reset();
+        $runtime->engine();
+        self::assertSame([Plugin::PLACEHOLDER_CODE, $second], $built);
     }
 
     public function testAStrangerIsRefused(): void

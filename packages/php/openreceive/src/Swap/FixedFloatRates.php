@@ -57,6 +57,13 @@ final class FixedFloatRates
         if ($response['status'] < 200 || $response['status'] > 299) {
             throw new \RuntimeException("FixedFloat rates {$rateType}.xml failed with HTTP {$response['status']}.");
         }
+        // A page or an empty answer, whatever its status says, is no list of
+        // rates. As an error it lets a backup provider stand in; as an empty
+        // list it would not. A list that has rates, and none for what this shop
+        // takes, is an answer.
+        if (preg_match('#<item\b[^>]*>.*?</item>#is', $response['body']) !== 1) {
+            throw new \RuntimeException("FixedFloat rates {$rateType}.xml answered with no rate in it.");
+        }
         // Provider dumps include thousands of non-LN market pairs; payout is always Lightning.
         return ['fetched_at' => $now(), 'pairs' => self::retainLightningPayoutPairs(self::parseXml($response['body']))];
     }

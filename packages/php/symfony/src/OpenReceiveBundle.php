@@ -112,7 +112,9 @@ final class OpenReceiveBundle extends AbstractBundle
             $locator['cache'] = service($config['cache_pool'])->nullOnInvalid();
         }
         $services->set(EngineFactory::class)
-            ->args([$config, service_locator($locator), tagged_iterator('openreceive.swap_provider')]);
+            ->args([$config, service_locator($locator), tagged_iterator('openreceive.swap_provider')])
+            // A kernel that serves many requests, or a Messenger worker, builds the engine afresh for each.
+            ->tag('kernel.reset', ['method' => 'reset']);
 
         $services->set(OpenReceiveController::class)
             ->args([service(EngineFactory::class)])

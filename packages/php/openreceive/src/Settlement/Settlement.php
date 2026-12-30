@@ -21,7 +21,7 @@ final class Settlement
         $positiveSettledAt = false;
         if ($settledAt !== null) {
             try {
-                $positiveSettledAt = Integers::parse($settledAt, 'settled_at') > 0;
+                $positiveSettledAt = Integers::optionalUnixSeconds($settledAt, 'settled_at') > 0;
             } catch (\InvalidArgumentException) {
                 $positiveSettledAt = false;
             }

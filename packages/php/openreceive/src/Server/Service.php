@@ -60,6 +60,9 @@ final class Service
     /** Maximum seconds the wallet's returned expiry may deviate from the requested expiry before a REQUIRED expiry fails closed. */
     public const INVOICE_EXPIRY_TOLERANCE_SECONDS = 60;
     public const SPEND_OVERRIDE_ENV = 'OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC';
+    /** With a shared cache, the spend-capable override's warning is logged at most this often. */
+    public const SPEND_OVERRIDE_WARNING_INTERVAL_SECONDS = 600;
+    private const SPEND_OVERRIDE_WARNED_KEY = 'openreceive:spend_override_warned';
     /** What the payer reads when a swap provider call fails: the JS throughProvider's words. */
     public const SWAP_PROVIDER_REFUSED_MESSAGE = 'The swap provider refused this request.';
     public const SWAP_PROVIDER_RATE_LIMITED_MESSAGE = 'The swap provider is rate limited. Please try again shortly.';
@@ -76,6 +79,8 @@ final class Service
     private $clock;
     /** @var array<string, int> when each rate-refusal cause (provider, path, reason) was last logged */
     private array $rateLimitLogTimes = [];
+    /** @var list<string> the spend methods the wallet advertises, when the override let it through */
+    private array $spendCapableMethods = [];
 
     /**
      * `$swapProviders` null (the default) auto-builds FixedFloat-compatible
@@ -113,7 +118,7 @@ final class Service
         $this->swapProviders = array_values($swapProviders ?? Swap::providersFromEnvironment($env, $http, $this->clock));
         $this->attachSwapProviderRuntime($sharedCache);
         // The override relaxes only the spend refusal: receive-readiness and encryption are still enforced.
-        $this->walletPreflight($allowSpendCapableWallet || $this->spendOverrideFromEnv($env));
+        $this->walletPreflight($allowSpendCapableWallet || $this->spendOverrideFromEnv($env), $sharedCache);
     }
 
     /**
@@ -201,6 +206,17 @@ final class Service
     public function nwcClient(): ReceiveNwcClient
     {
         return $this->nwcClient;
+    }
+
+    /**
+     * The spend methods the wallet advertises. Empty for a receive-only
+     * wallet; never empty only when the spend-capable override let one boot.
+     *
+     * @return list<string>
+     */
+    public function spendCapableMethods(): array
+    {
+        return $this->spendCapableMethods;
     }
 
     /** @return list<SwapProvider> */
@@ -343,8 +359,10 @@ final class Service
             return [];
         }
         $expected = [];
+        $rows = [];
         foreach ($attempts as $attempt) {
             $row = Records::asArray($attempt);
+            $rows[] = $row;
             $hash = $this->normalizePaymentHash($row['payment_hash'] ?? $row['paymentHash'] ?? null);
             $expected[$hash] = Integers::parse($row['created_at'] ?? $row['createdAt'] ?? null, 'created_at');
         }
@@ -352,9 +370,14 @@ final class Service
         if ($overlap < 0) {
             throw new \InvalidArgumentException('overlap_seconds must be a non-negative integer');
         }
-        // Both ends of the window are padded: `from` against a wallet clock that lags, `until` against one that runs ahead.
+        // `from` is padded against a wallet clock that lags.
         $from = max(min($expected) - $overlap, 0);
-        $until = Integers::parse($input['until'] ?? (($this->clock)() + $overlap), 'until');
+        // The walk ends where a scheduled window does, and never at this host's
+        // own time: a wallet whose clock runs ahead lists a payment after the
+        // host's "now", and a walk that ended there missed it. A host-timed
+        // attempt, or one without the wallet's expiry, leaves the walk
+        // open-ended (the Go engine's Walk).
+        $until = isset($input['until']) ? Integers::parse($input['until'], 'until') : ReconcileScan::until($rows);
         $maxPages = isset($input['max_pages']) ? Integers::parse($input['max_pages'], 'max_pages') : null;
         $deadline = isset($input['deadline']) ? (float) $input['deadline'] : null;
         $hashes = array_keys($expected);
@@ -527,7 +550,7 @@ final class Service
      * not advertise spend methods. A read failure fails the boot: booting
      * blind only defers the failure to the first customer checkout.
      */
-    private function walletPreflight(bool $allowSpendCapable): void
+    private function walletPreflight(bool $allowSpendCapable, ?SharedCache $sharedCache = null): void
     {
         try {
             $rawInfo = $this->nwcClient->preflight();
@@ -543,12 +566,46 @@ final class Service
         if ($summary['encryption'] === null) {
             throw new WalletPreflightError('the wallet supports no encryption mode OpenReceive speaks (NIP-04 or NIP-44 v2).');
         }
-        if ($allowSpendCapable) {
+        $spend = array_values(array_filter($summary['methods'], static fn (string $method): bool => in_array($method, Info::SPEND_METHODS, true)));
+        if ($spend === []) {
             return;
         }
-        $spend = array_values(array_filter($summary['methods'], static fn (string $method): bool => in_array($method, Info::SPEND_METHODS, true)));
-        if ($spend !== []) {
+        if (!$allowSpendCapable) {
             throw new SpendCapableWalletError($spend);
+        }
+        $this->spendCapableMethods = $spend;
+        $this->warnSpendCapable($spend, $sharedCache);
+    }
+
+    /**
+     * The override never boots quietly: the JS engine's warning, as one log
+     * line (PHP's error log when the host passed no logger). PHP builds the
+     * service on every request, so with a shared cache the line is written
+     * once per SPEND_OVERRIDE_WARNING_INTERVAL_SECONDS, not once per request.
+     *
+     * @param list<string> $spend
+     */
+    private function warnSpendCapable(array $spend, ?SharedCache $sharedCache): void
+    {
+        try {
+            if ($sharedCache?->get(self::SPEND_OVERRIDE_WARNED_KEY) !== null) {
+                return;
+            }
+            $sharedCache?->set(self::SPEND_OVERRIDE_WARNED_KEY, '1', self::SPEND_OVERRIDE_WARNING_INTERVAL_SECONDS);
+        } catch (\Throwable) {
+            // A cache that fails is a cache miss: warn.
+        }
+        $line = 'nwc.spend_capability_advertised: This NWC connection is NOT receive-only: the wallet advertises spend method(s) '
+            . implode(', ', $spend) . '. OpenReceive must use a receive-only NWC code (no pay_invoice), and is running anyway because the spend-capable override is explicitly set. '
+            . 'Get a receive-only NWC code here: ' . Kernel::NWC_CODE_HELP_URL;
+        try {
+            if ($this->logger !== null) {
+                $this->logger->error($line);
+            } else {
+                error_log('[openreceive] ' . $line);
+            }
+        } catch (\Throwable) {
+            // A warning sink never changes receive-checkout behavior.
         }
     }
 
@@ -757,7 +814,7 @@ final class Service
      * @param list<string> $expected
      * @return array{rows: array<string, array<string, mixed>>, truncated: bool}
      */
-    private function scanIncomingTransactions(array $expected, int $from, int $until, bool $unpaid, ?int $maxPages, ?float $deadline): array
+    private function scanIncomingTransactions(array $expected, int $from, ?int $until, bool $unpaid, ?int $maxPages, ?float $deadline): array
     {
         $previous = null;
         $client = function (array $request) use (&$previous, $deadline): array {
@@ -868,6 +925,24 @@ final class Service
     /** Primary-only while healthy; backup only when primary is down, never to fill gaps for assets the primary omits. */
     private function selectProvider(string $asset): SwapProvider
     {
+        // First the provider whose whole catalog answers now (currencies and
+        // rates): the one the payment-method list shows the payer, so the quote
+        // and the order come from the provider whose options they chose from.
+        // The currency list alone cannot say a provider is there: it is cached
+        // for a day and served for two more after a failed refresh.
+        foreach ($this->swapProviders as $provider) {
+            try {
+                $live = array_map(static fn (mixed $item): string => (string) (Records::asArray($item)['pay_asset'] ?? ''), $provider->payInAssetCatalog());
+            } catch (\Throwable) {
+                continue;
+            }
+            if (in_array($asset, $live, true)) {
+                return $provider;
+            }
+            // A provider that answers and omits the asset settles nothing here; the rule below decides.
+            break;
+        }
+        // No provider answers in full.
         foreach ($this->swapProviders as $provider) {
             try {
                 $supported = $provider->supportedPayInAssets();

@@ -18,6 +18,13 @@ payment plugins record one: a payment entry in the order's history whose
 payment id is the payment hash, then the order's move to "Confirmed", with
 its invoice number and emails.
 
+An invoice stays payable in the wallet after the merchant changed its order.
+A payment whose invoice was made for another amount or currency than the
+order comes to is recorded in the order's history for what was paid, with a
+second line that says both amounts, and the order stays unpaid for the
+merchant to settle, with no further invoice made for it. The log (HikaShop's
+System > Logs) says so once.
+
 Docs and setup: [HikaShop quickstart](https://openreceive.org/guides/quickstart-hikashop)
 
 ## Install

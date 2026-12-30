@@ -72,6 +72,14 @@ own. A payment that settles on an order the merchant canceled by hand is
 recorded on the order as a comment and listed by `openreceive:doctor`; the
 order stays canceled.
 
+An invoice stays payable in the wallet whatever happens to its order. A
+payment whose Lightning invoice was made for another amount or currency than
+the order comes to when it settles does not invoice the order: the order is
+put **On Hold** with a comment that says both amounts, and
+`openreceive:doctor` lists it. An order with nothing to ship (virtual or
+downloadable products only) is moved by Magento from Processing straight on
+to Complete; it gets its order and invoice emails all the same.
+
 ## Commands
 
 - `openreceive:configure --nwc-uri=-` (or `--lsc-uri-primary=-`) saves a code

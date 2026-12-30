@@ -99,19 +99,31 @@ final class Host implements OpenReceiveHost, AfterPaid
         if ($order === null || !self::unpaid($order)) {
             return null;
         }
+        $price = self::price($order);
+        if ($price === null || !Amounts::isPositive($price['value'])) {
+            return null;
+        }
+        // A payment made for another price is in the order's history: the customer has paid, and the rest is the merchant's to settle.
+        if (PaymentHistory::otherPriceNoted(Runtime::connection(), Runtime::prefix(), $order['order_id'])) {
+            return null;
+        }
+        return $price + ['description' => 'Order ' . $order['order_number']];
+    }
+
+    /**
+     * What an order comes to now, and in which currency; null when HikaShop
+     * no longer has its currency.
+     *
+     * @param array{order_full_price: string, order_currency_id: int} $order
+     * @return array{currency: string, value: string}|null
+     */
+    public static function price(array $order): ?array
+    {
         $currency = self::currency($order['order_currency_id']);
         if ($currency === null) {
             return null;
         }
-        $total = Amounts::total($order['order_full_price'], $currency['decimals']);
-        if (!Amounts::isPositive($total)) {
-            return null;
-        }
-        return [
-            'currency' => $currency['code'],
-            'value' => $total,
-            'description' => 'Order ' . $order['order_number'],
-        ];
+        return ['currency' => $currency['code'], 'value' => Amounts::total($order['order_full_price'], $currency['decimals'])];
     }
 
     /**
@@ -147,17 +159,19 @@ final class Host implements OpenReceiveHost, AfterPaid
         return ['code' => strtoupper((string) $rows[0]['currency_code']), 'decimals' => $decimals];
     }
 
-    /** The amount the customer was charged, as HikaShop's history shows amounts: the order's total when the invoice was made, and its currency. */
+    /**
+     * The amount the customer was charged, as HikaShop's history shows
+     * amounts: what the invoice was made for, in the currency it was made
+     * in. An invoice without a quote was made for the order's own amount.
+     */
     public static function paidAmount(PaymentSettlement $settlement, array $order): string
     {
         $rows = $settlement->connection?->query('SELECT checkout_data FROM ' . Runtime::table() . ' WHERE payment_hash = ?', [$settlement->paymentHash]) ?? [];
-        $checkout = json_decode((string) ($rows[0]['checkout_data'] ?? ''), true);
-        $fiat = is_array($checkout) ? ($checkout['fiat_quote']['fiat'] ?? null) : null;
-        $currency = self::currency($order['order_currency_id']);
-        $code = $currency['code'] ?? '';
-        if (is_array($fiat) && strtoupper((string) ($fiat['currency'] ?? '')) === $code && is_string($fiat['value'] ?? null)) {
-            return $fiat['value'] . ' ' . $code;
+        $fiat = PaidPrice::fiat(PaidPrice::ofCheckout((string) ($rows[0]['checkout_data'] ?? '')));
+        if ($fiat !== null) {
+            return $fiat['value'] . ' ' . $fiat['currency'];
         }
-        return Amounts::total($order['order_full_price'], $currency['decimals'] ?? 2) . ' ' . $code;
+        $currency = self::currency($order['order_currency_id']);
+        return Amounts::total($order['order_full_price'], $currency['decimals'] ?? 2) . ' ' . ($currency['code'] ?? '');
     }
 }

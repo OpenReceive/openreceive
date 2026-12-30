@@ -17,6 +17,14 @@ use OpenReceive\Storage\PaymentsSchema;
  *
  * An order someone moved out of the awaiting state, cancelled for example,
  * is the merchant's decision: it is never moved again. Its payment is on it.
+ *
+ * An invoice stays payable in the wallet after the merchant changed the
+ * order behind it. So under the same lock as the state change, what the paid
+ * invoice was made for is compared, amount and currency, with what the order
+ * owed before this payment. When they differ, the order moves to thirty
+ * bees' "Payment error" instead, as thirty bees' own validateOrder does with
+ * a payment that is not the order's total: the payment stays recorded on it
+ * for what was paid, and the log says both amounts.
  */
 final class Completion
 {
@@ -36,19 +44,35 @@ final class Completion
             if ($order === null) {
                 return;
             }
-            $primary = Host::primaryId($order);
-            $settled = $connection->query('SELECT payment_hash FROM ' . Runtime::table() . ' WHERE reference = ? AND status = ? ORDER BY id LIMIT 1', [(string) $primary, 'settled']);
+            $group = Host::group($order);
+            $settled = $connection->query(
+                'SELECT payment_hash, checkout_data FROM ' . Runtime::table() . ' WHERE reference = ? AND status = ? AND (status_reason IS NULL OR status_reason <> ?) ORDER BY id LIMIT 1',
+                [$group[0]['id_order'], 'settled', 'duplicate_settlement'],
+            );
             if ($settled === []) {
                 return;
             }
+            $hash = (string) $settled[0]['payment_hash'];
+            $paidPrice = PaidPrice::ofCheckout((string) $settled[0]['checkout_data']);
+            $owed = Host::price($order, $group, self::recorded($connection, $order, $hash));
+            $matches = PaidPrice::is($paidPrice, $owed);
             $payable = Runtime::payableStates();
             $paid = (int) \Configuration::get('PS_OS_PAYMENT');
             $paidBackorder = (int) \Configuration::get('PS_OS_OUTOFSTOCK_PAID');
-            foreach (Host::group($order) as $row) {
+            $error = (int) \Configuration::get('PS_OS_ERROR');
+            $flagged = false;
+            foreach ($group as $row) {
                 $state = (int) $row['current_state'];
                 if (!in_array($state, $payable, true)) {
-                    if ($state !== $paid && $state !== $paidBackorder) {
-                        (new Logger())->warning('Order ' . $order->reference . ' (id ' . $row['id_order'] . ') was paid, payment ' . $settled[0]['payment_hash'] . ', but someone moved it out of "' . Runtime::AWAITING_NAME . '" first. OpenReceive left its state as it is; the payment is recorded on the order.');
+                    if ($state !== $paid && $state !== $paidBackorder && ($matches || $state !== $error)) {
+                        (new Logger())->warning('Order ' . $order->reference . ' (id ' . $row['id_order'] . ') was paid, payment ' . $hash . ', but someone moved it out of "' . Runtime::AWAITING_NAME . '" first. OpenReceive left its state as it is; the payment is recorded on the order.');
+                    }
+                    continue;
+                }
+                if (!$matches) {
+                    $flagged = true;
+                    if ($error > 0) {
+                        Runtime::shopWork(static fn () => self::moveTo((int) $row['id_order'], $error));
                     }
                     continue;
                 }
@@ -60,9 +84,31 @@ final class Completion
                     }
                 });
             }
+            if ($flagged) {
+                // A payment in another currency is already counted on the order at the shop's exchange rate, so only the currency is said.
+                $now = (PaidPrice::fiat($paidPrice)['currency'] ?? $owed['currency']) !== $owed['currency']
+                    ? 'the order is now in ' . $owed['currency']
+                    : 'the order then owed ' . $owed['value'] . ' ' . $owed['currency'];
+                (new Logger())->warning('Order ' . $order->reference . ' was paid, payment ' . $hash . ', but its invoice was made for ' . PaidPrice::label($paidPrice) . ' and ' . $now . '. OpenReceive moved it to "Payment error", not "Payment accepted": settle the difference with the customer and accept the payment, or refund it. The money is in your wallet.');
+            }
         } finally {
             $connection->query('SELECT RELEASE_LOCK(?) AS released', [$lock]);
         }
+    }
+
+    /**
+     * What this payment added to the order's paid amount: the order payments
+     * Host::onPaid recorded for it in the order's own currency.
+     *
+     * @return list<string>
+     */
+    private static function recorded(DatabaseConnection $connection, \Order $order, string $hash): array
+    {
+        $rows = $connection->query(
+            'SELECT amount FROM `' . _DB_PREFIX_ . 'order_payment` WHERE order_reference = ? AND transaction_id = ? AND id_currency = ?',
+            [(string) $order->reference, $hash, (int) $order->id_currency],
+        );
+        return array_map(static fn (array $row): string => (string) $row['amount'], $rows);
     }
 
     /** One state change, as thirty bees' own payment modules make it: its history, the invoice, the email and the hooks. */

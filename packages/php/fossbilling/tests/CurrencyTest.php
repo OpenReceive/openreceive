@@ -2,29 +2,13 @@
 
 declare(strict_types=1);
 
-// FOSSBilling's invoice model does not exist in a source checkout; this stands
-// in for it, only when the real one is not loaded.
+// FOSSBilling's own classes do not exist in a source checkout; the fixtures
+// stand in for them, only when the real ones are not loaded.
 
 namespace {
     require_once __DIR__ . '/Fixtures/Pimple.php';
     require_once __DIR__ . '/Fixtures/PayGateway.php';
-
-    if (!class_exists('Model_Invoice')) {
-        class Model_Invoice
-        {
-            public const STATUS_UNPAID = 'unpaid';
-
-            public int $id = 0;
-
-            public ?int $nr = null;
-
-            public string $serie = '';
-
-            public string $status = '';
-
-            public string $currency = '';
-        }
-    }
+    require_once __DIR__ . '/Fixtures/Models.php';
 }
 
 namespace Box\Mod\Openreceive\Tests {

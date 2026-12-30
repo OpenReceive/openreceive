@@ -37,16 +37,19 @@ final class Host implements OpenReceiveHost, AfterPaid
     /**
      * The orders PrestaShop made from the same cart, the first one first.
      *
-     * @return list<array{id_order: string, current_state: string, total_paid_tax_incl: string}>
+     * @return list<array{id_order: string, current_state: string, total_paid_tax_incl: string, total_paid_real: string}>
      */
     public static function group(\Order $order): array
     {
         $rows = Runtime::connection()->query(
-            'SELECT id_order, current_state, total_paid_tax_incl FROM `' . _DB_PREFIX_ . 'orders` WHERE reference = ? AND id_cart = ? ORDER BY id_order',
+            'SELECT id_order, current_state, total_paid_tax_incl, total_paid_real FROM `' . _DB_PREFIX_ . 'orders` WHERE reference = ? AND id_cart = ? ORDER BY id_order',
             [(string) $order->reference, (int) $order->id_cart],
         );
-        /** @var list<array{id_order: string, current_state: string, total_paid_tax_incl: string}> $rows */
-        return $rows === [] ? [['id_order' => (string) $order->id, 'current_state' => (string) $order->current_state, 'total_paid_tax_incl' => (string) $order->total_paid_tax_incl]] : $rows;
+        if ($rows === []) {
+            $rows = [['id_order' => $order->id, 'current_state' => $order->current_state, 'total_paid_tax_incl' => $order->total_paid_tax_incl, 'total_paid_real' => $order->total_paid_real]];
+        }
+        /** @var list<array{id_order: string, current_state: string, total_paid_tax_incl: string, total_paid_real: string}> $rows */
+        return array_map(static fn (array $row): array => array_map(strval(...), $row), $rows);
     }
 
     /** The order whose checkout pays for the whole cart. */
@@ -77,7 +80,11 @@ final class Host implements OpenReceiveHost, AfterPaid
         return isset($shop->cookie) && Grants::allows((string) $shop->cookie->{Runtime::COOKIE_GRANTS}, (int) $order->id);
     }
 
-    /** What an order still awaiting its payment comes to, with tax and shipping, in its own currency. */
+    /**
+     * What an order still awaiting its payment owes, with tax and shipping,
+     * in its own currency: less any payment the merchant already recorded
+     * on it by hand.
+     */
     public function amountFor(string $reference): ?array
     {
         $order = self::order($reference);
@@ -88,22 +95,41 @@ final class Host implements OpenReceiveHost, AfterPaid
         if ((int) $group[0]['id_order'] !== (int) $order->id) {
             return null;
         }
-        $currency = new \Currency((int) $order->id_currency);
-        $total = Amounts::total(array_column($group, 'total_paid_tax_incl'), (int) ($currency->precision ?? 2));
-        if (!Amounts::isPositive($total)) {
+        $price = self::price($order, $group);
+        if (!Amounts::isPositive($price['value'])) {
             return null;
         }
+        return $price + ['description' => 'Order ' . $order->reference];
+    }
+
+    /**
+     * What a cart's orders owe now, and in which currency. $ownPayments are
+     * amounts already on the orders that must not count as paid: Completion
+     * passes the payment being settled, to ask what the orders owed before it.
+     *
+     * @param list<array{total_paid_tax_incl: string, total_paid_real: string}> $group
+     * @param list<string> $ownPayments
+     * @return array{currency: string, value: string}
+     */
+    public static function price(\Order $order, array $group, array $ownPayments = []): array
+    {
+        $currency = new \Currency((int) $order->id_currency);
         return [
             'currency' => strtoupper((string) $currency->iso_code),
-            'value' => $total,
-            'description' => 'Order ' . $order->reference,
+            'value' => Amounts::due(
+                [...array_column($group, 'total_paid_tax_incl'), ...$ownPayments],
+                array_column($group, 'total_paid_real'),
+                (int) ($currency->precision ?? 2),
+            ),
         ];
     }
 
     /**
      * Records the payment inside the settlement transaction, so the two
      * commit together: an order payment whose transaction id is the payment
-     * hash, for the amount the customer was charged.
+     * hash, for the amount the customer was charged, in the currency they
+     * were charged in. Whether that is what the order owes is Completion's
+     * question, asked under its lock.
      */
     public function onPaid(PaymentSettlement $settlement): void
     {
@@ -118,8 +144,13 @@ final class Host implements OpenReceiveHost, AfterPaid
         if ($recorded !== []) {
             return;
         }
+        $charged = self::charged($settlement, $order);
+        if ($charged === null) {
+            // PrestaShop has no currency to say this payment in. Completion reports it.
+            return;
+        }
         // PrestaShop's payment API takes a float; the value is the exact decimal string, rounded to cents.
-        if (!$order->addOrderPayment((float) self::paidAmount($settlement, $order), null, $settlement->paymentHash)) {
+        if (!$order->addOrderPayment((float) $charged['value'], null, $settlement->paymentHash, $charged['currency'])) {
             throw new \RuntimeException("PrestaShop did not record the payment {$settlement->paymentHash} on order {$order->reference}.");
         }
     }
@@ -130,16 +161,29 @@ final class Host implements OpenReceiveHost, AfterPaid
         Completion::complete((int) $settlement->reference);
     }
 
-    /** The amount the customer was charged: the order's total when the Lightning invoice was made. */
-    private static function paidAmount(PaymentSettlement $settlement, \Order $order): string
+    /**
+     * The amount the customer was charged, as an order payment takes it:
+     * what the order owed when the Lightning invoice was made, and the
+     * currency that was in when it is no longer the order's (null for the
+     * order's own). An invoice without a quote was made for an order priced
+     * in bitcoin: its amount is the order's, while the order still owes
+     * those sats. Null when the shop has no currency to say the payment in.
+     *
+     * @return array{value: string, currency: ?\Currency}|null
+     */
+    private static function charged(PaymentSettlement $settlement, \Order $order): ?array
     {
         $rows = $settlement->connection?->query('SELECT checkout_data FROM ' . Runtime::table() . ' WHERE payment_hash = ?', [$settlement->paymentHash]) ?? [];
-        $checkout = json_decode((string) ($rows[0]['checkout_data'] ?? ''), true);
-        $fiat = is_array($checkout) ? ($checkout['fiat_quote']['fiat'] ?? null) : null;
-        $currency = new \Currency((int) $order->id_currency);
-        if (is_array($fiat) && strtoupper((string) ($fiat['currency'] ?? '')) === strtoupper((string) $currency->iso_code) && is_string($fiat['value'] ?? null)) {
-            return $fiat['value'];
+        $paid = PaidPrice::ofCheckout((string) ($rows[0]['checkout_data'] ?? ''));
+        $fiat = PaidPrice::fiat($paid);
+        $price = self::price($order, self::group($order));
+        if ($fiat === null) {
+            return PaidPrice::is($paid, $price) ? ['value' => $price['value'], 'currency' => null] : null;
         }
-        return Amounts::total(array_column(self::group($order), 'total_paid_tax_incl'), (int) ($currency->precision ?? 2));
+        if ($fiat['currency'] === $price['currency']) {
+            return ['value' => $fiat['value'], 'currency' => null];
+        }
+        $currency = new \Currency((int) \Currency::getIdByIsoCode($fiat['currency'], 0, false, true));
+        return \Validate::isLoadedObject($currency) ? ['value' => $fiat['value'], 'currency' => $currency] : null;
     }
 }

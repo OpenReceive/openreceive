@@ -112,6 +112,52 @@ class PureTest extends TestCase
         $this->assertNull(Endpoint::header([], 'x-csrf-token'));
     }
 
+    public function testARoutesQueryReachesTheEngine(): void
+    {
+        // GET /openreceive/rates?currencies=EUR,USD: the engine reads the filter from the query.
+        $this->assertSame('http://localhost/openreceive/rates?currencies=EUR%2CUSD', Endpoint::engineUri('/rates', 'currencies=EUR%2CUSD'));
+        $this->assertSame('http://localhost/openreceive/rates?currencies=eur,usd', Endpoint::engineUri('/rates', 'currencies=eur,usd'));
+        $this->assertSame('http://localhost/openreceive/rates', Endpoint::engineUri('/rates', ''));
+        $this->assertSame('http://localhost/openreceive/payments/check', Endpoint::engineUri('/payments/check', ''));
+        // A query that is more than names and values is not passed on.
+        $this->assertSame('http://localhost/openreceive/rates', Endpoint::engineUri('/rates', 'currencies=<script>'));
+        $this->assertSame('http://localhost/openreceive/rates', Endpoint::engineUri('/rates', 'currencies=EUR#top'));
+        $this->assertSame('http://localhost/openreceive/rates', Endpoint::engineUri('/rates', "currencies=EUR\nUSD"));
+    }
+
+    public function testASwapCodeThatIsNotOneIsRefusedBeforeItIsSaved(): void
+    {
+        $swap = 'lightning+swapconnect://swaps.example/v1?key=key-one&secret=secret-one';
+        $this->assertSame($swap, Runtime::swapCode('  ' . $swap . "\n"));
+        $refused = [
+            'lsc://swaps.example/v1?key=key-one&secret=secret-one',
+            'https://swaps.example/v1?key=key-one&secret=secret-one',
+            'lightning+swapconnect://swaps.example/v1?key=key-one',
+            'key-one:secret-one',
+            '',
+        ];
+        foreach ($refused as $code) {
+            try {
+                Runtime::swapCode($code);
+                $this->fail('Took a swap provider code the engine cannot read.');
+            } catch (\InvalidArgumentException $error) {
+                $this->assertStringStartsWith('LSC_URI_PRIMARY is not a swap provider code: ', $error->getMessage());
+                $this->assertStringNotContainsString('secret-one', $error->getMessage());
+            }
+        }
+    }
+
+    public function testTheSettingsPageChecksTheSwapCodeToo(): void
+    {
+        $settings = (string) file_get_contents(dirname(__DIR__) . '/etc/adminhtml/system.xml');
+        $this->assertMatchesRegularExpression(
+            '#<field id="lsc_uri_primary"[^>]*>(?:(?!</field>).)*<backend_model>OpenReceive\\\\Payment\\\\Model\\\\Config\\\\Backend\\\\SwapCode</backend_model>#s',
+            $settings,
+        );
+        $model = (string) file_get_contents(dirname(__DIR__) . '/Model/Config/Backend/SwapCode.php');
+        $this->assertStringContainsString('Runtime::swapCode(', $model);
+    }
+
     public function testTheCronWarningAppearsUntilTheJobRuns(): void
     {
         $now = 1_800_000_000;

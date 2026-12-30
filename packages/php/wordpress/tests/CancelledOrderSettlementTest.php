@@ -139,6 +139,45 @@ final class CancelledOrderSettlementTest extends TestCase
         self::assertStringContainsString('its invoice was made for 7.00 USD and the order now costs 507.00 USD', $result['notes'][0]);
     }
 
+    /** The store's currency changed with pay links outstanding, or a multi-currency plugin placed the order. */
+    public function testAnOrderIsPricedInItsOwnCurrencyNotTheStoresCurrent(): void
+    {
+        $result = self::$results['ordersInAnotherCurrencyThanTheStores'];
+        foreach (['woo_quoted', 'edd_quoted'] as $order) {
+            self::assertSame(201, $result[$order]['status'], json_encode($result[$order]));
+            // 7.00 AUD at the static 80000 AUD per BTC; as 7.00 USD it would be 14,000,000.
+            self::assertSame(8_750_000, $result[$order]['body']['checkout']['amount_msats']);
+        }
+    }
+
+    public function testAnOrderInACurrencyThatCannotBePricedIsAnUnknownOrderNotAServerError(): void
+    {
+        $result = self::$results['ordersInAnotherCurrencyThanTheStores'];
+        foreach (['woo_unquoted', 'edd_unquoted'] as $order) {
+            self::assertSame(404, $result[$order]['status'], json_encode($result[$order]));
+            self::assertSame('NOT_FOUND', $result[$order]['body']['code']);
+        }
+        self::assertSame([], $result['errors'], 'nothing unexpected was thrown');
+    }
+
+    public function testTheWooCommercePayPageOffersTheGatewayByTheOrdersOwnCurrency(): void
+    {
+        $result = self::$results['payPageOfAnOrderInAnotherCurrencyThanTheStores'];
+        self::assertTrue($result['offered_at_checkout'], 'the store sells in USD');
+        self::assertTrue($result['offered_for_quoted'], 'an AUD order can be paid');
+        self::assertFalse($result['offered_for_unquoted'], 'a KES order is not offered the method');
+    }
+
+    public function testTheReceiptOfAnOrderThatCannotBePricedSendsThePayerToAnotherMethodAndLogsOneLine(): void
+    {
+        $result = self::$results['payPageOfAnOrderInAnotherCurrencyThanTheStores'];
+        self::assertStringContainsString('This payment method is not available for this order.', $result['receipt']);
+        self::assertStringContainsString('https://shop.test/checkout/order-pay/2/?pay_for_order=true', $result['receipt']);
+        self::assertStringNotContainsString('<openreceive-checkout', $result['receipt'], 'no checkout that could only fail');
+        self::assertCount(1, $result['log']);
+        self::assertStringContainsString('Order #2 is in KES', $result['log'][0]);
+    }
+
     public function testAnEddRepairStillReachesARecoverableOrderBehindFiftyStuckMarkers(): void
     {
         $result = self::$results['eddStuckMarkersAheadOfARecoverableOrder'];

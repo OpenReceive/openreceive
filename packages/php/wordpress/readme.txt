@@ -20,7 +20,7 @@ The plugin connects to your wallet with a receive-only Nostr Wallet Connect (NWC
 Optional swaps let customers pay with USDT, USDC, SOL, and ETH through your configured provider. You receive BTC over Lightning in your connected wallet. Available assets and networks depend on the provider; Lightning checkout works without swaps.
 
 = What it does =
-* Adds an OpenReceive payment method to classic checkout and checkout blocks. Both send the customer to the order-pay page, where the checkout shows a QR code and a wallet link.
+* Adds an OpenReceive payment method to classic checkout and checkout blocks. Both send the customer to the order-pay page, where the checkout shows the invoice as a QR code with a copy button.
 * Prices the order from WooCommerce's own total, converted to sats at the current BTC rate.
 * Marks the order paid through WooCommerce's normal `payment_complete`, so stock, order emails and status work as usual.
 * Stores payment attempts in two tables in your existing WordPress database. It needs no separate database, service or daemon.

@@ -78,6 +78,11 @@ final class Host implements OpenReceiveHost, AfterPaid
      * Records the payment inside the settlement transaction, so the two
      * commit together: a processed transaction whose id is the payment hash,
      * and the amount on the client's balance.
+     *
+     * The amount is what the buyer was charged, in the invoice's currency.
+     * A payment whose row names another currency, or none, is never booked
+     * as the invoice's total: nothing is recorded, FOSSBilling's activity log
+     * says so, and the settled payment row is its record.
      */
     public function onPaid(PaymentSettlement $settlement): void
     {
@@ -86,7 +91,18 @@ final class Host implements OpenReceiveHost, AfterPaid
             throw new \RuntimeException("Invoice {$settlement->reference} is missing; its payment {$settlement->paymentHash} is settled in the wallet.");
         }
         $di = Runtime::di();
-        $amount = self::paidAmount($settlement, $invoice);
+        $rows = $settlement->connection?->query('SELECT checkout_data FROM ' . PaymentsSchema::DEFAULT_TABLE . ' WHERE payment_hash = ?', [$settlement->paymentHash]) ?? [];
+        $charged = self::charged($rows[0]['checkout_data'] ?? null);
+        $currency = strtoupper((string) $invoice->currency);
+        if ($charged === null || $charged['currency'] !== $currency) {
+            (new FossbillingLogger($di['logger']))->error(
+                'Invoice ' . self::number($invoice) . ': a payment of ' . ($charged === null ? 'an unknown amount' : "{$charged['value']} {$charged['currency']}")
+                . " arrived (payment hash {$settlement->paymentHash}), but the invoice is in {$currency}. Nothing was recorded on the invoice or the client's balance."
+                . ' The money is in your wallet: record the payment by hand, or refund it.'
+            );
+            return;
+        }
+        $amount = $charged['value'];
         $gateway = Runtime::gateway();
         $now = date('Y-m-d H:i:s');
 
@@ -122,6 +138,10 @@ final class Host implements OpenReceiveHost, AfterPaid
         if ($invoice === null || $invoice->status !== \Model_Invoice::STATUS_UNPAID) {
             return;
         }
+        // Only a payment onPaid recorded pays the invoice: one it refused added nothing to the balance.
+        if (Runtime::di()['db']->findOne('Transaction', 'txn_id = :txn AND invoice_id = :invoice', [':txn' => $settlement->paymentHash, ':invoice' => $invoice->id]) === null) {
+            return;
+        }
         $invoices = Runtime::di()['mod_service']('Invoice');
         if (!$invoice->approved) {
             $invoices->approveInvoice($invoice, ['use_credits' => false]);
@@ -135,15 +155,21 @@ final class Host implements OpenReceiveHost, AfterPaid
         return $invoice->nr ? '#' . $invoice->serie . sprintf('%05s', $invoice->nr) : '#' . $invoice->id;
     }
 
-    /** The amount the buyer was charged: the invoice's total when the Lightning invoice was made. */
-    private static function paidAmount(PaymentSettlement $settlement, \Model_Invoice $invoice): string
+    /**
+     * What the buyer was charged, from an attempt's committed checkout data:
+     * the invoice's total and currency when the Lightning invoice was made.
+     * Null when the data does not say.
+     *
+     * @return array{value: string, currency: string}|null
+     */
+    public static function charged(mixed $checkoutData): ?array
     {
-        $rows = $settlement->connection?->query('SELECT checkout_data FROM ' . PaymentsSchema::DEFAULT_TABLE . ' WHERE payment_hash = ?', [$settlement->paymentHash]) ?? [];
-        $checkout = json_decode((string) ($rows[0]['checkout_data'] ?? ''), true);
+        $checkout = is_string($checkoutData) ? json_decode($checkoutData, true) : $checkoutData;
         $fiat = is_array($checkout) ? ($checkout['fiat_quote']['fiat'] ?? null) : null;
-        if (is_array($fiat) && strtoupper((string) ($fiat['currency'] ?? '')) === strtoupper((string) $invoice->currency) && is_string($fiat['value'] ?? null)) {
-            return $fiat['value'];
+        if (!is_array($fiat) || !is_string($fiat['value'] ?? null) || !is_string($fiat['currency'] ?? null)
+            || preg_match('/\A[0-9]+(?:\.[0-9]+)?\z/', $fiat['value']) !== 1 || preg_match('/\A[A-Za-z]{3}\z/', $fiat['currency']) !== 1) {
+            return null;
         }
-        return number_format(Runtime::di()['mod_service']('Invoice')->getTotalWithTax($invoice), 2, '.', '');
+        return ['value' => $fiat['value'], 'currency' => strtoupper($fiat['currency'])];
     }
 }

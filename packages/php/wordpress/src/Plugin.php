@@ -230,6 +230,42 @@ final class Plugin
         return in_array(strtolower(trim($currency)), explode(',', Rates::PRICE_FEED_VS_CURRENCIES), true);
     }
 
+    /**
+     * Whether an order in this currency can be priced: the price feeds quote
+     * it, or it is bitcoin itself. An order keeps the currency it was placed
+     * in, whatever the store sells in today.
+     */
+    public static function canPrice(string $currency): bool
+    {
+        return in_array(strtoupper(trim($currency)), ['BTC', 'SAT', 'SATS'], true) || Rates::isQuotedFiatCurrency($currency);
+    }
+
+    /**
+     * The currencies the service prices: every one the price feeds quote, not
+     * only the store's own today. A store's currency can change, and a
+     * multi-currency plugin places orders in others; each order is priced in
+     * its own.
+     *
+     * @return list<string>
+     */
+    public static function priceCurrencies(): array
+    {
+        return array_values(array_unique([...StoreHost::currencies(), ...explode(',', strtoupper(Rates::PRICE_FEED_VS_CURRENCIES))]));
+    }
+
+    /**
+     * The order's currency cannot be priced, so there is no invoice to show:
+     * one line with the way to another payment method, and one line in the
+     * store's log. $payUrl is where the payer chooses a method, or ''.
+     */
+    public static function unpriceable(string $order, string $currency, string $payUrl): void
+    {
+        self::logError(sprintf('Order %s is in %s, which OpenReceive cannot price (https://openreceive.org/guides/currencies), so its payment page offers no invoice.', $order, $currency));
+        echo '<p>' . esc_html__('This payment method is not available for this order.', 'openreceive');
+        if ($payUrl !== '') { echo ' <a href="' . esc_url($payUrl) . '">' . esc_html__('Choose another payment method', 'openreceive') . '</a>'; }
+        echo '</p>';
+    }
+
     public static function repository(): SqlPaymentRepository
     {
         global $wpdb;
@@ -251,7 +287,9 @@ final class Plugin
     {
         if (self::testkit()) { return DemoWallet::service(); }
         $env = Secrets::environment($settings);
-        $currencies = StoreHost::currencies();
+        // A wallet code that can no longer be read says so, rather than "no code".
+        if (in_array('NWC_URI', Secrets::unreadable($settings), true)) { throw new \RuntimeException(Secrets::unreadableMessage(['NWC_URI'])); }
+        $currencies = self::priceCurrencies();
         $key = static fn (): string => hash_hmac('sha256', trim($env['NWC_URI']), wp_salt('auth'));
         $cached = $live ? false : get_transient('openreceive_wallet_info');
         if (is_array($cached) && ($cached['key'] ?? null) === $key()) {
@@ -282,7 +320,14 @@ final class Plugin
         // Repair does not need a working wallet connection.
         StoreHost::repair();
         // Before a wallet is configured there is nothing to scan, and the scheduled run must not fail every minute.
-        if (Secrets::environment()['NWC_URI'] === '' && !self::testkit()) { return; }
+        if (Secrets::environment()['NWC_URI'] === '' && !self::testkit()) {
+            // A code that was saved and can no longer be read stops every payment: say so, once an hour, not once a minute.
+            if (in_array('NWC_URI', Secrets::unreadable(), true) && get_transient('openreceive_unreadable_code_logged') === false) {
+                set_transient('openreceive_unreadable_code_logged', '1', HOUR_IN_SECONDS);
+                self::logError(Secrets::unreadableMessage(['NWC_URI']) . ' Checkout does not offer OpenReceive until then.');
+            }
+            return;
+        }
         self::engine()->maybeReconcile();
         StoreHost::repair();
     }
@@ -338,8 +383,12 @@ final class Plugin
         else { error_log('OpenReceive: ' . $message); }
     }
 
-    /** The Doctor panel on the gateway's settings page. */
-    public static function diagnostics(): array { return self::diagnosticReport(true)['lines']; }
+    /** The Doctor panel on the gateway's settings page. It is printed under the settings form, so it never fails the page. */
+    public static function diagnostics(): array
+    {
+        try { return self::diagnosticReport(true)['lines']; }
+        catch (\Throwable $error) { return ['Doctor: FAILED — ' . Configuration::errorMessage($error)]; }
+    }
 
     /** Doctor's swap check: the provider must answer with at least one asset checkout can offer. */
     public static function swapProviderStatus(SwapProvider $provider): string
@@ -384,9 +433,12 @@ final class Plugin
             return '64-bit PHP with GMP and sodium';
         });
         $check('Credentials', static function () use (&$lines, $admin, $unsaved): string {
+            $unreadable = Secrets::unreadable();
             foreach (Secrets::environment() as $name => $value) {
-                if ($name === 'NWC_URI' || str_starts_with($name, 'LSC_')) { $lines[] = $name . ': ' . ($value === '' ? 'unset' : 'set'); }
+                if ($name === 'NWC_URI' || str_starts_with($name, 'LSC_')) { $lines[] = $name . ': ' . (in_array($name, $unreadable, true) ? 'saved, but can no longer be read' : ($value === '' ? 'unset' : 'set')); }
             }
+            // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Doctor text is plain for WP-CLI; the Doctor panel escapes each line when it prints HTML.
+            if ($unreadable !== []) { throw new \RuntimeException(Secrets::unreadableMessage($unreadable)); }
             if ($unsaved && $admin) { return 'not set yet. Paste your receive-only NWC code into this form and save; the checks below run once it is saved.'; }
             if ($unsaved) { throw new \RuntimeException('NWC_URI is not set. Run wp openreceive configure --nwc-uri=- with the code on stdin.'); }
             return 'readable';
@@ -405,7 +457,14 @@ final class Plugin
             $lines[] = 'Wallet preflight: not checked until a code is saved';
         } elseif (StoreHost::woocommerce() || StoreHost::edd()) {
             $service = null;
-            $check('Wallet preflight', static function () use (&$service): string { $service = self::service(); CoreDoctor::proveCodeAccepted($service->nwcClient()); return 'passed'; });
+            $check('Wallet preflight', static function () use (&$service): string {
+                $service = self::service();
+                CoreDoctor::proveCodeAccepted($service->nwcClient());
+                // The override lets a wallet that can spend through; Doctor never calls that passed.
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Doctor text is plain for WP-CLI; the Doctor panel escapes each line when it prints HTML.
+                if ($service->spendCapableMethods() !== []) { throw new \RuntimeException(CoreDoctor::spendCapableLine()); }
+                return 'passed';
+            });
             if ($service !== null) {
                 $check('Price feed', static function () use ($service): string { $currencies = StoreHost::currencies(); $service->listRates(['currencies' => $currencies]); return 'available for ' . implode(', ', $currencies); });
                 // A set LSC code proves nothing about the provider, so ask each one for the catalog checkout lists.

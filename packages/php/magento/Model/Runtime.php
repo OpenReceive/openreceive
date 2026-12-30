@@ -24,6 +24,7 @@ use OpenReceive\Magento\Vendor\OpenReceive\Server\Engine;
 use OpenReceive\Magento\Vendor\OpenReceive\Server\Service;
 use OpenReceive\Magento\Vendor\OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Magento\Vendor\OpenReceive\Storage\SqlPaymentRepository;
+use OpenReceive\Magento\Vendor\OpenReceive\Swap\LscUri;
 
 /**
  * Everything the module wires into Magento: the codes in its encrypted
@@ -181,6 +182,33 @@ class Runtime
     }
 
     /**
+     * A swap provider code as it is saved: trimmed, and a lightning+swapconnect:// code.
+     *
+     * The engine does not start on a swap code it cannot read, and that takes
+     * the Lightning checkout down with the swaps. So one that is not a swap
+     * provider code is refused before it is saved, by the console command
+     * and by the settings page (the SwapCode backend model).
+     *
+     * @param string $code
+     * @return string
+     * @throws \InvalidArgumentException
+     */
+    public static function swapCode(string $code): string
+    {
+        $code = trim($code);
+        try {
+            LscUri::parse($code);
+        } catch (\InvalidArgumentException $error) {
+            throw new \InvalidArgumentException(
+                self::SECRET_KEYS['lsc_uri_primary'] . ' is not a swap provider code: ' . $error->getMessage(),
+                0,
+                $error
+            );
+        }
+        return $code;
+    }
+
+    /**
      * Saves codes (one or both), after the wallet answered as receive-only, and the method's title.
      *
      * The settings page saves through the WalletCode backend model instead;
@@ -197,6 +225,9 @@ class Runtime
             array_map(static fn (string $code): string => trim($code), array_intersect_key($codes, self::SECRET_KEYS)),
             static fn (string $code): bool => $code !== '',
         );
+        if (isset($codes['lsc_uri_primary'])) {
+            $codes['lsc_uri_primary'] = self::swapCode($codes['lsc_uri_primary']);
+        }
         if (isset($codes['nwc_uri'])) {
             $this->proveReceiveOnly($codes['nwc_uri']);
         }

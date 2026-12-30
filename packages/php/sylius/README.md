@@ -133,6 +133,14 @@ never prints it), the routes, and the wallet's receive-only check.
   and when the thank-you page shows the order. An order someone cancelled is
   the merchant's decision and is never moved; the payment is in the wallet
   and in `openreceive_payments`, and the log says so.
+- **Changed orders.** An invoice stays payable in the wallet after the
+  order behind it changed. Under the same lock as the write, the invoice's
+  amount and currency are compared with the order's payment as it is then.
+  When they differ the payment is not completed and the order stays unpaid:
+  the payment's details keep the payment hash and what was paid
+  (`openreceive.paid_price`), and the log says both amounts once. No further
+  invoice is made for it: the customer has paid once, and the rest is the
+  merchant's to settle.
 - **Coming back.** An unpaid order's page (`/order/{token}`) has Sylius's
   **Pay** button, which opens the same pay page and the same invoice. The
   thank-you page shows the checkout while the order is unpaid, and a paid

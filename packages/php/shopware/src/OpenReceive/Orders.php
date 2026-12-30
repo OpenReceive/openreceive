@@ -46,6 +46,20 @@ final class Orders
      */
     public const REPAIR_BATCH = 50;
 
+    /**
+     * Shopware's transaction state for money that came in without settling
+     * the order, and the name of the transition into it.
+     */
+    public const PAID_PARTIALLY = 'paid_partially';
+
+    /**
+     * Order transaction custom fields: the payment's hash, and, only when
+     * the payment was made for another price than the transaction has (see
+     * Settlement), that price.
+     */
+    public const PAYMENT_HASH_FIELD = 'openreceive_payment_hash';
+    public const PAID_PRICE_FIELD = 'openreceive_paid_price';
+
     public function __construct(private readonly Connection $connection)
     {
     }
@@ -63,7 +77,7 @@ final class Orders
     /**
      * An order whose current transaction is this plugin's method, or null.
      *
-     * @return array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string}}|null
+     * @return array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string, other_total: string}}|null
      */
     public function find(string $orderId): ?array
     {
@@ -109,7 +123,7 @@ final class Orders
     }
 
     /**
-     * @return array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string}}|null
+     * @return array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string, other_total: string}}|null
      */
     public function findByDeepLinkCode(string $code): ?array
     {
@@ -124,14 +138,16 @@ final class Orders
 
     /**
      * Whether a new invoice may be made for the order: the order is open, and its current
-     * transaction (this method's) waits for a payment.
+     * transaction (this method's) waits for a payment. Not once a payment made for another
+     * price is noted on it: the customer has paid, and what is left is the merchant's to settle.
      *
-     * @param array{state: string, transaction: array{state: string}} $order
+     * @param array{state: string, transaction: array{state: string, other_total?: string}} $order
      */
     public static function mintable(array $order): bool
     {
         return in_array($order['state'], self::OPEN_ORDER_STATES, true)
-            && in_array($order['transaction']['state'], self::MINTABLE, true);
+            && in_array($order['transaction']['state'], self::MINTABLE, true)
+            && ($order['transaction']['other_total'] ?? '') === '';
     }
 
     /**
@@ -158,12 +174,25 @@ final class Orders
      */
     public function paidTransitionFrom(string $stateId): bool
     {
+        return $this->transitionFrom($stateId, 'paid');
+    }
+
+    /**
+     * Whether Shopware's state machine has a `paid_partially` transition out of the state.
+     */
+    public function paidPartiallyTransitionFrom(string $stateId): bool
+    {
+        return $this->transitionFrom($stateId, self::PAID_PARTIALLY);
+    }
+
+    private function transitionFrom(string $stateId, string $action): bool
+    {
         $rows = $this->connection->fetchAllAssociative(
             'SELECT t.id FROM state_machine_transition t'
             . ' INNER JOIN state_machine m ON m.id = t.state_machine_id'
-            . ' WHERE m.technical_name = \'order_transaction.state\' AND t.action_name = \'paid\' AND t.from_state_id = ?',
-            [hex2bin($stateId)],
-            [ParameterType::BINARY],
+            . ' WHERE m.technical_name = \'order_transaction.state\' AND t.action_name = ? AND t.from_state_id = ?',
+            [$action, hex2bin($stateId)],
+            [ParameterType::STRING, ParameterType::BINARY],
         );
 
         return $rows !== [];
@@ -183,6 +212,37 @@ final class Orders
             [hex2bin($orderId), hex2bin(self::LIVE_VERSION)],
             [ParameterType::BINARY, ParameterType::BINARY],
         );
+    }
+
+    /**
+     * What the invoice behind a payment hash was made for (PaidPrice), read
+     * on Shopware's connection: inside the settlement transaction that is
+     * the row being settled.
+     */
+    public function paidPrice(string $paymentHash): string
+    {
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT checkout_data FROM ' . PaymentsSchema::DEFAULT_TABLE . ' WHERE payment_hash = ?',
+            [$paymentHash],
+        );
+
+        return PaidPrice::ofCheckout((string) ($rows[0]['checkout_data'] ?? ''));
+    }
+
+    /**
+     * What the order's current transaction comes to, in the order's
+     * currency: the price a new invoice would be made for. Null when the
+     * stored amount cannot be read or is not above zero.
+     *
+     * @param array{currency: string, decimals: int, transaction: array{amount: string}} $order
+     *
+     * @return array{currency: string, value: string}|null
+     */
+    public static function price(array $order): ?array
+    {
+        $value = Amounts::totalPrice($order['transaction']['amount'], $order['decimals']);
+
+        return $value === null || !Amounts::isPositive($value) ? null : ['currency' => $order['currency'], 'value' => $value];
     }
 
     /**
@@ -228,7 +288,8 @@ final class Orders
 
     /**
      * Orders paid in the wallet while Shopware no longer took the payment
-     * (cancelled, or moved to another method): the doctor lists them.
+     * (cancelled, or moved to another method), or by an invoice made for
+     * another price than the order has now: the doctor lists them.
      *
      * @return list<array{number: string, state: string, transaction: string}>
      */
@@ -252,7 +313,7 @@ final class Orders
                 }
                 continue;
             }
-            if (!self::paid($order) && !self::settleable($order)) {
+            if (!self::paid($order) && (!self::settleable($order) || $order['transaction']['other_total'] !== '')) {
                 $closed[] = ['number' => $order['number'], 'state' => $order['state'], 'transaction' => $order['transaction']['state']];
             }
             if (count($closed) >= self::REPAIR_BATCH) {
@@ -305,7 +366,7 @@ final class Orders
      * @param list<mixed> $params
      * @param list<ParameterType> $types
      *
-     * @return array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string}}|null
+     * @return array{id: string, number: string, deep_link_code: string, state: string, currency: string, decimals: int, sales_channel_id: string, language_id: string, customer_id: ?string, transaction: array{id: string, state: string, state_id: string, amount: string, other_total: string}}|null
      */
     private function load(string $where, array $params, array $types, bool $anyMethod = false): ?array
     {
@@ -325,7 +386,7 @@ final class Orders
             return null;
         }
         $transactions = $this->connection->fetchAllAssociative(
-            'SELECT ot.id, ot.state_id, ot.amount, ts.technical_name AS state, pm.handler_identifier'
+            'SELECT ot.id, ot.state_id, ot.amount, ot.custom_fields, ts.technical_name AS state, pm.handler_identifier'
             . ' FROM order_transaction ot'
             . ' INNER JOIN state_machine_state ts ON ts.id = ot.state_id'
             . ' INNER JOIN payment_method pm ON pm.id = ot.payment_method_id'
@@ -340,6 +401,10 @@ final class Orders
         }
         $rounding = json_decode((string) ($row['total_rounding'] ?? ''), true);
         $decimals = is_array($rounding) && is_int($rounding['decimals'] ?? null) ? $rounding['decimals'] : 2;
+        $fields = json_decode((string) ($transaction['custom_fields'] ?? ''), true);
+        $otherTotal = is_array($fields) && is_string($fields[self::PAID_PRICE_FIELD] ?? null) && is_string($fields[self::PAYMENT_HASH_FIELD] ?? null)
+            ? $fields[self::PAYMENT_HASH_FIELD]
+            : '';
 
         return [
             'id' => bin2hex((string) $row['id']),
@@ -356,6 +421,8 @@ final class Orders
                 'state' => (string) $transaction['state'],
                 'state_id' => bin2hex((string) $transaction['state_id']),
                 'amount' => (string) $transaction['amount'],
+                // The hash of a payment noted on it as made for another price; '' for none.
+                'other_total' => $otherTotal,
             ],
         ];
     }

@@ -92,6 +92,29 @@ final class TransportTest extends TestCase
         }
     }
 
+    /**
+     * A reply that carries no result (missing or null, and no error) is not an
+     * empty history: a scan that read it as one would, past expiry and grace,
+     * close unpaid attempts. An empty object is still an empty page.
+     */
+    public function testAHistoryReplyWithNoResultFailsTheScan(): void
+    {
+        $uri = self::vector('nwc-uri-parse')['cases'][0]['uri'];
+        $info = ['methods' => ['make_invoice', 'list_transactions'], 'encryption' => ['nip04']];
+        foreach ([['result' => null], []] as $reply) {
+            $client = new NostrPhpNwcReceiveClient($uri, null, $this->stub($info, [$reply]));
+            try {
+                $client->listTransactions(['type' => 'incoming', 'limit' => 20, 'offset' => 0]);
+                self::fail('a reply with no result was read as an empty page');
+            } catch (\InvalidArgumentException $e) {
+                self::assertSame("The wallet's list_transactions reply carried no result.", $e->getMessage());
+            }
+        }
+        $empty = new NostrPhpNwcReceiveClient($uri, null, $this->stub($info, [['result' => []], ['result' => ['transactions' => []]]]));
+        self::assertSame(['transactions' => []], $empty->listTransactions(['type' => 'incoming', 'limit' => 20, 'offset' => 0]));
+        self::assertSame(['transactions' => []], $empty->listTransactions(['type' => 'incoming', 'limit' => 20, 'offset' => 0]));
+    }
+
     public function testTheServiceMapsAdapterFailuresToTheSharedWalletErrorShape(): void
     {
         $uri = self::vector('nwc-uri-parse')['cases'][0]['uri'];

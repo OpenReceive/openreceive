@@ -31,9 +31,15 @@ final class CachedWalletInfo implements ReceiveNwcClient
     ) {
     }
 
-    public static function keyFor(NostrPhpNwcReceiveClient $client): string
+    /**
+     * The key for one NWC code: a hash of the whole code, as the engine's own
+     * cache keys it. A wallet service may issue several codes for one wallet
+     * key and relay, each with its own permissions, so the wallet key alone
+     * would hand a new code the answer its predecessor got.
+     */
+    public static function keyFor(string $connection): string
     {
-        return 'openreceive.wallet_info.' . sha1(json_encode($client->connectionSummary(), JSON_THROW_ON_ERROR));
+        return 'openreceive.wallet_info.' . hash('sha256', trim($connection));
     }
 
     public function preflight(): array

@@ -252,6 +252,129 @@ final class FixedFloatProviderTest extends TestCase
         self::assertCount(3, $this->calls, 'a request inside the failure backoff does not retry the provider');
     }
 
+    /**
+     * A rates export that answers 200 with no rate in it (an error page, an empty
+     * body, an empty list) is no answer: the provider is unreachable, so the
+     * service asks the backup. Read as an answer, it left every coin unavailable
+     * and the backup was never asked (the Go client's
+     * TestAnAnswerWithNoRatesIsNoAnswer).
+     */
+    public function testARatesAnswerWithNoRateInItIsNoAnswer(): void
+    {
+        $empties = [
+            'an HTML page' => '<!doctype html><html><body><h1>Just a moment...</h1></body></html>',
+            'an empty body' => '',
+            'an empty list' => '<rates></rates>',
+            'a list of blanks' => "<?xml version=\"1.0\"?>\n<rates>\n</rates>\n",
+        ];
+        foreach ($empties as $name => $body) {
+            $provider = $this->provider([...self::catalogReplies(), '/rates/fixed.xml' => ['status' => 200, 'body' => $body]]);
+            foreach (['payInAssetCatalog' => static fn (): array => $provider->payInAssetCatalog(), 'quote' => static fn (): array => $provider->quote('USDT_TRON', 200_000_000)] as $call => $run) {
+                try {
+                    $run();
+                    self::fail("{$name} was read as a rates answer by {$call}");
+                } catch (FixedFloatApiError $e) {
+                    self::assertSame('network', $e->kind, $name);
+                    self::assertSame('rates/fixed.xml', $e->path, $name);
+                    self::assertSame('provider_unreachable', Swap::classifyQuoteError($e), $name);
+                    self::assertSame('unreachable', Swap::classifyTransportFailure($e), $name);
+                }
+            }
+        }
+        // A list that has rates, only none for this pair, is an answer: the pair is unavailable.
+        $other = '<rates><item><from>ETH</from><to>BTC</to><in>1</in><out>0.03</out><amount>1</amount><minamount>1</minamount><maxamount>2</maxamount></item></rates>';
+        $provider = $this->provider([...self::catalogReplies(), '/rates/fixed.xml' => ['status' => 200, 'body' => $other]]);
+        self::assertSame('pair_temporarily_unavailable', $provider->payInAssetCatalog()[0]['unavailable_reason']);
+        self::assertSame('pair_temporarily_unavailable', $provider->quote('USDT_TRON', 200_000_000)['unavailable_reason']);
+    }
+
+    /**
+     * A rates feed that fails is a provider failure of a known kind, and stays
+     * one for the minute the failure is remembered: in this process, and in the
+     * next request, which has only the shared cache. A bare error there reached
+     * the payer as "Internal server error." and not as the retryable 503.
+     */
+    public function testARememberedRatesFailureIsRaisedAgainAsTheProviderFailureItWas(): void
+    {
+        $now = 5_000;
+        $clock = static function () use (&$now): int {
+            return $now;
+        };
+        $down = [...self::catalogReplies(), '/rates/fixed.xml' => ['status' => 503, 'body' => 'down key-1']];
+        $kindOf = static function (FixedFloatProvider $provider): string {
+            try {
+                $provider->quote('USDT_TRON', 200_000_000);
+            } catch (\Throwable $e) {
+                return $e instanceof FixedFloatApiError ? "{$e->kind} " . Swap::classifyTransportFailure($e) : $e::class;
+            }
+            return 'answered';
+        };
+
+        // One process (a worker): the second call is the remembered failure.
+        $provider = $this->provider($down, new TransientCache($clock));
+        self::assertSame('network unreachable', $kindOf($provider));
+        $calls = count($this->calls);
+        $now += 5;
+        self::assertSame('network unreachable', $kindOf($provider));
+        self::assertCount($calls, $this->calls, 'the provider is not asked again inside the minute');
+
+        // One request after another, with only the shared cache between them.
+        $shared = new MemorySharedCache();
+        $request = fn (array $replies): FixedFloatProvider => $this->provider($replies, new TransientCache($clock, null, $shared));
+        self::assertSame('network unreachable', $kindOf($request($down)));
+        $calls = count($this->calls);
+        $now += 5;
+        self::assertSame('network unreachable', $kindOf($request(self::catalogReplies())));
+        self::assertCount($calls, $this->calls);
+        $stored = $shared->entries['openreceive:swap_rates:ff-test:fixed']['value'];
+        self::assertStringNotContainsString('down key-1', $stored, "the provider's words are not shared");
+        self::assertStringNotContainsString('"error"', $stored);
+        self::assertSame(['type' => 'provider', 'path' => 'rates/fixed.xml', 'kind' => 'network', 'http_status' => null], json_decode($stored, true)['failure']);
+        // After the minute the provider is asked again, and answers.
+        $now += TransientCache::REFRESH_CLAIM_SECONDS;
+        self::assertSame('answered', $kindOf($request(self::catalogReplies())));
+
+        // A 429 on the currency list is remembered as the rate limit it was.
+        $limitedCache = new MemorySharedCache();
+        $limited = ['/api/v2/ccies' => ['status' => 429, 'body' => '{"code":429,"msg":"Rate limit"}']];
+        foreach ([$limited, self::catalogReplies()] as $replies) {
+            try {
+                $this->provider($replies, new TransientCache($clock, null, $limitedCache))->supportedPayInAssets();
+                self::fail('the remembered failure was not raised');
+            } catch (FixedFloatApiError $e) {
+                self::assertSame(['rate_limited', 429, 'rate_limited'], [$e->kind, $e->httpStatus, Swap::classifyTransportFailure($e)]);
+            }
+        }
+        // An error that is no provider failure stays what it was: it is never dressed as one.
+        $bugCache = new MemorySharedCache();
+        $bug = static fn (): never => throw new \LogicException('a bug');
+        foreach ([\LogicException::class, \RuntimeException::class] as $expected) {
+            try {
+                (new TransientCache($clock, null, $bugCache))->resolve('k', 10, 10, $bug, 'strval', 'strval');
+                self::fail('no error');
+            } catch (\Throwable $e) {
+                self::assertSame($expected, $e::class, 'the request that met it, then the request after');
+                self::assertNull(Swap::classifyTransportFailure($e));
+            }
+        }
+    }
+
+    /**
+     * An amount the provider sends as a JSON number is read as plain decimal
+     * digits. PHP prints a small float with an exponent (1.0E-7), which is no
+     * amount a payer can type into a wallet.
+     */
+    public function testAVerySmallAmountSentAsANumberIsReadAsPlainDigits(): void
+    {
+        $order = ['id' => 'ORD1', 'token' => 'tok', 'status' => 'NEW', 'time' => ['expiration' => 6_000]];
+        foreach (['0.0000001' => '0.0000001', '1e-7' => '0.0000001', '0.00012345' => '0.00012345', '12' => '12', '200.10' => '200.1'] as $json => $expected) {
+            $body = '{"code":0,"msg":"OK","data":' . json_encode([...$order, 'from' => ['address' => 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb', 'amount' => '__AMOUNT__']], JSON_THROW_ON_ERROR) . '}';
+            $provider = $this->provider([...self::catalogReplies(), '/api/v2/create' => ['status' => 200, 'body' => str_replace('"__AMOUNT__"', (string) $json, $body)]]);
+            $created = $provider->createSwap('USDT_TRON', 'lnbc1invoice', 200_000_000);
+            self::assertSame($expected, $created['deposit_amount'], "a JSON number written {$json}");
+        }
+    }
+
     public function testRatesMathIsExactIntegerFixedPoint(): void
     {
         $pair = ['from' => 'USDTTRC', 'to' => 'BTCLN', 'in' => '1', 'out' => '0.00001', 'amount' => '1', 'minamount' => '10', 'maxamount' => '5000', 'tofee' => '0.000001 BTC'];

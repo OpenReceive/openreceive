@@ -63,7 +63,8 @@ class Endpoint
                     'request_id' => $requestId,
                 ]);
             }
-            $request = new ServerRequest($method, 'http://localhost' . Runtime::ENGINE_PREFIX . $path, $headers, $body, '1.1', $server);
+            $uri = self::engineUri($path, (string) ($server['QUERY_STRING'] ?? ''));
+            $request = new ServerRequest($method, $uri, $headers, $body, '1.1', $server);
             $answer = $this->runtime->engine()->psr15Handler()->handle($request);
             return [
                 'status' => $answer->getStatusCode(),
@@ -95,6 +96,23 @@ class Endpoint
             return null;
         }
         return $matches[1];
+    }
+
+    /**
+     * The address the engine sees a route at, with the query the request carried.
+     *
+     * GET /openreceive/rates?currencies=EUR,USD names its currencies in the
+     * query, and the engine reads them there. A query of plain names and
+     * values is passed on; any other is left out.
+     *
+     * @param string $path the route below /openreceive, such as /rates
+     * @param string $query the request's query string, as sent
+     * @return string
+     */
+    public static function engineUri(string $path, string $query): string
+    {
+        $plain = preg_match('/\A[A-Za-z0-9_.,=&%+~-]+\z/', $query) === 1;
+        return 'http://localhost' . Runtime::ENGINE_PREFIX . $path . ($plain ? '?' . $query : '');
     }
 
     /**

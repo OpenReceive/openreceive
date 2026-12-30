@@ -110,9 +110,10 @@ final class Host implements OpenReceiveHost
      *       if ($order === null || $order->state !== 'awaiting_payment') return;
      *       $order->update(['state' => 'paid', 'paid_at' => …]);              // events fire
      *
-     * Either way: DATABASE WRITES ONLY in here, and no DB::transaction() of
-     * your own — the engine already holds the transaction on this connection,
-     * and PDO refuses a nested BEGIN. An email or webhook sent from this method
+     * Either way: DATABASE WRITES ONLY in here. The engine already holds
+     * Laravel's transaction on this connection: a DB::transaction() of your
+     * own nests in it and commits or rolls back with the payment, and
+     * DB::afterCommit() waits for it. An email or webhook sent from this method
      * survives a rollback, and a job dispatched from it can run before the
      * commit or after a rollback. Put jobs, mail and events after COMMIT:
      * add `implements OpenReceiveHost, \OpenReceive\Hosts\AfterPaid` to the

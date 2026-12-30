@@ -18,6 +18,13 @@ payment hash, then the order's move to "Payment accepted", with its invoice
 and email. Store credit a customer spends on the order is taken off what the
 checkout charges.
 
+An invoice stays payable in the wallet after the merchant changed its order.
+A payment whose invoice was made for another amount or currency than the
+order owes is recorded on the order for what was paid, and the order moves to
+"Payment error" instead of "Payment accepted", as thirty bees does with any
+payment that is not the order's total. The shop's log (Advanced Parameters >
+Logs) names both amounts.
+
 Docs and setup: [thirty bees quickstart](https://openreceive.org/guides/quickstart-thirtybees)
 
 ## Install

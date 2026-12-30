@@ -54,21 +54,46 @@ final class GrantsAndAmountsTest extends TestCase
         $this->assertFalse(Grants::tokenMatches('', ''));
     }
 
-    public function testTotalsSumAndRoundAsDecimals(): void
+    public function testWhatOrdersOweSumsAndRoundsAsDecimals(): void
     {
-        $this->assertSame('12.50', Amounts::total(['12.500000'], 2));
-        $this->assertSame('0.30', Amounts::total(['0.100000', '0.200000'], 2));
-        $this->assertSame('10.01', Amounts::total(['10.005000'], 2));
-        $this->assertSame('1235', Amounts::total(['1234.500000'], 0));
-        $this->assertSame('7.000', Amounts::total(['7'], 3));
+        $this->assertSame('12.50', Amounts::due(['12.500000'], ['0.000000'], 2));
+        $this->assertSame('0.30', Amounts::due(['0.100000', '0.200000'], [], 2));
+        $this->assertSame('10.01', Amounts::due(['10.005000'], [], 2));
+        $this->assertSame('1235', Amounts::due(['1234.500000'], [], 0));
+        $this->assertSame('7.000', Amounts::due(['7'], [], 3));
         $this->assertTrue(Amounts::isPositive('0.01'));
         $this->assertFalse(Amounts::isPositive('0.000000'));
     }
 
-    public function testATotalMustBeANonNegativeDecimal(): void
+    /** A payment the merchant recorded on the order by hand is not charged again. */
+    public function testEarlierPaymentsAreNotChargedAgain(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        Amounts::total(['-1.00'], 2);
+        $this->assertSame('16.76', Amounts::due(['19.760000'], ['3.000000'], 2));
+        $this->assertSame('5.00', Amounts::due(['4.000000', '6.000000'], ['4.000000', '1.000000'], 2));
+        $this->assertSame('0.00', Amounts::due(['7.000000'], ['7.000000'], 2));
+        $this->assertSame('0.00', Amounts::due(['7.000000'], ['9.000000'], 2), 'an overpaid order owes nothing');
+    }
+
+    public function testAnAmountMustBeANonNegativeDecimal(): void
+    {
+        foreach (['-1.00', '1e3', '', ' 1.00', '1,00'] as $bad) {
+            try {
+                Amounts::due([$bad], [], 2);
+                $this->fail("accepted {$bad}");
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    /** The settlement transaction and its row locks need InnoDB, whatever engine the shop's settings name. */
+    public function testThePaymentTablesAreAlwaysInnoDb(): void
+    {
+        $creates = array_values(array_filter(Runtime::migrationStatements('ps_openreceive_payments', 'ps_openreceive_meta'), static fn (string $statement): bool => str_starts_with($statement, 'CREATE TABLE')));
+        $this->assertCount(2, $creates);
+        foreach ($creates as $statement) {
+            $this->assertStringEndsWith(' ENGINE=InnoDB', $statement);
+        }
     }
 
     public function testAnOrderInAustralianDollarsIsQuotedInAustralianDollars(): void
@@ -77,7 +102,7 @@ final class GrantsAndAmountsTest extends TestCase
         $codes = Runtime::currencyCodes([['id_currency' => '1', 'iso_code' => 'usd'], ['id_currency' => '3', 'iso_code' => 'AUD']], 3);
         $this->assertSame(['AUD', 'USD'], $codes);
         // What Host::amountFor sends for an order of A$20.00 in that currency.
-        $amount = ['currency' => 'AUD', 'value' => Amounts::total(['20.000000'], 2)];
+        $amount = ['currency' => 'AUD', 'value' => Amounts::due(['20.000000'], [], 2)];
         $quote = (new Service(new FakeWallet(), new StaticPriceProvider(), [], $codes))->prepareCheckout(['amount' => $amount]);
         // The static price is BTC/AUD 80000.00: A$20.00 is 25,000 sats.
         $this->assertSame(25_000_000, $quote['amount_msats']);

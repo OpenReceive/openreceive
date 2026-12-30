@@ -6,6 +6,8 @@ namespace OpenReceive\Tests\Storage;
 
 use OpenReceive\PaymentSettlement;
 use OpenReceive\Server\Errors\ConflictError;
+use OpenReceive\Storage\DatabaseConnection;
+use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\SqlPaymentRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -205,6 +207,123 @@ final class SqlPaymentRepositoryTest extends DatabaseCase
         $repo->recordReconciliation($new, 'settled', 4_000, 'nope');
     }
 
+    /**
+     * One pending row whose saved invoice cannot be read is passed over and named
+     * in the log. It used to fail the whole listing, so no payment of any order
+     * was found while that row stayed pending (the Go and .NET engines pass it over).
+     */
+    #[DataProvider('dialects')]
+    public function testOneUnreadablePendingRowDoesNotHideTheOthers(string $dialect): void
+    {
+        $repo = $this->repository($dialect);
+        $lines = [];
+        $repo->setLogger(new class ($lines) extends \Psr\Log\AbstractLogger {
+            /** @param list<string> $lines */
+            public function __construct(private array &$lines)
+            {
+            }
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = "{$level}: {$message}";
+            }
+        });
+        $hashes = [];
+        foreach (['one' => 900, 'two' => 901, 'three' => 902, 'four' => 903] as $seed => $createdAt) {
+            $hashes[] = $hash = self::hash($seed);
+            $repo->commitAttempt("order-{$seed}", $hash, self::checkout("order-{$seed}", $hash, $createdAt, 1_500));
+        }
+        [$one, $two, $three, $four] = $hashes;
+        $corrupt = static fn (string $hash, string $value): int => $repo->connection()->execute('UPDATE openreceive_payments SET checkout_data = ? WHERE payment_hash = ?', [$value, $hash]);
+        $corrupt($two, 'not json: a-server-only-value');
+        // Readable JSON whose wallet expiry is gone is unreadable for a scan too.
+        $corrupt($three, '{"reference":"order-three"}');
+
+        self::assertSame([$one, $four], array_column($repo->reconcilableAttempts(), 'payment_hash'));
+        self::assertCount(2, $lines);
+        self::assertStringStartsWith('error: [openreceive] payment.reconcile.unreadable_row: a pending payment attempt cannot be checked: ', $lines[0]);
+        self::assertStringContainsString($two, $lines[0]);
+        self::assertStringContainsString($three, $lines[1]);
+        self::assertStringNotContainsString('a-server-only-value', implode("\n", $lines), 'the saved value is never logged');
+
+        // A batch is filled past the rows passed over. Short only because of them,
+        // it would tell the scheduler the list had ended, and the attempts after it
+        // would never be reached.
+        self::assertSame([$one, $four], array_column($repo->reconcilableAttempts(null, 2), 'payment_hash'));
+        // A whole batch of unreadable rows is not the end of the list either.
+        self::assertSame([$four], array_column($repo->reconcilableAttempts(['created_at' => 900, 'payment_hash' => $one], 1), 'payment_hash'));
+        self::assertSame([], $repo->reconcilableAttempts(['created_at' => 903, 'payment_hash' => $four]));
+        // The rows stay pending, for a person to look at.
+        self::assertSame(4, (int) $repo->connection()->query("SELECT COUNT(*) AS n FROM openreceive_payments WHERE status = 'pending'")[0]['n']);
+    }
+
+    /**
+     * Only the exact reference is this order. A MySQL or MariaDB table made
+     * before the binary collation compares without case, and with a padding
+     * collation without trailing spaces: "Order-1" was answered with the rows of
+     * "order-1", and a payment of one marked the other paid. SQLite's NOCASE
+     * column stands in for such a table here; on a real server the new table's
+     * own collation is checked as well.
+     */
+    #[DataProvider('dialects')]
+    public function testOnlyTheExactReferenceIsThisOrder(string $dialect): void
+    {
+        $db = self::connect($dialect);
+        foreach (PaymentsSchema::dropStatements() as $statement) {
+            $db->execute($statement);
+        }
+        foreach (PaymentsSchema::statements($dialect) as $statement) {
+            // The table as an older release, or an ORM, made it.
+            $db->execute(match ($dialect) {
+                'sqlite' => str_replace('reference VARCHAR(255) NOT NULL', 'reference VARCHAR(255) NOT NULL COLLATE NOCASE', $statement),
+                'mysql' => str_replace(PaymentsSchema::MYSQL_EXACT, 'CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci', $statement),
+                default => $statement,
+            });
+        }
+        $repo = new SqlPaymentRepository($db, fn (): int => $this->now);
+        $lower = self::hash('lower');
+        $upper = self::hash('upper');
+        $repo->commitAttempt('order-1', $lower, self::checkout('order-1', $lower));
+        self::assertSame([], $repo->listForReference('Order-1'), 'another order, however the table compares');
+        self::assertNull($repo->selectedFor('Order-1', 'payment.check'));
+        self::assertTrue($repo->markPaidOnce($lower, 1_200, null, static fn (PaymentSettlement $s) => null));
+        // "order-1" is paid; "Order-1" is not, and takes its own attempt.
+        $own = $repo->commitAttempt('Order-1', $upper, self::checkout('Order-1', $upper));
+        self::assertSame('pending', $own->status);
+        self::assertSame([$upper], array_map(static fn ($row): string => $row->paymentHash, $repo->listForReference('Order-1')));
+        self::assertSame([$lower], array_map(static fn ($row): string => $row->paymentHash, $repo->listForReference('order-1')));
+        $fulfilled = [];
+        self::assertTrue($repo->markPaidOnce($upper, 1_300, null, static function (PaymentSettlement $s) use (&$fulfilled): void {
+            $fulfilled[] = $s->reference;
+        }), 'its payment is the first for its own reference');
+        self::assertSame(['Order-1'], $fulfilled);
+    }
+
+    /** New MySQL and MariaDB tables compare the reference, the payment hash and the meta key byte for byte. */
+    public function testNewMysqlTablesCompareTheReferenceExactly(): void
+    {
+        if (getenv('OPENRECEIVE_TEST_MYSQL_DSN') === false) {
+            self::markTestSkipped('OPENRECEIVE_TEST_MYSQL_DSN is not set');
+        }
+        $db = self::freshDatabase('mysql');
+        $collations = [];
+        foreach ($db->query("SELECT TABLE_NAME AS t, COLUMN_NAME AS c, COLLATION_NAME AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('openreceive_payments', 'openreceive_meta')") as $row) {
+            $collations["{$row['t']}.{$row['c']}"] = $row['n'];
+        }
+        foreach (['openreceive_payments.reference', 'openreceive_payments.payment_hash', 'openreceive_meta.key'] as $column) {
+            self::assertSame('utf8mb4_bin', $collations[$column] ?? null, $column);
+        }
+        $stamp = '2026-01-01 00:00:00';
+        $insert = 'INSERT INTO openreceive_payments (reference, payment_hash, status, expires_at, checkout_data, inserted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
+        $db->execute($insert, ['order-1', str_repeat('a', 64), 'pending', $stamp, '{}', $stamp, $stamp, $stamp]);
+        self::assertSame(0, (int) $db->query('SELECT COUNT(*) AS n FROM openreceive_payments WHERE reference = ?', ['Order-1'])[0]['n']);
+        self::assertSame(0, (int) $db->query('SELECT COUNT(*) AS n FROM openreceive_payments WHERE payment_hash = ?', [str_repeat('A', 64)])[0]['n']);
+        self::assertSame(0, (int) $db->query('SELECT COUNT(*) AS n FROM openreceive_meta WHERE `key` = ?', ['SCHEMA_VERSION'])[0]['n']);
+        // The hash check is exact as well: an uppercase hash is no payment hash.
+        $this->expectException(\PDOException::class);
+        $db->execute($insert, ['order-2', str_repeat('B', 64), 'pending', $stamp, '{}', $stamp, $stamp, $stamp]);
+    }
+
     #[DataProvider('dialects')]
     public function testTheReconcileGateIsADurableCasSharedByEveryWorker(string $dialect): void
     {
@@ -260,5 +379,35 @@ final class SqlPaymentRepositoryTest extends DatabaseCase
         $repo->recordReconciliation(self::hash('ip1'), 'expired', 9_500, 'not_found_after_expiry');
         self::assertSame(1, $repo->countAttemptsFromIp('198.51.100.7', 5_001));
         self::assertSame(0, $repo->countAttemptsFromIp('203.0.113.1', 0));
+    }
+
+    public function testAFailedMysqlLockReleaseDoesNotReplaceWhatTheTransactionDid(): void
+    {
+        // The session that held the lock is gone (a dropped connection), so the release fails.
+        // MySQL frees a session's locks when it ends; the caller must still get the transaction's
+        // own outcome: its result when it committed, its own error when it did not.
+        $db = new class implements DatabaseConnection {
+            /** @var list<string> */
+            public array $statements = [];
+            public function dialect(): string { return 'mysql'; }
+            public function query(string $sql, array $params = []): array
+            {
+                $this->statements[] = $sql;
+                if (str_contains($sql, 'RELEASE_LOCK')) { throw new \RuntimeException('MySQL server has gone away'); }
+                return [['acquired' => 1]];
+            }
+            public function execute(string $sql, array $params = []): int { return 0; }
+            public function transaction(callable $fn): mixed { return $fn($this); }
+            public function lastInsertId(): string { return '0'; }
+        };
+        $repo = new SqlPaymentRepository($db);
+        self::assertSame('committed', $repo->withReferenceLock('order-1', static fn (): string => 'committed'));
+        try {
+            $repo->withReferenceLock('order-1', static function (): never { throw new ConflictError('This order is already paid.'); });
+            self::fail('the refusal was lost');
+        } catch (ConflictError $error) {
+            self::assertSame('This order is already paid.', $error->getMessage());
+        }
+        self::assertSame(2, count(array_filter($db->statements, static fn (string $sql): bool => str_contains($sql, 'RELEASE_LOCK'))), 'the release is still attempted each time');
     }
 }

@@ -25,6 +25,8 @@ final class PaymentsSchema
     public const DEFAULT_TABLE = 'openreceive_payments';
     public const DEFAULT_META_TABLE = 'openreceive_meta';
     public const STATUSES = ['pending', 'settled', 'expired', 'failed', 'attention'];
+    /** MySQL and MariaDB: the character set and collation of a column that is compared byte for byte. */
+    public const MYSQL_EXACT = 'CHARACTER SET utf8mb4 COLLATE utf8mb4_bin';
 
     /** @return list<string> */
     public static function statements(string $dialect, string $table = self::DEFAULT_TABLE, string $metaTable = self::DEFAULT_META_TABLE): array
@@ -67,10 +69,18 @@ final class PaymentsSchema
                 // The JSON columns are MEDIUMTEXT, as in the JS engine's DDL: MySQL TEXT
                 // stops at 64 KB, and a large checkout snapshot or reconcile window must
                 // never be cut there.
+                // The reference, the payment hash and the meta key carry a binary
+                // collation, so each is compared byte for byte, as PostgreSQL and SQLite
+                // compare it, and not without case and accents (the server default). It is
+                // on the column and not on the table: a host or plugin that appends its own
+                // table options to these statements (an engine, a character set and
+                // collation, as WordPress does) keeps the exact columns, and a different
+                // character set there is no conflict. A table an older release created
+                // keeps its collation; the repository filters on the exact reference too.
                 "CREATE TABLE IF NOT EXISTS {$table} (\n"
                 . "  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,\n"
-                . "  reference VARCHAR(255) NOT NULL,\n"
-                . "  payment_hash VARCHAR(64) NOT NULL,\n"
+                . "  reference VARCHAR(255) " . self::MYSQL_EXACT . " NOT NULL,\n"
+                . "  payment_hash VARCHAR(64) " . self::MYSQL_EXACT . " NOT NULL,\n"
                 . "  status VARCHAR(255) NOT NULL DEFAULT 'pending',\n"
                 . "  status_reason VARCHAR(255),\n"
                 . "  paid_at DATETIME(6),\n"
@@ -89,7 +99,7 @@ final class PaymentsSchema
                 . "  CONSTRAINT {$table}_payment_hash_check CHECK (payment_hash REGEXP '^[0-9a-f]{64}$')\n"
                 . ')',
                 "CREATE TABLE IF NOT EXISTS {$metaTable} (\n"
-                . "  `key` VARCHAR(191) NOT NULL PRIMARY KEY,\n"
+                . "  `key` VARCHAR(191) " . self::MYSQL_EXACT . " NOT NULL PRIMARY KEY,\n"
                 . "  value MEDIUMTEXT NOT NULL,\n"
                 . "  rev BIGINT NOT NULL DEFAULT 0\n"
                 . ')',

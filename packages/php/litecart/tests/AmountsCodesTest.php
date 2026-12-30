@@ -9,6 +9,7 @@ use OpenReceive\Server\Service;
 use OpenReceive\Testing\FakeWallet;
 use OpenReceiveLiteCart\Amounts;
 use OpenReceiveLiteCart\Codes;
+use OpenReceiveLiteCart\Endpoint;
 use OpenReceiveLiteCart\Runtime;
 use OpenReceiveLiteCart\ShopFile;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -124,6 +125,53 @@ final class AmountsCodesTest extends TestCase
         // The static price is BTC/AUD 80000.00: A$20.00 is 25,000 sats.
         $this->assertSame(25_000_000, $quote['amount_msats']);
         $this->assertSame(['currency' => 'AUD', 'value' => '20.00'], $quote['fiat_quote']['fiat']);
+    }
+
+    public function testASwapCodeThatDoesNotReadAsOneIsRefusedBeforeAnythingIsSaved(): void
+    {
+        // Saved as typed, it would take every checkout down with it, Lightning too. No database is
+        // reached here: the refusal comes first.
+        foreach (['https://swap.example/?key=k&secret=s', 'lightning+swapconnect://swap.example?key=k', 'not a code'] as $typed) {
+            try {
+                Runtime::saveCodes(['lsc_uri_primary' => $typed]);
+                $this->fail("saved {$typed}");
+            } catch (\InvalidArgumentException $error) {
+                $this->assertStringStartsWith('LSC URI', $error->getMessage());
+                $this->assertStringNotContainsString($typed, $error->getMessage());
+            }
+        }
+    }
+
+    public function testANewWalletCodeIsCheckedWithoutReadingTheOneItReplaces(): void
+    {
+        // The key file was lost: neither saved code opens (null). Typing the codes again must work,
+        // one at a time or both, so the check never reads a saved code that is being replaced.
+        $lost = ['nwc_uri' => null, 'lsc_uri_primary' => null];
+        $process = ['OPENRECEIVE_HTTP_TIMEOUT_MS' => '2000', 'NWC_URI' => 'from-the-process', 'LSC_URI_BACKUP' => 'from-the-process'];
+
+        $this->assertSame(
+            ['OPENRECEIVE_HTTP_TIMEOUT_MS' => '2000', 'NWC_URI' => 'new-wallet', 'LSC_URI_PRIMARY' => ''],
+            Runtime::environmentAfterSave(['nwc_uri' => 'new-wallet'], $lost, $process),
+            'the swap code that no longer opens is left out, and the process never supplies a code',
+        );
+        $this->assertSame(
+            ['OPENRECEIVE_HTTP_TIMEOUT_MS' => '2000', 'NWC_URI' => 'new-wallet', 'LSC_URI_PRIMARY' => 'new-swap'],
+            Runtime::environmentAfterSave(['nwc_uri' => 'new-wallet', 'lsc_uri_primary' => 'new-swap'], $lost, $process),
+        );
+        $this->assertSame(
+            ['NWC_URI' => 'new-wallet', 'LSC_URI_PRIMARY' => 'saved-swap'],
+            Runtime::environmentAfterSave(['nwc_uri' => 'new-wallet'], ['nwc_uri' => 'saved-wallet', 'lsc_uri_primary' => 'saved-swap'], []),
+            'a saved code that still opens is checked with the new one',
+        );
+    }
+
+    public function testAQueryOnARouteReachesTheEngine(): void
+    {
+        $this->assertSame('http://localhost/openreceive/checkouts', Endpoint::engineUrl('/checkouts'));
+        $this->assertSame('http://localhost/openreceive/rates?currencies=USD,AUD', Endpoint::engineUrl('/rates?currencies=USD,AUD'));
+        foreach (['', 'rates', '/../x', '/a/b/c/d', '/rates?x=<script>', '/rates?a=b#c', '/rates?' . str_repeat('a', 201), "/rates?a=b\nc"] as $path) {
+            $this->assertNull(Endpoint::engineUrl($path), $path);
+        }
     }
 
     public function testACurrencyThePriceFeedsNeverQuoteIsNotOffered(): void

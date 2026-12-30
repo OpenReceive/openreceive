@@ -153,6 +153,16 @@ final class Runtime
         return Service::fromEnvironment(self::environment($gateway), self::currencies(), logger: new LaravelLogger(), sharedCache: new LaravelCache(Cache::store()));
     }
 
+    /**
+     * Asks the wallet behind a code that is about to be saved, without the
+     * cache: throws unless it answers as a receive-only wallet. The admin
+     * area's field check and openreceive:configure both come here.
+     */
+    public static function checkWalletCode(string $code, ?Gateway $gateway = null): void
+    {
+        Service::fromEnvironment(['NWC_URI' => $code] + self::environment($gateway), self::currencies(), walletInfoCacheSeconds: 0);
+    }
+
     public static function repository(): SqlPaymentRepository
     {
         $repository = new SqlPaymentRepository(new LaravelConnection(DB::connection()));

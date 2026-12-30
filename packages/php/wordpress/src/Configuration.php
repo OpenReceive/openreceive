@@ -71,6 +71,22 @@ final class Configuration
         return $cause . ' ' . self::errorMessage($error, $values);
     }
 
+    /**
+     * For the settings page: which saved codes can no longer be read, in the
+     * merchant's words, or null when every saved code can.
+     */
+    public static function unreadableNotice(array $settings): ?string
+    {
+        $unreadable = Secrets::unreadable($settings);
+        if ($unreadable === []) { return null; }
+        $labels = ['NWC_URI' => __('NWC code', 'openreceive'), 'LSC_URI_PRIMARY' => __('Lightning Swap Connect code', 'openreceive'), 'LSC_URI_BACKUP' => __('Backup Lightning Swap Connect code', 'openreceive')];
+        return sprintf(
+            /* translators: %s: the names of the saved codes, such as "NWC code". */
+            __('OpenReceive can no longer read what was saved here: %s. This site\'s WordPress keys (the salts in wp-config.php) changed after it was saved. Enter it again below and save. Checkout does not offer OpenReceive without the NWC code.', 'openreceive'),
+            implode(', ', array_map(static fn (string $name): string => $labels[$name], $unreadable))
+        );
+    }
+
     /** The merchant's own checkout title, or '' when the setting is empty or holds a default. */
     public static function customTitle(array $settings): string
     {

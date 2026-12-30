@@ -23,7 +23,7 @@ final class TransientCache
 
     /** @var callable(): int */
     private $clock;
-    /** @var array<string, array{value?: string, fetched_at?: int, failed_at?: int, error?: string}> */
+    /** @var array<string, array{value?: string, fetched_at?: int, failed_at?: int, error?: string, failure?: mixed}> */
     private array $states = [];
 
     /** @param callable(): int $clock */
@@ -68,7 +68,10 @@ final class TransientCache
             $this->remember($key, ['value' => $serialize($value), 'fetched_at' => $now], $keepSeconds);
             return $value;
         } catch (\Throwable $e) {
-            $failed = ['failed_at' => $now, 'error' => $e->getMessage()];
+            // The failure itself is kept beside its words: for $claimSeconds it
+            // answers in place of a new fetch, and the service tells a provider
+            // outage from a bug by its class.
+            $failed = ['failed_at' => $now, 'error' => $e->getMessage(), 'failure' => $e];
             if ($state !== null && isset($state['value'], $state['fetched_at'])) {
                 $failed['value'] = $state['value'];
                 $failed['fetched_at'] = $state['fetched_at'];
@@ -78,7 +81,7 @@ final class TransientCache
         }
     }
 
-    /** @return array{value?: string, fetched_at?: int, failed_at?: int}|null */
+    /** @return array{value?: string, fetched_at?: int, failed_at?: int, failure?: mixed}|null */
     private function readShared(string $key): ?array
     {
         if ($this->shared === null) {
@@ -94,7 +97,7 @@ final class TransientCache
         return is_array($state) ? $state : null;
     }
 
-    /** @param array{value?: string, fetched_at?: int, failed_at?: int, error?: string} $state */
+    /** @param array{value?: string, fetched_at?: int, failed_at?: int, error?: string, failure?: mixed} $state */
     private function remember(string $key, array $state, int $ttlSeconds): void
     {
         $this->states[$key] = $state;
@@ -102,7 +105,14 @@ final class TransientCache
             return;
         }
         // The error text stays in this process: it is for this process's log only.
+        // What kind of failure it was is shared, so the next request raises the
+        // same kind and not a bare error.
         unset($state['error']);
+        $kind = self::failureKind($state['failure'] ?? null);
+        unset($state['failure']);
+        if ($kind !== null) {
+            $state['failure'] = $kind;
+        }
         try {
             $this->shared->set(self::SHARED_KEY_PREFIX . $key, json_encode($state, JSON_THROW_ON_ERROR), $ttlSeconds);
         } catch (\Throwable $e) {
@@ -111,7 +121,44 @@ final class TransientCache
     }
 
     /**
-     * @param array{value?: string, fetched_at?: int, failed_at?: int, error?: string} $state
+     * What a provider failure was, without its words: enough for another
+     * request to raise it again as the same kind. Null for any other error.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function failureKind(mixed $failure): ?array
+    {
+        if ($failure instanceof FixedFloatApiError) {
+            return ['type' => 'provider', 'path' => $failure->path, 'kind' => $failure->kind, 'http_status' => $failure->httpStatus];
+        }
+        if ($failure instanceof WeightBudgetError) {
+            return ['type' => 'guard', 'denial' => $failure->denial];
+        }
+        return null;
+    }
+
+    /** The remembered failure as the error it was: the one this process caught, or one of the kind another request shared. */
+    private static function rememberedFailure(mixed $failure): ?\Throwable
+    {
+        if ($failure instanceof \Throwable) {
+            return $failure;
+        }
+        if (!is_array($failure)) {
+            return null;
+        }
+        if (($failure['type'] ?? null) === 'guard') {
+            return new WeightBudgetError('A swap provider call was refused locally a moment ago; the provider is not asked again yet.', is_array($failure['denial'] ?? null) ? $failure['denial'] : []);
+        }
+        $kind = $failure['kind'] ?? null;
+        if (($failure['type'] ?? null) === 'provider' && is_string($kind) && in_array($kind, FixedFloatApiError::KINDS, true)) {
+            $path = is_string($failure['path'] ?? null) ? $failure['path'] : '';
+            return new FixedFloatApiError($path, $kind, "FixedFloat {$path} failed a moment ago; the provider is not asked again yet.", is_int($failure['http_status'] ?? null) ? $failure['http_status'] : null);
+        }
+        return null;
+    }
+
+    /**
+     * @param array{value?: string, fetched_at?: int, failed_at?: int, error?: string, failure?: mixed} $state
      * @param callable(string): mixed $deserialize
      */
     private function staleOrRaise(string $key, array $state, int $now, int $maxStaleSeconds, bool $serveStaleOnFailure, callable $deserialize, ?\Throwable $cause): mixed
@@ -122,6 +169,13 @@ final class TransientCache
         }
         if ($cause !== null) {
             throw $cause;
+        }
+        // Inside the claim window there is no new failure, only the remembered
+        // one. A bare error with its words would no longer be a provider failure
+        // to the swap routes, and would reach the payer as the opaque 500.
+        $remembered = self::rememberedFailure($state['failure'] ?? null);
+        if ($remembered !== null) {
+            throw $remembered;
         }
         throw new \RuntimeException($state['error'] ?? 'Swap provider cache refresh failed.');
     }

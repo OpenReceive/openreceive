@@ -92,7 +92,7 @@ final class DoctorCommand extends Command
             );
             $this->lines[] = '  orders needing attention (first 50): ' . (implode(', ', array_column($attention, 'reference')) ?: 'none');
             $closed = $this->runtime->orders()->paidWhileClosed();
-            $this->lines[] = '  orders paid while cancelled or moved to another method: ' . ($closed === []
+            $this->lines[] = '  orders paid while cancelled, moved to another method, or for another total: ' . ($closed === []
                 ? 'none'
                 : implode(', ', array_map(static fn (array $row): string => $row['number'] . ' (order ' . $row['state'] . ', payment ' . $row['transaction'] . ')', $closed)));
 

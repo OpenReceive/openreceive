@@ -60,7 +60,9 @@ return [
     // The wallet preflight fails closed when the NWC code advertises spend
     // methods such as pay_invoice. This is the explicit override, also
     // honoured as OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC=true in the environment.
-    'allow_spend_capable_wallet' => (bool) env('OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC', false),
+    // Only true, 1 and yes turn it on. No (bool) cast here: it would read
+    // "no", "off" or a typo as on.
+    'allow_spend_capable_wallet' => env('OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC', false),
 
     // PHP boots the engine afresh on every request, and the Service runs the
     // receive-only wallet preflight (get_info) at construction. The info event

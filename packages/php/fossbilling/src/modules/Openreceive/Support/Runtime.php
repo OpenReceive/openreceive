@@ -10,6 +10,7 @@ use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
 use OpenReceive\Storage\PaymentsSchema;
 use OpenReceive\Storage\SqlPaymentRepository;
+use OpenReceive\Swap\LscUri;
 use Symfony\Component\HttpFoundation\Request;
 
 require_once dirname(__DIR__) . '/autoload.php';
@@ -170,7 +171,8 @@ final class Runtime
 
     /**
      * Saves the codes (one or both) and turns the gateway on. A wallet code
-     * is saved only after the wallet answered as receive-only. The console
+     * is saved only after the wallet answered as receive-only, a swap code
+     * only when it reads as one. The console
      * command and the settings page both come here.
      *
      * @param array<string, string> $codes setting name => code; a blank code keeps the saved one
@@ -178,10 +180,15 @@ final class Runtime
     public static function saveCodes(array $codes, ?string $name = null): \Model_PayGateway
     {
         $codes = array_filter(array_map(static fn (string $code): string => trim($code), array_intersect_key($codes, self::SECRET_KEYS)), static fn (string $code): bool => $code !== '');
+        if (isset($codes['lsc_uri_primary'])) {
+            // A swap code that cannot be read would take every checkout down with it, Lightning too.
+            LscUri::parse($codes['lsc_uri_primary']);
+        }
         self::migrate();
         $gateway = self::ensureGateway();
         if (isset($codes['nwc_uri'])) {
-            Service::fromEnvironment(['NWC_URI' => $codes['nwc_uri']] + self::environment(), self::currencies(), walletInfoCacheSeconds: 0);
+            // The wallet is asked beside the codes as they will be saved, not beside one this save replaces.
+            Service::fromEnvironment(self::environment(array_merge(self::settings(), $codes)), self::currencies(), walletInfoCacheSeconds: 0);
         }
         if ($codes !== []) {
             self::saveSettings($codes);

@@ -198,8 +198,10 @@ explain the spread (why the deposit exceeds the cart total); they are not
 instructions. For a stablecoin pegged to the fee currency (USDT, USDC) the
 packaged checkout expresses the breakdown in the token and never renders
 `pay_in_fiat` — "$50.03" under "50.05 USDC" reads as the same number with a
-typo. A custom UI gets the same rule from `createSwapFeeBreakdown(fee, swap)`;
-pass the swap, not just the fee.
+typo. A custom UI gets the same rule from `createSwapDisplayModel(invoice)` in
+`@openreceive/browser/headless`: render its `feeBreakdown` (`youSend`, `fee`,
+`feePercent`) as given. While a swap waits to be paid, show no order total
+beside the amount to send.
 
 ## Secrets
 

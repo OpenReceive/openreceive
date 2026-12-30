@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OpenReceive\Laravel;
 
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -21,6 +22,7 @@ use OpenReceive\Laravel\Console\NotificationsCommand;
 use OpenReceive\Laravel\Console\ReconcileCommand;
 use OpenReceive\Laravel\Console\SkillsCommand;
 use OpenReceive\Laravel\Http\OpenReceiveController;
+use OpenReceive\Laravel\Storage\IlluminateConnection;
 use OpenReceive\Laravel\Wallet\CachedWalletInfo;
 use OpenReceive\Nwc\NostrPhpNwcReceiveClient;
 use OpenReceive\Nwc\NwcUriParseError;
@@ -30,7 +32,6 @@ use OpenReceive\Server\Doctor;
 use OpenReceive\Server\EagerPreflight;
 use OpenReceive\Server\Engine;
 use OpenReceive\Server\Service;
-use OpenReceive\Storage\PdoConnection;
 use OpenReceive\Storage\SqlPaymentRepository;
 use OpenReceive\Swap\SwapProvider;
 use Psr\Log\LoggerInterface;
@@ -80,9 +81,10 @@ final class OpenReceiveServiceProvider extends ServiceProvider
             $name = $config['connection'] ?? null;
             // Asked again before each statement: after Illuminate reconnects or
             // purges the connection (Octane, a queue worker) the engine follows
-            // it instead of keeping the dead handle.
-            $repository = new SqlPaymentRepository(new PdoConnection(
-                static fn (): \PDO => $app->make('db')->connection($name)->getPdo(),
+            // it instead of keeping the dead handle. The engine's transaction is
+            // Laravel's own, so DB::transaction() and Eloquent inside onPaid nest in it.
+            $repository = new SqlPaymentRepository(new IlluminateConnection(
+                static fn (): Connection => $app->make('db')->connection($name),
             ));
             return new Engine(
                 $app->make(Host::class),
@@ -139,8 +141,8 @@ final class OpenReceiveServiceProvider extends ServiceProvider
         $priceProvider = $app->bound(PriceProvider::class) ? $app->make(PriceProvider::class) : null;
         /** @var list<SwapProvider>|null $swapProviders */
         $swapProviders = $app->bound(self::SWAP_PROVIDERS) ? array_values((array) $app->make(self::SWAP_PROVIDERS)) : null;
-        $allowSpend = (bool) ($config['allow_spend_capable_wallet'] ?? false);
         $logger = $app->make(LoggerInterface::class);
+        $allowSpend = self::spendOverride($config['allow_spend_capable_wallet'] ?? false, $logger);
         $http = self::httpTransport();
 
         $client = $app->bound(ReceiveNwcClient::class)
@@ -148,6 +150,28 @@ final class OpenReceiveServiceProvider extends ServiceProvider
             : $this->clientFromEnvironment($app, $env, $config, $logger);
         $shared = new AppSharedCache($app->make('cache')->store());
         return new Service($client, $priceProvider, $swapProviders, $currencies, null, $allowSpend, $env, $logger, $http, $shared);
+    }
+
+    /**
+     * Reads the allow_spend_capable_wallet setting as the engine reads
+     * OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC itself: true, 1, "true" and "yes"
+     * turn the override on, and nothing else does. Laravel's env() hands back
+     * the text of any value it does not know ("no", "off", a typo), and a
+     * plain (bool) cast would read every such text as on.
+     */
+    public static function spendOverride(mixed $value, ?LoggerInterface $logger = null): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+        $raw = strtolower(trim(is_scalar($value) ? (string) $value : ''));
+        if (in_array($raw, ['1', 'true', 'yes'], true)) {
+            return true;
+        }
+        if (!in_array($raw, ['', '0', 'false', 'no'], true)) {
+            $logger?->warning('[openreceive] Unrecognized allow_spend_capable_wallet value; treating it as disabled. Use true, 1 or yes to enable.');
+        }
+        return false;
     }
 
     /**
@@ -181,7 +205,7 @@ final class OpenReceiveServiceProvider extends ServiceProvider
         if ($ttl <= 0) {
             return $client;
         }
-        return new CachedWalletInfo($client, $app->make('cache')->store(), CachedWalletInfo::keyFor($client), $ttl, $logger);
+        return new CachedWalletInfo($client, $app->make('cache')->store(), CachedWalletInfo::keyFor($connection), $ttl, $logger);
     }
 
     /**

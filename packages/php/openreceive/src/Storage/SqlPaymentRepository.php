@@ -9,6 +9,8 @@ use OpenReceive\PaymentSettlement;
 use OpenReceive\Server\Errors\ConflictError;
 use OpenReceive\Support\Integers;
 use OpenReceive\Support\Records;
+use Psr\Log\LoggerAwareInterface;
+use Psr\Log\LoggerInterface;
 
 /**
  * Engine-owned payment attempts in the host's database, over the five-method
@@ -19,7 +21,7 @@ use OpenReceive\Support\Records;
  * settled row; live means status pending and unexpired. Hosts never see the
  * live/supersede/conflict vocabulary — they see an order as unpaid or paid.
  */
-final class SqlPaymentRepository implements PaymentRepository, AbsenceClosureRepair
+final class SqlPaymentRepository implements PaymentRepository, AbsenceClosureRepair, LoggerAwareInterface
 {
     public const REUSE_BUFFER_SECONDS = 60;
     /**
@@ -48,6 +50,8 @@ final class SqlPaymentRepository implements PaymentRepository, AbsenceClosureRep
     private readonly MetaStore $meta;
     /** @var callable(): int */
     private $clock;
+    /** Where a pending row that cannot be read is named; the reconciler passes its own logger on. */
+    private ?LoggerInterface $logger = null;
 
     /** @param (callable(): int)|null $clock */
     public function __construct(
@@ -59,6 +63,11 @@ final class SqlPaymentRepository implements PaymentRepository, AbsenceClosureRep
         PaymentsSchema::assertIdentifier($table);
         $this->meta = new MetaStore($db, $metaTable);
         $this->clock = $clock ?? static fn (): int => time();
+    }
+
+    public function setLogger(LoggerInterface $logger): void
+    {
+        $this->logger = $logger;
     }
 
     public function meta(): MetaStore
@@ -349,18 +358,42 @@ final class SqlPaymentRepository implements PaymentRepository, AbsenceClosureRep
     public function reconcilableAttempts(?array $after = null, int $limit = 200): array
     {
         $this->meta->assertSupportedSchema();
-        $where = '';
-        $params = [];
-        if ($after !== null) {
-            $where = ' AND (created_at > ? OR (created_at = ? AND payment_hash > ?))';
-            $stamp = Timestamps::toDb((int) $after['created_at']);
-            $params = [$stamp, $stamp, $after['payment_hash']];
+        $bounded = max(1, min(self::RECONCILE_BATCH_SIZE, $limit));
+        $cursor = $after === null ? null : [Timestamps::toDb((int) $after['created_at']), $after['payment_hash']];
+        $attempts = [];
+        while (true) {
+            $wanted = $bounded - count($attempts);
+            $rows = $this->db->query(
+                "SELECT payment_hash, created_at, checkout_data FROM {$this->table} WHERE status = 'pending'"
+                . ($cursor === null ? '' : ' AND (created_at > ? OR (created_at = ? AND payment_hash > ?))')
+                . ' ORDER BY created_at ASC, payment_hash ASC LIMIT ?',
+                $cursor === null ? [$wanted] : [$cursor[0], $cursor[0], $cursor[1], $wanted]
+            );
+            foreach ($rows as $row) {
+                try {
+                    $attempts[] = self::attemptFromRow($row);
+                } catch (\RuntimeException | \InvalidArgumentException $e) {
+                    // One row that cannot be read must not keep every other payment from
+                    // being found. It is passed over and stays pending, for a person to
+                    // look at. The message names the column and the payment hash, never
+                    // the saved value.
+                    $this->logger?->error('[openreceive] payment.reconcile.unreadable_row: a pending payment attempt cannot be checked: ' . $e->getMessage());
+                }
+            }
+            // A short answer is the end of the list. Otherwise the batch is filled past the
+            // rows passed over: a batch that is short only because of them would tell the
+            // scheduler the list had ended, and the rows after it would never be reached.
+            if (count($rows) < $wanted || count($attempts) >= $bounded) {
+                return $attempts;
+            }
+            $last = $rows[count($rows) - 1];
+            try {
+                $stamp = Timestamps::toDb(Timestamps::fromDb($last['created_at'], 'created_at'));
+            } catch (\InvalidArgumentException) {
+                $stamp = $last['created_at'];
+            }
+            $cursor = [$stamp, (string) $last['payment_hash']];
         }
-        $params[] = max(1, min(self::RECONCILE_BATCH_SIZE, $limit));
-        $rows = $this->db->query(
-            "SELECT payment_hash, created_at, checkout_data FROM {$this->table} WHERE status = 'pending'{$where} ORDER BY created_at ASC, payment_hash ASC LIMIT ?", $params
-        );
-        return array_map(static fn (array $row): array => self::attemptFromRow($row), $rows);
     }
 
     public function findPendingAttempt(string $paymentHash): ?array
@@ -410,7 +443,12 @@ final class SqlPaymentRepository implements PaymentRepository, AbsenceClosureRep
             try {
                 return $this->db->transaction($fn);
             } finally {
-                $this->db->query('SELECT RELEASE_LOCK(?) AS released', [$name]);
+                try {
+                    $this->db->query('SELECT RELEASE_LOCK(?) AS released', [$name]);
+                } catch (\Throwable) {
+                    // The release fails only on a session that is gone, and MySQL frees a session's
+                    // locks when it ends. What the transaction did, or its own error, is the outcome.
+                }
             }
         }
         return $this->db->transaction(function (DatabaseConnection $tx) use ($reference, $fn): mixed {
@@ -498,7 +536,12 @@ final class SqlPaymentRepository implements PaymentRepository, AbsenceClosureRep
             "SELECT * FROM {$this->table} WHERE reference = ? ORDER BY created_at DESC, payment_hash DESC",
             [$reference]
         );
-        return array_map([self::class, 'recordFromRow'], $rows);
+        // Only the exact reference counts. A MySQL or MariaDB table made before
+        // the binary collation matches "Order-1" to "order-1", and one with a
+        // padding collation matches a trailing space; taken as this order's
+        // rows, another order's payment would mark this one paid.
+        $exact = array_values(array_filter($rows, static fn (array $row): bool => (string) ($row['reference'] ?? '') === $reference));
+        return array_map([self::class, 'recordFromRow'], $exact);
     }
 
     private function findByHash(DatabaseConnection $db, string $hash): ?PaymentRecord

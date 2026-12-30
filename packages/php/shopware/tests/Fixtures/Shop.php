@@ -163,6 +163,55 @@ final class Shop
         );
     }
 
+    /** The transaction's total changes, as when the order is edited and its payment started again. */
+    public function setTransactionAmount(string $transactionId, string $totalPrice): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE order_transaction SET amount = ? WHERE id = ?',
+            ['{"unitPrice":' . $totalPrice . ',"quantity":1,"totalPrice":' . $totalPrice . ',"calculatedTaxes":[]}', hex2bin($transactionId)],
+            [ParameterType::STRING, ParameterType::BINARY],
+        );
+    }
+
+    /** The order moves to another currency of the shop. */
+    public function setOrderCurrency(string $orderId, string $isoCode): void
+    {
+        $currency = random_bytes(16);
+        $this->insert('currency', ['id' => $currency, 'iso_code' => $isoCode]);
+        $this->connection->executeStatement(
+            'UPDATE `order` SET currency_id = ? WHERE id = ?',
+            [$currency, hex2bin($orderId)],
+            [ParameterType::BINARY, ParameterType::BINARY],
+        );
+    }
+
+    /** @return array<string, mixed> the transaction's custom fields */
+    public function customFields(string $transactionId): array
+    {
+        $fields = json_decode((string) $this->connection->fetchOne('SELECT custom_fields FROM order_transaction WHERE id = ?', [hex2bin($transactionId)], [ParameterType::BINARY]), true);
+        return is_array($fields) ? $fields : [];
+    }
+
+    /** What the DAL's update of a transaction's custom fields does: merges them into the stored JSON. */
+    public function mergeCustomFields(string $transactionId, array $fields): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE order_transaction SET custom_fields = ? WHERE id = ?',
+            [json_encode($fields + $this->customFields($transactionId), JSON_THROW_ON_ERROR), hex2bin($transactionId)],
+            [ParameterType::STRING, ParameterType::BINARY],
+        );
+    }
+
+    /** Removes the state machine's `paid_partially` transition out of a state (Shopware 6.6 has none out of `reminded`). */
+    public function dropPaidPartiallyTransitionFrom(string $state): void
+    {
+        $this->connection->executeStatement(
+            "DELETE FROM state_machine_transition WHERE action_name = 'paid_partially' AND from_state_id = ?",
+            [hex2bin($this->transactionStates[$state])],
+            [ParameterType::BINARY],
+        );
+    }
+
     public function setOrderState(string $orderId, string $state): void
     {
         $this->connection->executeStatement(
@@ -223,7 +272,7 @@ final class Shop
         $this->connection->executeStatement("CREATE TABLE order_customer (id {$id} NOT NULL, version_id {$id} NOT NULL, order_id {$id} NOT NULL, order_version_id {$id} NOT NULL, customer_id {$id} NULL, PRIMARY KEY (id, version_id))");
         $this->connection->executeStatement(
             "CREATE TABLE order_transaction (id {$id} NOT NULL, version_id {$id} NOT NULL, order_id {$id} NOT NULL, order_version_id {$id} NOT NULL,"
-            . " payment_method_id {$id} NOT NULL, amount TEXT NOT NULL, state_id {$id} NOT NULL, created_at VARCHAR(32) NOT NULL, PRIMARY KEY (id, version_id))"
+            . " payment_method_id {$id} NOT NULL, amount TEXT NOT NULL, custom_fields TEXT NULL, state_id {$id} NOT NULL, created_at VARCHAR(32) NOT NULL, PRIMARY KEY (id, version_id))"
         );
 
         $transactions = $this->machine('order_transaction.state');
@@ -233,6 +282,10 @@ final class Shop
         // Shopware's default order_transaction.state transitions named `paid`.
         foreach (['open', 'reminded', 'paid_partially', 'in_progress', 'failed', 'cancelled', 'unconfirmed', 'authorized'] as $from) {
             $this->transition($transactions, 'paid', $from, 'paid');
+        }
+        // And those named `paid_partially`.
+        foreach (['open', 'reminded', 'in_progress', 'failed', 'unconfirmed'] as $from) {
+            $this->transition($transactions, 'paid_partially', $from, 'paid_partially');
         }
         $orders = $this->machine('order.state');
         foreach (['open', 'in_progress', 'completed', 'cancelled'] as $state) {

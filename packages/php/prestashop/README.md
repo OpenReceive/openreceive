@@ -15,7 +15,15 @@ OpenReceive PHP engine, which keeps payment attempts in two tables of
 PrestaShop's own database. A settled payment is recorded the way PrestaShop's
 own payment modules record one: an order payment whose transaction id is the
 payment hash, then the order's move to "Payment accepted", with its invoice
-and email.
+and email. A payment the merchant already recorded on the order by hand is
+taken off what the checkout charges.
+
+An invoice stays payable in the wallet after the merchant changed its order.
+A payment whose invoice was made for another amount or currency than the
+order owes is recorded on the order for what was paid, and the order moves to
+"Payment error" instead of "Payment accepted", as PrestaShop does with any
+payment that is not the order's total. PrestaShop's log (Advanced Parameters >
+Logs) names both amounts.
 
 Docs and setup: [PrestaShop quickstart](https://openreceive.org/guides/quickstart-prestashop)
 

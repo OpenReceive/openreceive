@@ -214,6 +214,9 @@ final class EngineTest extends TestCase
         $pending = self::json($this->call($engine, 'POST', '/openreceive/payments/check', ['reference' => 'order-1', 'payment_hash' => $checkout['payment_hash']]));
         self::assertSame('pending', $pending['status']);
         self::assertSame('pending', $pending['details']['transaction']['transaction_state']);
+        self::assertSame($checkout['payment_hash'], $pending['details']['transaction']['payment_hash']);
+        // The API description requires an integer here: the time the pass began to see the invoice unpaid.
+        self::assertSame($this->now, $pending['details']['observed_at']);
         self::assertArrayNotHasKey('preimage', $pending['details']['transaction']);
 
         // Within the gate interval another request is gate_busy and is answered from the row.
@@ -369,6 +372,20 @@ final class EngineTest extends TestCase
         // Replayed notification: unknown-pending hash → one scan, nothing fulfilled twice.
         $this->wallet->settleInvoice($hash, $this->now + 1, null, true);
         self::assertSame(['order-3'], $this->paid);
+    }
+
+    /** A wallet that keeps sub-second times: its payment_received settles directly, at the whole second. */
+    public function testANotificationWhoseSettledTimeHasAFractionSettlesDirectly(): void
+    {
+        $engine = $this->engine(false, false);
+        $created = self::json($this->call($engine, 'POST', '/openreceive/checkouts', ['reference' => 'order-3']));
+        $hash = $created['checkout']['payment_hash'];
+        $settled = $engine->reconciler()->settleFromNotification(['notification_type' => 'payment_received', 'notification' => [
+            'type' => 'incoming', 'payment_hash' => $hash, 'amount' => 2_100_000, 'settled_at' => $this->now + 1.5,
+        ]]);
+        self::assertTrue($settled, 'no scan was needed');
+        self::assertSame(['order-3'], $this->paid);
+        self::assertSame($this->now + 1, $this->repository->findByPaymentHash($hash)?->paidAt);
     }
 
     public function testReconcileClosesAbandonedAttemptsOnlyAfterExpiryPlusGrace(): void
@@ -588,6 +605,22 @@ final class EngineTest extends TestCase
         $engine = $this->engine();
         $written = self::json($this->call($engine, 'POST', '/openreceive/checkouts', ['reference' => 'usd-own', 'memo' => 'Table 4']));
         self::assertSame('Table 4', $this->mintedRow($written['checkout']['payment_hash'])['description']);
+    }
+
+    /**
+     * A memo that is not text is no memo. It used to pass through: a number went
+     * to the wallet as the invoice description, and a list reached the wallet as
+     * a JSON array where NIP-47 wants a string.
+     */
+    public function testAMemoThatIsNotAStringCountsAsNoMemo(): void
+    {
+        $engine = $this->engine();
+        foreach ([42, true, ['Table 4'], ['a' => 'b'], 1.5] as $index => $memo) {
+            $response = $this->call($engine, 'POST', '/openreceive/checkouts', ['reference' => "usd-memo-{$index}", 'memo' => $memo]);
+            self::assertSame(201, $response->getStatusCode(), (string) $response->getBody());
+            $created = self::json($response);
+            self::assertSame('One dollar', $this->mintedRow($created['checkout']['payment_hash'])['description'], json_encode($memo, JSON_THROW_ON_ERROR));
+        }
     }
 
     public function testAHostThatReturnsNoDescriptionMintsAnInvoiceWithoutOne(): void

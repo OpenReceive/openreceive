@@ -175,7 +175,15 @@ final class ReconcileScan
                 // A final status in an observation is a checkpoint written before finality left the window.
                 if (isset($results[$hash]) || isset($finalSeen[$hash]) || in_array($observation['status'] ?? null, ['settled', 'expired', 'failed'], true)) continue;
                 $checked = ['payment_hash' => $hash, 'status' => $observation['status'] ?? 'not_found', '_coverage_started_at' => $window['started_at']];
-                if ($observation !== null) $checked['details'] = ['transaction' => ['transaction_state' => $observation['transaction_state']]];
+                if ($observation !== null) {
+                    // payments/check may serve these details, and `observed_at` is required
+                    // there (OpenAPI PaymentDetails). The sweep saw the invoice unpaid from
+                    // its start on, which is also what the JS and Ruby scans report.
+                    $checked['details'] = [
+                        'observed_at' => $window['started_at'],
+                        'transaction' => ['payment_hash' => $hash, 'transaction_state' => $observation['transaction_state']],
+                    ];
+                }
                 $results[$hash] = $checked;
             }
         }

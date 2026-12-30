@@ -30,7 +30,7 @@
                 <field id="lsc_uri_primary" translate="label comment" type="obscure" sortOrder="40" showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Swap provider code</label>
                     <comment>Optional: lightning+swapconnect://… to also accept USDT, USDC, SOL and ETH, which the provider converts to BTC over Lightning.</comment>
-                    <backend_model>Magento\Config\Model\Config\Backend\Encrypted</backend_model>
+                    <backend_model>OpenReceive\Payment\Model\Config\Backend\SwapCode</backend_model>
                 </field>
                 <field id="allowspecific" translate="label" type="allowspecific" sortOrder="50" showInDefault="1" showInWebsite="1" showInStore="0" canRestore="1">
                     <label>Payment from Applicable Countries</label>

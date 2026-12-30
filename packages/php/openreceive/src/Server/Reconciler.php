@@ -11,6 +11,7 @@ use OpenReceive\Storage\AbsenceClosureRepair;
 use OpenReceive\Storage\PaymentRepository;
 use OpenReceive\Storage\SqlPaymentRepository;
 use OpenReceive\Support\Records;
+use Psr\Log\LoggerAwareInterface;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -59,6 +60,10 @@ final class Reconciler
     ) {
         $this->settlementHook = $settlementHook;
         $this->clock = $clock ?? static fn (): int => time();
+        // A pending row the repository cannot read is passed over and named in this log.
+        if ($logger !== null && $repository instanceof LoggerAwareInterface) {
+            $repository->setLogger($logger);
+        }
     }
 
     /**
@@ -126,7 +131,12 @@ final class Reconciler
             $this->requeueAbsenceClosuresOnce($observedAt);
             $attempts = $this->repository->reconcilableAttempts();
             if ($attempts === []) return ['reason' => 'no_pending'];
-            $claim = $this->repository->claimReconcileGate($observedAt, $this->gateIntervalSeconds($attempts, $observedAt));
+            // The pass may run for the whole scan timeout, and the gate counts whole
+            // seconds: claimed late in a second, a pass that ends inside its bound
+            // reads one second more. The lease covers both, with a second for the
+            // storage calls on either side, or the last checkpoint of a pass that
+            // used its whole time would find the lease over.
+            $claim = $this->repository->claimReconcileGate($observedAt, $this->gateIntervalSeconds($attempts, $observedAt), (int) ceil($this->scanTimeoutSeconds) + 2);
             if ($claim === null) return ['reason' => 'gate_busy'];
             $scheduler = $claim['scheduler'];
             $windows = &$scheduler['windows'];

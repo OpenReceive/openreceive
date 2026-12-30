@@ -49,4 +49,18 @@ final class Integers
     {
         return $value === null ? null : self::parse($value, $label);
     }
+
+    /**
+     * A wallet's Unix time. A wallet that keeps sub-second times sends a
+     * number with a fraction, and the time is its whole second: the JS and
+     * .NET engines floor it too. Anything else is parse()'s to accept or
+     * refuse. Only for times: an amount with a fraction is never rounded.
+     */
+    public static function optionalUnixSeconds(mixed $value, string $label = 'value'): ?int
+    {
+        if (is_float($value) && is_finite($value) && $value >= 0 && $value < (float) PHP_INT_MAX) {
+            return (int) floor($value);
+        }
+        return self::optional($value, $label);
+    }
 }

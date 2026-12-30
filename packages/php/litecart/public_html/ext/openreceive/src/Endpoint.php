@@ -24,11 +24,12 @@ final class Endpoint
     {
         $requestId = 'req_' . bin2hex(random_bytes(12));
         try {
-            if (!preg_match('#\A(/[a-z]+){1,3}\z#', $path)) {
+            $url = self::engineUrl($path);
+            if ($url === null) {
                 return self::json(404, ['code' => 'NOT_FOUND', 'message' => 'Not found.', 'request_id' => $requestId]);
             }
             Runtime::$orderKey = $orderKey;
-            $request = new ServerRequest($method, 'http://localhost' . Runtime::ENGINE_PREFIX . $path, $headers, $body, '1.1', $server);
+            $request = new ServerRequest($method, $url, $headers, $body, '1.1', $server);
             // A payment that settled while its order missed the news is finished here too.
             Completion::repair();
             $answer = Runtime::engine()->psr15Handler()->handle($request);
@@ -39,6 +40,21 @@ final class Endpoint
             (new Logger())->error($requestId . ' ' . $path . ' unavailable: ' . (new \ReflectionClass($error))->getShortName() . ': ' . Runtime::errorMessage($error));
             return self::json(503, ['code' => 'UNAVAILABLE', 'message' => 'Payment service is unavailable. Ask the merchant to run php ext/openreceive/cli.php doctor.', 'request_id' => $requestId]);
         }
+    }
+
+    /**
+     * The address the engine sees for a `path` value, or null for one that
+     * names no route. The routes are reached as …&path=/rates, so a query a
+     * client adds to a route (/rates?currencies=USD) arrives inside the
+     * value: it is handed on as the engine's query.
+     */
+    public static function engineUrl(string $path): ?string
+    {
+        [$route, $query] = explode('?', $path, 2) + [1 => ''];
+        if (!preg_match('#\A(/[a-z]+){1,3}\z#', $route) || !preg_match('/\A[A-Za-z0-9_=&,.%+\-]{0,200}\z/', $query)) {
+            return null;
+        }
+        return 'http://localhost' . Runtime::ENGINE_PREFIX . $route . ($query === '' ? '' : '?' . $query);
     }
 
     /**

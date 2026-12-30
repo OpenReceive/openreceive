@@ -43,6 +43,12 @@ final class Uri
         if (preg_match(Kernel::HEX_64_PATTERN, $wallet) !== 1) {
             throw new NwcUriParseError('invalid_wallet_pubkey', 'NWC wallet public key must be 64 hex characters.', $uri);
         }
+        // Nostr writes a public key in lowercase hex, and the wallet's events
+        // carry it that way. A code pasted with an uppercase key is the same
+        // key: it is read as lowercase here, once, so every later comparison
+        // with an event's author (and the redacted form) uses one spelling.
+        $written = $wallet;
+        $wallet = strtolower($wallet);
         $pairs = self::decodeQuery((string) ($parts['query'] ?? ''));
         $relays = [];
         $secrets = [];
@@ -74,7 +80,7 @@ final class Uri
             'wallet_pubkey' => $wallet,
             'relays' => $relays,
             'client_secret' => $secrets[0],
-            'redacted' => self::redact($uri),
+            'redacted' => self::redact($written === $wallet ? $uri : substr_replace($uri, $wallet, (int) strpos($uri, $written), strlen($written))),
         ];
         if ($lud16 !== null && $lud16 !== '') {
             $result['lud16'] = $lud16;

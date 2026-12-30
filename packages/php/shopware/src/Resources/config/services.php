@@ -24,6 +24,7 @@ use OpenReceive\Shopware\Storefront\Controller\OpenReceiveController;
 use OpenReceive\Shopware\Subscriber\CodeSettingsSubscriber;
 use OpenReceive\Shopware\Subscriber\QuotedCurrencySubscriber;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionStateHandler;
+use Shopware\Core\System\StateMachine\StateMachineRegistry;
 use Shopware\Core\System\SystemConfig\SystemConfigService;
 use Shopware\Storefront\Page\GenericPageLoader;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -38,14 +39,17 @@ return static function (ContainerConfigurator $container): void {
     // and the DAL writes onPaid makes share it.
     $services->set(Orders::class)->args([service(Connection::class)]);
     $services->set(ShopwareTransactionStates::class)
-        ->args([service(OrderTransactionStateHandler::class), service('order_transaction.repository')]);
+        ->args([service(OrderTransactionStateHandler::class), service('order_transaction.repository'), service(StateMachineRegistry::class)]);
     $services->alias(TransactionStates::class, ShopwareTransactionStates::class);
     $services->set(Settlement::class)
         ->args([service(Orders::class), service(TransactionStates::class), service('logger')]);
     $services->set(Host::class)->args([service(Orders::class), service(Settlement::class)]);
     $services->set(Settings::class)->args([service(SystemConfigService::class), param('kernel.secret')]);
+    // A queue worker keeps its services between messages: it resets this one
+    // after each, so a wallet code changed in the admin reaches the next task.
     $services->set(Runtime::class)
-        ->args([service(Connection::class), service(Settings::class), service(Host::class), service(Orders::class), service('logger')]);
+        ->args([service(Connection::class), service(Settings::class), service(Host::class), service(Orders::class), service('logger')])
+        ->tag('kernel.reset', ['method' => 'reset']);
     $services->set(Endpoint::class)->args([service(Runtime::class), service('logger')]);
     $services->set(PaymentMethods::class)
         ->args([service('payment_method.repository'), service('sales_channel.repository')]);
