@@ -30,7 +30,9 @@ secret handling, pricing, and any custom repository.
   checkout has started (a cart that can still be edited, an order they can
   resume), give the changed order a new reference, or refuse the change while
   the order has a pending attempt. Otherwise a buyer can pay the earlier,
-  cheaper invoice for the changed order.
+  cheaper invoice for the changed order: the checkout routes hand that unpaid
+  invoice back to the payer even after the price changed. What `onPaid` can
+  compare, per engine, is under [onPaid](api-reference.md#onpaid).
 - The attempt row is committed before the invoice is shown. Concurrent creates
   for the same order run one at a time. A custom `PaymentRepository` must keep
   that guarantee.

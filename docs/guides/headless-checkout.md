@@ -54,6 +54,10 @@ rewriting a poll loop.
   It reports results through `onSnapshot` / `onState`. Its methods are `start`
   / `stop` / `getState` / `reloadState` / `cancel` / `copyInvoice`, plus the
   refund pair below. With `polling: false` it stays mounted without the poller.
+  On a swap, `createStatusFetcher` keeps the snapshot when one of its two
+  status requests fails. When every request of a poll fails it rejects, so the
+  controller backs off, waits the server's `Retry-After`, and reports through
+  `onError`.
 - `createCheckoutSession` / `CheckoutSession`: prepares the checkout, creates
   the invoice, and starts a swap. Its guards make each of those safe to click
   twice.

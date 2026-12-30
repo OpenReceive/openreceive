@@ -324,11 +324,12 @@ against the `/openreceive` mount. The smallest is the custom element. Its
 default `prefix` is already `/openreceive`.
 
 **No JavaScript build** (Razor Pages, MVC): every GitHub release attaches
-`standalone-checkout-<version>.tar.gz`. It holds one self-registering ESM
-file, its stylesheet and a `MANIFEST.json` of hashes. Unpack it into
-`wwwroot/openreceive-checkout/` (not `wwwroot/openreceive/`: static files run
-before routing, so a folder there would shadow the `/openreceive` routes),
-serve it with `app.UseStaticFiles()`, and the element needs just two tags:
+`standalone-checkout-<version>.tar.gz`: one self-registering ESM file, its
+stylesheet and a `MANIFEST.json`, in one top folder. Unpack it with
+`tar -xz --strip-components=1 -C wwwroot/openreceive-checkout` (not into
+`wwwroot/openreceive/`: static files run before routing, so a folder there
+would shadow the `/openreceive` routes), serve it with `app.UseStaticFiles()`,
+and the element needs just two tags:
 
 ```cshtml
 @* Pages/Orders/Pay.cshtml *@
@@ -338,10 +339,10 @@ serve it with `app.UseStaticFiles()`, and the element needs just two tags:
 <openreceive-checkout reference="@Model.Order.Id" resumable></openreceive-checkout>
 ```
 
-`MANIFEST.json` carries the version and a SHA-256 per file. Keep the tarball
+`MANIFEST.json` has the version and a SHA-256 per file. Keep the tarball
 version in step with the OpenReceive packages. With `app.MapStaticAssets()`,
-unpack the files before `dotnet publish`: files added after the build are not
-in its manifest.
+unpack before `dotnet publish`: files added after the build are not in its
+manifest.
 
 **A JavaScript build** (Vite, webpack, an SPA client): install the package
 like any other frontend dependency:

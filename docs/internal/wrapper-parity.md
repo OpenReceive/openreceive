@@ -113,6 +113,10 @@ Mode rules:
   - The element wrappers still tie both the toggle and the stamp to
     `themeToggle` (`ownTheme` in `createCheckoutShellModel`). This is a parity
     gap to close once the wrappers forward the `theme` prop.
+- A snapshot whose attempt is an unpaid swap has no element attributes of its
+  own. The shell writes `resume-payment-hash` and `resume-payment-rail="swap"`
+  for it, so the element reopens that swap after the prepare. A host's own
+  `resumePaymentHash` wins.
 
 ## Where the prop list lives
 

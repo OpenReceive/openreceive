@@ -341,8 +341,17 @@ mount. The smallest is the custom element. Its default `prefix` is already
 GitHub release attaches `standalone-checkout-<version>.tar.gz`. It holds one
 self-registering ESM file, its stylesheet and a `MANIFEST.json` of hashes.
 Unpack it into `public/openreceive-checkout/` (not `public/openreceive/`: a
-folder there would shadow the `/openreceive` routes under `php -S`), and the
-element needs just two tags:
+folder there would shadow the `/openreceive` routes under `php -S`). The files
+sit in one top folder inside the tarball, and `--strip-components=1` leaves it
+out:
+
+```sh
+mkdir -p public/openreceive-checkout
+curl -fsSL https://github.com/OpenReceive/openreceive/releases/download/v<version>/standalone-checkout-<version>.tar.gz \
+  | tar -xz --strip-components=1 -C public/openreceive-checkout
+```
+
+The element then needs just two tags:
 
 ```twig
 {# templates/order/pay.html.twig #}

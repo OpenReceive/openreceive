@@ -125,7 +125,7 @@ host = Host(
     # settled attempt. Use `settlement.connection` (that transaction) for the
     # order write, never a second session. The WHERE clause is the lock.
     # `settlement.paid_at` is Unix seconds: a DateTime column takes
-    # `datetime.fromtimestamp(settlement.paid_at, tz=UTC)`.
+    # `datetime.fromtimestamp(settlement.paid_at, tz=timezone.utc)`.
     on_paid=lambda settlement: settlement.connection.execute(
         orders.claim_paid(settlement.reference, settlement.paid_at)
     ),

@@ -150,7 +150,7 @@ proxy's `X-Forwarded-For` header (Express: `app.set("trust proxy", 1)`).
 Otherwise every request seems to come from the proxy. Worse, it may come from a
 header anyone can fake.
 
-All three adapters also accept `trustProxyIpHeader` instead:
+All four Node adapters also accept `trustProxyIpHeader` instead:
 
 - `true` reads the first hop of `x-forwarded-for`. This is safe only when
   **your own** reverse proxy sets the header. A client that connects straight

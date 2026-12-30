@@ -153,47 +153,60 @@ our browser packages altogether and call the routes yourself — the server side
 is identical either way. See
 [Headless checkout](docs/guides/headless-checkout.md).
 
-The three server pieces:
+One adapter call builds all three server pieces. It is the form the
+[Express quickstart](docs/guides/quickstart-node.md) teaches, and the install
+line above covers it:
 
 ```ts
 import { openReceiveExpress } from "@openreceive/express";
-import { createHost } from "@openreceive/http";
-import { createOpenReceive } from "@openreceive/node";
 
-// 1. The wallet client. Reads NWC_URI; never let this reach client code.
-const service = await createOpenReceive();
-
-// 2. The host: your database and your price.
-const host = createHost({
-  db, // pg Pool/Client, mysql2 Pool, node:sqlite, better-sqlite3, or a custom adapter
-  // The authoritative price for a reference (here, your order id) — never
-  // taken from payer input.
-  // OpenReceive converts this exact decimal into the invoice amount; null
-  // means there is nothing to pay for (404).
-  amountFor: async (reference) => {
-    const order = await orders.find(reference);
-    return order
-      ? { currency: order.currency, value: order.total.toString() }
-      : null;
-  },
-  onPaid: async ({ reference, query }) => {
-    // Runs inside the settlement transaction, only for the order's first
-    // settled attempt. Update the order or insert an outbox row here.
-    await query("UPDATE orders SET state = 'paid' WHERE id = ?", [reference]);
-  },
-});
-
-// 3. The HTTP routes. `authorize` is your own access check: it runs on every
-//    reference-scoped request, because a reference alone does not prove ownership.
 app.use(
   openReceiveExpress({
-    service,
-    host,
-    authorize: async ({ action, request, resource }) =>
-      orders.authorize({ request, reference: resource.reference, action }),
+    // 1. The wallet client, built from your receive-only NWC code. Never let
+    //    the code reach client code.
+    wallet: { nwc: process.env.NWC_URI! },
+    // 2. The host: your database and your fulfillment.
+    storage: {
+      db, // pg Pool/Client, mysql2 Pool, node:sqlite, better-sqlite3, or a custom adapter
+      onPaid: async ({ reference, query }) => {
+        // Runs inside the settlement transaction, only for the order's first
+        // settled attempt. Update the order or insert an outbox row here.
+        await query(
+          "UPDATE orders SET state = 'paid' WHERE id = ? AND state = 'awaiting_payment'",
+          [reference],
+        );
+      },
+    },
+    // The authoritative price for a reference (here, your order id) — never
+    // taken from payer input. OpenReceive converts this exact decimal into the
+    // invoice amount; null means there is nothing to pay for (404).
+    amountFor: async (reference) => {
+      const order = await orders.find(reference);
+      return order
+        ? { currency: order.currency, value: order.total.toString() }
+        : null;
+    },
+    // 3. The HTTP routes run `authorize`, your own access check, on every
+    //    reference-scoped request: a reference alone does not prove ownership.
+    //    `native` is the Express request, for your session helpers.
+    authorize: async ({ action, native, resource }) =>
+      orders.viewerMay(await sessions.currentUser(native), resource.reference, action),
   }),
 );
 ```
+
+```tsx
+import { Checkout } from "@openreceive/react";
+import "@openreceive/react/styles.css";
+
+<Checkout reference={order.id} prefix="/openreceive" />;
+```
+
+You can also build the pieces one by one with `createOpenReceive()` and
+`createHost()`, for a wallet client you share, the notifications worker, or
+tests. That composed form needs `@openreceive/http` and `@openreceive/node`
+installed too: see
+[Framework adapters](docs/guides/api-reference.md#framework-adapters).
 
 ### The OpenReceive host
 
@@ -226,7 +239,7 @@ See [Environment variables](docs/guides/environment-variables.md).
 ### The routes run your `authorize` on every request
 
 The routes never inspect your session. You write one callback,
-[`authorize`][api-authorize] (step 3 above), and it runs on every reference-scoped
+[`authorize`][api-authorize] (number 3 above), and it runs on every reference-scoped
 request — a reference identifies a row but does not prove the caller owns it.
 The context carries the `action` (`checkout.create`, `payment.check`, …), the
 Web-standard `request`, and the untrusted `resource` selectors the payer sent;

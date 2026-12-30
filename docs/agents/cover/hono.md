@@ -1,6 +1,6 @@
 # OpenReceive agent directions: Hono (0.6.19)
 
-These directions are 50 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
+These directions are 49 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 
     curl -fsSL https://openreceive.org/agent-directions/hono/full.md -o openreceive-directions.md
 

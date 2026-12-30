@@ -13,8 +13,10 @@ To upgrade:
 4. Rebuild your frontend assets.
 5. Restart all web and notification workers.
 
-The payment table shape is unchanged for Node, Rails, Python and PHP. The
-durable scan gate now holds versioned leases and bounded progress. Running old
+The payment table shape is unchanged for Node, Rails, Python and PHP, with one
+exception: a MySQL or MariaDB install made before 0.6.8 needs one `ALTER TABLE`
+([Upgrading an older MySQL install](storage.md#upgrading-an-older-mysql-install)).
+The durable scan gate now holds versioned leases and bounded progress. Running old
 and new workers side by side is not supported. If the gate holds a progress
 version from a future release, the library fails closed instead of guessing. Do
 not delete payment rows or reset their statuses to make an upgrade run.

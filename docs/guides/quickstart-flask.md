@@ -111,6 +111,7 @@ reads, without touching the wallet. `start()` builds the stack once; building
 the Service is the receive-only wallet check, so call it where the app boots.
 """
 
+import logging
 import os
 import threading
 
@@ -174,11 +175,15 @@ class OpenReceiveFlask:
             try:
                 app = self.app
             except ConfigurationError as error:
+                # The reason is for your log, not for the payer.
+                logging.getLogger("openreceive").error(
+                    "OpenReceive is not configured: %s", redact_secrets(str(error))
+                )
                 response = HttpResponse(
                     503,
                     {
                         "code": "WALLET_UNAVAILABLE",
-                        "message": f"OpenReceive is not configured: {redact_secrets(str(error))}",
+                        "message": "The payment service is not available. Please try again shortly.",
                         "retryable": True,
                     },
                     {},

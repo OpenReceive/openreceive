@@ -361,7 +361,7 @@ not replace your orders, users, or products, and you do not join them.
   `belongsTo`, no foreign key either direction. `reference` is not unique (many
   attempts per order). Fulfillment is a guarded transition on YOUR order row
   inside `onPaid` — `Order::where(...)->where('state', 'awaiting_payment')->update(...)`
-  (or this app's equivalent), with no `DB::transaction()` of your own around it.
+  (or this app's equivalent).
   Database writes only in the hook; emails, jobs, and broadcasts after commit
   (implement `OpenReceive\Hosts\AfterPaid` for those).
 
@@ -389,10 +389,9 @@ built on `@openreceive/browser/headless`. Read that before writing components.
 - `swap.deposit_amount` is the only amount a payer is told to send. Never put
   a fiat valuation of it (`swap.fee.pay_in_fiat`) next to a stablecoin amount:
   "$50.03" under "50.05 USDC" reads as a typo, and the payer asks which one to
-  send. The one fiat figure on a USDT/USDC deposit panel is the cart total
-  (`payout_fiat`); express "you send" and the fee in the token. Use
-  `createSwapFeeBreakdown(fee, swap)` — with the swap, not the fee alone — and
-  it applies this for you; SOL and ETH keep a fiat breakdown.
+  send. While a swap waits to be paid, show no order total and add no "Total"
+  row. Render `display.feeBreakdown` (`youSend`, `fee`, `feePercent`) as
+  the model gives it; do not build the rows from `swap.fee`.
 - `createCheckoutSession` owns mint and swap start. To start swaps, pass its
   `swap` option (`selection`, `prefix`, `fetch`) together. Without it
   `startSwap` reports through `onError`.
@@ -581,9 +580,9 @@ the flag. Drain it after commit in one of two ways:
   for the same first settled attempt. Put `FulfillOrder::dispatch(…)` or an
   event there.
 
-Do not open a `DB::transaction()` of your own inside `onPaid`. The engine
-already holds the transaction on this connection, and PDO refuses a nested
-`BEGIN`.
+A `DB::transaction()` of your own inside `onPaid` nests in the engine's and
+commits with the payment. Never call OpenReceive inside a transaction your
+app opened: it refuses.
 
 **A query-builder `update()` fires no model events.** That is intended. It
 runs one conditional `UPDATE`, so the claim is atomic and no model code runs
@@ -854,13 +853,15 @@ use registry `icon_path` / tutorial `path` keys as browser URLs.
 
 **No npm in this project, or no asset build where the app runs** (a container
 that only runs `php artisan serve`)? Every GitHub release attaches
-`standalone-checkout-<version>.tar.gz`. It holds one self-registering ESM file,
-its stylesheet and a `MANIFEST.json` of hashes. Unpack it into
-`public/openreceive/`, and the same element needs just two tags:
+`standalone-checkout-<version>.tar.gz`: one self-registering ESM file, its
+stylesheet and a `MANIFEST.json`, in one top folder. Unpack it with
+`tar -xz --strip-components=1 -C public/openreceive-checkout` (a
+`public/openreceive/` folder would shadow the routes under `php -S`), and
+the same element needs just two tags:
 
 ```blade
-<link rel="stylesheet" href="/openreceive/openreceive-checkout.css" />
-<script type="module" src="/openreceive/openreceive-checkout.js"></script>
+<link rel="stylesheet" href="/openreceive-checkout/openreceive-checkout.css" />
+<script type="module" src="/openreceive-checkout/openreceive-checkout.js"></script>
 
 <openreceive-checkout reference="{{ $order->id }}"></openreceive-checkout>
 ```

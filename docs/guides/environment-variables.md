@@ -7,10 +7,13 @@ ordinary app settings do **not** belong here. Put those in your framework's
 normal tracked configuration, such as a Node configuration module or a Rails
 initializer.
 
-The libraries read `process.env` or `ENV`. They do not find or load a `.env`
-file themselves. Your app's entry point may load one for local development. In
-production, supply the same variables through your secret manager or process
-environment. A template with every variable and a placeholder for each code is
+The libraries read the process environment: `process.env` in Node, `ENV` in
+Ruby, `os.environ` in Python, `getenv()` and `$_ENV` in PHP. They do not find
+or load a `.env` file themselves. Your app's entry point may load one for local
+development. In production, supply the same variables through your secret
+manager or process environment. Three engines differ, and
+[Which engine reads which variable](#which-engine-reads-which-variable) says
+how. A template with every variable and a placeholder for each code is
 [`.env.example`](https://github.com/OpenReceive/openreceive/blob/master/.env.example)
 in the OpenReceive repository.
 
@@ -25,7 +28,8 @@ NWC_URI=nostr+walletconnect://WALLET_SERVICE_PUBLIC_KEY?relay=wss%3A%2F%2Frelay.
 ```
 
 If you pass the connection in code instead (`createOpenReceive({ nwc })`, Rails
-`config.nwc`), the variable is not read at all.
+`config.nwc`), the variable is not read at all. The Go module never reads it:
+your program passes the code in `Options.WalletURI`.
 
 ## Swap providers (optional)
 
@@ -48,11 +52,43 @@ connection value is ignored.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `LOG_LEVEL` | `INFO` | Console and file verbosity: `DEBUG` \| `INFO` \| `WARN` \| `ERROR`. Case-insensitive. |
+| `LOG_LEVEL` | `INFO` | Node only. Console and file verbosity: `DEBUG` \| `INFO` \| `WARN` \| `ERROR`. Case-insensitive. |
 | `OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC` | unset (off) | Boot even when the wallet advertises spend methods such as `pay_invoice`. Accepts `1` / `true` / `yes`. Any other value logs a warning and counts as off. **A leaked spend-capable code can drain the wallet.** Set this only when the wallet cannot create a receive-only code and you accept that risk. Same as `allowSpendCapableWallet` / `config.allow_spend_capable_wallet`. |
 | `OPENRECEIVE_PRICE_FEED_PRIMARY_URL` | built-in feed | Replaces the BTC/fiat price feed. It must serve Simple Price JSON. For development and testing. |
 | `OPENRECEIVE_PRICE_FEED_FALLBACK_URL` | built-in feed | Fallback price feed, in the same format. |
-| `OPENRECEIVE_NOTIFICATIONS_RECONCILE_INTERVAL_SECONDS` | `15` | Seconds between the periodic reconcile passes of the Rails `openreceive:notifications` worker. |
+| `OPENRECEIVE_NOTIFICATIONS_RECONCILE_INTERVAL_SECONDS` | `15` | Seconds between the periodic reconcile passes of the notifications worker in Rails, Python, PHP and .NET. A positive whole number: the Rails and Django workers refuse to start otherwise. The Node worker takes `pollIntervalMs` in code instead. |
+| `OPENRECEIVE_PREFLIGHT` | unset (off) | Django only. `OPENRECEIVE_PREFLIGHT=1 manage.py check --deploy` runs the wallet preflight as a system check at deploy time. Accepts `1` / `true` / `yes`. |
+
+## Which engine reads which variable
+
+| Variable | Node | Rails | Python | PHP | .NET | Go |
+| --- | --- | --- | --- | --- | --- | --- |
+| `NWC_URI` | yes | yes | yes | yes | yes | no |
+| `LSC_URI_PRIMARY`, `LSC_URI_BACKUP` | yes | yes | yes | yes | yes | no |
+| `OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC` | yes | yes | yes | yes | yes | no |
+| `OPENRECEIVE_PRICE_FEED_PRIMARY_URL`, `OPENRECEIVE_PRICE_FEED_FALLBACK_URL` | yes | yes | yes | yes | yes | no |
+| `OPENRECEIVE_NOTIFICATIONS_RECONCILE_INTERVAL_SECONDS` | no | yes | yes | yes | yes | no |
+| `LOG_LEVEL` | yes | no | no | no | no | no |
+| `OPENRECEIVE_PREFLIGHT` | no | no | Django | no | no | no |
+
+- **Python** covers FastAPI, Flask and Django. **PHP** covers plain PHP,
+  Laravel and Symfony.
+- **Laravel** reads `NWC_URI`, `LSC_URI_PRIMARY`, `LSC_URI_BACKUP` and
+  `OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC` through `env()` in
+  `config/openreceive.php`, so they work under `php artisan config:cache`.
+  If you published that file before 0.6.20, remove the `(bool)` in front of
+  `env('OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC', false)`: with it, `no`, `off` or
+  a typo reads as on.
+- **ASP.NET Core** reads each name from `IConfiguration` first, flat
+  (`NWC_URI`) or under an `OpenReceive` section (`OpenReceive:NWC_URI`), and
+  then from the process environment. So user-secrets and `appsettings` sources
+  work too. Keep the codes out of tracked files.
+- **Go** reads no environment variables. Your program reads them and passes
+  the values in `openreceive.Options`: `WalletURI`, `SwapURIs` and
+  `AllowSpendCapableWallet`. The [Go quickstart](quickstart-go.md) shows it.
+- Most shop plugins (WooCommerce, Magento, nopCommerce and others) keep the
+  codes in the shop's own settings, not in the environment. Each plugin's
+  quickstart says where.
 
 ## Not an environment variable
 

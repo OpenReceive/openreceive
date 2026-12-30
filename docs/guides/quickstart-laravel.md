@@ -122,9 +122,9 @@ the flag. Drain it after commit in one of two ways:
   for the same first settled attempt. Put `FulfillOrder::dispatch(…)` or an
   event there.
 
-Do not open a `DB::transaction()` of your own inside `onPaid`. The engine
-already holds the transaction on this connection, and PDO refuses a nested
-`BEGIN`.
+A `DB::transaction()` of your own inside `onPaid` nests in the engine's and
+commits with the payment. Never call OpenReceive inside a transaction your
+app opened: it refuses.
 
 **A query-builder `update()` fires no model events.** That is intended. It
 runs one conditional `UPDATE`, so the claim is atomic and no model code runs
@@ -397,13 +397,15 @@ use registry `icon_path` / tutorial `path` keys as browser URLs.
 
 **No npm in this project, or no asset build where the app runs** (a container
 that only runs `php artisan serve`)? Every GitHub release attaches
-`standalone-checkout-<version>.tar.gz`. It holds one self-registering ESM file,
-its stylesheet and a `MANIFEST.json` of hashes. Unpack it into
-`public/openreceive/`, and the same element needs just two tags:
+`standalone-checkout-<version>.tar.gz`: one self-registering ESM file, its
+stylesheet and a `MANIFEST.json`, in one top folder. Unpack it with
+`tar -xz --strip-components=1 -C public/openreceive-checkout` (a
+`public/openreceive/` folder would shadow the routes under `php -S`), and
+the same element needs just two tags:
 
 ```blade
-<link rel="stylesheet" href="/openreceive/openreceive-checkout.css" />
-<script type="module" src="/openreceive/openreceive-checkout.js"></script>
+<link rel="stylesheet" href="/openreceive-checkout/openreceive-checkout.css" />
+<script type="module" src="/openreceive-checkout/openreceive-checkout.js"></script>
 
 <openreceive-checkout reference="{{ $order->id }}"></openreceive-checkout>
 ```

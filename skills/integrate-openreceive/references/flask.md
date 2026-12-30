@@ -423,10 +423,9 @@ components.
 - `swap.deposit_amount` is the only amount a payer is told to send. Never put
   a fiat valuation of it (`swap.fee.pay_in_fiat`) next to a stablecoin amount:
   "$50.03" under "50.05 USDC" reads as a typo, and the payer asks which one to
-  send. The one fiat figure on a USDT/USDC deposit panel is the cart total
-  (`payout_fiat`); express "you send" and the fee in the token. Use
-  `createSwapFeeBreakdown(fee, swap)` — with the swap, not the fee alone — and
-  it applies this for you; SOL and ETH keep a fiat breakdown.
+  send. While a swap waits to be paid, show no order total and add no "Total"
+  row. Render `display.feeBreakdown` (`youSend`, `fee`, `feePercent`) as
+  the model gives it; do not build the rows from `swap.fee`.
 - `createCheckoutSession` owns mint and swap start. To start swaps, pass its
   `swap` option (`selection`, `prefix`, `fetch`) together. Without it
   `startSwap` reports through `onError`.
@@ -604,6 +603,7 @@ reads, without touching the wallet. `start()` builds the stack once; building
 the Service is the receive-only wallet check, so call it where the app boots.
 """
 
+import logging
 import os
 import threading
 
@@ -667,11 +667,15 @@ class OpenReceiveFlask:
             try:
                 app = self.app
             except ConfigurationError as error:
+                # The reason is for your log, not for the payer.
+                logging.getLogger("openreceive").error(
+                    "OpenReceive is not configured: %s", redact_secrets(str(error))
+                )
                 response = HttpResponse(
                     503,
                     {
                         "code": "WALLET_UNAVAILABLE",
-                        "message": f"OpenReceive is not configured: {redact_secrets(str(error))}",
+                        "message": "The payment service is not available. Please try again shortly.",
                         "retryable": True,
                     },
                     {},

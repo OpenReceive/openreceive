@@ -100,6 +100,71 @@ PlanetScale restrict. OpenReceive has not been tested on a Vitess database.
 MySQL has no `RETURNING` on `UPDATE`. In `onPaid`, run your guarded `UPDATE`,
 then `SELECT ROW_COUNT() AS claimed` through the same `query`.
 
+### Upgrading an older MySQL install
+
+Tables made before 0.6.8 by the Rails, SQLAlchemy, PHP or .NET engine have
+`TEXT` columns, which MySQL and MariaDB cap at 64 KiB. A reconcile checkpoint
+may reach 128 KiB, and a strict-mode server refuses that write. New installs
+get `MEDIUMTEXT`. An existing install keeps `TEXT` until you change it, so run
+this once. It is safe to run again.
+
+Rails and SQLAlchemy (FastAPI, Flask):
+
+```sql
+ALTER TABLE openreceive_meta MODIFY value MEDIUMTEXT NOT NULL;
+```
+
+PHP (Laravel, Symfony, Sylius, Shopware, WordPress, PrestaShop, HikaShop,
+FOSSBilling, Paymenter) and ASP.NET Core, with your platform's table prefix
+(`wp_` on WordPress):
+
+```sql
+ALTER TABLE openreceive_payments
+  MODIFY checkout_data MEDIUMTEXT NOT NULL,
+  MODIFY swap_data MEDIUMTEXT NULL;
+ALTER TABLE openreceive_meta MODIFY value MEDIUMTEXT NOT NULL;
+```
+
+Nothing to do on Postgres or SQLite, with the Node or Go engine, or with the
+Django ORM. Magento applies the change on `bin/magento setup:upgrade`, and
+nopCommerce when the plugin updates.
+
+### References that differ only by case
+
+On MySQL and MariaDB a column compares text without regard to case unless it
+is told otherwise, so orders `ab3X` and `AB3x` were one order to the Rails and
+Python engines. New installs make the tables compare byte for byte, as the
+Node and Go engines always did. An existing install needs one step:
+
+- Django: `python manage.py migrate openreceive`.
+- SQLAlchemy (FastAPI, Flask): the engine already compares exactly. To match
+  a new install, run:
+
+  ```sql
+  ALTER TABLE openreceive_payments
+    MODIFY reference VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    MODIFY payment_hash VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;
+  ALTER TABLE openreceive_meta
+    MODIFY `key` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;
+  ```
+
+- Rails:
+
+  ```sql
+  ALTER TABLE openreceive_payments CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+  ALTER TABLE openreceive_meta CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+  ```
+
+A Rails app on MariaDB whose install migration stopped at `REGEXP_LIKE`
+(0.6.19 or earlier) has both tables without the payment hash check and the
+schema row. Add them, then record the migration as run:
+
+```sql
+ALTER TABLE openreceive_payments ADD CONSTRAINT openreceive_payments_payment_hash_check
+  CHECK (payment_hash REGEXP '(?-i)^[0-9a-f]{64}$');
+INSERT IGNORE INTO openreceive_meta (`key`, value, rev) VALUES ('schema_version', '1', 0);
+```
+
 ## Supabase over HTTPS
 
 A server that cannot open a Postgres connection to Supabase, such as a

@@ -41,8 +41,8 @@ bin/rails generate openreceive:install
 bin/rails db:migrate
 ```
 
-The migration adapts to your app's database adapter. PostgreSQL, SQLite, and
-MySQL (`mysql2`/`trilogy`) are supported.
+The migration adapts to your app's database adapter. PostgreSQL, SQLite,
+MySQL and MariaDB (`mysql2`/`trilogy`) are supported.
 → [openreceive:install](api-reference.md#openreceiveinstall)
 
 The `openreceive:install` generator emits three things:

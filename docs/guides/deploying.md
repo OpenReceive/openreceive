@@ -126,7 +126,8 @@ No background process is required. You can optionally add one:
 
 - **Node**: run one `startNotificationWorker({ service, host })` process in
   total, not one per instance. It listens for wallet `payment_received`
-  notifications and runs a periodic backup pass.
+  notifications and runs a periodic backup pass. The API reference has
+  [a complete worker script](api-reference.md#startnotificationworker).
 - **Rails**: `bin/rails openreceive:notifications`. The one-shot tools
   `OpenReceive.reconcile!`, `OpenReceive::ReconcileJob`, and
   `bin/rails openreceive:reconcile` are still available.

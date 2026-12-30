@@ -138,6 +138,12 @@ Every tag takes these attributes:
 | `file` | For a download: the file's name, with no folder |
 | `id` | Downloads and paywalls that share an `id`, on one page or several, open with one payment |
 
+Two downloads or paywalls on one page that are the same thing (no `id` or
+`name` of their own, or the same file) open with one payment and must have
+the same price. If a later one has another price, it is not sold, and
+`bin/plugin openreceive doctor` names it: give it the same price, or an `id`
+of its own.
+
 A pay button can be paid again and again. A download or a paywall stays open
 for whoever paid, also when you change its price later. A paywall you rename
 counts as a new one; give it an `id` first if you expect to.
@@ -165,7 +171,8 @@ there. Next to a download or an opened paywall stands a button, "Copy the link f
 other devices". That link opens the same thing in up to 10 browsers.
 
 When a visitor is signed in with Grav's Login plugin, the payment belongs to
-their account too, and opens wherever they sign in.
+their account too, and opens wherever they sign in. A page behind Login's
+`access:` rules sells and opens nothing to a visitor who may not read it.
 
 ## Visitors who leave the page
 

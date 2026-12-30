@@ -221,8 +221,8 @@ pass a one-element `attempts` array.
 
 | Name | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `attempts` | `{ paymentHash, createdAt }[]` | yes | Every pending attempt to check. |
-| `until` | `number` | no | Scan upper bound. Default now. |
+| `attempts` | `{ paymentHash, createdAt, createdAtSource?, expiresAt? }[]` | yes | Every pending attempt to check. |
+| `until` | `number` | no | Scan upper bound. Default: the last attempt's wallet expiry plus the 900-second grace when every attempt has `createdAtSource: "wallet"` and an `expiresAt`; otherwise none. |
 | `overlapSeconds` | `number` | no | Scan-window overlap. Default 60. |
 
 **Returns** `PaymentCheck[]`: one [PaymentCheck](#paymentcheck) per decided
@@ -508,7 +508,7 @@ provider's wire shape.
 | --- | --- | --- |
 | `currency` | `string` | Fiat currency the equivalents are expressed in, e.g. `"USD"`. |
 | `pay_in_fiat` | `string` | Fiat value of the crypto the payer sends. It explains the spread. It is never an amount to send. |
-| `payout_fiat` | `string` | The provider's fiat valuation of what the merchant receives. It is rounded on the provider's rate, so it can be a cent off the price; the checkout shows its own fiat amount as the total when the currencies match. |
+| `payout_fiat` | `string` | The provider's fiat valuation of what the merchant receives. It is rounded on the provider's rate, so it can be a cent off the price; the checkout measures the fee from its own fiat amount when the currencies match. |
 
 `depositAmount`, in the pay-in token, is the only amount a payer is ever told
 to send. The fee figures are values that explain why it is more than the cart
@@ -521,8 +521,10 @@ network fees 1.05 USDC (2.1%)". It never shows `pay_in_fiat`. A "$50.03" one
 line under "50.05 USDC" would read as the same number with a typo. Floating
 assets (SOL, ETH) keep the fiat breakdown.
 
-`createSwapFeeBreakdown(fee, swap)` applies this rule. Pass it the swap, not
-just the fee.
+A custom UI gets the same breakdown from `createSwapDisplayModel(invoice)` in
+`@openreceive/browser/headless`: its `feeBreakdown` has `youSend`, `fee` and
+`feePercent`, with this rule applied. See
+[Headless checkout](headless-checkout.md).
 
 ### service.listRates
 
@@ -660,6 +662,41 @@ onPaid: async ({ reference, query }) => {
 
 If your ORM can run statements on a connection you pass it, wrap `query`.
 [Node ORM recipes](node-orms.md) has a recipe for each ORM.
+
+**When an order's price changes after checkout has started.** An invoice is
+made for what `amountFor` answered at that moment. While that invoice is unpaid
+and has not expired, the mounted routes hand the same invoice back to the
+payer, even if `amountFor` now answers another price. This is on purpose: the
+payer may already have it open in a wallet. So `onPaid` can run for an invoice
+made at an earlier price. Every engine does this.
+
+If a buyer or your staff can change what an order costs after its checkout has
+started, do one of these:
+
+- Give the changed order a new reference. The earlier invoice stays with the
+  earlier reference, at the price it was made for.
+- Refuse the change while the order can still be paid
+  ([Security](security.md)).
+- In `onPaid`, compare what was paid with what the order costs now. On a
+  mismatch, do not deliver: mark the order for a person to look at. Do not
+  throw, or the same payment comes back on every pass.
+
+Where the paid amount is, in millisatoshis:
+
+| Engine | Paid amount |
+| --- | --- |
+| Node | `settlement.details?.transaction.amount_msats`, a `bigint` |
+| Rails, Python | `settlement.details["transaction"]["amount_msats"]` |
+| PHP | `$settlement->details['transaction']['amount_msats']` |
+| .NET | `settlement.Details?["transaction"]?["amount_msats"]` |
+| Go | `paid.AmountMsats`, and `paid.Original`: the price as your program gave it |
+
+`details` can be missing, and so can the amount in it. Treat a missing amount
+as a mismatch. The amount is in bitcoin, so it compares directly only with a
+price you set in sats. A price in a currency was converted at the rate of that
+moment. Only Go hands the original price back: compare `paid.Original` with the
+order using `Amount.Equal`. In the other engines, an order priced in a currency
+needs one of the first two ways.
 
 **Supabase over HTTPS.** A server that cannot open a Postgres connection to
 Supabase, such as a Cloudflare Worker, replaces `db` and `onPaid` with
@@ -1000,6 +1037,80 @@ There is deliberately no `npx openreceive notifications` CLI, because the CLI
 cannot see your `onPaid` or database. Start the worker from a small script of
 your own.
 
+**A complete worker script.** The worker needs the same database handle and the
+same two hooks as the web process, so keep them in one module that both import.
+This one uses `pg`:
+
+```ts
+// payments.ts — the database handle and the two hooks. The web process and the
+// worker both import them, so an order is priced and fulfilled the same way
+// whichever of the two sees the payment first.
+import type { CreateHostDbOptions } from "@openreceive/http";
+import pg from "pg";
+
+export const db = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+
+export const amountFor: CreateHostDbOptions["amountFor"] = async (reference) => {
+  const { rows } = await db.query("SELECT total::text AS total FROM orders WHERE id = $1", [
+    reference,
+  ]);
+  return rows[0] ? { currency: "USD", value: rows[0].total } : null;
+};
+
+export const onPaid: CreateHostDbOptions["onPaid"] = async ({ reference, paidAt, query }) => {
+  await query(
+    "UPDATE orders SET state = 'paid', paid_at = to_timestamp($1) WHERE id = $2 AND state = 'awaiting_payment'",
+    [paidAt, reference],
+  );
+};
+```
+
+```ts
+// worker.ts — the optional notifications worker. Run ONE copy per deployment,
+// beside the web process: `node --env-file=.env worker.ts` (Node 22.18 or
+// later runs TypeScript as it is; on an older Node use `npx tsx`).
+import { createHost, startNotificationWorker } from "@openreceive/http";
+import { createOpenReceive } from "@openreceive/node";
+import { amountFor, db, onPaid } from "./payments.ts";
+
+// Reads NWC_URI (and LSC_URI_PRIMARY / LSC_URI_BACKUP) from process.env and
+// runs the same receive-only preflight as the web process. It throws when the
+// code is missing, invalid or able to spend, so the worker never starts on it.
+const service = await createOpenReceive();
+const host = createHost({ db, amountFor, onPaid });
+
+const worker = await startNotificationWorker({ service, host });
+console.log("openreceive worker: started");
+
+let stopping = false;
+async function shutdown(signal: string): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  console.log(`openreceive worker: ${signal}, stopping`);
+  await worker.stop(); // unsubscribes, stops the periodic pass, waits for work in flight
+  await service.close(); // the wallet connection, only after the worker has stopped
+  await db.end();
+}
+
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    shutdown(signal).then(
+      () => process.exit(0),
+      (error) => {
+        console.error("openreceive worker: shutdown failed", error);
+        process.exit(1);
+      },
+    );
+  });
+}
+```
+
+The web process passes the same three things to its adapter:
+`storage: { db, onPaid }` and `amountFor`, both imported from `payments.ts`.
+`@openreceive/http` and `@openreceive/node` come with every adapter package, but
+a strict package manager (pnpm) only lets you import what you installed:
+`npm install @openreceive/http @openreceive/node`.
+
 **Returns** `NotificationWorker`
 
 | Name | Type | Meaning |
@@ -1032,22 +1143,23 @@ transactional, or enqueue an outbox job.
 
 ## Framework adapters
 
-All three adapters serve the route set in the OpenAPI spec and accept two
-forms of options.
+All four adapters (Express, Fastify, Hono and Next.js) serve the route set in
+the OpenAPI spec and accept two forms of options.
 
 Each adapter re-exports only a chosen part of `@openreceive/http`: the handler
 and stack factories, their options, context and hook types, the error classes,
-the notification worker, and the generated `Wire*` body types. The order-bridge
-internals (`createSqlPayments`, the reconcile gate, `createHost`, rate-limit
-internals) live only in `@openreceive/http`. Import them from there when you
-compose your own integration. `npm run check:public-api` locks these surfaces.
+and the notification worker. The generated `Wire*` body types and the
+order-bridge internals (`createSqlPayments`, the reconcile gate, `createHost`,
+rate-limit internals) live only in `@openreceive/http`. Import them from there
+when you compose your own integration or type a proxy.
+`npm run check:public-api` locks these surfaces.
 
 **All-in-one form** (the usual path): order hooks plus `wallet` and `storage`.
 The adapter builds the wallet client and host itself. Startup waits until the
-first request, which awaits the wallet preflight. The Express middleware and
-the Next handler expose `ready` (a promise) and `close()` (closes the wallet
-client they own). The Fastify plugin exposes neither. It registers an `onClose`
-hook that shuts the stack down with the app.
+first request, which awaits the wallet preflight. The Express middleware, the
+Hono middleware and the Next handler expose `ready` (a promise) and `close()`
+(closes the wallet client they own). The Fastify plugin exposes neither. It
+registers an `onClose` hook that shuts the stack down with the app.
 
 **Parameters**
 
@@ -1061,7 +1173,7 @@ hook that shuts the stack down with the app.
 | `clock` | `() => number` | no | Unix-seconds clock override. Used by the reconcile gate and the payment-methods cache TTL. |
 | `onBootFailure` | `(message: string) => void` | no | Where the single boot-failure line goes. Default `console.error`. Boot happens before any service exists, so this is the only place to send it. It receives only the message, never the raw cause. Requests during a failed boot answer `503 WALLET_UNAVAILABLE` either way. See [Deploying](deploying.md#where-boot-failures-go). |
 | `rateLimiting` / `rateLimitHook` / `prefix` / `cors` | | no | As below. |
-| `trustProxyIpHeader` | `boolean \| string` | no | Extra option on all three adapters. It tells `rateLimiting` how to find the client IP behind a reverse proxy. `true` reads the first hop of `x-forwarded-for`. A string names another trusted header, e.g. `"cf-connecting-ip"`. Only safe when your own proxy sets the header. |
+| `trustProxyIpHeader` | `boolean \| string` | no | Extra option on all four adapters. It tells `rateLimiting` how to find the client IP behind a reverse proxy. `true` reads the first hop of `x-forwarded-for`. A string names another trusted header, e.g. `"cf-connecting-ip"`. Only safe when your own proxy sets the header. |
 
 **Composed form** (`CreateHttpHandlerOptions`), for shared wallet clients,
 custom repositories, and tests:
@@ -1594,7 +1706,9 @@ From `@openreceive/react`. A complete checkout in one component. It has two mode
 
 - **Create mode:** pass `reference` + `prefix`.
 - **Snapshot mode:** pass `checkout`, plus `prefix` for polling. `prefix`
-  defaults to `/openreceive`, so a bare snapshot still polls.
+  defaults to `/openreceive`, so a bare snapshot still polls. `checkout` is
+  read on mount and when its `checkout_id` or `reference` changes. To show a
+  newer snapshot of the same order, let it poll, or change its `key`.
 
 `polling={false}` renders without status polling and keeps the swap flow
 working.
@@ -1707,7 +1821,8 @@ JavaScript. It fires six events: `openreceive-copy`, `openreceive-state`,
 `event.detail.state`. `openreceive-start-over` is cancelable: on an element
 that created its checkout from `reference`, Start over prepares the same order
 again unless a listener calls `event.preventDefault()`. The Vue, Svelte and
-Angular `onStartOver` props do that for you.
+Angular `onStartOver` props do that for you. An element given a snapshot does
+not restart by itself: there Start over only fires the event, so listen for it.
 
 ## CLI
 
@@ -1897,7 +2012,9 @@ OpenReceive.configure do |config|
   # the first settled attempt for a reference. `settlement` responds to:
   #   settlement.reference    — your order id that just settled (String)
   #   settlement.payment_hash — 64-char lowercase hex hash of the attempt
-  #   settlement.paid_at      — Unix seconds of settlement (Integer)
+  #   settlement.paid_at      — time of settlement, a Time in UTC from the
+  #                             payment row (not Unix seconds as in JS;
+  #                             `.to_i` gives those)
   #   settlement.details      — wallet-observed details Hash (transaction
   #                             snapshot, observed_at, paid_at_source — the
   #                             same shape JS delivers to onPaid), or nil

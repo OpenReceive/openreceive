@@ -158,15 +158,16 @@ $host = new class($orders) implements Host {
     }
 };
 
-$engine = new Engine(
-    $host,
-    new SqlPaymentRepository(new PdoConnection($pdo)),
-    Service::fromEnvironment(),                    // NWC_URI (+ LSC_URI_*) from the environment; preflight runs here
-    prefix: '/openreceive',
-);
-
+// Test the path first. Only an OpenReceive request builds the engine, so your
+// other pages never wait for the wallet preflight.
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if (str_starts_with($path, '/openreceive')) {
+if (str_starts_with($path, '/openreceive/')) {
+    $engine = new Engine(
+        $host,
+        new SqlPaymentRepository(new PdoConnection($pdo)),
+        Service::fromEnvironment(),                // NWC_URI (+ LSC_URI_*) from the environment; preflight runs here
+        prefix: '/openreceive',
+    );
     $factory = new Psr17Factory();
     $request = (new ServerRequestCreator($factory, $factory, $factory, $factory))->fromGlobals();
     $response = $engine->psr15Handler()->handle($request);
@@ -182,7 +183,8 @@ if (str_starts_with($path, '/openreceive')) {
 
 `Service::fromEnvironment()` builds the wallet client from `NWC_URI` and runs
 the receive-only preflight. A missing, invalid or spend-capable code throws
-before any route is served.
+before any OpenReceive route is served. Build the engine inside the path test,
+as above: a page of your own site should not build the wallet service.
 
 PHP starts every request from nothing. Without a cache, every checkout route
 would ask the wallet for its info event again and fetch the BTC price and the
@@ -258,12 +260,22 @@ rules have low specificity, so your own styles can override checkout styles.
 Scoping does not prevent that.
 
 Unpack the release's `standalone-checkout-<version>.tar.gz` into a directory
-your web server serves. This page uses `public/openreceive/`. Then add two tags
-and the element:
+your web server serves. This page uses `public/openreceive-checkout/` (not
+`public/openreceive/`: a folder there would shadow the `/openreceive` routes
+under `php -S`). The files sit in one top folder inside the tarball, and
+`--strip-components=1` leaves it out:
+
+```sh
+mkdir -p public/openreceive-checkout
+curl -fsSL https://github.com/OpenReceive/openreceive/releases/download/v<version>/standalone-checkout-<version>.tar.gz \
+  | tar -xz --strip-components=1 -C public/openreceive-checkout
+```
+
+Then add two tags and the element:
 
 ```html
-<link rel="stylesheet" href="/openreceive/openreceive-checkout.css" />
-<script type="module" src="/openreceive/openreceive-checkout.js"></script>
+<link rel="stylesheet" href="/openreceive-checkout/openreceive-checkout.css" />
+<script type="module" src="/openreceive-checkout/openreceive-checkout.js"></script>
 
 <openreceive-checkout
   reference="<?= htmlspecialchars($order->id) ?>"

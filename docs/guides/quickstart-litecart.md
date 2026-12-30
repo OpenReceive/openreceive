@@ -208,9 +208,14 @@ The customer's session at the shop may end in the meantime.
 
 The order's transaction number is the first 24 characters of the payment's
 hash, which is what fits on LiteCart's printed order. A comment only your staff
-can see holds the full hash and what the customer paid. If your staff edited
-the order after the customer had opened the payment, it also says that the
-total has changed.
+can see holds the full hash and what the customer paid.
+
+If your staff edited the order after the customer had opened the payment, so
+that it now comes to another total or currency, the order is not moved to
+paid. It stays in "Awaiting Bitcoin payment", and the comment says what
+arrived and what the order comes to now. The money is in your wallet. Settle
+the difference with the customer or refund the payment, then set the order's
+status yourself.
 
 A customer who opens a Lightning invoice, then starts a swap, and pays both has
 paid twice. The order keeps the first payment, the module's payments table

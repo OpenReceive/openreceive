@@ -248,7 +248,16 @@ for some seconds, so leave `http.Server.WriteTimeout` unset or give it at least
 **With `html/template`:** every
 [GitHub release](https://github.com/OpenReceive/openreceive/releases) has a
 `standalone-checkout-<version>.tar.gz` with one script and one stylesheet.
-Unpack it into a folder of your app and serve that folder:
+Unpack it into a folder of your app. The files sit in one top folder inside the
+tarball, and `--strip-components=1` leaves it out:
+
+```sh
+mkdir -p openreceive-checkout
+curl -fsSL https://github.com/OpenReceive/openreceive/releases/download/v<version>/standalone-checkout-<version>.tar.gz \
+  | tar -xz --strip-components=1 -C openreceive-checkout
+```
+
+Then serve that folder:
 
 ```go
 mux.Handle("GET /openreceive-checkout/",

@@ -262,7 +262,6 @@ import "@openreceive/react/styles.css";
 type Order = {
   id: string;
   title: string; // what the payer is buying
-  total: string; // formatted, e.g. "$12.00"
   paid: boolean;
   swapPaymentHash?: string;
 };
@@ -273,7 +272,6 @@ export function OrderCheckout({ order }: { order: Order }) {
   return (
     <main>
       <h1>{order.title}</h1>
-      <p>Total: {order.total}</p>
       <p role="status">{paid ? "Paid. Thank you!" : "Waiting for payment."}</p>
       <Checkout
         reference={order.id}
@@ -316,7 +314,6 @@ export default async function CheckoutPage({
       order={{
         id: order.id,
         title: order.title,
-        total: order.formattedTotal,
         paid: order.status === "paid",
         swapPaymentHash: order.swapPaymentHash ?? undefined,
       }}
@@ -325,12 +322,14 @@ export default async function CheckoutPage({
 }
 ```
 
-The page names what the payer is buying and the total, and its status line
-turns to paid from `onSettled` (`onPaid` has already marked the order paid on
-the server). A paid order's page offers no way to pay: the same `<Checkout>`,
-with no `onSettled`, opens on its receipt and transaction record. Never read
-`openreceive_payments` to build a receipt yourself: its `swap_data` holds the
-swap provider's credentials.
+The page names what the payer is buying, and its status line turns to paid
+from `onSettled` (`onPaid` has already marked the order paid on the server).
+It shows no order total beside the checkout: the checkout shows the one amount
+to send ([One amount to send](checkout-ux.md#one-amount-to-send)). A paid
+order's page offers no way to pay: the same `<Checkout>`, with no `onSettled`,
+opens on its receipt and transaction record. Never read `openreceive_payments`
+to build a receipt yourself: its `swap_data` holds the swap provider's
+credentials.
 
 `routeReference` tells the checkout the order is already in the URL, so a payer
 can bookmark the page. With swaps on, `onState` keeps the swap's payment hash

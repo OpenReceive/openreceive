@@ -381,10 +381,9 @@ built on `@openreceive/browser/headless`. Read that before writing components.
 - `swap.deposit_amount` is the only amount a payer is told to send. Never put
   a fiat valuation of it (`swap.fee.pay_in_fiat`) next to a stablecoin amount:
   "$50.03" under "50.05 USDC" reads as a typo, and the payer asks which one to
-  send. The one fiat figure on a USDT/USDC deposit panel is the cart total
-  (`payout_fiat`); express "you send" and the fee in the token. Use
-  `createSwapFeeBreakdown(fee, swap)` — with the swap, not the fee alone — and
-  it applies this for you; SOL and ETH keep a fiat breakdown.
+  send. While a swap waits to be paid, show no order total and add no "Total"
+  row. Render `display.feeBreakdown` (`youSend`, `fee`, `feePercent`) as
+  the model gives it; do not build the rows from `swap.fee`.
 - `createCheckoutSession` owns mint and swap start. To start swaps, pass its
   `swap` option (`selection`, `prefix`, `fetch`) together. Without it
   `startSwap` reports through `onError`.
@@ -790,8 +789,17 @@ mount. The smallest is the custom element. Its default `prefix` is already
 GitHub release attaches `standalone-checkout-<version>.tar.gz`. It holds one
 self-registering ESM file, its stylesheet and a `MANIFEST.json` of hashes.
 Unpack it into `public/openreceive-checkout/` (not `public/openreceive/`: a
-folder there would shadow the `/openreceive` routes under `php -S`), and the
-element needs just two tags:
+folder there would shadow the `/openreceive` routes under `php -S`). The files
+sit in one top folder inside the tarball, and `--strip-components=1` leaves it
+out:
+
+```sh
+mkdir -p public/openreceive-checkout
+curl -fsSL https://github.com/OpenReceive/openreceive/releases/download/v<version>/standalone-checkout-<version>.tar.gz \
+  | tar -xz --strip-components=1 -C public/openreceive-checkout
+```
+
+The element then needs just two tags:
 
 ```twig
 {# templates/order/pay.html.twig #}

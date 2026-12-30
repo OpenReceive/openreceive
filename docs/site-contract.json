@@ -63,7 +63,7 @@
       "slug": "quickstart-fastapi",
       "title": "FastAPI Quickstart",
       "category": "quickstart",
-      "bytes": 17908
+      "bytes": 17917
     },
     {
       "path": "/guides/quickstart-django",
@@ -73,7 +73,7 @@
       "slug": "quickstart-django",
       "title": "Django Quickstart",
       "category": "quickstart",
-      "bytes": 21812
+      "bytes": 21992
     },
     {
       "path": "/guides/quickstart-flask",
@@ -83,7 +83,7 @@
       "slug": "quickstart-flask",
       "title": "Flask Quickstart",
       "category": "quickstart",
-      "bytes": 20233
+      "bytes": 20474
     },
     {
       "path": "/guides/quickstart-next",
@@ -93,7 +93,7 @@
       "slug": "quickstart-next",
       "title": "Next.js Quickstart",
       "category": "quickstart",
-      "bytes": 20348
+      "bytes": 20364
     },
     {
       "path": "/guides/vercel",
@@ -225,7 +225,7 @@
       "slug": "quickstart-rails",
       "title": "Rails Quickstart",
       "category": "quickstart",
-      "bytes": 20524
+      "bytes": 20532
     },
     {
       "path": "/guides/quickstart-php",
@@ -235,7 +235,7 @@
       "slug": "quickstart-php",
       "title": "PHP Quickstart (plain PHP)",
       "category": "quickstart",
-      "bytes": 18671
+      "bytes": 19398
     },
     {
       "path": "/guides/quickstart-laravel",
@@ -245,7 +245,7 @@
       "slug": "quickstart-laravel",
       "title": "Laravel Quickstart",
       "category": "quickstart",
-      "bytes": 23401
+      "bytes": 23548
     },
     {
       "path": "/guides/quickstart-symfony",
@@ -255,7 +255,7 @@
       "slug": "quickstart-symfony",
       "title": "Symfony Quickstart",
       "category": "quickstart",
-      "bytes": 22890
+      "bytes": 23220
     },
     {
       "path": "/guides/quickstart-aspnetcore",
@@ -265,7 +265,7 @@
       "slug": "quickstart-aspnetcore",
       "title": "ASP.NET Core Quickstart",
       "category": "quickstart",
-      "bytes": 23283
+      "bytes": 23305
     },
     {
       "path": "/guides/agent-directions-aspnetcore",
@@ -275,7 +275,7 @@
       "slug": "agent-directions-aspnetcore",
       "title": "Agent Directions: ASP.NET Core",
       "category": "agent-directions",
-      "bytes": 51967
+      "bytes": 51913
     },
     {
       "path": "/guides/quickstart-go",
@@ -285,7 +285,7 @@
       "slug": "quickstart-go",
       "title": "Go Quickstart",
       "category": "quickstart",
-      "bytes": 19759
+      "bytes": 20076
     },
     {
       "path": "/guides/agent-directions-go",
@@ -295,7 +295,7 @@
       "slug": "agent-directions-go",
       "title": "Agent Directions: Go",
       "category": "agent-directions",
-      "bytes": 47129
+      "bytes": 47370
     },
     {
       "path": "/guides/quickstart-btcpay",
@@ -356,7 +356,7 @@
       "slug": "node-orms",
       "title": "Node ORM Recipes",
       "category": "recipe",
-      "bytes": 7985
+      "bytes": 8343
     },
     {
       "path": "/guides/authorization",
@@ -376,7 +376,7 @@
       "slug": "rate-limiting",
       "title": "Rate Limiting",
       "category": "security",
-      "bytes": 24254
+      "bytes": 24258
     },
     {
       "path": "/guides/frontend-checkout",
@@ -386,7 +386,7 @@
       "slug": "frontend-checkout",
       "title": "Frontend Checkout",
       "category": "guide",
-      "bytes": 17481
+      "bytes": 17729
     },
     {
       "path": "/guides/checkout-ux",
@@ -396,7 +396,7 @@
       "slug": "checkout-ux",
       "title": "Checkout UX",
       "category": "guide",
-      "bytes": 11351
+      "bytes": 11389
     },
     {
       "path": "/guides/headless-checkout",
@@ -406,7 +406,7 @@
       "slug": "headless-checkout",
       "title": "Headless Checkout",
       "category": "guide",
-      "bytes": 22562
+      "bytes": 22806
     },
     {
       "path": "/guides/automated-swaps",
@@ -446,7 +446,7 @@
       "slug": "environment-variables",
       "title": "Environment Variables",
       "category": "reference",
-      "bytes": 3633
+      "bytes": 6079
     },
     {
       "path": "/guides/storage",
@@ -456,7 +456,7 @@
       "slug": "storage",
       "title": "Payment Storage",
       "category": "operations",
-      "bytes": 10726
+      "bytes": 13253
     },
     {
       "path": "/guides/payment-safety-upgrade",
@@ -466,7 +466,7 @@
       "slug": "payment-safety-upgrade",
       "title": "Payment Safety Upgrade and Repair",
       "category": "guide",
-      "bytes": 11078
+      "bytes": 11250
     },
     {
       "path": "/guides/deploying",
@@ -476,7 +476,7 @@
       "slug": "deploying",
       "title": "Deploying OpenReceive",
       "category": "operations",
-      "bytes": 20730
+      "bytes": 20824
     },
     {
       "path": "/guides/host-testing",
@@ -496,7 +496,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 147184
+      "bytes": 152763
     },
     {
       "path": "/guides/security",
@@ -506,7 +506,7 @@
       "slug": "security",
       "title": "Security",
       "category": "security",
-      "bytes": 4986
+      "bytes": 5166
     },
     {
       "path": "/guides/provider-registry",
@@ -636,7 +636,7 @@
       "slug": "agent-directions-node",
       "title": "Agent Directions: Node.js",
       "category": "agent-directions",
-      "bytes": 46121
+      "bytes": 46045
     },
     {
       "path": "/guides/agent-directions-fastify",
@@ -646,7 +646,7 @@
       "slug": "agent-directions-fastify",
       "title": "Agent Directions: Fastify",
       "category": "agent-directions",
-      "bytes": 46708
+      "bytes": 46632
     },
     {
       "path": "/guides/agent-directions-hono",
@@ -656,7 +656,7 @@
       "slug": "agent-directions-hono",
       "title": "Agent Directions: Hono",
       "category": "agent-directions",
-      "bytes": 49500
+      "bytes": 49424
     },
     {
       "path": "/guides/agent-directions-fastapi",
@@ -666,7 +666,7 @@
       "slug": "agent-directions-fastapi",
       "title": "Agent Directions: FastAPI",
       "category": "agent-directions",
-      "bytes": 47712
+      "bytes": 47645
     },
     {
       "path": "/guides/agent-directions-django",
@@ -676,7 +676,7 @@
       "slug": "agent-directions-django",
       "title": "Agent Directions: Django",
       "category": "agent-directions",
-      "bytes": 51812
+      "bytes": 51916
     },
     {
       "path": "/guides/agent-directions-flask",
@@ -686,7 +686,7 @@
       "slug": "agent-directions-flask",
       "title": "Agent Directions: Flask",
       "category": "agent-directions",
-      "bytes": 50060
+      "bytes": 50225
     },
     {
       "path": "/guides/agent-directions-next",
@@ -696,7 +696,7 @@
       "slug": "agent-directions-next",
       "title": "Agent Directions: Next.js",
       "category": "agent-directions",
-      "bytes": 51333
+      "bytes": 51304
     },
     {
       "path": "/guides/agent-directions-nestjs",
@@ -706,7 +706,7 @@
       "slug": "agent-directions-nestjs",
       "title": "Agent Directions: NestJS",
       "category": "agent-directions",
-      "bytes": 47912
+      "bytes": 47836
     },
     {
       "path": "/guides/agent-directions-rails",
@@ -716,7 +716,7 @@
       "slug": "agent-directions-rails",
       "title": "Agent Directions: Rails",
       "category": "agent-directions",
-      "bytes": 47841
+      "bytes": 47773
     },
     {
       "path": "/guides/agent-directions-php",
@@ -726,7 +726,7 @@
       "slug": "agent-directions-php",
       "title": "Agent Directions: PHP",
       "category": "agent-directions",
-      "bytes": 47111
+      "bytes": 47762
     },
     {
       "path": "/guides/agent-directions-laravel",
@@ -736,7 +736,7 @@
       "slug": "agent-directions-laravel",
       "title": "Agent Directions: Laravel",
       "category": "agent-directions",
-      "bytes": 51922
+      "bytes": 51942
     },
     {
       "path": "/guides/agent-directions-symfony",
@@ -746,7 +746,7 @@
       "slug": "agent-directions-symfony",
       "title": "Agent Directions: Symfony",
       "category": "agent-directions",
-      "bytes": 50616
+      "bytes": 50870
     },
     {
       "path": "/guides/agent-directions-btcpay",
@@ -796,7 +796,7 @@
       "slug": "agent-directions-sveltekit",
       "title": "Agent Directions: SvelteKit",
       "category": "agent-directions",
-      "bytes": 40713
+      "bytes": 40637
     },
     {
       "path": "/guides/agent-directions-nuxt",
@@ -806,7 +806,7 @@
       "slug": "agent-directions-nuxt",
       "title": "Agent Directions: Nuxt",
       "category": "agent-directions",
-      "bytes": 40282
+      "bytes": 40206
     },
     {
       "path": "/guides/agent-directions-astro",
@@ -816,7 +816,7 @@
       "slug": "agent-directions-astro",
       "title": "Agent Directions: Astro",
       "category": "agent-directions",
-      "bytes": 39717
+      "bytes": 39641
     },
     {
       "path": "/guides/agent-directions-react-router",
@@ -826,7 +826,7 @@
       "slug": "agent-directions-react-router",
       "title": "Agent Directions: React Router",
       "category": "agent-directions",
-      "bytes": 38796
+      "bytes": 38720
     },
     {
       "path": "/guides/agent-directions-tanstack-start",
@@ -836,7 +836,7 @@
       "slug": "agent-directions-tanstack-start",
       "title": "Agent Directions: TanStack Start",
       "category": "agent-directions",
-      "bytes": 44291
+      "bytes": 44215
     },
     {
       "path": "/guides/agent-directions-mobile",
@@ -936,7 +936,7 @@
       "slug": "quickstart-litecart",
       "title": "LiteCart Quickstart",
       "category": "quickstart",
-      "bytes": 12870
+      "bytes": 13150
     },
     {
       "path": "/guides/quickstart-hikashop",
@@ -956,7 +956,7 @@
       "slug": "quickstart-grav",
       "title": "Grav Quickstart",
       "category": "quickstart",
-      "bytes": 12216
+      "bytes": 12621
     },
     {
       "path": "/guides/quickstart-sylius",
@@ -1106,7 +1106,7 @@
       "slug": "agent-directions-litecart",
       "title": "Agent directions (LiteCart)",
       "category": "agent-directions",
-      "bytes": 28417
+      "bytes": 28697
     },
     {
       "path": "/guides/agent-directions-hikashop",
@@ -1126,7 +1126,7 @@
       "slug": "agent-directions-grav",
       "title": "Agent directions (Grav)",
       "category": "agent-directions",
-      "bytes": 27669
+      "bytes": 28074
     },
     {
       "path": "/guides/agent-directions-sylius",
@@ -1186,7 +1186,7 @@
       "slug": "api-reference",
       "title": "API Reference",
       "category": "reference",
-      "bytes": 147184,
+      "bytes": 152763,
       "alias_of": "/guides/api-reference"
     },
     {
@@ -1207,7 +1207,7 @@
       "slug": "wordpress",
       "title": "OpenReceive for WordPress + WooCommerce",
       "category": "woocommerce",
-      "bytes": 4509,
+      "bytes": 4565,
       "assets_base": "/assets/"
     },
     {
@@ -1284,7 +1284,7 @@
       "kind": "agent-directions-payload",
       "stack": "node",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 46121,
+      "bytes": 46045,
       "copy_button": true,
       "self_contained": true
     },
@@ -1305,7 +1305,7 @@
       "kind": "agent-directions-payload",
       "stack": "fastify",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 46708,
+      "bytes": 46632,
       "copy_button": true,
       "self_contained": true
     },
@@ -1326,7 +1326,7 @@
       "kind": "agent-directions-payload",
       "stack": "hono",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 49500,
+      "bytes": 49424,
       "copy_button": true,
       "self_contained": true
     },
@@ -1347,7 +1347,7 @@
       "kind": "agent-directions-payload",
       "stack": "next",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 51333,
+      "bytes": 51304,
       "copy_button": true,
       "self_contained": true
     },
@@ -1368,7 +1368,7 @@
       "kind": "agent-directions-payload",
       "stack": "nestjs",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 47912,
+      "bytes": 47836,
       "copy_button": true,
       "self_contained": true
     },
@@ -1389,7 +1389,7 @@
       "kind": "agent-directions-payload",
       "stack": "fastapi",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 47712,
+      "bytes": 47645,
       "copy_button": true,
       "self_contained": true
     },
@@ -1410,7 +1410,7 @@
       "kind": "agent-directions-payload",
       "stack": "django",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 51812,
+      "bytes": 51916,
       "copy_button": true,
       "self_contained": true
     },
@@ -1431,7 +1431,7 @@
       "kind": "agent-directions-payload",
       "stack": "flask",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 50060,
+      "bytes": 50225,
       "copy_button": true,
       "self_contained": true
     },
@@ -1452,7 +1452,7 @@
       "kind": "agent-directions-payload",
       "stack": "rails",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 47841,
+      "bytes": 47773,
       "copy_button": true,
       "self_contained": true
     },
@@ -1473,7 +1473,7 @@
       "kind": "agent-directions-payload",
       "stack": "php",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 47111,
+      "bytes": 47762,
       "copy_button": true,
       "self_contained": true
     },
@@ -1494,7 +1494,7 @@
       "kind": "agent-directions-payload",
       "stack": "laravel",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 51922,
+      "bytes": 51942,
       "copy_button": true,
       "self_contained": true
     },
@@ -1515,7 +1515,7 @@
       "kind": "agent-directions-payload",
       "stack": "symfony",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 50616,
+      "bytes": 50870,
       "copy_button": true,
       "self_contained": true
     },
@@ -1536,7 +1536,7 @@
       "kind": "agent-directions-payload",
       "stack": "aspnetcore",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 51967,
+      "bytes": 51913,
       "copy_button": true,
       "self_contained": true
     },
@@ -1557,7 +1557,7 @@
       "kind": "agent-directions-payload",
       "stack": "go",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 47129,
+      "bytes": 47370,
       "copy_button": true,
       "self_contained": true
     },
@@ -1683,7 +1683,7 @@
       "kind": "agent-directions-payload",
       "stack": "litecart",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 28417,
+      "bytes": 28697,
       "copy_button": true,
       "self_contained": true
     },
@@ -1725,7 +1725,7 @@
       "kind": "agent-directions-payload",
       "stack": "grav",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 27669,
+      "bytes": 28074,
       "copy_button": true,
       "self_contained": true
     },
@@ -1914,7 +1914,7 @@
       "kind": "agent-directions-payload",
       "stack": "sveltekit",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 40713,
+      "bytes": 40637,
       "copy_button": true,
       "self_contained": true
     },
@@ -1935,7 +1935,7 @@
       "kind": "agent-directions-payload",
       "stack": "nuxt",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 40282,
+      "bytes": 40206,
       "copy_button": true,
       "self_contained": true
     },
@@ -1956,7 +1956,7 @@
       "kind": "agent-directions-payload",
       "stack": "astro",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 39717,
+      "bytes": 39641,
       "copy_button": true,
       "self_contained": true
     },
@@ -1977,7 +1977,7 @@
       "kind": "agent-directions-payload",
       "stack": "react-router",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 38796,
+      "bytes": 38720,
       "copy_button": true,
       "self_contained": true
     },
@@ -1998,7 +1998,7 @@
       "kind": "agent-directions-payload",
       "stack": "tanstack-start",
       "content_type": "text/markdown; charset=utf-8",
-      "bytes": 44291,
+      "bytes": 44215,
       "copy_button": true,
       "self_contained": true
     },
@@ -3773,15 +3773,6 @@
       "referenced_by": [
         "/guides/quickstart-btcpay",
         "/btcpay"
-      ]
-    },
-    {
-      "path": "/assets/wordpress/checkout.png",
-      "source": "docs/assets/wordpress/checkout.png",
-      "content_type": "image/png",
-      "bytes": 232579,
-      "referenced_by": [
-        "/wordpress"
       ]
     },
     {

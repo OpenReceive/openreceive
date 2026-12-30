@@ -341,7 +341,7 @@ not replace your orders, users, or products, and you do not join them.
   `belongsTo`, no foreign key either direction. `reference` is not unique (many
   attempts per order). Fulfillment is a guarded transition on YOUR order row
   inside `onPaid` — `Order::where(...)->where('state', 'awaiting_payment')->update(...)`
-  (or this app's equivalent), with no `DB::transaction()` of your own around it.
+  (or this app's equivalent).
   Database writes only in the hook; emails, jobs, and broadcasts after commit
   (implement `OpenReceive\Hosts\AfterPaid` for those).
 
@@ -369,10 +369,9 @@ built on `@openreceive/browser/headless`. Read that before writing components.
 - `swap.deposit_amount` is the only amount a payer is told to send. Never put
   a fiat valuation of it (`swap.fee.pay_in_fiat`) next to a stablecoin amount:
   "$50.03" under "50.05 USDC" reads as a typo, and the payer asks which one to
-  send. The one fiat figure on a USDT/USDC deposit panel is the cart total
-  (`payout_fiat`); express "you send" and the fee in the token. Use
-  `createSwapFeeBreakdown(fee, swap)` — with the swap, not the fee alone — and
-  it applies this for you; SOL and ETH keep a fiat breakdown.
+  send. While a swap waits to be paid, show no order total and add no "Total"
+  row. Render `display.feeBreakdown` (`youSend`, `fee`, `feePercent`) as
+  the model gives it; do not build the rows from `swap.fee`.
 - `createCheckoutSession` owns mint and swap start. To start swaps, pass its
   `swap` option (`selection`, `prefix`, `fetch`) together. Without it
   `startSwap` reports through `onError`.

@@ -59,14 +59,17 @@ Full list: [API reference → Browser & React](api-reference.md#browser--react).
 - `syncUrl` (boolean, off by default): push `{resumePathPrefix}/{reference}`
   (default `/checkout/:reference`) into the address bar. Your server must then
   serve the checkout at that path. `routeReference` says your router already
-  put the order in the URL, and skips the push.
+  put the order in the URL, and skips the push. `resumePathPrefix` is one
+  path segment, such as `/checkout`. A nested path such as `/shop/checkout`
+  throws: own the URL yourself and pass `routeReference`.
 - `resumable`: whether a closed tab has a URL that brings the payer back. The
   checkout infers it from `syncUrl` / `routeReference`. Set it yourself when
   the checkout sits on the order's own page, which the component cannot see. It decides which
   warning the refund screen shows. See [Checkout UX → The refund screens](checkout-ux.md#the-refund-screens).
 - `resumePaymentHash`: after prepare, reopen that attempt instead of showing
   the method grid. `/checkouts/prepare` returns no attempts. If the server will
-  not serve the hash, the checkout ignores it. See [Swap refunds](swap-refunds.md).
+  not serve the hash, the checkout ignores it. It is read when the checkout
+  opens: changing it on an open checkout restarts nothing. See [Swap refunds](swap-refunds.md).
   The custom element takes these as attributes; see
   [The way back to a refund](#the-way-back-to-a-refund).
 - `theme`, `themeToggle`, `defaultTheme`, `children`, `components`,

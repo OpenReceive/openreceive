@@ -61,6 +61,12 @@ Use the factory for your ORM. Each one makes settlement SQL run in the same
 transaction as `onPaid`. On MySQL and MariaDB, Prisma 7 reaches the database
 through `@prisma/adapter-mariadb`.
 
+On SQLite a TypeORM DataSource has one connection, and TypeORM turns a
+transaction started inside another into a savepoint. `typeOrmDb(dataSource,
+"sqlite")` runs OpenReceive's own transactions one at a time. Your own
+`dataSource.transaction()` calls are not part of that queue: for a busy shop
+on SQLite, pass the `better-sqlite3` database itself as `db`.
+
 A Prisma trap: the Prisma CLI loads `.env` automatically for every command. If
 that file holds a `DATABASE_URL` that points to a container path, migrations run
 from the host machine break. See [Deploying → Node in Docker](deploying.md#node-in-docker).

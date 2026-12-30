@@ -123,8 +123,9 @@ packaged checkout and every demo follow it:
   checkout state says the payer's current attempt is a swap. It stays that way
   on the method picker they go back to, until they choose Lightning. Show the
   total again on the receipt.
-- Do not add a "Total" row to the payment breakdown. `createSwapFeeBreakdown`
-  returns `youSend`, `fee` and `feePercent`, and no total.
+- Do not add a "Total" row to the payment breakdown. `display.feeBreakdown`
+  from `createSwapDisplayModel` has `youSend`, `fee` and `feePercent`, and no
+  total.
 - The transaction details follow the same rule. They carry no `Fiat` row while
   a swap is waiting to be paid. The row comes back once the payment settles.
 
@@ -154,8 +155,9 @@ mistaken for "0.71 SOL".
 This is not a depeg rule. On an ordinary day, a feed rate a hundredth of a
 percent off $1.00 puts the two numbers a cent apart. So the fiat value of a
 pegged deposit is never shown at all. It is not shown behind a threshold or
-with an "approx." marker either. `createSwapFeeBreakdown(fee, swap)` applies
-the rule. Pass the swap, not just the fee, or the breakdown falls back to fiat.
+with an "approx." marker either. `createSwapDisplayModel(invoice)` applies the
+rule: render its `feeBreakdown` as given. Do not build the rows from `swap.fee`
+yourself.
 
 ## Use the model's network warning
 
