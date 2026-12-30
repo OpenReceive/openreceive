@@ -1,3 +1,9 @@
+# 0.6.21
+
+- Die Zahlungsseite öffnet die Zahlung wieder, die ein Kunde begonnen hatte: dieselbe Rechnung oder denselben Tausch mit seiner Einzahlungsadresse.
+- Ein Kunde, der mit einer anderen Währung bezahlt hat und eine Rückerstattung erhält, findet den Rückerstattungsschritt wieder auf der Zahlungsseite der Bestellung, auch nachdem die Bestellung anders bezahlt oder storniert wurde.
+- Eine fehlgeschlagene oder abgelaufene Rechnung wird als solche angezeigt, und eine neue kann erstellt werden.
+
 # 0.6.20
 
 - Eine Zahlung für einen älteren Gesamtbetrag markiert die Bestellung nicht mehr als vollständig bezahlt. Eine Rechnung bleibt zahlbar, auch wenn sich die Bestellung danach geändert hat; das Plugin vergleicht jetzt Betrag und Währung der Rechnung mit der Bestellung zum Zeitpunkt des Zahlungseingangs. Weichen sie ab, wird die Transaktion auf „Teilweise bezahlt“ gesetzt, und die Zahlung wird weiterhin erfasst.

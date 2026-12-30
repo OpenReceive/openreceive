@@ -21,7 +21,7 @@ use OpenReceive\Swap\LscUri;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.20';
+    public const VERSION = '0.6.21';
 
     /** The payment module, as LiteCart names it: includes/modules/payment/pm_openreceive.inc.php. */
     public const MODULE = 'pm_openreceive';

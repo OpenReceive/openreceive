@@ -23,7 +23,7 @@ require_once dirname(__DIR__) . '/autoload.php';
  */
 final class Runtime
 {
-    public const VERSION = '0.6.20';
+    public const VERSION = '0.6.21';
 
     /** The module's id: its folder is modules/Openreceive, its URLs start with /openreceive. */
     public const MODULE = 'openreceive';

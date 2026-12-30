@@ -1,3 +1,12 @@
+# v0.6.21
+## 12/30/2026
+
+1. [](#new)
+    * A visitor who comes back to an unpaid order gets the payment they had started: the same invoice, or the same swap with its deposit address
+    * A visitor owed a refund on an earlier swap of an unpaid order sees its refund screen above the checkout
+1. [](#improved)
+    * An invoice that failed or expired says so and offers a new one
+
 # v0.6.20
 ## 12/30/2026
 

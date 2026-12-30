@@ -36,9 +36,9 @@ install it with PrestaShop's own console, in the folder that holds `bin/console`
 
 ```sh
 cd /var/www/html
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.20/openreceive-prestashop-0.6.20.zip
-unzip -oq openreceive-prestashop-0.6.20.zip -d modules
-rm openreceive-prestashop-0.6.20.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.21/openreceive-prestashop-0.6.21.zip
+unzip -oq openreceive-prestashop-0.6.21.zip -d modules
+rm openreceive-prestashop-0.6.21.zip
 chown -R www-data:www-data modules/openreceive
 sudo -u www-data php bin/console prestashop:module install openreceive
 ```
@@ -74,7 +74,7 @@ Run every command inside the container, in `/var/www/html`, as its web user
 `www-data`. Unpack the release there too:
 
 ```sh
-docker compose exec -T -u www-data prestashop sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.20/openreceive-prestashop-0.6.20.zip && unzip -oq openreceive-prestashop-0.6.20.zip -d modules && rm openreceive-prestashop-0.6.20.zip'
+docker compose exec -T -u www-data prestashop sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.21/openreceive-prestashop-0.6.21.zip && unzip -oq openreceive-prestashop-0.6.21.zip -d modules && rm openreceive-prestashop-0.6.21.zip'
 docker compose exec -T -u www-data prestashop php bin/console prestashop:module install openreceive
 ```
 

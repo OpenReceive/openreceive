@@ -1,4 +1,4 @@
-# OpenReceive agent directions: Grav (0.6.20)
+# OpenReceive agent directions: Grav (0.6.21)
 
 These directions are 28 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

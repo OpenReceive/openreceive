@@ -1,3 +1,9 @@
+# 0.6.21
+
+- The pay page reopens the payment a customer had started: the same invoice, or the same swap with its deposit address.
+- A customer who paid with another coin and is owed a refund finds the refund screen on the order's pay page again, also after the order was paid another way or cancelled.
+- An invoice that failed or expired says so and offers a new one.
+
 # 0.6.20
 
 - A payment for an older total no longer marks the order paid in full. An invoice stays payable after the order behind it changed; the plugin now compares what the invoice was made for, amount and currency, with the order as it is when the payment arrives. When they differ the transaction is set to Paid (partially) and the payment is still recorded.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.21 - 2026-12-30
+
+Release with the complete 0.6.21 package family. No changes in this gem's own
+code.
+
 ## 0.6.20 - 2026-12-30
 
 - A wallet reply to a history request that carries no result fails the check.

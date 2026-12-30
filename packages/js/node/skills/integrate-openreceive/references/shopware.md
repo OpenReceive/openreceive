@@ -17,7 +17,7 @@ curl -fsSL https://openreceive.org/agent-directions/shopware/full.md -o openrece
 - Store each code yourself as Step 2 says. Never put a code in a shell command.
 - Setup is done only when the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.20.
+These directions describe OpenReceive 0.6.21.
 
 Install and configure the OpenReceive payment plugin in the Shopware 6 shop
 you are working in. Preserve its theme, customers, products, orders and

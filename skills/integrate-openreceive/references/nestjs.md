@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/nestjs/full.md -o openreceiv
 - Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`
 - Start the quickstart only once the NWC code is saved, and the LSC code is saved or the user said "Bitcoin only".
 
-These directions describe OpenReceive 0.6.20.
+These directions describe OpenReceive 0.6.21.
 
 Add OpenReceive to a NestJS application — the app you are already working in,
 on Nest's default Express platform. You do not need a copy of the OpenReceive
