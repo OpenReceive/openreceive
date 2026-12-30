@@ -30,8 +30,14 @@ final class Host implements OpenReceiveHost
     public function authorize(AuthorizeContext $context): bool
     {
         $invoice = self::invoice($context->reference());
+        return $invoice !== null && self::owns($invoice);
+    }
+
+    /** Whether the signed-in client is the one the invoice belongs to. */
+    public static function owns(Invoice $invoice): bool
+    {
         $user = Auth::id();
-        return $invoice !== null && $user !== null && (int) $invoice->user_id === (int) $user;
+        return $user !== null && (int) $invoice->user_id === (int) $user;
     }
 
     /** What is still due on a pending invoice, in its own currency. */
