@@ -178,6 +178,95 @@ final class CancelledOrderSettlementTest extends TestCase
         self::assertStringContainsString('Order #2 is in KES', $result['log'][0]);
     }
 
+    /** A page view that added nothing of the plugin's: no element, no cookie, none of the checkout's files. */
+    private const NOTHING = ['html' => '', 'cookies' => [], 'files' => false];
+
+    public function testAWooCommercePayPageResumesTheNewestAttemptWithEarlierSwapsRefundScreensAboveTheCheckout(): void
+    {
+        $page = self::$results['wooReturnPages']['open_two_swaps'];
+        self::assertTrue($page['resumed'], 'the newest swap is resumed, as before');
+        self::assertTrue($page['refund_screens'], 'the earlier swap has one refund screen, and the resumed swap none');
+        self::assertTrue($page['refund_screen_first']);
+        self::assertSame(['openreceive_pay_1'], $page['cookie']);
+        self::assertTrue($page['files']);
+        $page = self::$results['wooReturnPages']['open_lightning_newest'];
+        self::assertTrue($page['resumed'], 'a live Lightning invoice is resumed on its own rail');
+        self::assertTrue($page['refund_screens'], 'both swaps keep their refund screens, newest first');
+    }
+
+    public function testAnOpenWooCommerceOrderAddsNothingWithoutItsKeyOrOnItsOtherPages(): void
+    {
+        self::assertSame(self::NOTHING, self::$results['wooReturnPages']['open_wrong_key']);
+        self::assertSame(self::NOTHING, self::$results['wooReturnPages']['open_order_received'], 'the checkout of an order that can be paid is on its pay page');
+    }
+
+    public function testAClosedWooCommerceOrderShowsItsUnsettledSwapsRefundScreenToTheHolderOfTheOrderKey(): void
+    {
+        foreach (['order-pay', 'order-received'] as $endpoint) {
+            $page = self::$results['wooReturnPages']['closed_' . $endpoint];
+            self::assertTrue($page['refund_screens'], $endpoint);
+            self::assertFalse($page['checkout'], 'a closed order has no checkout');
+            self::assertTrue($page['token'], 'the page has no checkout to print the nonce, so the refund screens bring it');
+            self::assertSame(['openreceive_pay_2'], $page['cookie']);
+            self::assertTrue($page['cookie_authorizes'], 'the cookie is the one the routes authorize');
+            self::assertTrue($page['files']);
+            self::assertSame(self::NOTHING, self::$results['wooReturnPages']['closed_' . $endpoint . '_wrong_key'], $endpoint);
+            self::assertSame(self::NOTHING, self::$results['wooReturnPages']['closed_' . $endpoint . '_no_key'], $endpoint);
+        }
+        self::assertSame('', self::$results['wooReturnPages']['closed_order_received_withheld'], 'nothing is printed unless WooCommerce shows the visitor the order');
+        self::assertSame(self::NOTHING, self::$results['wooReturnPages']['closed_view_order_guest']);
+    }
+
+    public function testAClosedWooCommerceOrderWithNothingToRefundGetsNoScreenNoCookieAndNoFiles(): void
+    {
+        self::assertSame('processing', self::$results['wooReturnPages']['paid_by_swap_status']);
+        foreach (['lightning_only', 'settled_swap'] as $order) {
+            foreach (['order-pay', 'order-received'] as $endpoint) {
+                self::assertSame(self::NOTHING, self::$results['wooReturnPages']['closed_' . $order][$endpoint], "{$order} {$endpoint}");
+            }
+        }
+    }
+
+    public function testAnAccountsClosedWooCommerceOrderShowsItsRefundScreenToThatCustomerOnly(): void
+    {
+        foreach (['view-order', 'order-received'] as $endpoint) {
+            $page = self::$results['wooReturnPages']['owned_' . $endpoint];
+            self::assertTrue($page['refund_screens'], $endpoint);
+            self::assertSame([], $page['cookie'], 'the routes authorize the signed-in owner without a cookie');
+            self::assertTrue($page['files']);
+            self::assertSame(self::NOTHING, self::$results['wooReturnPages']['owned_' . $endpoint . '_other_customer'], $endpoint);
+            self::assertSame(self::NOTHING, self::$results['wooReturnPages']['owned_' . $endpoint . '_signed_out'], $endpoint);
+        }
+        self::assertSame(self::NOTHING, self::$results['wooReturnPages']['owned_order_received_wrong_key']);
+        $pay = self::$results['wooReturnPages']['owned_order_pay'];
+        self::assertTrue($pay['refund_screens'], 'the pay page is opened with the order key, as for an order that can be paid');
+        self::assertSame(['openreceive_pay_5'], $pay['cookie']);
+    }
+
+    public function testAnEddReceiptResumesTheNewestAttemptWithTheEarlierSwapsRefundScreenAboveTheCheckout(): void
+    {
+        $page = self::$results['eddReturnPages']['open_two_swaps'];
+        self::assertTrue($page['resumed']);
+        self::assertTrue($page['refund_screens']);
+        self::assertTrue($page['refund_screen_first']);
+        self::assertSame(['openreceive_pay_edd_1'], $page['cookie']);
+        self::assertTrue($page['files']);
+    }
+
+    public function testAClosedEddOrderShowsItsUnsettledSwapsRefundScreenToAVisitorEddShowsTheReceipt(): void
+    {
+        $page = self::$results['eddReturnPages']['closed'];
+        self::assertTrue($page['refund_screens']);
+        self::assertFalse($page['checkout']);
+        self::assertTrue($page['token']);
+        self::assertSame(['openreceive_pay_edd_2'], $page['cookie']);
+        self::assertTrue($page['cookie_authorizes']);
+        self::assertTrue($page['files']);
+        self::assertSame(self::NOTHING, self::$results['eddReturnPages']['closed_not_allowed'], 'a visitor Easy Digital Downloads refuses the receipt');
+        self::assertSame('', self::$results['eddReturnPages']['closed_unprepared'], 'a receipt on a page that never checked the visitor');
+        self::assertSame(self::NOTHING, self::$results['eddReturnPages']['closed_lightning_only']);
+    }
+
     public function testAnEddRepairStillReachesARecoverableOrderBehindFiftyStuckMarkers(): void
     {
         $result = self::$results['eddStuckMarkersAheadOfARecoverableOrder'];

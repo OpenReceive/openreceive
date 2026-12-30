@@ -20,9 +20,14 @@ namespace {
         public function query(string $sql): int { return 1; }
         /** Set by a scenario that needs Plugin::repository() to find the plugin's tables. */
         public static bool $schema = false;
+        /** Set by a scenario whose pages read an order's attempts: the shop's own table. */
+        public static ?\PDO $payments = null;
         public function get_results(string $sql, string $output): array
         {
             if (self::$schema && str_contains($sql, 'openreceive_meta')) { return [['value' => '1']]; }
+            if (self::$payments !== null && str_starts_with($sql, 'SELECT * FROM wp_openreceive_payments WHERE reference = ')) {
+                return self::$payments->query($sql)->fetchAll(\PDO::FETCH_ASSOC);
+            }
             if (str_contains($sql, 'GET_LOCK')) { return [['acquired' => 1]]; }
             if (str_contains($sql, 'RELEASE_LOCK')) { return [['released' => 1]]; }
             if (str_contains($sql, 'edd_ordermeta')) {
@@ -51,11 +56,16 @@ namespace {
         public array $completions = [];
         public array $notes = [];
 
+        /** The account the order belongs to; 0 for a guest's order. */
+        public int $customer = 77;
+
         public function __construct(public int $id, public string $status, public string $total = '7.00', public string $currency = 'USD') {}
+        public function get_order_key(): string { return 'wc_order_key' . $this->id; }
+        public function get_checkout_order_received_url(): string { return 'https://shop.test/checkout/order-received/' . $this->id . '/?key=' . $this->get_order_key(); }
         public function get_id(): int { return $this->id; }
         public function get_status(): string { return $this->status; }
         public function get_payment_method(): string { return 'openreceive'; }
-        public function get_customer_id(): int { return 77; }
+        public function get_customer_id(): int { return $this->customer; }
         public function get_currency(): string { return $this->currency; }
         public function get_checkout_payment_url(): string { return 'https://shop.test/checkout/order-pay/' . $this->id . '/?pay_for_order=true'; }
         public function get_total(): string { return $this->total; }
@@ -88,14 +98,32 @@ namespace {
 
         /** The order the visitor is on the order-pay page of, or 0 on any other page. */
         public static int $payPage = 0;
+        /** The order-received or My Account view-order page the visitor is on: its endpoint and the order in its link. */
+        public static array $endpoint = ['', 0];
+        /** Whether the visitor is on Easy Digital Downloads' receipt page, and whether it lets them see the receipt. */
+        public static bool $eddReceiptPage = false;
+        public static bool $eddShowsReceipt = false;
+        /** The signed-in visitor; 0 when not signed in. */
+        public static int $user = 77;
+        /** @var array<string, string> the cookies the page set */
+        public static array $cookies = [];
+        /** @var list<string> the files the page loads */
+        public static array $files = [];
         /** @var list<string> the store's log */
         public static array $log = [];
 
         public static function reset(): void
         {
             self::$payPage = 0;
+            self::$endpoint = ['', 0];
+            self::$eddReceiptPage = false;
+            self::$eddShowsReceipt = false;
+            self::$user = 77;
+            self::$cookies = [];
+            self::$files = [];
             self::$log = [];
             wpdb::$schema = false;
+            wpdb::$payments = null;
             self::$wc = [];
             self::$edd = [];
             self::$eddMeta = [];
@@ -111,10 +139,29 @@ namespace {
         ksort($found);
         return array_slice(array_values($found), 0, $query['limit']);
     }
-    function get_current_user_id(): int { return 77; }
+    function get_current_user_id(): int { return Store::$user; }
     function get_woocommerce_currency(): string { return 'USD'; }
     function is_checkout_pay_page(): bool { return Store::$payPage > 0; }
-    function get_query_var(string $name): mixed { return $name === 'order-pay' ? Store::$payPage : ''; }
+    function is_order_received_page(): bool { return Store::$endpoint[0] === 'order-received'; }
+    function is_view_order_page(): bool { return Store::$endpoint[0] === 'view-order'; }
+    function get_query_var(string $name): mixed { return $name === 'order-pay' ? Store::$payPage : ($name === Store::$endpoint[0] ? Store::$endpoint[1] : ''); }
+    function WC(): object { return new class { public ?object $session = null; }; }
+    const HOUR_IN_SECONDS = 3600;
+    const OPENRECEIVE_PLUGIN_FILE = '/plugins/openreceive/openreceive.php';
+    const OPENRECEIVE_PLUGIN_VERSION = 'test';
+    function wp_salt(string $scheme = 'auth'): string { return 'unit-test-salt'; }
+    function is_ssl(): bool { return true; }
+    function nocache_headers(): void {}
+    function plugin_dir_url(string $file): string { return 'https://shop.test/plugins/openreceive/'; }
+    function wp_enqueue_style(string $handle, string $src = ''): void { Store::$files[] = $src; }
+    function wp_enqueue_script_module(string $handle, string $src = ''): void { Store::$files[] = $src; }
+    function wp_enqueue_script(string $handle, string $src = ''): void { Store::$files[] = $src; }
+    function sanitize_text_field(string $value): string { return $value; }
+    function wp_unslash(mixed $value): mixed { return $value; }
+    function esc_attr(string $text): string { return htmlspecialchars($text, ENT_QUOTES); }
+    function wp_create_nonce(string $action): string { return 'nonce'; }
+    function rest_url(string $path = ''): string { return 'https://shop.test/wp-json/' . $path; }
+    function untrailingslashit(string $value): string { return rtrim($value, '/'); }
     function absint(mixed $value): int { return abs((int) $value); }
     function wc_get_logger(): object
     {
@@ -138,6 +185,16 @@ namespace {
     function __(string $text, string $domain = 'default'): string { return $text; }
 
     function edd_get_order(int $id): ?\EDD\Orders\Order { return Store::$edd[$id] ?? null; }
+    function edd_get_order_by(string $field, string $value): ?\EDD\Orders\Order
+    {
+        foreach (Store::$edd as $order) { if ($field === 'payment_key' && $order->payment_key === $value) { return $order; } }
+        return null;
+    }
+    function edd_get_option(string $name, mixed $default = false): mixed { return in_array($name, ['confirmation_page', 'success_page'], true) ? 9 : $default; }
+    function is_page(mixed $pages = ''): bool { return Store::$eddReceiptPage; }
+    function edd_get_purchase_session(): array { return []; }
+    function edd_can_view_receipt(\EDD\Orders\Order $order): bool { return Store::$eddShowsReceipt; }
+    function edd_get_receipt_page_uri(int $id): string { return 'https://shop.test/receipt/?id=' . $id; }
     function edd_currency_decimal_filter(int $decimals, string $currency): int { return 2; }
     function edd_update_order_meta(int $id, string $key, mixed $value): void { Store::$eddMeta[$id][$key] = (string) $value; }
     function edd_get_order_meta(int $id, string $key, bool $single = false): mixed { return Store::$eddMeta[$id][$key] ?? ''; }
@@ -145,6 +202,15 @@ namespace {
     function edd_update_order_status(int $id, string $status): void { Store::$edd[$id]->status = $status; }
     function edd_set_payment_transaction_id(int $id, string $hash): void {}
     function edd_insert_payment_note(int $id, string $note): void { Store::$eddNotes[$id][] = $note; }
+}
+
+namespace OpenReceive\WP {
+    /** In place of PHP's setcookie(), for the plugin's classes: what the page would set. */
+    function setcookie(string $name, string $value = '', array $options = []): bool
+    {
+        \Store::$cookies[$name] = $value;
+        return true;
+    }
 }
 
 namespace EDD\Orders {
@@ -184,6 +250,7 @@ namespace {
     {
         public int $now = 1_700_000_000;
         public FakeWallet $wallet;
+        public \PDO $pdo;
         public SqlPaymentRepository $repository;
         public Engine $engine;
         /** @var list<string> */
@@ -195,7 +262,8 @@ namespace {
             Store::reset();
             $clock = fn (): int => $this->now;
             $this->wallet = new FakeWallet($clock);
-            $db = new PdoConnection(new \PDO('sqlite::memory:'));
+            $this->pdo = new \PDO('sqlite::memory:');
+            $db = new PdoConnection($this->pdo);
             // The plugin's own table names: the hosts read the paid attempt by them.
             PaymentsSchema::migrate($db, 'wp_openreceive_payments', 'wp_openreceive_meta');
             $this->repository = new SqlPaymentRepository($db, $clock, 'wp_openreceive_payments', 'wp_openreceive_meta');
@@ -228,6 +296,25 @@ namespace {
             $checkout = $this->engine->service()->createCheckout(['reference' => $reference, 'amount' => $price]);
             $this->repository->commitAttempt($reference, $checkout['payment_hash'], $checkout);
             return $checkout;
+        }
+
+        /** An attempt that is a swap: the order's invoice, with the provider order that pays it. Returns its hash. */
+        public function swap(string $reference, string $asset): string
+        {
+            $checkout = $this->mintOnly($reference);
+            $this->repository->commitAttempt($reference, $checkout['payment_hash'], $checkout, ['version' => 1, 'provider_order' => [
+                'provider' => 'fixedfloat', 'provider_order_id' => 'o-' . $asset, 'provider_token' => 't', 'pay_in_asset' => $asset,
+                'deposit_address' => 'addr', 'deposit_amount' => '1.05', 'expires_at' => $this->now + 900, 'state' => 'awaiting_deposit',
+            ]]);
+            return $checkout['payment_hash'];
+        }
+
+        /** @return array<string, mixed> an invoice for what the store says the order costs, not yet committed */
+        private function mintOnly(string $reference): array
+        {
+            $price = (new StoreHost())->amountFor($reference);
+            unset($price['description']);
+            return $this->engine->service()->createCheckout(['reference' => $reference, 'amount' => $price]);
         }
 
         public function pay(string $hash): void
@@ -499,7 +586,201 @@ namespace {
         return ['offered_at_checkout' => $offered[0], 'offered_for_quoted' => $offered[1], 'offered_for_unquoted' => $offered[2], 'receipt' => $receipt, 'log' => Store::$log];
     }
 
-    $scenarios = ['wooCancelled', 'wooCancelledThenReopened', 'wooDeleted', 'eddRevoked', 'eddDeleted', 'eddStuckMarkersAheadOfARecoverableOrder', 'wooPaid', 'wooTotalChanged', 'wooNoReadablePaidPrice', 'eddPaid', 'eddTotalChanged', 'ordersInAnotherCurrencyThanTheStores', 'payPageOfAnOrderInAnotherCurrencyThanTheStores'];
+    /**
+     * A shop whose pages read the attempts, on today's clock: the pages ask the
+     * server's own time whether a swap is still inside its refund window.
+     */
+    function shopWithPages(): Shop
+    {
+        $shop = new Shop();
+        $shop->now = time() - 60;
+        wpdb::$schema = true;
+        wpdb::$payments = $shop->pdo;
+        return $shop;
+    }
+
+    /**
+     * One WooCommerce page view. prepareReceipt runs before the page renders,
+     * for every visitor. Then WooCommerce prints the page: the receipt of an
+     * order that can be paid, or the hook of a closed order's page, and neither
+     * unless it shows this visitor the order ($shown).
+     *
+     * @return array{html: string, cookies: array<string, string>, files: bool}
+     */
+    function wooPage(string $endpoint, int $id, string $key, int $user, bool $shown): array
+    {
+        Store::$payPage = $endpoint === 'order-pay' ? $id : 0;
+        Store::$endpoint = $endpoint === 'order-pay' ? ['', 0] : [$endpoint, $id];
+        Store::$user = $user;
+        Store::$cookies = [];
+        Store::$files = [];
+        $_GET = $key === '' ? [] : ['key' => $key];
+        Gateway::prepareReceipt();
+        ob_start();
+        if ($endpoint === 'order-pay') {
+            if ($shown && Store::$wc[$id]->needs_payment()) { (new \ReflectionClass(Gateway::class))->newInstanceWithoutConstructor()->receipt_page($id); }
+            // WooCommerce fires this at the foot of the pay page whatever it printed above.
+            Gateway::closedPayPage();
+        } elseif ($shown) {
+            Gateway::closedOrderPage($id);
+        }
+        return ['html' => (string) ob_get_clean(), 'cookies' => Store::$cookies, 'files' => Store::$files !== []];
+    }
+
+    /** @return list<string> the swaps the page has a refund screen for, top to bottom */
+    function refundScreens(string $html): array
+    {
+        preg_match_all('/<openreceive-checkout refund-only reference="[^"]+" prefix="[^"]+" csrf-header="X-WP-Nonce" resume-payment-hash="([0-9a-f]{64})"><\/openreceive-checkout>/', $html, $found);
+        return $found[1];
+    }
+
+    /** @return array{0: string, 1: string}|null the attempt the page's checkout resumes: its hash and rail */
+    function resumed(string $html): ?array
+    {
+        return preg_match('/<openreceive-checkout resumable="true"[^>]* resume-payment-hash="([0-9a-f]{64})" resume-payment-rail="([a-z]+)"/', $html, $found) === 1 ? [$found[1], $found[2]] : null;
+    }
+
+    /** The pages of WooCommerce orders a payer comes back to, and what each carries. */
+    function wooReturnPages(): array
+    {
+        $shop = shopWithPages();
+        $key = static fn (int $id): string => Store::$wc[$id]->get_order_key();
+        $result = [];
+
+        // An order that can still be paid, with two swaps and then a Lightning invoice.
+        $open = Store::$wc[1] = new WC_Order(1, 'pending');
+        $open->customer = 0;
+        $first = $shop->swap('1', 'USDT_TRON');
+        $shop->now += 10;
+        $second = $shop->swap('1', 'SOL_SOL');
+        $page = wooPage('order-pay', 1, $key(1), 0, true);
+        $result['open_two_swaps'] = ['resumed' => resumed($page['html']) === [$second, 'swap'], 'refund_screens' => refundScreens($page['html']) === [$first],
+            'refund_screen_first' => strpos($page['html'], 'refund-only') < strpos($page['html'], 'resumable="true"'), 'cookie' => array_keys($page['cookies']), 'files' => $page['files']];
+        $shop->now += 10;
+        $invoice = $shop->mint('1')['payment_hash'];
+        $page = wooPage('order-pay', 1, $key(1), 0, true);
+        $result['open_lightning_newest'] = ['resumed' => resumed($page['html']) === [$invoice, 'lightning'], 'refund_screens' => refundScreens($page['html']) === [$second, $first]];
+        $page = wooPage('order-pay', 1, 'wc_order_notthekey', 0, false);
+        $result['open_wrong_key'] = $page;
+        // The order's other pages show no checkout while it can be paid, and so nothing of ours.
+        $result['open_order_received'] = wooPage('order-received', 1, $key(1), 0, true);
+
+        // A guest's order, cancelled with a swap that never settled.
+        $closed = Store::$wc[2] = new WC_Order(2, 'pending');
+        $closed->customer = 0;
+        $swap = $shop->swap('2', 'USDT_TRON');
+        $closed->status = 'cancelled';
+        foreach (['order-pay', 'order-received'] as $endpoint) {
+            $page = wooPage($endpoint, 2, $key(2), 0, true);
+            Store::$user = 0;
+            $_COOKIE = $page['cookies'];
+            $result['closed_' . $endpoint] = ['refund_screens' => refundScreens($page['html']) === [$swap], 'checkout' => str_contains($page['html'], 'resumable'),
+                'token' => str_contains($page['html'], '<meta name="csrf-token" content="nonce">'), 'cookie' => array_keys($page['cookies']), 'files' => $page['files'],
+                'cookie_authorizes' => (new StoreHost())->authorize(new \OpenReceive\Server\AuthorizeContext('swap.read', null, ['reference' => '2']))];
+            $_COOKIE = [];
+            $result['closed_' . $endpoint . '_wrong_key'] = wooPage($endpoint, 2, 'wc_order_notthekey', 0, false);
+            $result['closed_' . $endpoint . '_no_key'] = wooPage($endpoint, 2, '', 0, false);
+        }
+        // WooCommerce asks a returning guest for the order's email first: the hook does not fire.
+        $result['closed_order_received_withheld'] = wooPage('order-received', 2, $key(2), 0, false)['html'];
+        // A guest's order is not on any My Account page; were WooCommerce to show it there, nothing is added.
+        $result['closed_view_order_guest'] = wooPage('view-order', 2, '', 77, true);
+
+        // Closed orders with nothing to refund: a Lightning invoice only, and a swap that settled.
+        $plain = Store::$wc[3] = new WC_Order(3, 'pending');
+        $plain->customer = 0;
+        $shop->mint('3');
+        $plain->status = 'cancelled';
+        $paid = Store::$wc[4] = new WC_Order(4, 'pending');
+        $paid->customer = 0;
+        $settled = $shop->swap('4', 'USDT_TRON');
+        $shop->pay($settled);
+        $shop->pass();
+        $result['paid_by_swap_status'] = $paid->status;
+        foreach ([3 => 'lightning_only', 4 => 'settled_swap'] as $id => $name) {
+            foreach (['order-pay', 'order-received'] as $endpoint) { $result['closed_' . $name][$endpoint] = wooPage($endpoint, $id, $key($id), 0, true); }
+        }
+
+        // An order that belongs to account 77, cancelled with a swap that never settled.
+        $owned = Store::$wc[5] = new WC_Order(5, 'pending');
+        $ownedSwap = $shop->swap('5', 'USDT_TRON');
+        $owned->status = 'cancelled';
+        foreach (['view-order' => '', 'order-received' => $key(5)] as $endpoint => $link) {
+            $page = wooPage($endpoint, 5, $link, 77, true);
+            $result['owned_' . $endpoint] = ['refund_screens' => refundScreens($page['html']) === [$ownedSwap], 'cookie' => array_keys($page['cookies']), 'files' => $page['files']];
+            // Another customer, and a visitor who is not signed in: even if WooCommerce showed them the page.
+            $result['owned_' . $endpoint . '_other_customer'] = wooPage($endpoint, 5, $link, 78, true);
+            $result['owned_' . $endpoint . '_signed_out'] = wooPage($endpoint, 5, $link, 0, true);
+        }
+        $result['owned_order_received_wrong_key'] = wooPage('order-received', 5, 'wc_order_notthekey', 77, false);
+        // The pay page is opened with the order's key, as it is for an order that can be paid.
+        $page = wooPage('order-pay', 5, $key(5), 0, true);
+        $result['owned_order_pay'] = ['refund_screens' => refundScreens($page['html']) === [$ownedSwap], 'cookie' => array_keys($page['cookies'])];
+        return $result;
+    }
+
+    /**
+     * One view of Easy Digital Downloads' receipt page: prepareReceipt before it
+     * renders, then the receipt, which EDD prints only for a visitor it lets see it.
+     *
+     * @return array{html: string, cookies: array<string, string>, files: bool}
+     */
+    function eddPage(int $id, bool $allowed): array
+    {
+        Store::$eddReceiptPage = true;
+        Store::$eddShowsReceipt = $allowed;
+        Store::$cookies = [];
+        Store::$files = [];
+        $_GET = ['payment_key' => Store::$edd[$id]->payment_key];
+        \OpenReceive\WP\EddGateway::prepareReceipt();
+        ob_start();
+        if ($allowed) { \OpenReceive\WP\EddGateway::receipt(Store::$edd[$id]); }
+        return ['html' => (string) ob_get_clean(), 'cookies' => Store::$cookies, 'files' => Store::$files !== []];
+    }
+
+    /** The receipts of Easy Digital Downloads orders a payer comes back to, and what each carries. */
+    function eddReturnPages(): array
+    {
+        $shop = shopWithPages();
+        $order = static function (int $id): \EDD\Orders\Order {
+            $order = Store::$edd[$id] = new \EDD\Orders\Order($id, 'pending');
+            $order->payment_key = 'key-' . $id;
+            return $order;
+        };
+        $result = [];
+
+        $order(1);
+        $first = $shop->swap('edd-1', 'USDT_TRON');
+        $shop->now += 10;
+        $second = $shop->swap('edd-1', 'SOL_SOL');
+        $page = eddPage(1, true);
+        $result['open_two_swaps'] = ['resumed' => resumed($page['html']) === [$second, 'swap'], 'refund_screens' => refundScreens($page['html']) === [$first],
+            'refund_screen_first' => strpos($page['html'], 'refund-only') < strpos($page['html'], 'resumable="true"'), 'cookie' => array_keys($page['cookies']), 'files' => $page['files']];
+
+        $closed = $order(2);
+        $swap = $shop->swap('edd-2', 'USDT_TRON');
+        $closed->status = 'abandoned';
+        $page = eddPage(2, true);
+        Store::$user = 0;
+        $_COOKIE = $page['cookies'];
+        $result['closed'] = ['refund_screens' => refundScreens($page['html']) === [$swap], 'checkout' => str_contains($page['html'], 'resumable'),
+            'token' => str_contains($page['html'], '<meta name="csrf-token" content="nonce">'), 'cookie' => array_keys($page['cookies']), 'files' => $page['files'],
+            'cookie_authorizes' => (new StoreHost())->authorize(new \OpenReceive\Server\AuthorizeContext('swap.read', null, ['reference' => 'edd-2']))];
+        $_COOKIE = [];
+        $result['closed_not_allowed'] = eddPage(2, false);
+        // The receipt printed on a page that never checked the visitor: nothing.
+        ob_start();
+        \OpenReceive\WP\EddGateway::receipt($closed);
+        $result['closed_unprepared'] = (string) ob_get_clean();
+
+        $plain = $order(3);
+        $shop->mint('edd-3');
+        $plain->status = 'abandoned';
+        $result['closed_lightning_only'] = eddPage(3, true);
+        return $result;
+    }
+
+    $scenarios = ['wooReturnPages', 'eddReturnPages', 'wooCancelled', 'wooCancelledThenReopened', 'wooDeleted', 'eddRevoked', 'eddDeleted', 'eddStuckMarkersAheadOfARecoverableOrder', 'wooPaid', 'wooTotalChanged', 'wooNoReadablePaidPrice', 'eddPaid', 'eddTotalChanged', 'ordersInAnotherCurrencyThanTheStores', 'payPageOfAnOrderInAnotherCurrencyThanTheStores'];
     $results = [];
     foreach ($scenarios as $scenario) { $results[$scenario] = $scenario(); }
     echo json_encode($results, JSON_THROW_ON_ERROR), "\n";
