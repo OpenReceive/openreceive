@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.20 - 2026-12-30
+
+- The install migration works on MariaDB, and payments can be stored there.
+- On MySQL and MariaDB, order references that differ only by case are separate
+  orders. Existing installs: see "References that differ only by case" in the
+  storage guide.
+- `payments/check` for an invoice seen unpaid carries the time it was observed.
+- A refused request is answered without a wallet check, and a host that is not
+  fully configured answers the JSON error, with the reason in the Rails log.
+- One pending payment row that cannot be read no longer stops the others from
+  being checked. A connection lost while the order lock is released no longer
+  hides what the payment transaction did.
+- The worker refuses an interval of 0 or less. A settlement pass that uses its
+  whole time keeps its result.
+
 ## 0.6.19 - 2026-12-28
 
 Release with the complete 0.6.19 package family. No changes in this gem's own

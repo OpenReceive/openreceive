@@ -29,7 +29,7 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 final class Runtime implements ResetInterface
 {
-    public const VERSION = '0.6.19';
+    public const VERSION = '0.6.20';
 
     /**
      * The path the engine sees its routes under, and the storefront serves them at.

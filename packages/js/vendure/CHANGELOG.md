@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.20 - 2026-12-30
+
+### Fixed
+
+- The recovery pass reads every paid order of the last week, not the first 50.
+- A paid order the shop would not take is tried again every hour for a week.
+  After three failed tries it was left until a restart.
+- `POST /openreceive/order` takes only `application/json`.
+- Errors in the plugin's log lines are redacted.
+
 ## 0.6.19 - 2026-12-28
 
 ### Security

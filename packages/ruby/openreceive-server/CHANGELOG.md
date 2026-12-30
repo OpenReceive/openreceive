@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.20 - 2026-12-30
+
+- Swaps with a backup provider: the quote and the order go to the provider
+  whose coins the payer was shown. A provider that answers its rates address
+  with a web page or an empty list counts as down, and an outage answers 503
+  "try again", not 500.
+- A paid order is not offered a second invoice or a swap when the wallet's
+  clock runs ahead of the server's.
+- A payer no longer reads the wallet's own error text.
+- A `memo` that is not text is ignored. `metadata` that is not an object
+  answers 400.
+- Per-address limit: an IPv4 client written as IPv6 in hex is counted as that
+  IPv4 address.
+
 ## 0.6.19 - 2026-12-28
 
 Release with the complete 0.6.19 package family. No changes in this gem's own

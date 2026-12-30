@@ -34,7 +34,7 @@ use OpenReceive\Swap\LscUri;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.19';
+    public const VERSION = '0.6.20';
 
     /** The plugin's element: plugins/hikashoppayment/openreceive, and HikaShop's payment_type. */
     public const PLUGIN = 'openreceive';

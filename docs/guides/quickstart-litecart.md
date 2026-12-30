@@ -34,9 +34,9 @@ shop's folder:
 
 ```sh
 cd /var/www/html
-curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.19/openreceive-litecart-0.6.19.zip
-sudo -u www-data unzip -oq openreceive-litecart-0.6.19.zip
-rm openreceive-litecart-0.6.19.zip
+curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.20/openreceive-litecart-0.6.20.zip
+sudo -u www-data unzip -oq openreceive-litecart-0.6.20.zip
+rm openreceive-litecart-0.6.20.zip
 sudo -u www-data php ext/openreceive/cli.php install --url=https://shop.example/
 ```
 
@@ -88,7 +88,7 @@ Then run `docker compose up -d --build`. Run every command inside the
 container, in the shop's folder, as its web user:
 
 ```sh
-docker compose exec -T -u www-data litecart sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.19/openreceive-litecart-0.6.19.zip && unzip -oq openreceive-litecart-0.6.19.zip && unlink openreceive-litecart-0.6.19.zip'
+docker compose exec -T -u www-data litecart sh -c 'curl -fsSLO https://github.com/OpenReceive/openreceive/releases/download/v0.6.20/openreceive-litecart-0.6.20.zip && unzip -oq openreceive-litecart-0.6.20.zip && unlink openreceive-litecart-0.6.20.zip'
 docker compose exec -T -u www-data litecart php ext/openreceive/cli.php install --url=https://shop.example/
 ```
 

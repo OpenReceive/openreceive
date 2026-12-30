@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.20 - 2026-12-30
+
+- A wallet reply to a history request that carries no result fails the check.
+  It read as "nothing was paid".
+- A wallet time with a fraction of a second is read as its whole second, also
+  on a new invoice. An amount that is not whole millisats is refused; it was
+  cut down.
+- A wallet code whose public key is in capital letters is read in lower case.
+- The wallet fee is kept in the settlement details.
+
 ## 0.6.19 - 2026-12-28
 
 Release with the complete 0.6.19 package family. No changes in this gem's own

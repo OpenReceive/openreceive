@@ -1,4 +1,4 @@
-# OpenReceive agent directions: mobile apps (0.6.19)
+# OpenReceive agent directions: mobile apps (0.6.20)
 
 These directions are 27 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

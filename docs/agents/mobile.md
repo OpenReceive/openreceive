@@ -18,7 +18,7 @@ curl -fsSL https://openreceive.org/agent-directions/mobile/full.md -o openreceiv
 - Never list the environment (printenv, env), even names. Test one name where the app runs: `[ -n "$NAME" ] && echo set`
 - The app never decides paid: it asks the server. A link back to the app is navigation only.
 
-These directions describe OpenReceive 0.6.19.
+These directions describe OpenReceive 0.6.20.
 
 Add Bitcoin checkout, with optional USDT, USDC, ETH and SOL, to a mobile app:
 React Native or Expo, Flutter, Swift or Kotlin. OpenReceive has no mobile SDK
