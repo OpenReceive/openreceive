@@ -1,6 +1,7 @@
 package nwc
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -44,7 +45,7 @@ type Client struct {
 	timeout      time.Duration
 
 	mu      sync.Mutex
-	service *Info // the wallet service's signed info event, once read
+	service *Info // the wallet service's signed info event, as last read
 }
 
 // NewClient makes a client. It opens no connection. httpClient may be nil; the
@@ -84,8 +85,12 @@ func (c *Client) Pubkey() string { return c.keys.Pubkey }
 // comes from get_info, which also proves that the code's secret is accepted.
 // The event stands in for the method list only when the wallet has no get_info,
 // or answers it without one.
+//
+// Info reads the event again each time, and the calls after it use what it
+// read. A check that failed because of what the event said can pass once the
+// event says something else, without a restart.
 func (c *Client) Info(ctx context.Context) (Info, error) {
-	service, err := c.serviceInfo(ctx)
+	service, err := c.readServiceInfo(ctx)
 	if err != nil {
 		return Info{}, err
 	}
@@ -146,6 +151,11 @@ func (c *Client) listTransactions(ctx context.Context, held *Session, request Hi
 	raw, err := c.call(ctx, held, "list_transactions", params)
 	if err != nil {
 		return Page{}, err
+	}
+	// A reply that is no result is not an empty history: read as "the wallet has
+	// nothing", it would let a scan past expiry and grace close unpaid attempts.
+	if text := bytes.TrimSpace(raw); len(text) == 0 || bytes.Equal(text, []byte("null")) {
+		return Page{}, protocolError("the wallet's list_transactions reply carried no result")
 	}
 	page, err := ParsePage(raw)
 	if err != nil {
@@ -311,7 +321,8 @@ func (c *Client) exchangeOn(ctx context.Context, connection *relay, request *Eve
 	}
 }
 
-// serviceInfo reads the wallet service's signed info event once per client.
+// serviceInfo is the wallet service's signed info event: the one read last, and
+// a first read where there is none. Only Info reads it again.
 func (c *Client) serviceInfo(ctx context.Context) (Info, error) {
 	c.mu.Lock()
 	cached := c.service
@@ -319,6 +330,11 @@ func (c *Client) serviceInfo(ctx context.Context) (Info, error) {
 	if cached != nil {
 		return *cached, nil
 	}
+	return c.readServiceInfo(ctx)
+}
+
+// readServiceInfo asks the relay for the info event and keeps it.
+func (c *Client) readServiceInfo(ctx context.Context) (Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	connection, err := c.connect(ctx)

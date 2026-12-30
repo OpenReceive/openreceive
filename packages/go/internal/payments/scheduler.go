@@ -12,8 +12,13 @@ const (
 	// windows wait their turn.
 	BatchSize  = 200
 	MaxWindows = 2
-	// LeaseSeconds is how long a claim holds the gate without a checkpoint.
-	LeaseSeconds = 10
+	// LeaseSeconds is how long a pass's claim holds the gate. A pass may ask the
+	// wallet for ScanSeconds, and the gate counts whole seconds: claimed late in
+	// a second, a pass that ends inside its bound reads one second more. The
+	// lease covers both, with a second for the storage calls on either side, or
+	// the last checkpoint of a pass that used its whole time would find the
+	// lease over.
+	LeaseSeconds = ScanSeconds + 2
 	// MinIntervalSeconds is the least time between two scans.
 	MinIntervalSeconds = 3
 	// ClockSkewSeconds is how far ahead another worker's clock may run. A stamp
@@ -74,8 +79,9 @@ func ParseGate(value string) (Gate, error) {
 // Claim takes the gate for one pass, or reports false while another pass holds
 // it or the wallet was asked too recently. The interval runs from the later of
 // the last claim and the end of the last pass, so a slow wallet is not asked
-// again the moment it has answered.
-func (g Gate) Claim(now, interval int64, token string) (Gate, bool) {
+// again the moment it has answered. lease is how many seconds the claim holds
+// the gate when the pass never gives it back.
+func (g Gate) Claim(now, interval, lease int64, token string) (Gate, bool) {
 	if g.Version != 0 {
 		if fresh(now, g.ClaimedAt, interval) || (g.FinishedAt != nil && fresh(now, *g.FinishedAt, interval)) {
 			return Gate{}, false
@@ -85,7 +91,7 @@ func (g Gate) Claim(now, interval int64, token string) (Gate, bool) {
 		}
 	}
 	return Gate{
-		Version: gateVersion, ClaimedAt: now, Token: token, LeaseUntil: now + LeaseSeconds,
+		Version: gateVersion, ClaimedAt: now, Token: token, LeaseUntil: now + lease,
 		IntervalSeconds: interval, Scheduler: g.Scheduler,
 	}, true
 }

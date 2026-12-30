@@ -153,6 +153,11 @@ func checkedOnWire(found openreceive.Lookup, pass openreceive.Pass) wireChecked 
 		if check.PaymentHash != found.PaymentHash || check.Status == openreceive.NotFound {
 			continue
 		}
+		// The look is older than the database's answer. A payment recorded since,
+		// by another process or the worker, is never taken back.
+		if found.Status == openreceive.Settled && check.Status != openreceive.Settled {
+			continue
+		}
 		answer.Status, answer.PaidAt = string(check.Status), unix(check.PaidAt)
 		if row := check.Transaction; row != nil {
 			answer.Details = &wireDetails{

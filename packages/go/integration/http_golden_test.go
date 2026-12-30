@@ -114,7 +114,7 @@ func (g *goldenShop) markPaid() {
 // closeGate is another process that is reading the wallet now.
 func (g *goldenShop) closeGate() {
 	g.t.Helper()
-	if _, _, claimed, err := g.store.ClaimGate(g.t.Context(), goldenNow, 2); err != nil || !claimed {
+	if _, _, claimed, err := g.store.ClaimGate(g.t.Context(), goldenNow, 2, payments.LeaseSeconds); err != nil || !claimed {
 		g.t.Fatalf("the gate was not claimed: %v", err)
 	}
 }

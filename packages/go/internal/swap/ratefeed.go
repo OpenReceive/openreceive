@@ -32,9 +32,10 @@ func pairKey(from, to string) string {
 
 // readRates reads the public list of rates and keeps the wanted pairs. The list
 // has every pair a provider knows, so it is read as it arrives. Broken XML ends
-// the list where it breaks.
-func readRates(body io.Reader, wanted map[string]bool) map[string]pair {
-	pairs := map[string]pair{}
+// the list where it breaks. items counts the rates it had, wanted or not: an
+// answer with none, such as a page, is no list of rates.
+func readRates(body io.Reader, wanted map[string]bool) (pairs map[string]pair, items int) {
+	pairs = map[string]pair{}
 	decoder := xml.NewDecoder(body)
 	decoder.Strict = false
 	decoder.CharsetReader = func(_ string, input io.Reader) (io.Reader, error) { return input, nil }
@@ -44,7 +45,7 @@ func readRates(body io.Reader, wanted map[string]bool) map[string]pair {
 	for {
 		token, err := decoder.RawToken()
 		if err != nil {
-			return pairs
+			return pairs, items
 		}
 		switch element := token.(type) {
 		case xml.StartElement:
@@ -74,6 +75,7 @@ func readRates(body io.Reader, wanted map[string]bool) map[string]pair {
 				}
 			}
 			fields = nil
+			items++
 		}
 	}
 }

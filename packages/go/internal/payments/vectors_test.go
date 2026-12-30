@@ -69,6 +69,15 @@ func TestSettlementDetectionVectors(t *testing.T) {
 			t.Errorf("%s: got %t %s", c.Name, settled, status)
 		}
 	}
+	// A wallet that counts in fractions of a second has still said when it was paid.
+	paid, err := nwc.ParseTransaction(json.RawMessage(`{"type":"incoming","amount":150000,"settled_at":1717171717.5}`))
+	if err != nil || !IsSettled(paid) || StatusOf(paid) != Settled || paid.SettledAt != 1717171717 {
+		t.Errorf("a settlement time with a fraction: %+v, %v", paid, err)
+	}
+	// The first half second of 1970 is no time at all.
+	if unpaid, err := nwc.ParseTransaction(json.RawMessage(`{"type":"incoming","amount":150000,"settled_at":0.5}`)); err != nil || IsSettled(unpaid) {
+		t.Errorf("a settlement time of half a second: %+v, %v", unpaid, err)
+	}
 }
 
 type pageSpec struct {
@@ -190,15 +199,59 @@ func TestWalletScanTruncationVectors(t *testing.T) {
 	}
 }
 
+// The walk before a new invoice ends where a scheduled window does: at the time
+// the wallet gave the invoice, and never at this host's own time. A wallet whose
+// clock runs ahead lists a payment after the host's "now".
+func TestWalkEndsByTheWalletsClock(t *testing.T) {
+	const (
+		hash      = "00000000000000000000000000000000000000000000000000000000000000aa"
+		createdAt = 10_000 // by the wallet's clock, three minutes ahead of the host's
+		paidAt    = createdAt + 20
+		hostNow   = createdAt - 180 + 30
+	)
+	var asked []nwc.HistoryRequest
+	// The wallet lists a payment at the time it was paid, as Alby Hub does.
+	wallet := func(_ context.Context, request nwc.HistoryRequest) (nwc.Page, error) {
+		asked = append(asked, request)
+		rows := []map[string]any{}
+		if request.Offset == 0 && request.From <= paidAt && (request.Until == 0 || paidAt <= request.Until) {
+			rows = append(rows, map[string]any{
+				"type": "incoming", "payment_hash": hash, "amount_msats": 1000, "created_at": createdAt, "settled_at": paidAt,
+			})
+		}
+		raw, err := json.Marshal(map[string]any{"transactions": rows})
+		if err != nil {
+			return nwc.Page{}, err
+		}
+		return nwc.ParsePage(raw)
+	}
+	timed := Target{PaymentHash: hash, CreatedAt: createdAt, ExpiresAt: createdAt + 600, CreatedAtSource: FromWallet}
+	checks, err := Walk(context.Background(), wallet, []Target{timed}, hostNow, MaxPages)
+	if err != nil || len(checks) != 1 || checks[0].Status != Settled {
+		t.Fatalf("a payment the wallet lists after the host's time: %+v, %v", checks, err)
+	}
+	if first := asked[0]; first.From != createdAt-OverlapSeconds || first.Until != createdAt+600+GraceSeconds {
+		t.Errorf("the walk asked for %d to %d", first.From, first.Until)
+	}
+
+	// An invoice the host timed has no end the wallet gave: the walk has none.
+	asked = nil
+	hosted := Target{PaymentHash: hash, CreatedAt: hostNow - 30, ExpiresAt: hostNow + 570, CreatedAtSource: FromHost}
+	checks, err = Walk(context.Background(), wallet, []Target{hosted}, hostNow, MaxPages)
+	if err != nil || len(checks) != 1 || checks[0].Status != Settled || asked[0].Until != 0 {
+		t.Errorf("a host-timed invoice: %+v, %v, asked %+v", checks, err, asked)
+	}
+}
+
 func TestTheGateStopsAWorkerThatLostItsLease(t *testing.T) {
-	first, ok := Gate{}.Claim(1000, 3, "one")
+	first, ok := Gate{}.Claim(1000, 3, 10, "one")
 	if !ok {
 		t.Fatal("an empty gate was not free")
 	}
-	if _, ok := first.Claim(1005, 3, "two"); ok {
+	if _, ok := first.Claim(1005, 3, 10, "two"); ok {
 		t.Error("a held gate was taken")
 	}
-	second, ok := first.Claim(1011, 3, "two")
+	second, ok := first.Claim(1011, 3, 10, "two")
 	if !ok {
 		t.Fatal("a gate whose lease is over was not free")
 	}
@@ -209,14 +262,14 @@ func TestTheGateStopsAWorkerThatLostItsLease(t *testing.T) {
 	if !ok {
 		t.Fatal("the holder could not save")
 	}
-	if _, ok := released.Claim(1014, 3, "three"); ok {
+	if _, ok := released.Claim(1014, 3, 10, "three"); ok {
 		t.Error("the gate opened before its interval was over")
 	}
-	if _, ok := released.Claim(1015, 3, "three"); !ok {
+	if _, ok := released.Claim(1015, 3, 10, "three"); !ok {
 		t.Error("the gate stayed closed after its interval")
 	}
 	// A clock that stepped back a long way must not keep it closed for ever.
-	if _, ok := first.Claim(100, 3, "four"); !ok {
+	if _, ok := first.Claim(100, 3, 10, "four"); !ok {
 		t.Error("a claim far in the future kept the gate closed")
 	}
 }
@@ -249,7 +302,7 @@ func TestOverSeesADeadlineBeforeItsTimer(t *testing.T) {
 }
 
 func FuzzParseGate(f *testing.F) {
-	gate, _ := Gate{}.Claim(1000, 3, "token")
+	gate, _ := Gate{}.Claim(1000, 3, LeaseSeconds, "token")
 	gate.Scheduler.Admit([]Target{{PaymentHash: "a", CreatedAt: 5, ExpiresAt: 9, CreatedAtSource: FromWallet}}, true, 1000)
 	encoded, err := gate.Encode()
 	if err != nil {
@@ -262,7 +315,7 @@ func FuzzParseGate(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if next, ok := gate.Claim(2_000_000_000, 3, "t"); ok {
+		if next, ok := gate.Claim(2_000_000_000, 3, LeaseSeconds, "t"); ok {
 			scheduler := next.Scheduler.Copy()
 			if window := scheduler.Next(); window != nil && len(window.Attempts) > 0 {
 				scheduler.Return(*window, 1)

@@ -471,7 +471,7 @@ func TestALargeScanStateComesBack(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, database *dbtest.Database) {
 		ctx, l := context.Background(), newLedger(t, database, 1000)
 		store := l.store()
-		token, scheduler, ok, err := store.ClaimGate(ctx, 1000, 3)
+		token, scheduler, ok, err := store.ClaimGate(ctx, 1000, 3, payments.LeaseSeconds)
 		if err != nil || !ok {
 			t.Fatal(ok, err)
 		}
@@ -489,7 +489,7 @@ func TestALargeScanStateComesBack(t *testing.T) {
 		if held, err := store.Checkpoint(ctx, token, scheduler, 1001, true); err != nil || !held {
 			t.Fatal(held, err)
 		}
-		_, back, ok, err := store.ClaimGate(ctx, 1020, 3)
+		_, back, ok, err := store.ClaimGate(ctx, 1020, 3, payments.LeaseSeconds)
 		if err != nil || !ok || len(back.Windows) != payments.MaxWindows || len(back.Windows[1].Observations) != payments.BatchSize {
 			t.Fatalf("%d windows came back: %t %v", len(back.Windows), ok, err)
 		}

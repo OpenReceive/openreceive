@@ -65,8 +65,8 @@ func ParseURI(uri string) (Connection, error) {
 		return fail("invalid_scheme", "NWC URI must use nostr+walletconnect.")
 	}
 	rest, _, _ = strings.Cut(rest, "#")
-	wallet, query, _ := strings.Cut(rest, "?")
-	wallet = strings.TrimLeft(wallet, "/")
+	written, query, _ := strings.Cut(rest, "?")
+	wallet := strings.TrimLeft(written, "/")
 	if wallet == "" {
 		return fail("missing_wallet_pubkey", "NWC URI is missing the wallet public key.")
 	}
@@ -90,10 +90,13 @@ func ParseURI(uri string) (Connection, error) {
 	if len(secrets) != 1 || !isHex64(secrets[0]) {
 		return fail("invalid_secret", "NWC client secret must be 64 hex characters.")
 	}
+	// A public key is the same key in either case. The wallet signs under the
+	// lowercase one, and that is the one a reply's author is compared with.
+	start := len(scheme) + 1 + len(written) - len(wallet)
 	connection := Connection{
-		WalletPubkey: wallet,
+		WalletPubkey: strings.ToLower(wallet),
 		Relays:       relays,
-		Redacted:     RedactURI(uri),
+		Redacted:     RedactURI(uri[:start] + strings.ToLower(wallet) + uri[start+len(wallet):]),
 		secret:       secrets[0],
 	}
 	for _, address := range values["lud16"] {

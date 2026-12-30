@@ -289,12 +289,18 @@ func pageFingerprint(page nwc.Page) string {
 // could not decide is left out of the answer and never reported absent. It is
 // for the one check that runs outside the scheduler, right before a new invoice
 // is made for an order that has an earlier unpaid one.
+//
+// It ends where a scheduled window does, and never at this host's own time: a
+// wallet whose clock runs ahead lists a payment after the host's "now".
 func Walk(scanning context.Context, list Lister, attempts []Target, now int64, maxPages int) ([]Check, error) {
 	if len(attempts) == 0 {
 		return nil, nil
 	}
 	oldest := slices.MinFunc(attempts, byCreation)
-	request := nwc.HistoryRequest{From: max(0, oldest.CreatedAt-OverlapSeconds), Until: now + OverlapSeconds, Limit: pageRows}
+	request := nwc.HistoryRequest{From: max(0, oldest.CreatedAt-OverlapSeconds), Limit: pageRows}
+	if until := windowUntil(attempts); until != nil {
+		request.Until = *until
+	}
 	wanted := map[string]bool{}
 	for _, attempt := range attempts {
 		wanted[attempt.PaymentHash] = true

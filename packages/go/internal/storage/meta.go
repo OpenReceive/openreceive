@@ -63,9 +63,9 @@ func (s *Store) changedOne(ctx context.Context, query string, args ...any) (chan
 	return changed, err
 }
 
-// ClaimGate takes the scan gate for one pass. ok is false while another pass
-// holds it or the wallet was asked too recently.
-func (s *Store) ClaimGate(ctx context.Context, now, interval int64) (token string, scheduler payments.Scheduler, ok bool, err error) {
+// ClaimGate takes the scan gate for one pass, for lease seconds at most. ok is
+// false while another pass holds it or the wallet was asked too recently.
+func (s *Store) ClaimGate(ctx context.Context, now, interval, lease int64) (token string, scheduler payments.Scheduler, ok bool, err error) {
 	token = newToken()
 	for range casTries {
 		value, rev, found, err := s.readMeta(ctx, s.db, gateKey)
@@ -76,7 +76,7 @@ func (s *Store) ClaimGate(ctx context.Context, now, interval int64) (token strin
 		if err != nil {
 			return "", payments.Scheduler{}, false, err
 		}
-		gate, free := current.Claim(now, interval, token)
+		gate, free := current.Claim(now, interval, lease, token)
 		if !free {
 			return "", payments.Scheduler{}, false, nil
 		}

@@ -131,6 +131,44 @@ func TestInfoFailuresAreNotWeakerAnswers(t *testing.T) {
 	}
 }
 
+// A check that failed because of what the info event said passes once the event
+// says something else. The calls in between keep the event they have.
+func TestInfoReadsTheEventAgain(t *testing.T) {
+	page := nwc.HistoryRequest{Limit: 20}
+	wallet, relay, c := setup(t, history, func(w *nwctest.Wallet) { w.Encryption = []string{"nip99"} })
+	if _, err := c.Info(t.Context()); codeOf(err) != "UNSUPPORTED_ENCRYPTION" {
+		t.Fatalf("a wallet with no usable encryption: %v", err)
+	}
+	if _, err := c.ListTransactions(t.Context(), page); codeOf(err) != "UNSUPPORTED_ENCRYPTION" {
+		t.Errorf("a call before the next check: %v", err)
+	}
+	wallet.Update(func(w *nwctest.Wallet) { w.Encryption = []string{nwc.ModeNIP44} })
+	if info, err := c.Info(t.Context()); err != nil || info.Mode() != nwc.ModeNIP44 {
+		t.Fatalf("the corrected wallet: %+v, %v", info, err)
+	}
+	before := relay.Opened()
+	for range 3 {
+		if _, err := c.ListTransactions(t.Context(), page); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if opened := relay.Opened() - before; opened != 3 {
+		t.Errorf("three calls opened %d connections: only a check reads the event again", opened)
+	}
+
+	// A wallet without get_info answers with the event's own list of methods.
+	receive := []string{"make_invoice", "list_transactions"}
+	spending := append(slices.Clone(receive), "pay_invoice")
+	wallet, _, c = setup(t, history, func(w *nwctest.Wallet) { w.Methods = spending })
+	for _, methods := range [][]string{spending, receive, spending} {
+		wallet.Update(func(w *nwctest.Wallet) { w.Methods = methods })
+		info, err := c.Info(t.Context())
+		if err != nil || !info.CanReceive() || len(info.SpendMethods()) != len(methods)-len(receive) {
+			t.Errorf("the event lists %v: got %+v, %v", methods, info, err)
+		}
+	}
+}
+
 // rewrite encrypts another body into a reply and signs it again.
 func rewrite(t *testing.T, wallet *nwctest.Wallet, reply *nwc.Event, body any) *nwc.Event {
 	t.Helper()
@@ -241,6 +279,38 @@ func TestWalletRefusals(t *testing.T) {
 	_, _, c = setup(t, history, func(w *nwctest.Wallet) { w.RelayRefuses = "blocked: not on the list" })
 	if _, err := c.ListTransactions(t.Context(), nwc.HistoryRequest{Limit: 20}); err == nil || !strings.Contains(err.Error(), "not on the list") {
 		t.Errorf("a relay that rejects the event: %v", err)
+	}
+}
+
+// A reply with neither a result nor an error is not an empty history. Read as
+// "the wallet has nothing", it would let a scan past expiry and grace close
+// unpaid attempts the wallet never said anything about.
+func TestHistoryReplyWithoutAResultFailsTheScan(t *testing.T) {
+	for name, body := range map[string]map[string]any{
+		"no result":   {"result_type": "list_transactions"},
+		"null result": {"result_type": "list_transactions", "result": nil, "error": nil},
+	} {
+		wallet, _, c := setup(t, history, nil)
+		wallet.Update(func(w *nwctest.Wallet) {
+			w.Tamper = func(reply *nwc.Event) []*nwc.Event {
+				return []*nwc.Event{rewrite(t, wallet, reply, body)}
+			}
+		})
+		session := c.NewSession()
+		for how, list := range map[string]func(context.Context, nwc.HistoryRequest) (nwc.Page, error){
+			"alone": c.ListTransactions, "in a session": session.ListTransactions,
+		} {
+			page, err := list(t.Context(), nwc.HistoryRequest{Limit: 20})
+			if err == nil || !strings.Contains(err.Error(), "no result") {
+				t.Errorf("%s, %s: read as %+v, %v", name, how, page, err)
+			}
+		}
+		session.Close()
+	}
+	// A result with nothing in it is still the wallet saying it has nothing.
+	_, _, c := setup(t, func(string, map[string]any) (any, error) { return map[string]any{}, nil }, nil)
+	if page, err := c.ListTransactions(t.Context(), nwc.HistoryRequest{Limit: 20}); err != nil || page.Rows() != 0 {
+		t.Errorf("an empty result: %+v, %v", page, err)
 	}
 }
 

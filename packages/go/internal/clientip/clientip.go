@@ -23,6 +23,10 @@ func Bucket(client string) string {
 	if !ok {
 		return value
 	}
+	if address.Is4In6() {
+		// ::ffff:cb00:7109 is 203.0.113.9 too, with its last groups in hex.
+		return address.Unmap().String()
+	}
 	groups := address.As16()
 	parts := make([]string, 4)
 	for i := range parts {
@@ -41,21 +45,25 @@ func IsPayer(client string) bool {
 	}
 	if !strings.Contains(value, ":") {
 		address, ok := parseV4(value)
-		if !ok {
-			return true
-		}
-		b := address.As4()
-		return b[0] != 0 && b[0] != 10 && b[0] != 127 &&
-			!(b[0] == 100 && b[1]&0xc0 == 64) && !(b[0] == 169 && b[1] == 254) &&
-			!(b[0] == 172 && b[1]&0xf0 == 16) && !(b[0] == 192 && b[1] == 168)
+		return !ok || payerV4(address)
 	}
 	address, ok := parseV6(strings.TrimSuffix(value, "/64"))
 	if !ok {
 		return true
 	}
+	if address.Is4In6() {
+		return payerV4(address.Unmap())
+	}
 	b := address.As16()
 	local := address.IsUnspecified() || address.IsLoopback()
 	return !local && b[0]&0xfe != 0xfc && !(b[0] == 0xfe && b[1]&0xc0 == 0x80)
+}
+
+func payerV4(address netip.Addr) bool {
+	b := address.As4()
+	return b[0] != 0 && b[0] != 10 && b[0] != 127 &&
+		!(b[0] == 100 && b[1]&0xc0 == 64) && !(b[0] == 169 && b[1] == 254) &&
+		!(b[0] == 172 && b[1]&0xf0 == 16) && !(b[0] == 192 && b[1] == 168)
 }
 
 func parseV6(value string) (netip.Addr, bool) {

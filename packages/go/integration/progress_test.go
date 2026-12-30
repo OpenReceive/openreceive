@@ -287,18 +287,51 @@ func cohorts(t *testing.T, l *ledger, c progressCase) {
 
 func staleLease(t *testing.T, l *ledger, c progressCase) {
 	ctx, store := context.Background(), l.store()
-	if c.LeaseSeconds != payments.LeaseSeconds {
-		t.Fatalf("the vector uses a lease of %d seconds", c.LeaseSeconds)
-	}
-	old, scheduler, ok, err := store.ClaimGate(ctx, l.now, 3)
+	old, scheduler, ok, err := store.ClaimGate(ctx, l.now, 3, c.LeaseSeconds)
 	if err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if _, _, ok, err := store.ClaimGate(ctx, l.now+c.NewClaimAt, 3); err != nil || !ok {
+	if _, _, ok, err := store.ClaimGate(ctx, l.now+c.NewClaimAt, 3, c.LeaseSeconds); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	if held, err := store.Checkpoint(ctx, old, scheduler, l.now+c.NewClaimAt, false); err != nil || held != c.OldCheckpoint {
 		t.Fatalf("the old lease's checkpoint: %t %v", held, err)
+	}
+}
+
+// A pass may ask the wallet for nine seconds, and the gate counts whole
+// seconds: claimed at 100.9 it reads 100, and ending at 110.0 it reads 110. A
+// lease of ten seconds was over by then, so the pass lost its last checkpoint:
+// its absence results and its place in a long wallet history.
+func TestAPassThatUsedItsWholeTimeKeepsItsResult(t *testing.T) {
+	t.Parallel()
+	l := newLedger(t, dbtest.SQLite(t), 1100)
+	hash := l.add("order", 301, 1090, 1690, "wallet")
+	l.list = func(context.Context, nwc.HistoryRequest) (any, error) {
+		l.now = 1110
+		return row{"transactions": []row{}}, nil
+	}
+	pass, err := l.scan()
+	if err != nil || pass.Outcome != openreceive.PassCompleted || len(pass.Checks) != 1 || pass.Checks[0].PaymentHash != hash {
+		t.Fatalf("the pass lost its result: %+v, %v", pass, err)
+	}
+}
+
+// A pass that died holds the gate for its lease and no longer.
+func TestAPassThatDiedHoldsTheGateForItsLease(t *testing.T) {
+	t.Parallel()
+	l := newLedger(t, dbtest.SQLite(t), 1100)
+	l.add("order", 302, 1090, 1690, "wallet")
+	l.list = func(context.Context, nwc.HistoryRequest) (any, error) { return nil, errors.New("relay closed") }
+	if pass, err := l.scan(); err == nil {
+		t.Fatalf("a look the wallet did not answer passed: %+v", pass)
+	}
+	store := l.store()
+	if _, _, ok, err := store.ClaimGate(context.Background(), 1110, 3, payments.LeaseSeconds); err != nil || ok {
+		t.Fatalf("the gate was free inside the lease: %t %v", ok, err)
+	}
+	if _, _, ok, err := store.ClaimGate(context.Background(), 1111, 3, payments.LeaseSeconds); err != nil || !ok {
+		t.Fatalf("the gate stayed closed after the lease: %t %v", ok, err)
 	}
 }
 

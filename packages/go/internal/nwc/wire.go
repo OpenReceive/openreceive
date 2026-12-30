@@ -122,10 +122,10 @@ func ParseInvoice(raw json.RawMessage) (Invoice, error) {
 	if invoice.AmountMsats, err = integer(amount); err != nil {
 		return Invoice{}, errors.New("make_invoice returned an unreadable amount")
 	}
-	if invoice.CreatedAt, err = integer(first(fields, "created_at", "createdAt")); err != nil {
+	if invoice.CreatedAt, err = unixSeconds(first(fields, "created_at", "createdAt")); err != nil {
 		return Invoice{}, errors.New("make_invoice returned an unreadable created_at")
 	}
-	if invoice.ExpiresAt, err = integer(first(fields, "expires_at", "expiresAt")); err != nil {
+	if invoice.ExpiresAt, err = unixSeconds(first(fields, "expires_at", "expiresAt")); err != nil {
 		return Invoice{}, errors.New("make_invoice returned an unreadable expires_at")
 	}
 	return invoice, nil
@@ -285,15 +285,16 @@ func parseTransaction(fields map[string]any) (Transaction, error) {
 	}
 	for _, field := range []struct {
 		target *int64
+		read   func(any) (int64, error)
 		names  []string
 	}{
-		{&transaction.AmountMsats, []string{"amount_msats", "amount"}},
-		{&transaction.CreatedAt, []string{"created_at", "createdAt"}},
-		{&transaction.ExpiresAt, []string{"expires_at", "expiresAt"}},
-		{&transaction.SettledAt, []string{"settled_at", "settledAt"}},
-		{&transaction.FeesPaidMsats, []string{"fees_paid", "feesPaid"}},
+		{&transaction.AmountMsats, integer, []string{"amount_msats", "amount"}},
+		{&transaction.CreatedAt, unixSeconds, []string{"created_at", "createdAt"}},
+		{&transaction.ExpiresAt, unixSeconds, []string{"expires_at", "expiresAt"}},
+		{&transaction.SettledAt, unixSeconds, []string{"settled_at", "settledAt"}},
+		{&transaction.FeesPaidMsats, integer, []string{"fees_paid", "feesPaid"}},
 	} {
-		if *field.target, err = integer(first(fields, field.names...)); err != nil {
+		if *field.target, err = field.read(first(fields, field.names...)); err != nil {
 			return Transaction{}, err
 		}
 	}
@@ -362,6 +363,7 @@ func optionalString(value any) (string, error) {
 var errNotInteger = errors.New("expected a whole number")
 
 // integer reads a whole number written as a number or as text. Nothing is 0.
+// Every amount is read with it: 1500.5 is no amount, because money is exact.
 func integer(value any) (int64, error) {
 	var text string
 	switch typed := value.(type) {
@@ -380,20 +382,45 @@ func integer(value any) (int64, error) {
 	if number, err := strconv.ParseInt(text, 10, 64); err == nil {
 		return number, nil
 	}
-	// 1200.0 and 1.2e3 are whole numbers too. The length and exponent limits
-	// stop 1e999999999 from asking for a gigabyte of zeros.
-	mantissa, exponent, scientific := strings.Cut(strings.ToLower(text), "e")
-	if len(mantissa) > 40 {
-		return 0, errNotInteger
-	}
-	if scientific {
-		if power, err := strconv.Atoi(exponent); err != nil || power < -20 || power > 20 {
-			return 0, errNotInteger
-		}
-	}
-	number, ok := new(big.Rat).SetString(text)
+	// 1200.0 and 1.2e3 are whole numbers too.
+	number, ok := exact(text)
 	if !ok || !number.IsInt() || !number.Num().IsInt64() {
 		return 0, errNotInteger
 	}
 	return number.Num().Int64(), nil
+}
+
+// unixSeconds reads a time the wallet sent, in seconds. Some wallets count in
+// fractions of a second: 1717171717.5 is the second 1717171717. Everything else
+// is read as integer reads it, so text must still be a whole number.
+func unixSeconds(value any) (int64, error) {
+	seconds, err := integer(value)
+	number, isNumber := value.(json.Number)
+	if err == nil || !isNumber {
+		return seconds, err
+	}
+	fraction, ok := exact(number.String())
+	if !ok || fraction.Sign() < 0 {
+		return 0, errNotInteger
+	}
+	whole := new(big.Int).Quo(fraction.Num(), fraction.Denom())
+	if !whole.IsInt64() {
+		return 0, errNotInteger
+	}
+	return whole.Int64(), nil
+}
+
+// exact reads a number without rounding it. The length and exponent limits stop
+// 1e999999999 from asking for a gigabyte of zeros.
+func exact(text string) (*big.Rat, bool) {
+	mantissa, exponent, scientific := strings.Cut(strings.ToLower(text), "e")
+	if len(mantissa) > 40 {
+		return nil, false
+	}
+	if scientific {
+		if power, err := strconv.Atoi(exponent); err != nil || power < -20 || power > 20 {
+			return nil, false
+		}
+	}
+	return new(big.Rat).SetString(text)
 }

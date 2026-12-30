@@ -133,7 +133,7 @@ func (e *Engine) scan(ctx context.Context) (Pass, error) {
 		return Pass{}, err
 	}
 	interval := payments.Interval(waiting, now, int64(e.options.MinReconcileInterval/time.Second))
-	token, scheduler, claimed, err := e.store.ClaimGate(ctx, now, interval)
+	token, scheduler, claimed, err := e.store.ClaimGate(ctx, now, interval, payments.LeaseSeconds)
 	if err != nil {
 		return Pass{}, storageError(err)
 	}

@@ -270,6 +270,72 @@ func TestOneProviderAnswersForAll(t *testing.T) {
 	}
 }
 
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(request *http.Request) (*http.Response, error) { return f(request) }
+
+// The quote and the order follow the provider whose coins the payer was shown.
+// A provider's currency list is kept for a day, so a list that answers does not
+// say that the provider is there now: its rates have to answer too.
+func TestTheQuoteAndTheOrderFollowTheProviderThePayerWasShown(t *testing.T) {
+	t.Parallel()
+	gone := swaptest.Answer{Status: 503, Body: "upstream error"}
+	for name, lost := range map[string][]string{
+		"its rates are down": {"rates"},
+		"it is down":         {"ccies", "rates", "create", "price", "order"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			primary, backup := swaptest.New(t, "primary.test"), swaptest.New(t, "backup.test")
+			s := newShop(t, dbtest.SQLite(t), func(o *openreceive.Options) {
+				o.SwapURIs = []string{primary.URI(), backup.URI()}
+				o.HTTPClient = &http.Client{Transport: roundTrip(func(request *http.Request) (*http.Response, error) {
+					if request.URL.Host == "backup.test" {
+						return backup.Client().Transport.RoundTrip(request)
+					}
+					return primary.Client().Transport.RoundTrip(request)
+				})}
+			})
+			quote := func() openreceive.SwapQuote {
+				t.Helper()
+				quoted, err := s.engine.QuoteSwap(t.Context(), openreceive.Sats(20_000), "USDT_TRON")
+				if err != nil || !quoted.Available {
+					t.Fatalf("%+v %v", quoted, err)
+				}
+				return quoted
+			}
+			if first := quote(); first.Provider != "primary-test" || len(backup.Calls()) != 0 {
+				t.Fatalf("%+v, and the backup was asked %v", first, backup.Calls())
+			}
+			for _, call := range lost {
+				primary.Answer(call, gone)
+			}
+			s.clock.Advance(time.Hour) // the rates are due again; the currency list is not
+			methods, err := s.engine.PaymentMethods(t.Context(), openreceive.Sats(20_000))
+			if err != nil {
+				t.Fatal(err)
+			}
+			shown := methods[slices.IndexFunc(methods, func(m openreceive.PaymentMethod) bool { return m.Asset == "USDT_TRON" })]
+			if shown.Provider != "backup-test" || !shown.Available {
+				t.Fatalf("the payer was shown %+v", shown)
+			}
+			if quoted := quote(); quoted.Provider != "backup-test" {
+				t.Errorf("the quote came from %s", quoted.Provider)
+			}
+			made, err := s.engine.CreateSwap(t.Context(), tron("order"))
+			if err != nil || made.Provider != "backup-test" || primary.Calls()["create"] != 0 || backup.Calls()["create"] != 1 {
+				t.Fatalf("%+v %v; the primary was asked for %d orders", made, err, primary.Calls()["create"])
+			}
+			// Back again: the primary takes the next quote once its rates are due.
+			primary.Answer("rates", swaptest.Answer{Body: swaptest.Rates})
+			s.clock.Advance(time.Hour)
+			if quoted := quote(); quoted.Provider != "primary-test" {
+				t.Errorf("the primary is back, and the quote came from %s", quoted.Provider)
+			}
+		})
+	}
+}
+
 func TestSwapsThatAreNotConfigured(t *testing.T) {
 	t.Parallel()
 	s := newShop(t, dbtest.SQLite(t))

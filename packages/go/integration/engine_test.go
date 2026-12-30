@@ -174,6 +174,65 @@ func TestBeforeASecondInvoiceTheFirstIsChecked(t *testing.T) {
 	}
 }
 
+// skewedShop is a shop whose wallet keeps its own time, ahead of the host's
+// clock or behind it.
+func skewedShop(t *testing.T, ahead time.Duration) (*shop, *testkit.SwapProvider) {
+	t.Helper()
+	var wallet *testkit.Wallet
+	s, provider := swapShop(t, dbtest.SQLite(t), func(o *openreceive.Options) {
+		host := o.Clock
+		wallet = testkit.NewWallet(func() time.Time { return host().Add(ahead) })
+		o.Wallet = wallet
+	})
+	s.wallet = wallet
+	return s, provider
+}
+
+// A wallet whose clock runs three minutes ahead lists an invoice after the
+// host's "now". The check before a new attempt still finds it paid.
+func TestAPaidInvoiceIsFoundWhenTheWalletsClockRunsAhead(t *testing.T) {
+	t.Parallel()
+	s, provider := skewedShop(t, 3*time.Minute)
+	first := s.sats("order", 20_000)
+	if !first.CreatedAt.Equal(start.Add(3 * time.Minute)) {
+		t.Fatalf("the invoice was made at %s", first.CreatedAt)
+	}
+	s.clock.Advance(20 * time.Second)
+	s.settle(first.PaymentHash)
+	s.clock.Advance(10 * time.Second)
+	// The payer comes back before any scan and picks another way to pay.
+	_, err := s.engine.CreateSwap(t.Context(), tron("order"))
+	wantErr(t, err, openreceive.ErrAlreadyPaid)
+	if s.deliveries("order") != 1 || len(s.wallet.Invoices()) != 1 || provider.Calls()["create"] != 0 {
+		t.Errorf("%d deliveries, %d invoices, %d swap orders", s.deliveries("order"), len(s.wallet.Invoices()), provider.Calls()["create"])
+	}
+}
+
+// A payment the check before a new invoice did not see is never lost to it. Here
+// the host timed the invoice and the wallet's clock is three minutes behind, so
+// the wallet lists the invoice before the time the check starts at. The check
+// closes nothing, and the next scheduled pass finds the payment.
+func TestAPaymentTheCheckDidNotSeeIsStillFound(t *testing.T) {
+	t.Parallel()
+	s, _ := skewedShop(t, -3*time.Minute)
+	s.wallet.Tamper(func(i *openreceive.Invoice) { i.CreatedAt, i.ExpiresAt = time.Time{}, time.Time{} })
+	first := s.sats("order", 5)
+	s.clock.Advance(601 * time.Second)
+	if err := s.wallet.SettleAt(first.PaymentHash, start.Add(300*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.issue(openreceive.LightningRequest{Reference: "order", Amount: openreceive.Sats(5)}); err != nil && !errors.Is(err, openreceive.ErrAlreadyPaid) {
+		t.Fatal(describe(err))
+	}
+	if seen := s.lookup("order", first.PaymentHash); seen.Status != openreceive.Pending && seen.Status != openreceive.Settled {
+		t.Fatalf("the check closed the paid invoice as %s %q", seen.Status, seen.StatusReason)
+	}
+	s.look()
+	if seen := s.lookup("order", first.PaymentHash); seen.Status != openreceive.Settled || s.deliveries("order") != 1 {
+		t.Errorf("after the next pass it is %s, with %d deliveries", seen.Status, s.deliveries("order"))
+	}
+}
+
 func TestAWalletThatCannotBeUsed(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

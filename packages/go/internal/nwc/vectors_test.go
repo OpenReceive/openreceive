@@ -95,6 +95,19 @@ func TestURIRefusals(t *testing.T) {
 	}
 }
 
+// A public key is the same key in either case, and the wallet signs under the
+// lowercase one. Nothing else of the code changes.
+func TestAnUppercaseWalletKeyIsReadAsLowercase(t *testing.T) {
+	wallet, rest := strings.Repeat("AB", 32), "?relay=wss%3A%2F%2Frelay.example.com&lud16=Me%40Example.com&secret="
+	for _, prefix := range []string{"nostr+walletconnect://", "nostr+walletconnect:", "NOSTR+WALLETCONNECT:///"} {
+		connection, err := ParseURI(prefix + wallet + rest + strings.Repeat("B", 64) + "#Top")
+		want := prefix + strings.ToLower(wallet) + rest + "[REDACTED]#Top"
+		if err != nil || connection.WalletPubkey != strings.ToLower(wallet) || connection.Redacted != want || connection.Lud16 != "Me@Example.com" {
+			t.Errorf("%s: %#v, %v", prefix, connection, err)
+		}
+	}
+}
+
 func TestInfoVectors(t *testing.T) {
 	var file struct {
 		Cases []struct {
@@ -295,6 +308,58 @@ func TestIntegers(t *testing.T) {
 		if got, err := integer(parse(t, text)); err == nil {
 			t.Errorf("%s was read as %d", text, got)
 		}
+	}
+}
+
+// A time may come with a fraction of a second and is read as its whole second.
+// An amount with a fraction stays unreadable: money is exact.
+func TestUnixSeconds(t *testing.T) {
+	for text, want := range map[string]int64{
+		`1717171717.5`: 1717171717, `1717175300.999`: 1717175300, `0.9`: 0, `17171717175e-1`: 1717171717, `1.7175e3`: 1717,
+		`5`: 5, `"5"`: 5, `" 7 "`: 7, `1200.0`: 1200, `1.2e3`: 1200, `null`: 0, `9223372036854775807`: 9223372036854775807,
+	} {
+		if got, err := unixSeconds(parse(t, text)); err != nil || got != want {
+			t.Errorf("%s: %d, %v", text, got, err)
+		}
+	}
+	for _, text := range []string{
+		`-1.5`, `-0.5`, `"1.5"`, `"1717171717.5"`, `true`, `"x"`, `""`, `[1]`, `{}`,
+		`1e999999999`, `1.5e21`, `9223372036854775808`, `9223372036854775808.5`, `0.` + strings.Repeat("1", 40),
+	} {
+		if got, err := unixSeconds(parse(t, text)); err == nil {
+			t.Errorf("%s was read as the time %d", text, got)
+		}
+	}
+
+	hash := strings.Repeat("7a", 32)
+	row := func(fields string) json.RawMessage {
+		return json.RawMessage(`{"type":"incoming","payment_hash":"` + hash + `",` + fields + `}`)
+	}
+	times := `"created_at":1717171700.25,"expires_at":1717175300.999,"settled_at":1717171717.5`
+	want := Transaction{Type: "incoming", PaymentHash: hash, AmountMsats: 150000, CreatedAt: 1717171700, ExpiresAt: 1717175300, SettledAt: 1717171717}
+	// A row of the wallet's history, and the same row in a notification.
+	page, err := ParsePage(json.RawMessage(`{"transactions":[` + string(row(`"amount":150000,`+times)) + `]}`))
+	if err != nil || page.Skipped != 0 || len(page.Transactions) != 1 || page.Transactions[0] != want {
+		t.Errorf("a history row: %+v, %v", page, err)
+	}
+	if got, err := ParseTransaction(row(`"amount":150000,` + times)); err != nil || got != want {
+		t.Errorf("a notification: %+v, %v", got, err)
+	}
+	invoice, err := ParseInvoice(json.RawMessage(`{"invoice":"lnbc-fractional-times","payment_hash":"` + hash + `","amount":150000,"created_at":1717171700.25,"expires_at":1717175300.999}`))
+	if err != nil || invoice.CreatedAt != 1717171700 || invoice.ExpiresAt != 1717175300 {
+		t.Errorf("a new invoice: %+v, %v", invoice, err)
+	}
+	for _, amount := range []string{`"amount":150000.5`, `"amount_msats":150000.5`, `"amount":150000,"fees_paid":0.5`} {
+		if got, err := ParseTransaction(row(amount + `,` + times)); err == nil {
+			t.Errorf("%s was read as %+v", amount, got)
+		}
+		page, err := ParsePage(json.RawMessage(`{"transactions":[` + string(row(amount+`,`+times)) + `,` + string(row(`"amount":1,"settled_at":5`)) + `]}`))
+		if err != nil || page.Skipped != 1 || !slices.Equal(page.SkippedHashes, []string{hash}) {
+			t.Errorf("%s in a history row: %+v, %v", amount, page, err)
+		}
+	}
+	if got, err := ParseInvoice(json.RawMessage(`{"invoice":"lnbc-fraction","payment_hash":"` + hash + `","amount":150000.5}`)); err == nil {
+		t.Errorf("an invoice for a fraction of a millisat was read as %+v", got)
 	}
 }
 

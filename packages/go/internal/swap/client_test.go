@@ -234,6 +234,25 @@ func TestStatusKeepsWhatTheProviderLeavesOut(t *testing.T) {
 	}
 }
 
+// A provider that sends an amount as a JSON number may write a dust deposit
+// with an exponent. The amount is the decimal the provider meant, never "1e-07":
+// that is no decimal amount, and the payer's status poll would fail with it.
+func TestATinyAmountSentAsANumberIsTheDecimalItIs(t *testing.T) {
+	server, client, _ := start(t, "swap.test")
+	server.Answer("order", swaptest.Data(`{"status":"EMERGENCY","emergency":{"status":["LESS"]},"from":{"tx":{"id":"deposit","amount":1e-07}},"back":{"amount":0.00000015}}`))
+	order, err := client.Status(t.Context(), saved())
+	if err != nil || order.DepositReceivedAmount != "0.0000001" || order.RefundAmount != "0.00000015" || order.State != "refund_required" {
+		t.Fatalf("got %s, %v", encoded(order), err)
+	}
+	// Ordinary numbers and text are untouched.
+	for sent, want := range map[string]string{`0.0000001`: "0.0000001", `6.25`: "6.25", `"0.00000010"`: "0.00000010", `1e21`: "1000000000000000000000"} {
+		server.Answer("order", swaptest.Data(`{"status":"EMERGENCY","from":{"tx":{"amount":`+sent+`}}}`))
+		if order, err := client.Status(t.Context(), saved()); err != nil || order.DepositReceivedAmount != want {
+			t.Errorf("%s was read as %q, %v", sent, order.DepositReceivedAmount, err)
+		}
+	}
+}
+
 func TestListsAreCachedAndSharedAndFailClosed(t *testing.T) {
 	server, client, clock := start(t, "swap.test")
 	var group sync.WaitGroup
@@ -278,6 +297,39 @@ func TestListsAreCachedAndSharedAndFailClosed(t *testing.T) {
 	clock.Add(24 * 3600)
 	if _, err := client.Offers(t.Context()); kindOf(err) != swap.Unreachable {
 		t.Fatalf("two days later: %v", err)
+	}
+}
+
+// A page in place of the list of rates is a provider that is down, whatever
+// status it came with: only an error lets the backup provider stand in.
+func TestAnAnswerWithNoRatesIsNoAnswer(t *testing.T) {
+	for name, body := range map[string]string{
+		"a page":        "<!DOCTYPE html><html><head><title>Just a moment...</title></head><body>Checking your browser</body></html>",
+		"nothing":       "",
+		"an empty list": `<?xml version="1.0" encoding="UTF-8"?><rates></rates>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			server, client, clock := start(t, "swap.test")
+			server.Answer("rates", swaptest.Answer{Body: body})
+			if offers, err := client.Offers(t.Context()); kindOf(err) != swap.Unreachable {
+				t.Fatalf("offers %+v, %v", offers, err)
+			}
+			if _, err := client.Quote(t.Context(), "USDT_TRON", 20_000_000); kindOf(err) != swap.Unreachable {
+				t.Errorf("a quote: %v", err)
+			}
+			// The list is asked for again a minute later, like any failed one.
+			server.Answer("rates", swaptest.Answer{Body: swaptest.Rates})
+			clock.Add(60)
+			if offers, err := client.Offers(t.Context()); err != nil || len(offers) != 2 || server.Calls()["rates"] != 2 {
+				t.Errorf("after the list came back: %+v, %v, calls %v", offers, err, server.Calls())
+			}
+		})
+	}
+	// A list that has rates, and none for what this shop takes, is an answer.
+	server, client, _ := start(t, "swap.test")
+	server.Answer("rates", swaptest.Answer{Body: `<rates><item><from>SOL</from><to>BTC</to><in>1</in><out>0.002</out><amount>5</amount><minamount>1</minamount><maxamount>2</maxamount></item></rates>`})
+	if terms, err := client.Quote(t.Context(), "USDT_TRON", 20_000_000); err != nil || terms.Unavailable != "pair_temporarily_unavailable" {
+		t.Errorf("a list without this pair: %+v, %v", terms, err)
 	}
 }
 

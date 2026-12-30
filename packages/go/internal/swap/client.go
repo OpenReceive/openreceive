@@ -347,9 +347,14 @@ func (c *Client) fetchRates(ctx context.Context) (map[string]pair, error) {
 	if response.StatusCode < 200 || response.StatusCode > 299 {
 		return nil, unreachable("rates", "the provider answered rates with HTTP %d", response.StatusCode)
 	}
-	rates := readRates(io.LimitReader(response.Body, maxRates), wanted)
+	rates, items := readRates(io.LimitReader(response.Body, maxRates), wanted)
 	if ctx.Err() != nil {
 		return nil, unreachable("rates", "the provider did not send its rates in time")
+	}
+	if items == 0 {
+		// A page or an empty answer, whatever its status says. As an error it
+		// lets a backup provider stand in; as an empty list it would not.
+		return nil, unreachable("rates", "the provider answered rates with no rate in it")
 	}
 	return rates, nil
 }

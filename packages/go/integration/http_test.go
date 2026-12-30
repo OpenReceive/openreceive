@@ -411,6 +411,41 @@ func TestOneRequestLooksAtTheWalletOnce(t *testing.T) {
 	}
 }
 
+// A request's own look at the wallet is older than what it then reads from the
+// database. A payment recorded in between, by another process or the worker,
+// is the answer: a recorded payment is never taken back.
+func TestACheckNeverCallsARecordedPaymentPending(t *testing.T) {
+	t.Parallel()
+	var between func()
+	s := newSite(t, func(o *openreceivehttp.Options) {
+		o.Authorize = func(_ *http.Request, call openreceivehttp.Call) (bool, error) {
+			if call.Action == openreceivehttp.CheckPayment && between != nil {
+				between()
+			}
+			return true, nil
+		}
+	})
+	hash := at(s.must(201, "/checkouts", `{"reference":"order"}`), "checkout", "payment_hash").(string)
+	// The look reads the invoice as unpaid. Before the answer is written, it is
+	// paid and another pass records it.
+	between = func() {
+		between = nil
+		s.settle(hash)
+		if pass := s.look(); pass.Settled != 1 {
+			t.Errorf("the pass in between: %+v", pass)
+		}
+	}
+	s.clock.Advance(13 * time.Second)
+	looks := s.wallet.Calls("list_transactions")
+	answer := s.must(200, "/payments/check", `{"reference":"order","payment_hash":"`+hash+`"}`)
+	if between != nil || s.wallet.Calls("list_transactions") == looks {
+		t.Fatal("the request did not look at the wallet before it read the database")
+	}
+	if answer["status"] != "settled" || answer["paid_at"] == nil || at(answer, "paid", "payment_hash") != hash || s.deliveries("order") != 1 {
+		t.Errorf("%v", answer)
+	}
+}
+
 func TestAPayerWhoLeavesDoesNotEndTheLook(t *testing.T) {
 	t.Parallel()
 	s := newSite(t)
@@ -517,5 +552,58 @@ func TestAFailedRequestIsLoggedWithItsCause(t *testing.T) {
 	}
 	if strings.Contains(refused["message"].(string), "node offline") {
 		t.Errorf("the payer reads the wallet's own words: %v", refused)
+	}
+}
+
+// What a wallet or its relay says about a failure is for the operator. A payer
+// reads the fixed sentence of the code, under the same code, status and retry
+// advice as before.
+func TestAPayerNeverReadsTheWalletsOwnWords(t *testing.T) {
+	t.Parallel()
+	const relay = "relay.wallet.example"
+	words := "could not connect to the wallet's relay: dial wss://" + relay + "/v1: connection refused by node 03abc"
+	for name, c := range map[string]struct {
+		method    string
+		code      openreceive.ErrorCode
+		status    int
+		retryable any
+		message   string
+	}{
+		"the wallet fails inside":       {"make_invoice", openreceive.CodeInternal, 503, true, "NWC wallet service returned an internal error."},
+		"the wallet is out of reach":    {"make_invoice", openreceive.CodeWalletUnavailable, 503, true, "NWC wallet service is unavailable."},
+		"the wallet refuses the call":   {"make_invoice", openreceive.CodeRestricted, 502, nil, "NWC wallet service restricted this request."},
+		"the wallet's check has failed": {"get_info", openreceive.CodeInternal, 503, true, "The payment service is not available. Please try again shortly."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSite(t)
+			s.wallet.FailNext(c.method, &openreceive.WalletError{Code: c.code, Message: words})
+			request := httptest.NewRequest(http.MethodPost, "/openreceive/checkouts", strings.NewReader(`{"reference":"order"}`))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			s.handler.ServeHTTP(response, request)
+			sent := response.Body.String()
+			if strings.Contains(sent, relay) || strings.Contains(sent, "wss:") || strings.Contains(sent, "03abc") || strings.Contains(sent, "connection refused") {
+				t.Errorf("the payer reads the wallet's own words: %s", sent)
+			}
+			var refused map[string]any
+			if err := json.Unmarshal(response.Body.Bytes(), &refused); err != nil {
+				t.Fatalf("%s: %v", sent, err)
+			}
+			code := string(c.code)
+			if c.method == "get_info" {
+				code = string(openreceive.CodeWalletUnavailable)
+			}
+			fields := 3 // code, message and request_id
+			if c.retryable != nil {
+				fields++
+			}
+			if response.Code != c.status || refused["code"] != code || refused["retryable"] != c.retryable || refused["message"] != c.message || len(refused) != fields {
+				t.Errorf("status %d: %s", response.Code, sent)
+			}
+			if log := s.log.String(); !strings.Contains(log, relay) {
+				t.Errorf("the operator's log lost the wallet's own words: %s", log)
+			}
+		})
 	}
 }
