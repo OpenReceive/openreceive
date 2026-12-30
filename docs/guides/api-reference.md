@@ -1702,13 +1702,17 @@ It also still carries the method list forward against a server older than
 
 ### `<Checkout>`
 
-From `@openreceive/react`. A complete checkout in one component. It has two modes:
+From `@openreceive/react`. A complete checkout in one component. It has three modes:
 
 - **Create mode:** pass `reference` + `prefix`.
 - **Snapshot mode:** pass `checkout`, plus `prefix` for polling. `prefix`
   defaults to `/openreceive`, so a bare snapshot still polls. `checkout` is
   read on mount and when its `checkout_id` or `reference` changes. To show a
   newer snapshot of the same order, let it poll, or change its `key`.
+- **Refund-only mode:** pass `refundOnly` with `reference` and
+  `resumePaymentHash`, for an order that takes no payment any more. It shows
+  that swap attempt's refund screens and renders nothing when no refund is
+  owed. See `refundOnly` below.
 
 `polling={false}` renders without status polling and keeps the swap flow
 working.
@@ -1728,7 +1732,7 @@ Common props:
   still sets `data-theme`.
 - `defaultTheme`, `storageKey`, `decodeLinkUrl`, `csrfHeader`, `components`,
   `classNames`, `syncUrl`, `resumePathPrefix`, `routeReference`, `resumable`,
-  `resumePaymentHash`, `metadata`, `fetch`
+  `resumePaymentHash`, `refundOnly`, `metadata`, `fetch`
 
 There is no image prop. Everything the checkout draws ships inside the
 JavaScript ([Provider registry](provider-registry.md#assets)).
@@ -1752,6 +1756,17 @@ deprecated and will be removed in a later release.
 progress. The checkout reopens it after prepare instead of showing the method
 grid. A hash that cannot be served is ignored.
 
+`refundOnly` (with `reference` and `resumePaymentHash`; a `TypeError` without
+them, or with a `checkout` snapshot) is for an order that is paid, cancelled or
+expired while one of its swap attempts owes a refund. The checkout asks
+`/swaps/status` for that attempt and no other route. It shows a refund to
+request, one on its way, or one that was sent, and renders nothing in every
+other case, a failed request included. It polls every 15 seconds unless
+`pollIntervalMs` is set, and stops once the refund was sent. `onSettled` and
+`onState` never fire. Render it only on a page the order's owner alone can
+open. See
+[Frontend checkout → A refund on an order that is closed](frontend-checkout.md#a-refund-on-an-order-that-is-closed).
+
 `resumable` says whether a payer who closes this tab has a URL that brings them
 back. It is inferred from `syncUrl` / `routeReference`. Set it explicitly when
 your own router owns a per-order route. It picks which return warning the swap
@@ -1760,7 +1775,7 @@ refund screen shows (`SwapDisplayModel.refundReturnLabel`). See
 
 Some props are shared with the Vue, Svelte and Angular wrappers, with the same
 names and defaults. These are everything in the list above up to and including
-`csrfHeader`, except `theme`, plus `checkout` and `reference`.
+`csrfHeader`, except `theme`, plus `checkout`, `reference` and `refundOnly`.
 
 - `theme` is a React-only prop. The custom element carries the same lock as its
   `theme` attribute.
@@ -1812,6 +1827,11 @@ From `@openreceive/elements`. The custom element behind the non-React wrappers.
   `route-reference`, `resumable` and `resume-payment-hash`. They behave like
   the React props of the same names, above. See
   [Frontend checkout → The way back to a refund](frontend-checkout.md#the-way-back-to-a-refund).
+- Refund-only mode: `refund-only` with `reference` and `resume-payment-hash`,
+  like React's `refundOnly`. The element is empty and sets `hidden` on itself
+  while it has no refund screen to show, and fires neither `openreceive-state`
+  nor `openreceive-settled`. See
+  [Frontend checkout → A refund on an order that is closed](frontend-checkout.md#a-refund-on-an-order-that-is-closed).
 
 There is no asset attribute. Everything the element draws ships inside its
 JavaScript. It fires six events: `openreceive-copy`, `openreceive-state`,
