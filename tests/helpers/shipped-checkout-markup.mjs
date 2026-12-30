@@ -74,12 +74,22 @@ function openTagText(text, from) {
  * between two `echo` strings is dropped; QWeb's `t-att-reference` is the
  * attribute `reference`, and its tag may close itself (`/>`); Astro and JSX
  * write `reference={order.id}`.
+ *
+ * Attributes a page writes only sometimes (the resume pair, when the order has
+ * an attempt to reopen) are read as written, where the tag spells them out:
+ * Twig's `{% if … %} name="…"{% endif %}` and PHP's
+ * `' . ($x === null ? '' : ' name="…"') . '`. A heredoc that splices in a
+ * string built elsewhere (`{$resume}`) names nothing here, and is dropped.
  */
 function attributeNames(openTag) {
   const names = [];
   const bare = openTag
     .replace(/';[\s\S]*?echo\s+'/g, " ")
     .replace(/"[^"]*"/g, '""')
+    .replace(/\{%[^%]*%\}/g, " ")
+    .replace(/'\s*\.\s*\([^()']*\?\s*''\s*:\s*'/g, " ")
+    .replace(/'\s*\)\s*\.\s*'/g, " ")
+    .replace(/\{\$[A-Za-z_]\w*\}/g, " ")
     .replace(/=\{[^{}]*\}/g, '=""')
     .replace(/['/]\s*$/, "");
   for (const token of bare.split(/\s+/)) {
