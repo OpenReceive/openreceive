@@ -219,10 +219,10 @@ link, the order-received page and the order under My Account in WooCommerce,
 and the receipt in Easy Digital Downloads.
 
 The Sylius plugin shows it on the order's pay page and thank-you page while
-the order can still be paid, and on the thank-you page, where the pay link then
-leads, after the order is paid or cancelled. In Paymenter, FOSSBilling and Grav
-the refund screen is on the order's pay page, and only while the order is
-unpaid.
+the order can still be paid. After the order is paid or cancelled it is on the
+order's own page (`/order/{token}`, the link in Sylius's order e-mails) and on
+the thank-you page. In Paymenter, FOSSBilling and Grav the refund screen is on
+the order's pay page, and only while the order is unpaid.
 
 The Magento and Shopware plugins show it on the order's pay page, also after
 the order is paid or cancelled. LiteCart shows it on the payment page, and for

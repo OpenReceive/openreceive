@@ -17,7 +17,10 @@
   `swaps/status`, every 15 seconds, never creates or checks a payment, and
   never reports one. `@openreceive/browser/headless` gains
   `openRefundOnlyCheckout`, `isSwapRefundState` and
-  `OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS` for a custom UI.
+  `OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS` for a custom UI. Its refund screens
+  tell the payer to bookmark the page and show the page's address;
+  `resumable="false"` keeps "Do not close this tab" for a page that will not
+  open a second time.
 - **PHP: `OpenReceive\Server\ReturnAttempts` tells a shop page which attempt
   to reopen and which swaps may still owe a refund** (30 days after the swap's
   expiry, at most three).
@@ -32,16 +35,27 @@
 - **Magento, Shopware, Sylius, HikaShop, PrestaShop, thirty bees, LiteCart: the
   order's page reopens the payment a customer had started, and shows the
   refund screen of an earlier swap, also after the order is paid or
-  cancelled.** Magento and Shopware: the pay page. Sylius: the pay page and
-  the thank-you page. HikaShop: the thank-you page and the order's page.
-  PrestaShop and thirty bees: the order confirmation and the order's page in
-  the customer's account; guest order tracking is unchanged and never shows a
-  refund screen. LiteCart: the payment page, and for a paid order the order's
-  own page.
+  cancelled.** Magento and Shopware: the pay page. Sylius: the pay page, the
+  thank-you page and, once the order is paid or cancelled, the order's own
+  page. HikaShop: the thank-you page and the order's page. PrestaShop and
+  thirty bees: the order confirmation and the order's page in the customer's
+  account; guest order tracking is unchanged and never shows a refund screen.
+  LiteCart: the payment page, and for a paid order the order's own page.
 - **Paymenter, FOSSBilling, Grav: the pay page reopens the payment a customer
   had started, and shows the refund screen of an earlier swap while the order
   is unpaid.** FOSSBilling: an admin who opens a client's invoice does not see
   the client's refund screen.
+
+### Fixed
+
+- **Checkout: a checkout inside a page's own form keeps its refund form.** On
+  a page that prints `<openreceive-checkout>` inside a `<form>` of its own
+  (HikaShop's order page, and any Vue, Svelte or Angular page that does the
+  same), Chrome, Edge and Safari dropped the checkout's own form. "Review
+  refund address" did nothing, so a payer owed a swap refund could not ask for
+  it there. Firefox and the React checkout were not affected.
+- **HikaShop: the checkout on an order's page sits below the order's details,
+  outside HikaShop's form.**
 
 ## 0.6.20 - 2026-12-30
 
