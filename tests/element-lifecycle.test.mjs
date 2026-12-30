@@ -535,6 +535,8 @@ test("a status transition the element wrote does not restart the controller", as
 for (const [status, words] of [
   ["settled", "Payment received"],
   ["expired", "Invoice expired"],
+  // The wallet gave up on the invoice while its clock still ran.
+  ["failed", "Invoice no longer valid"],
 ])
   test(`"${words}" is read out by the live region that survives the redraw`, async () => {
     // The status region is rebuilt with the screen, so it arrives already
@@ -2343,19 +2345,21 @@ test("a Lightning resume the server refuses opens the method grid, not an error"
 
 /**
  * A create-mode element on its "Invoice expired" screen: an expired Lightning
- * invoice reopened through the resume attributes.
+ * invoice reopened through the resume attributes. `ended` swaps in another
+ * way for the invoice to be over: what the wallet says of it, and how long its
+ * own clock still has.
  */
-async function mountExpiredResume(reference) {
+async function mountExpiredResume(reference, ended = { status: "expired", expiresIn: -60 }) {
   const paymentHash = "e".repeat(64);
   const fetchStub = createFetchStub({
     "/checkouts/prepare": () => prepareBody(reference, 21_000),
     "/checkouts": () => ({
       checkout: {
         ...checkoutBody(reference, 21_000, paymentHash).checkout,
-        expires_at: Math.floor(Date.now() / 1000) - 60,
+        expires_at: Math.floor(Date.now() / 1000) + ended.expiresIn,
       },
     }),
-    "/payments/check": () => ({ payment_hash: paymentHash, status: "expired" }),
+    "/payments/check": () => ({ payment_hash: paymentHash, status: ended.status }),
   });
   globalThis.fetch = fetchStub;
   const element = mount({
@@ -2388,6 +2392,46 @@ test("Start over with no host listener prepares the same order again", async () 
     // A fresh start: the expired attempt the payer walked away from is not reopened.
     assert.equal(fetchStub.pathCount("/checkouts"), checkouts);
     assert.doesNotMatch(element.shadowRoot.innerHTML, /Invoice expired/);
+  } finally {
+    element.remove();
+  }
+});
+
+test("an invoice the wallet reports failed gets the expired screen and its Start over", async () => {
+  // Fifteen minutes are left on the invoice, and it can never be paid. The
+  // checkout used to stop asking and keep the QR code up, with no way on.
+  const { element, fetchStub, startOver } = await mountExpiredResume("order-failed", {
+    status: "failed",
+    expiresIn: 900,
+  });
+  try {
+    const root = element.shadowRoot;
+    assert.equal(element.getAttribute("status"), "failed", "the host still reads the truth");
+    assert.equal(
+      root.querySelector('[part="status"] strong').textContent,
+      "Invoice no longer valid",
+    );
+    assert.match(root.querySelector('[part="status"]').textContent, /Create a fresh invoice/);
+    for (const part of ["qr", "copy", "countdown", "spinner", "invoice-title", "wizard"]) {
+      assert.ok(root.querySelector(`[part="${part}"]`) === null, `no ${part} on a dead invoice`);
+    }
+    assert.doesNotMatch(root.textContent, /Waiting for payment|Invoice expires in/);
+    // The badge is the expired one; the attribute keeps the engine's word.
+    const badge = root.querySelector('[part="state"]');
+    assert.equal(badge.getAttribute("data-state"), "failed");
+    assert.equal(badge.textContent, "Expired");
+
+    const prepares = fetchStub.pathCount("/checkouts/prepare");
+    const checkouts = fetchStub.pathCount("/checkouts");
+    startOver.click();
+    await untilLocal(() => element.shadowRoot?.querySelector('[data-or-method="bitcoin"]'), {
+      label: "method grid after Start over",
+    });
+    assert.equal(fetchStub.pathCount("/checkouts/prepare"), prepares + 1);
+    // A fresh start: the failed attempt is not reopened.
+    assert.equal(fetchStub.pathCount("/checkouts"), checkouts);
+    assert.doesNotMatch(element.shadowRoot.innerHTML, /Invoice no longer valid/);
+    assert.notEqual(element.getAttribute("status"), "failed");
   } finally {
     element.remove();
   }

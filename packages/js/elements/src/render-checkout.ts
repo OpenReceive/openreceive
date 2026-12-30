@@ -51,7 +51,8 @@ export function renderCheckoutHtml(view: CheckoutView): string {
   const statusLabel =
     view.status ?? (checkoutState === undefined ? deriveStatus(view) : deriveStatus(checkoutState));
   // Amount/fiat already appear under the QR; pending is covered by WaitingState.
-  const showSummaryMeta = statusLabel === "settled" || statusLabel === "expired";
+  const showSummaryMeta =
+    statusLabel === "settled" || statusLabel === "expired" || statusLabel === "failed";
   const stateClass = statusLabel === "settled" ? orClasses.stateSettled : orClasses.statePending;
   const stateLabel = showSummaryMeta
     ? `<span part="state" class="${stateClass}" data-state="${escapeHtml(statusLabel)}">${escapeHtml(checkoutLabels.paymentState[statusLabel] ?? statusLabel)}</span>`
@@ -59,7 +60,10 @@ export function renderCheckoutHtml(view: CheckoutView): string {
   const status = checkoutState === undefined ? "" : renderElementPaymentStatusHtml(checkoutState);
   const statusModel =
     checkoutState === undefined ? undefined : createCheckoutStatusModel(checkoutState);
-  const expired = statusModel?.phase === "expired";
+  // Ended unpaid: the invoice ran out, or the wallet reported it failed while
+  // its clock still ran. Either way it can no longer be paid, so both get the
+  // same screen: no QR, no copy, no countdown, and Start over.
+  const endedUnpaid = statusModel?.phase === "expired" || statusModel?.phase === "failed";
   const settled = statusLabel === "settled";
   // Settled always shows the payment layout: after a swap deposit settles, the
   // selected swap asset would otherwise keep hiding it and blank the whole widget.
@@ -70,9 +74,9 @@ export function renderCheckoutHtml(view: CheckoutView): string {
     view.payment_wizard !== false && view.wizard?.selectedMethod == null && !swapFocused;
   const hideLightning =
     !settled &&
-    (view.lightningRequested === false || swapFocused || (methodGridShowing && !expired));
+    (view.lightningRequested === false || swapFocused || (methodGridShowing && !endedUnpaid));
   // Expired keeps the wizard when a swap is FOCUSED, matching React
-  // (checkout.ts: `!expired || swapFocused`). Dropping it mid-swap kicked a
+  // (checkout.ts: `!endedUnpaid || swapFocused`). Dropping it mid-swap kicked a
   // payer who had already sent a deposit back to the Lightning "Start over"
   // pane, hiding the swap panel's own expired/refund states — the one place
   // that can tell them what happens to their funds.
@@ -82,7 +86,7 @@ export function renderCheckoutHtml(view: CheckoutView): string {
   // invoice was ever asked for). A payer who left that expired swap through
   // "Switch payment method" got an empty checkout: no panel, no list, no button.
   const wizard =
-    (expired && !swapFocused && !hideLightning) || settled || view.payment_wizard === false
+    (endedUnpaid && !swapFocused && !hideLightning) || settled || view.payment_wizard === false
       ? ""
       : renderPaymentWizardHtml(view.wizard);
   const step = (name: string) =>
@@ -107,18 +111,18 @@ export function renderCheckoutHtml(view: CheckoutView): string {
   // Settled: the QR / copy / decode affordances are for paying, so they drop out and a
   // transaction-details panel takes their place next to the green "Payment received" status.
   const lightningPane =
-    hideLightning || expired || settled
+    hideLightning || endedUnpaid || settled
       ? ""
       : `<div part="lightning-pane" class="${orClasses.lightningPane}">
           <div part="qr" class="${orClasses.qr}" ${OPENRECEIVE_CHECKOUT_DATA_ATTRIBUTES.qr}></div>
           ${satsDetail}
         </div>`;
   const paymentLayoutClass =
-    expired || settled ? orClasses.paymentLayoutExpired : orClasses.paymentLayout;
+    endedUnpaid || settled ? orClasses.paymentLayoutExpired : orClasses.paymentLayout;
   const metaRow =
     stateLabel === "" ? "" : `<div part="meta" class="${orClasses.meta}">${stateLabel}</div>`;
   const invoiceTitle =
-    expired || settled
+    endedUnpaid || settled
       ? ""
       : `<p part="invoice-title" class="${orClasses.invoiceTitle}">${escapeHtml(checkoutLabels.bitcoinLightningInvoice)}</p>`;
   const actions = settled
@@ -132,7 +136,7 @@ export function renderCheckoutHtml(view: CheckoutView): string {
       // the screen they keep. No `decodeLinkUrl` is passed, so the bolt11 never
       // reaches a third party.
       renderTransactionDetailsHtml(checkoutState ?? { ...view, rail: view.rail ?? "lightning" })
-    : expired
+    : endedUnpaid
       ? `<div part="actions" class="${orClasses.actions}">${startOverButton}</div>`
       : `<div part="actions" class="${orClasses.actions}">${copyButton}${decodeButton}</div>`;
 

@@ -502,7 +502,10 @@ function CheckoutView(
   const ButtonComponent = components?.Button;
   const PaymentStateComponent = components?.PaymentState ?? PaymentState;
   const customChildren = typeof children === "function" ? children(checkoutModel) : children;
-  const expired = checkoutModel.status === "expired";
+  // Ended unpaid: the invoice ran out, or the wallet reported it failed while
+  // its clock still ran. Either way it can no longer be paid, so both get the
+  // same screen: no QR, no copy, no countdown, and Start over.
+  const endedUnpaid = checkoutModel.status === "expired" || checkoutModel.phase === "failed";
   // Settled: paying affordances (QR, copy, decode, wizard) drop out; a green "Payment
   // received" status plus the transaction-details panel take their place.
   const settled = checkoutModel.status === "settled";
@@ -511,18 +514,18 @@ function CheckoutView(
   // that is where the "Start over" button lives — which is what `hideLightning`
   // below (the whole-section switch) spells out.
   const showLightning =
-    !!checkoutModel.invoice && (!paymentWizard || lightningFocused) && !swapFocused && !expired;
+    !!checkoutModel.invoice && (!paymentWizard || lightningFocused) && !swapFocused && !endedUnpaid;
   // Settled and expired keep the payment layout: after a swap deposit settles,
   // swapFocused is still true and would otherwise blank the whole widget.
-  const hideLightning = !settled && (swapFocused || (!showLightning && !expired));
+  const hideLightning = !settled && (swapFocused || (!showLightning && !endedUnpaid));
   // Amount/fiat already appear under the QR; pending is covered by WaitingState.
   // Keep the meta row only for terminal states that need a compact badge.
-  const showSummaryMeta = checkoutModel.status === "settled" || checkoutModel.status === "expired";
+  const showSummaryMeta = settled || endedUnpaid;
   const fiatCurrency = checkoutModel.fiat_quote?.fiat?.currency;
   const decodeInvoiceHref = createLightningInvoiceDecodeUrl(checkoutModel.invoice, decodeLinkUrl);
 
   const lightningPane =
-    hideLightning || expired || settled
+    hideLightning || endedUnpaid || settled
       ? null
       : React.createElement(
           "div",
@@ -618,7 +621,7 @@ function CheckoutView(
               {
                 key: "payment-layout",
                 className:
-                  expired || settled ? orClasses.paymentLayoutExpired : orClasses.paymentLayout,
+                  endedUnpaid || settled ? orClasses.paymentLayoutExpired : orClasses.paymentLayout,
               },
               lightningPane,
               React.createElement(
@@ -627,7 +630,7 @@ function CheckoutView(
                   key: "payment-info",
                   className: orClasses.paymentInfo,
                 },
-                expired || settled
+                endedUnpaid || settled
                   ? null
                   : React.createElement(
                       "p",
@@ -703,7 +706,7 @@ function CheckoutView(
                       className: classNames?.details,
                       onError,
                     })
-                  : expired
+                  : endedUnpaid
                     ? // Create mode always has a handler (the dispatcher's
                       // restart); a snapshot host without one gets no button
                       // rather than a dead one.
@@ -762,7 +765,7 @@ function CheckoutView(
             ),
         paymentWizard &&
         !settled &&
-        (!expired ||
+        (!endedUnpaid ||
           swapFocused ||
           checkoutModel.checkout?.invoices.some((invoice) => invoice.swap !== undefined))
           ? React.createElement(PaymentWizard, {

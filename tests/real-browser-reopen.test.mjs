@@ -196,6 +196,81 @@ async function unpaidOrderOpenedTwice(browser, page) {
   }
 }
 
+/**
+ * The wallet reports the open invoice failed while its clock still runs: it can
+ * never be paid. The page used to stop asking and keep the QR code and the
+ * countdown up, with nothing to press. It must take the invoice away and leave
+ * one action, and that action must end in an invoice that can be paid.
+ */
+async function failedInvoiceStartsOver(browser, page) {
+  const lab = await labWithOrder();
+  try {
+    const tab = await visit(browser, lab, page.html(attributes(lab)));
+    try {
+      const element = tab.page.locator("openreceive-checkout");
+      const copy = element.getByRole("button", { name: /Copy invoice/i }).first();
+      await element.locator(TILE).click();
+      await copy.waitFor({ state: "visible", timeout: 15_000 });
+      const [failed] = lab.stack.wallet.listInvoices();
+      assert.ok(
+        failed.expires_at > Math.floor(Date.now() / 1000) + 60,
+        "the invoice's own clock is still running",
+      );
+      // The payer is working in the checkout: the keyboard is on its button.
+      await copy.focus();
+      lab.stack.wallet.failInvoice({ payment_hash: failed.payment_hash });
+
+      const startOver = element.getByRole("button", { name: "Start over" });
+      await startOver.waitFor({ state: "visible", timeout: 20_000 });
+      assert.equal(
+        await element.locator('[part="status"] strong').textContent(),
+        "Invoice no longer valid",
+      );
+      // Read out too, a moment after the screen changed.
+      await element
+        .locator('[part="announcer"]', { hasText: "Invoice no longer valid" })
+        .waitFor({ state: "attached", timeout: 5_000 });
+      for (const part of ["qr", "copy", "countdown", "spinner", "wizard"]) {
+        assert.equal(
+          await element.locator(`[part="${part}"]`).count(),
+          0,
+          `a dead invoice shows no ${part}`,
+        );
+      }
+      assert.equal(await element.getByText(/Waiting for payment/).count(), 0);
+      assert.equal(
+        await startOver.evaluate((button) => button.getRootNode().activeElement === button),
+        true,
+        "focus lands on the one action left",
+      );
+      assert.equal(lab.stack.wallet.listInvoices().length, 1, "nothing is minted until asked");
+
+      await startOver.click();
+      await element.locator(TILE).click();
+      await copy.waitFor({ state: "visible", timeout: 15_000 });
+      const invoices = lab.stack.wallet.listInvoices();
+      assert.equal(invoices.length, 2, "Start over ends in a new invoice");
+      const fresh = invoices.at(-1);
+      assert.notEqual(fresh.payment_hash, failed.payment_hash);
+      assert.equal(
+        await element.getAttribute("payment-hash"),
+        fresh.payment_hash,
+        "the page holds the new invoice, not the failed one",
+      );
+
+      lab.stack.wallet.settleInvoice({ payment_hash: fresh.payment_hash });
+      await element.getByText(PAID).first().waitFor({ state: "visible", timeout: 20_000 });
+      assert.equal(await tab.page.evaluate(() => window.settledEvents), 1, "settled fires once");
+      assert.equal(lab.stack.settlements.length, 1, "the shop was told once that it was paid");
+      assertCleanVisit(tab, "the visit");
+    } finally {
+      await tab.close();
+    }
+  } finally {
+    await lab.close();
+  }
+}
+
 for (const engine of requestedEngines()) {
   test(`${engine}: a returning payer meets the order as the server has it`, {
     concurrency: 4,
@@ -215,6 +290,10 @@ for (const engine of requestedEngines()) {
         t.test(
           `an unpaid order opened in a second place gets the same invoice, and both show paid (${page.name})`,
           () => unpaidOrderOpenedTwice(browser, page),
+        ),
+        t.test(
+          `an invoice the wallet reported failed ends in Start over and a fresh invoice (${page.name})`,
+          () => failedInvoiceStartsOver(browser, page),
         ),
       );
     }

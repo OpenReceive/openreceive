@@ -1096,15 +1096,17 @@ export function defineElements(options: DefineElementsOptions = {}): void {
     }
 
     /**
-     * "Payment received" and "Invoice expired" are read out when the checkout
-     * gets there. The status region is rebuilt with the screen, and a live
-     * region that arrives already filled is not read: a payer whose focus was
-     * elsewhere on the page heard nothing.
+     * "Payment received", "Invoice expired" and "Invoice no longer valid" are
+     * read out when the checkout gets there. The status region is rebuilt
+     * with the screen, and a live region that arrives already filled is not
+     * read: a payer whose focus was elsewhere on the page heard nothing.
      */
     private announcePaymentStatus(previous: CheckoutState | undefined, state: CheckoutState): void {
       if (previous === undefined) return;
       const status = createCheckoutStatusModel(state);
-      if (status.phase !== "settled" && status.phase !== "expired") return;
+      if (status.phase !== "settled" && status.phase !== "expired" && status.phase !== "failed") {
+        return;
+      }
       if (createCheckoutStatusModel(previous).phase === status.phase) return;
       // Only what the screen says: a focused swap panel has its own words.
       const shown = [...(this.shadowRoot?.querySelectorAll('[part="status"] strong') ?? [])];

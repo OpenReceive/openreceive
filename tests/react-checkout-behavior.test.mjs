@@ -1796,9 +1796,11 @@ test("a Lightning resume the server refuses opens the method grid, not an error"
 
 /**
  * An expired Lightning invoice, reopened through the resume props: the shortest
- * way to put a create-mode checkout on its "Invoice expired" screen.
+ * way to put a create-mode checkout on its "Invoice expired" screen. `ended`
+ * swaps in another way for the invoice to be over: what the wallet says of it,
+ * and how long its own clock still has.
  */
-function expiredResumeStub(calls) {
+function expiredResumeStub(calls, ended = { status: "expired", expiresIn: -60 }) {
   const hash = "e".repeat(64);
   globalThis.fetch = async (input) => {
     const url = String(input);
@@ -1812,11 +1814,11 @@ function expiredResumeStub(calls) {
           payment_hash: hash,
           amount_msats: 21000,
           bolt11: "lnbc-late",
-          expires_at: Math.floor(Date.now() / 1000) - 60,
+          expires_at: Math.floor(Date.now() / 1000) + ended.expiresIn,
         },
       });
     if (url.endsWith("/payments/check"))
-      return Response.json({ payment_hash: hash, status: "expired" });
+      return Response.json({ payment_hash: hash, status: ended.status });
     throw new Error(`Unexpected request ${url}`);
   };
   return hash;
@@ -1898,6 +1900,53 @@ test("Start over with no host handler prepares the same order again", async () =
   }
 });
 
+test("an invoice the wallet reports failed gets the expired screen and its Start over", async () => {
+  // Fifteen minutes are left on the invoice, and it can never be paid. The
+  // checkout used to stop asking and keep the QR code up, with no way on.
+  const calls = [];
+  const hash = expiredResumeStub(calls, { status: "failed", expiresIn: 900 });
+  const handle = mount(
+    React.createElement(Checkout, {
+      reference: "late",
+      prefix: "/openreceive",
+      resumePaymentHash: hash,
+      resumePaymentRail: "lightning",
+    }),
+  );
+  try {
+    const startOver = await until(() => handle.button(checkoutLabels.startOver), {
+      label: "Start over on the failed invoice",
+    });
+    // The status card; the other polite region is the screen-reader announcer.
+    const status = handle.container.querySelector('[role="status"]:not([aria-atomic])');
+    assert.ok(status !== null);
+    assert.equal(status.querySelector("strong").textContent, "Invoice no longer valid");
+    assert.match(status.textContent, /Create a fresh invoice to keep going\./);
+    assert.ok(status.querySelector('span[aria-hidden="true"]') === null, "no spinner");
+    assert.ok(handle.container.querySelector("[data-openreceive-qr]") === null);
+    assert.ok(handle.button(checkoutLabels.copyInvoice) === undefined);
+    assert.doesNotMatch(handle.text(), /Waiting for payment|Bitcoin Lightning invoice/);
+    assert.doesNotMatch(handle.text(), /Invoice expires in/);
+    assert.doesNotMatch(handle.text(), /Switch payment method/, "one action, as on expiry");
+    // The badge is the expired one; the attribute keeps the engine's word.
+    const badge = handle.container.querySelector("[data-openreceive-state]");
+    assert.equal(badge.getAttribute("data-openreceive-state"), "failed");
+    assert.equal(badge.textContent, "Expired");
+
+    const before = calls.filter((url) => url.endsWith("/checkouts/prepare")).length;
+    startOver.click();
+    await until(() => handle.text().includes(checkoutLabels.wizardTitle), {
+      label: "method grid after Start over",
+    });
+    assert.equal(calls.filter((url) => url.endsWith("/checkouts/prepare")).length, before + 1);
+    // A fresh start: the failed attempt is not reopened.
+    assert.equal(calls.filter((url) => url.endsWith("/checkouts")).length, 1);
+    assert.doesNotMatch(handle.text(), /Invoice no longer valid/);
+  } finally {
+    handle.unmount();
+  }
+});
+
 test("a host onStartOver replaces the built-in restart", async () => {
   const calls = [];
   const hash = expiredResumeStub(calls);
@@ -1939,6 +1988,32 @@ test("a snapshot checkout with no onStartOver shows no dead Start over button", 
   assert.doesNotMatch(bare, new RegExp(checkoutLabels.startOver));
   const handled = renderToStaticMarkup(
     React.createElement(Checkout, { checkout: expired, polling: false, onStartOver: () => {} }),
+  );
+  assert.match(handled, new RegExp(checkoutLabels.startOver));
+});
+
+test("a snapshot whose invoice the wallet reported failed is drawn like an expired one", () => {
+  const failed = invoice({
+    invoice_id: "or_inv_failed_snapshot",
+    transaction_state: "failed",
+    expires_at: Math.floor(Date.now() / 1000) + 900,
+  });
+  const bare = renderToStaticMarkup(
+    React.createElement(Checkout, { checkout: failed, polling: false, paymentWizard: false }),
+  );
+  assert.match(bare, /Invoice no longer valid/);
+  assert.doesNotMatch(bare, /Invoice expired|Waiting for payment|Invoice expires in/);
+  assert.doesNotMatch(bare, /data-openreceive-qr|lnbc-test/, "the dead invoice is not offered");
+  assert.doesNotMatch(bare, new RegExp(checkoutLabels.copyInvoice));
+  // No handler, no dead button: the rule the expired screen has.
+  assert.doesNotMatch(bare, new RegExp(checkoutLabels.startOver));
+  const handled = renderToStaticMarkup(
+    React.createElement(Checkout, {
+      checkout: failed,
+      polling: false,
+      paymentWizard: false,
+      onStartOver: () => {},
+    }),
   );
   assert.match(handled, new RegExp(checkoutLabels.startOver));
 });
