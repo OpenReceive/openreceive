@@ -17,8 +17,11 @@ What we tested, and what we didn't:
   took a real Lightning payment on its public `base44.app` address. The order
   turned to paid by itself, in the same second. The prompt below, in its
   Bitcoin-only form, then built a second shop, from nothing to a real invoice,
-  with no corrections.
-- **Not tested.** Swaps on Base44, custom domains, and Base44's default kind
+  with no corrections. On 2026-12-30 that second shop was updated to
+  OpenReceive 0.6.20 and given a swap provider code: its checkout offered USDT,
+  USDC, SOL and ETH, and quoted a $10 order at 10.39 USDT on Solana.
+- **Not tested.** A swap paid to the end on Base44, a shop built with swaps
+  from nothing by the prompt below, custom domains, and Base44's default kind
   of web app, a Vite single-page app with backend functions. This guide is for
   TanStack Start apps. If Base44 does something this guide does not describe,
   [open an issue](https://github.com/OpenReceive/openreceive/issues/new) and
