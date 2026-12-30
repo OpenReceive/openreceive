@@ -1,5 +1,299 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **LiteCart: a backend user without the Modules permission could replace the
+  shop's wallet code.** LiteCart asks a payment module for its settings on its
+  storefront checkout pages too, where it has checked nobody's permission, and
+  the module took a posted code from any signed-in backend user. The module now
+  checks LiteCart's own user permission and form token before it accepts a
+  code. Found by reading LiteCart 2.7.3; a full administrator was never at risk
+  from another site.
+- **Laravel: `OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC=no`, `off` or a typo no longer
+  allows a wallet that can spend.** The shipped config cast the value to a
+  boolean, and any text Laravel does not know reads as true. Only `true`, `1`
+  and `yes` turn the override on now. A `config/openreceive.php` you published
+  earlier keeps the old `(bool)`: remove it. WordPress had the same reading for
+  `define('OPENRECEIVE_ALLOW_SPEND_CAPABLE_NWC', 'false')`; fixed too.
+- **Grav: a page behind Login's access rules sells and opens nothing to a
+  visitor who may not read it.** The plugin's own routes answered before Login
+  checked the page.
+- **Grav: two paywalls or downloads for the same thing at different prices no
+  longer open with the cheaper payment.** The later one is not sold, and Doctor
+  says which.
+- **BTCPay Server plugin, .NET: a wallet that refuses the connection check for
+  any reason other than "not supported" fails the wallet check.** A refusal
+  such as "unauthorized" passed it.
+
+### Fixed
+
+- **Checkout: a paid order reopened on the shop's page shows the receipt.** A
+  payer who paid and then came back to a page that carries the Lightning resume
+  attributes (WooCommerce and Easy Digital Downloads render them) saw "Could
+  not start checkout", and the settled event did not fire. The checkout now
+  opens on the receipt and sends no create request for a paid order. A
+  Lightning resume the server refuses opens the payment methods, not an error.
+  Element, React, Vue, Svelte and Angular.
+- **Shopware, Sylius, PrestaShop, thirty bees, HikaShop, Magento, nopCommerce:
+  a payment for an older total no longer marks the order paid in full.** An invoice stays
+  payable after the order behind it changed. The plugin now compares what the
+  invoice was made for, amount and currency, with the order as it is when the
+  payment arrives, as WooCommerce, Easy Digital Downloads and Vendure already
+  did. When they differ the order is flagged for the shop owner
+  (Shopware: Paid (partially); PrestaShop and thirty bees: Payment error;
+  Magento: On Hold; Sylius, HikaShop and nopCommerce: left unpaid with a note)
+  and the payment is still recorded.
+- **Every engine: a wallet time with a fraction of a second is read as its
+  whole second.** Node and .NET already did this. PHP, Python and Go refused
+  such a row, so a payment from a wallet that reports `settled_at:
+  1717171717.5` never settled there. Amounts must still be whole millisats;
+  Ruby cut a fractional amount down and now refuses it.
+- **Node, PHP, Python, Ruby, .NET: a payer no longer reads the wallet's own
+  error text.** When a wallet call failed, the response carried the wallet's or the
+  relay's words, which can name the relay. The payer now gets the fixed
+  sentence for the error code, as in Go, and the words go to the server log
+  with the request id.
+- **Node: `typeOrmDb` on PostgreSQL returns rows for `UPDATE … RETURNING`.**
+  TypeORM answers an UPDATE or DELETE with `[rows, count]`, so the guard the
+  scaffold writes into `onPaid`, `if (claimed.length === 0) return;`, never
+  fired.
+- **Node: a body parsed by `express.raw()` is read as it was sent.** Every POST
+  was answered 400 on a host that mounts the raw parser before OpenReceive.
+- **Node: `payments/check` no longer carries `coverage_started_at`,** a field
+  the API description does not have.
+- **Medusa, Vendure: the recovery pass reads every paid order of the last
+  week,** not the first 50.
+- **Rails: the install migration works on MariaDB, and payments can be stored
+  there.** The migration stopped at `REGEXP_LIKE` and left the tables without
+  their checks, and the checkout data column was written in a form MariaDB
+  refused. On MySQL and MariaDB the tables are now made in one statement each.
+- **Rails, Django, SQLAlchemy on MySQL and MariaDB: order references that
+  differ only by case are separate orders.** `ab3X` and `AB3x` were one order.
+  Existing installs: see "References that differ only by case" in the
+  [storage guide](docs/guides/storage.md); Django runs `manage.py migrate
+  openreceive`.
+- **Django: `ATOMIC_REQUESTS = True` no longer breaks checkout.** On MySQL and
+  MariaDB every new checkout failed after the wallet had made an invoice. The
+  OpenReceive views now run outside the request-wide transaction, and a call
+  inside your own `transaction.atomic()` on those databases is refused before
+  the wallet is asked.
+- **Python: a relay that connects and never answers no longer uses up the
+  whole call** when the wallet code names more than one relay.
+- **Python, Go: a wallet check refused because of the wallet's info event
+  passes once the wallet is corrected,** without restarting the app.
+- **Rails, .NET: `payments/check` for an invoice seen unpaid carries the time
+  it was observed.** It was `null`, against the API description.
+- **.NET: a swap provider answer is refused when the HTTP client you supplied
+  followed a redirect.** The engine cannot stop a client of yours from
+  following one, so keep `AllowAutoRedirect = false` on it.
+- **.NET: a price feed number with an exponent beyond ±40, or longer than 100
+  characters, is refused at once,** as in Go.
+- **ASP.NET Core: after a failed wallet check the next one waits 1 second,
+  doubling up to a minute,** where every request asked the wallet again. The
+  doctor still checks at once.
+- **.NET: the engine checks the id and signature of every wallet event itself,**
+  also in the BTCPay plugin's wallet client. The Nostr library's own client
+  already dropped a forged event; another client passed to the engine did not.
+- **WordPress: after the site's keys (salts) change, the settings page opens.**
+  It says the saved code must be entered again and lets you save it; checkout
+  hides OpenReceive until then.
+- **WooCommerce, Easy Digital Downloads: an order in a currency other than the
+  store's current one is priced in its own currency.** It got an error page.
+  An order in a currency OpenReceive cannot price shows "payment method not
+  available".
+- **Laravel: `DB::transaction()`, Eloquent saves and `DB::afterCommit()` work
+  inside `onPaid`.** An order whose `onPaid` opened a transaction was never
+  marked paid.
+- **Paymenter: the admin area saves a new wallet code only after the wallet
+  answered as receive-only,** as `openreceive:configure` already did.
+- **PHP: with the spend-capable wallet override on, the server logs a warning
+  and `doctor` reports the wallet check as failed,** as on Node.
+- **Magento: an order with only virtual or downloadable products gets its
+  order and invoice emails.**
+- **Shopware: a long-running message worker picks up a changed wallet code
+  without a restart.**
+- **PrestaShop: four fixes thirty bees already had.** The payment tables are
+  always InnoDB, "Place order" is a POST and a double click makes one order,
+  error text on the settings page is escaped, and a payment recorded on the
+  order by hand is taken off what the checkout charges. PrestaShop and thirty
+  bees record an order payment in the currency the customer was charged in.
+- **React: a refund review or confirmation that fails shows the reason under
+  the address field,** as the element does.
+- **Element: "Payment received" and "Invoice expired" are announced to screen
+  readers; `theme="system"` follows the system colour scheme** (it was always
+  light); with two checkouts on one page, each theme toggle changes its own.
+- **Copy invoice shows "Copy failed" when the browser refuses the clipboard.**
+- **Starters (Next.js, Express, Hono, NestJS, Nuxt, Flask, ASP.NET Core): the
+  order page hides the order's price while a swap is waiting to be paid.**
+- **Docs.** The Next.js quickstart no longer prints the order total beside the
+  checkout. The ASP.NET Core, Go, Laravel, Symfony and plain PHP quickstarts
+  unpack the standalone checkout with `--strip-components=1`, so the script
+  URL they give works. The plain PHP quickstart builds the engine only for
+  `/openreceive` requests. Both .NET READMEs add `MapOpenReceive` after
+  `openreceive install`. The API reference has a complete Node notifications
+  worker, says where `onPaid` finds the paid amount, and no longer names
+  `createSwapFeeBreakdown`. The storage guide has the `ALTER TABLE` for MySQL
+  installs made before 0.6.8. The environment variables guide covers every
+  engine. The README's first example needs only the packages its install line
+  names. The WordPress.org readme says QR code and copy button, not "a wallet
+  link".
+- **LiteCart: a payment for an older total no longer marks the order paid.**
+  The order stays in "Awaiting Bitcoin payment", and a staff comment says what
+  arrived and what the order comes to now.
+- **Paymenter, FOSSBilling: a payment made in another currency than the invoice
+  has now is never recorded as the invoice's full amount.** Nothing is
+  recorded, and the log names the invoice and what arrived.
+- **BTCPay Server plugin: an invoice whose wallet gave no creation time is not
+  closed as unpaid without one last full read of the wallet's history.** Such
+  an invoice, paid after its first check, could be closed for good.
+- **Every engine: a wallet reply to a history request that carries no result
+  fails the check,** where it read as "nothing was paid" and could close an
+  unpaid-looking order for good. **Node, .NET: a wallet row with `fees_paid:
+  null` is read;** it was skipped as unreadable.
+- **Swaps with a backup provider: the quote and the order go to the provider
+  whose coins the payer was shown** (Node, PHP, Python, Ruby, .NET; Go and the
+  BTCPay plugin already did). With the primary away they could still go to it,
+  and the payer got an error for each coin.
+- **Swaps: a provider that answers its rates address with a web page or an
+  empty list counts as down, so the backup takes over** (every engine). **A
+  provider outage answers 503 "try again", not 500** (Node, PHP, Python, Ruby,
+  .NET), also while the failure is remembered. **BTCPay shows the backup
+  provider's coins in the same answer when the first is down.**
+- **.NET: the payment method list, and the checkout with it, no longer fails
+  when every swap provider is down or a provider does not offer one of the
+  coins.** It answered 500.
+- **.NET, BTCPay Server plugin: answers from swap providers and price feeds are
+  read up to a fixed size** (4 MiB, 64 MiB for the rates list, 1 MiB for
+  prices), as Go does.
+- **A paid order is not offered a second invoice or a swap when the wallet's
+  clock runs ahead of the server's** (Node, Go, Python, Ruby, and the PHP
+  `Service`; the .NET and PHP engines already did). The check before a new
+  invoice or swap stopped at the server's own time plus a minute; it now ends
+  where the regular scan does, by the wallet's clock.
+  `service.reconcilePayments` without `until` follows the same rule.
+- **Go: `payments/check` no longer answers `pending` for a payment another
+  process recorded while the request ran.**
+- **PHP, Python: `payments/check` for an invoice seen unpaid carries the time
+  it was observed,** as Rails and .NET above.
+- **Node: `typeOrmDb` on SQLite runs payment transactions one at a time;** two
+  at once could undo a committed payment write. **`knexDb` on SQLite returns no
+  rows for a write.**
+- **Every engine: a settlement pass that uses its whole time keeps its
+  result.** The pass held its lease for 10 seconds, counted in whole seconds,
+  against a pass of up to 9, so a pass that began late in a second lost its
+  last save. The lease is now the pass's limit plus two seconds.
+- **Medusa, Vendure: a paid order the shop would not take is tried again every
+  hour for a week.** After three failed tries it was left until a restart.
+  **Medusa: a session paid twice names the first payment.** **Vendure: `POST
+  /openreceive/order` takes only `application/json`.** Errors in both plugins'
+  log lines are redacted.
+- **PrestaShop, thirty bees, HikaShop, LiteCart: the codes can be saved again
+  after the shop's encryption key changed.** The settings page said "save the
+  code again" and then refused the save with the same message.
+- **Magento, PrestaShop, thirty bees, HikaShop, Sylius, LiteCart, Paymenter,
+  FOSSBilling, Grav: a swap provider code that is not one is refused when it is
+  saved.** Saved as typed, it stopped every checkout, Lightning too. The Sylius
+  field named the wrong prefix (`lsc://`).
+- **PrestaShop, thirty bees, HikaShop, Magento, LiteCart, Grav: `GET
+  /rates?currencies=EUR,USD` answers for those currencies.**
+- **Grav: a tag may be priced in any supported currency, whatever the site's
+  own is.** Such a tag failed at checkout, and Doctor's price check failed on a
+  site that prices in sats.
+- **Laravel, Symfony: a new wallet code is checked afresh even when it is for
+  the same wallet and relay as the old one.** **Symfony: a long-running worker
+  uses a changed wallet code from the next request or message.**
+- **PHP: a relay that never finishes a message is disconnected instead of
+  filling memory; a dropped MySQL connection no longer hides what a payment
+  transaction did.**
+- **Every engine: a wallet that sends sub-second times on a new invoice can
+  make invoices;** Node, PHP, Python and .NET refused the reply. **A wallet
+  code whose public key is in capital letters is read in lower case.**
+- **Python: a relay that sends a cut-short message, or hangs up right after
+  connecting, no longer fails the call. SQLAlchemy on a `mariadb://` address
+  creates the same columns as on MySQL.**
+- **FastAPI and the Flask recipe: a missing or malformed wallet code is named
+  in the server log, no longer in the response.**
+- **Django: the notifications worker replaces a database connection the server
+  dropped.** **Rails: the worker refuses an interval of 0 or less,** which ran
+  passes back to back or stopped them.
+- **Rails: a refused request is answered without a wallet check, and a host
+  that is not fully configured answers the JSON error,** with the reason in
+  the Rails log.
+- **PHP, Python, Ruby, .NET: a `memo` that is not text is ignored,** as in
+  Node and Go. **Python, Ruby: the wallet fee is kept in settlement details.**
+  **Ruby: `metadata` that is not an object answers 400,** where it made an
+  invoice or ended as a 500.
+- **ASP.NET Core: the notifications worker keeps trying when the wallet is down
+  at startup.** **nopCommerce: while the wallet is unreachable the store asks
+  again after a growing wait, not on every page view; a changed store currency
+  takes effect without a restart.**
+- **Every engine, and the Odoo module: one pending payment row that cannot be
+  read no longer stops the others from being checked.** It is skipped and named
+  in the log by its payment hash. In Node, PHP, Python and Rails it failed
+  every settlement pass for as long as the row stayed pending.
+- **PHP, Python, Rails, .NET on MySQL: a connection lost while the order lock
+  is released no longer hides what the payment transaction did.**
+- **PHP on MySQL and MariaDB: order references are compared exactly,** as in
+  the other engines: `Order-1` and `order-1` are two orders. New tables are
+  made that way, and lookups check it on existing ones. **.NET on MySQL: the
+  same, also for a trailing space.**
+- **.NET: a payer who leaves during a swap provider lookup no longer fails it
+  for others.**
+- **BTCPay Server plugin: a settings request refused for its swap fields no
+  longer saves the wallet first; settled invoices are not re-read every hour.**
+- **Checkout: "Pay with Lightning instead" on a swap screen shows the invoice
+  it creates,** where the payer was sent back to the method list. **"Switch
+  payment method" on an expired swap shows the methods,** not an empty
+  checkout (element).
+- **Checkout: a swap slows its status checks when the server is unreachable or
+  asks it to wait, and the error reaches `onError`,** as for Lightning.
+  Headless: `createStatusFetcher` rejects on a swap when every status request
+  of a poll failed.
+- **Checkout element: a reopened unpaid Lightning invoice is asked for once,
+  and a fresh invoice is not replaced by the old one. A screen reader hears
+  "Payment received" once. A wallet walkthrough open when the payment arrives
+  is closed, so Android's Back works. Refund errors and addresses do not carry
+  over to the next order.**
+- **React `<Checkout>`: one failure reaches `onError` once,** not twice.
+- **Vue, Svelte, Angular: a snapshot whose attempt is a swap opens that swap.**
+  **`@openreceive/svelte` compiles in projects with `runes: true`.**
+- **`polling={false}` no longer shows an endless "Loading currencies…". The
+  theme toggle works where the browser blocks site storage.**
+- **Per-address limit, every engine: an IPv4 client written as IPv6 in hex
+  (`::ffff:cb00:7109`) is counted as that IPv4 address.** **Node: a
+  `trustProxyIpHeader` that is not a header name is refused at start.**
+- **Node: a start-up that fails after the wallet answered closes its wallet
+  connection.**
+- **Docs.** The agent directions and both skills no longer name
+  `createSwapFeeBreakdown`. The Laravel and plain PHP quickstarts unpack the
+  checkout into `public/openreceive-checkout/`: a `public/openreceive/` folder
+  made every `/openreceive/…` request a 404 under `php -S`. If you followed the
+  old text, move the folder and change the two tags. The Ruby gems' and the
+  WordPress plugin's READMEs use full links.
+
+### Changed
+
+- **The .NET test wallets refuse a request whose `params` is `null` or
+  missing,** as a strict wallet does (`OpenReceive.TestkitNwc` and the test
+  suite's scripted wallet).
+- **The checkout asks for the payment status at once when the payer comes back
+  to the tab,** where it waited for the next poll.
+- **`@openreceive/node` exports `walletErrorMessage(code)`,** the fixed
+  sentence the HTTP layer sends for a failed wallet call.
+- **The Python package ships a `py.typed` marker,** so mypy and pyright read
+  its type annotations in your code.
+- **The release gate waits up to five minutes for CI to be listed on a new
+  commit,** where a publish started right after the push was refused.
+- **The three publish workflows keep no checkout token after checkout,** and
+  `check:workflows` requires that of every job with an environment or an OIDC
+  token.
+- **Test and trial lockfiles: tar 8.2.3 and a current node-forge,** for
+  advisories published this week. Nothing that is published depends on them.
+- **`npm run lint`, `format:check` and `scan:secrets` leave out files git
+  ignores,** so they pass in a checkout that holds local notes.
+
 ## 0.6.19 - 2026-12-28
 
 ### Security
