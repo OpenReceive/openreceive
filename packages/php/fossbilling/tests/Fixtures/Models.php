@@ -13,6 +13,8 @@ if (!class_exists('Model_Invoice')) {
 
         public int $id = 0;
 
+        public string $hash = '';
+
         public ?int $nr = null;
 
         public string $serie = '';
