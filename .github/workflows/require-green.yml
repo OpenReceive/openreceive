@@ -45,6 +45,9 @@ jobs:
                 echo "$workflow passed: $(jq -r '[.[] | select(.conclusion == "success")][0].url' <<<"$runs")"
               elif [ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" -gt 0 ]; then
                 pending=1
+              elif [ "$(jq length <<<"$runs")" -eq 0 ] && [ "$attempt" -le 10 ]; then
+                # Just after the push no run may be listed yet: wait, up to five minutes.
+                pending=1
               else
                 echo "$workflow has no passing run on $GITHUB_SHA; refusing to publish." >&2
                 jq -r '.[] | "  \(.status)/\(.conclusion) \(.url)"' <<<"$runs" >&2

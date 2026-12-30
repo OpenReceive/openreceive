@@ -7,6 +7,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { parse as parseYaml } from "yaml";
 import { root } from "../shared/root.mjs";
 import { walkFiles } from "../shared/walk-files.mjs";
+import { goldenBodiesAgainstOpenApi } from "./golden-openapi.mjs";
 import { checkVectorCoverage } from "./vector-coverage.mjs";
 
 function readJson(relativePath) {
@@ -669,14 +670,24 @@ function validateSchemaInstances() {
 
   // Golden HTTP bodies: the error envelope every non-2xx response must match.
   const errorSchema = compile("spec/schemas/error.schema.json");
+  const golden = [];
   for (const file of walk("spec/test-vectors/http-golden", ".json")) {
     if (path.basename(file) === "PLACEHOLDERS.json") continue;
     const vector = readJson(file);
+    golden.push({ file, vector });
     const status = vector.expected?.status;
     const body = vector.expected?.body;
     if (typeof status !== "number" || status < 400 || body === undefined) continue;
     check(errorSchema, body, `${file} expected.body`);
   }
+  // Every golden body, 2xx too, is what the OpenAPI file says that route
+  // answers with that status.
+  const offSpec = goldenBodiesAgainstOpenApi(
+    readYaml("spec/openapi/openreceive-http.v1.yaml"),
+    readJson("spec/test-vectors/http-golden/PLACEHOLDERS.json"),
+    golden,
+  );
+  assert(offSpec.length === 0, offSpec.join("\n"));
 
   // The remaining schemas must at least compile; instances are asserted where
   // the repository ships one.

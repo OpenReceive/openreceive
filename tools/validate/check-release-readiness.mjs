@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { OPENRECEIVE_PUBLIC_PACKAGE_NAMES } from "../package/public-packages.mjs";
@@ -621,6 +622,38 @@ for (const { manifest } of packages) {
         `${manifestPath}: ${name} ${spec} does not install ${releaseVersion}`,
       );
     }
+  }
+}
+
+// A package README is read on a registry page, in a plugin ZIP or in a split
+// repository, where this repository's other folders do not exist: a link to
+// `../../docs/…` or to `CHANGELOG.md` leads nowhere there. Every link and image
+// in one is a full URL. The READMEs below are read only where a relative link
+// still resolves.
+const READMES_WITH_RELATIVE_LINKS = [
+  // pkg.go.dev rewrites a relative link to the module's folder at its tag.
+  /^packages\/go\//,
+  // The folder's index: no package carries it.
+  /^packages\/dotnet\/README\.md$/,
+  // A private package, never published.
+  /^packages\/js\/testkit\/README\.md$/,
+];
+for (const readme of execFileSync("git", ["ls-files", "--", "packages/**/README.md"], {
+  cwd: root,
+  encoding: "utf8",
+})
+  .split("\n")
+  .filter((file) => file !== "" && !READMES_WITH_RELATIVE_LINKS.some((rule) => rule.test(file)))) {
+  const text = read(readme);
+  const targets = [
+    ...[...text.matchAll(/\]\(\s*<?([^)\s>]+)/g)].map((match) => match[1]),
+    ...[...text.matchAll(/^\[[^\]]+\]:\s*(\S+)/gm)].map((match) => match[1]),
+  ];
+  for (const target of targets) {
+    expect(
+      /^(https?:|mailto:|#)/.test(target),
+      `${readme}: link ${target} is relative; a published README needs the full URL`,
+    );
   }
 }
 

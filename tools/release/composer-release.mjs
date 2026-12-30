@@ -620,7 +620,7 @@ function splitCommit(root, pkg, version, snapshot) {
     return git(root, ["subtree", "split", `--prefix=${pkg.dir}`, "HEAD"]);
   }
   console.error(`snapshotting ${pkg.dir} from the working tree…`);
-  const index = path.join(mkdtempSync(path.join(tmpdir(), "openreceive-composer-")), "index");
+  const index = path.join(scratchDirectory(), "index");
   const env = { GIT_INDEX_FILE: index };
   // A fresh index with the directory's tracked-or-trackable files: .gitignore applies, so vendor/ stays out.
   git(root, ["add", "--", pkg.dir], { env });
@@ -659,13 +659,20 @@ export function splitAssets(root, pkg, version) {
   });
 }
 
+/** A folder for a throwaway git index, removed when the process ends. */
+function scratchDirectory() {
+  const directory = mkdtempSync(path.join(tmpdir(), "openreceive-composer-"));
+  process.once("exit", () => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
 /** The Packagist fix-up commit on top of the split, when composer.json or the built assets need it. */
 function packagistCommit(root, pkg, version, commit) {
   const source = git(root, ["show", `${commit}:composer.json`]);
   const rewritten = packagistComposerJson(source, pkg, version);
   const assets = splitAssets(root, pkg, version);
   if (rewritten === null && assets.length === 0) return commit;
-  const index = path.join(mkdtempSync(path.join(tmpdir(), "openreceive-composer-")), "index");
+  const index = path.join(scratchDirectory(), "index");
   const env = { GIT_INDEX_FILE: index };
   git(root, ["read-tree", commit], { env });
   if (rewritten !== null) {

@@ -48,6 +48,8 @@ jobs:
       GEM_OUT: .release/gems/ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # A v* tag that does not match the prepared workspace version is a
       # mis-tag; fail before anything is built.
       - name: Assert tag matches package.json version

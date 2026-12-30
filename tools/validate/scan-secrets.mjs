@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { root } from "../shared/root.mjs";
 import { walkFiles } from "../shared/walk-files.mjs";
 
@@ -37,21 +38,33 @@ const KNOWN_EXAMPLE_SECRETS = new Set([
   // Shared parse vectors use obviously-patterned placeholder secrets.
   "b".repeat(64),
   "d".repeat(64),
+  // The same, in the vector for a code written without the slashes.
+  "9".repeat(64),
 ]);
 
+// Both codes connect with or without the slashes after the scheme
+// (`nostr+walletconnect:<pubkey>?…` parses in every engine), so both
+// spellings are a secret.
 const secretPatterns = [
   {
     name: "NWC URI with 64 hex secret",
-    pattern: /nostr\+walletconnect:\/\/[^\s"'`]+[?&]secret=[0-9a-fA-F]{64}/g,
+    pattern: /nostr\+walletconnect:(?:\/\/)?[^\s"'`]+[?&]secret=[0-9a-fA-F]{64}/g,
   },
   {
     name: "NWC_URI assignment with 64 hex secret",
-    pattern: /NWC_URI\s*=\s*nostr\+walletconnect:\/\/[^\s"'`]+[?&]secret=[0-9a-fA-F]{64}/g,
+    pattern: /NWC_URI\s*=\s*nostr\+walletconnect:(?:\/\/)?[^\s"'`]+[?&]secret=[0-9a-fA-F]{64}/g,
+  },
+  {
+    // A swap provider code wherever it stands: in JSON, a test, a pasted log
+    // line. Tests write such codes with short made-up words; a provider's own
+    // key and secret are far longer, so the bar is 20 characters here.
+    name: "LSC URI with real-looking credential",
+    pattern: /lightning\+swapconnect:(?:\/\/)?[^\s"'`]+[?&](?:key|secret)=[A-Za-z0-9_./+=:-]{20,}/g,
   },
   {
     name: "LSC_URI assignment with real-looking credential",
     pattern:
-      /LSC_URI_(?:PRIMARY|BACKUP)\s*=\s*lightning\+swapconnect:\/\/[^\s"'`]+[?&](?:key|secret)=[A-Za-z0-9_./+=:-]{16,}/g,
+      /LSC_URI_(?:PRIMARY|BACKUP)\s*=\s*lightning\+swapconnect:(?:\/\/)?[^\s"'`]+[?&](?:key|secret)=[A-Za-z0-9_./+=:-]{16,}/g,
   },
   {
     name: "FixedFloat secret assignment",
@@ -66,6 +79,24 @@ const secretPatterns = [
     pattern: /X-API-SIGN["']?\s*[:=]\s*["'][0-9a-fA-F]{32,}["']/g,
   },
 ];
+
+/**
+ * The names of the secret patterns a text holds. Exported for the test.
+ * Every occurrence is checked: an allowlisted example secret earlier in the
+ * file must not shadow a real secret later in the same file.
+ */
+export function secretFindings(text) {
+  const names = [];
+  for (const check of secretPatterns) {
+    for (const match of text.matchAll(check.pattern)) {
+      const hexSecret = match[0].match(/(?:secret=|["'])([0-9a-fA-F]{32,64})/);
+      if (hexSecret !== null && KNOWN_EXAMPLE_SECRETS.has(hexSecret[1].toLowerCase())) continue;
+      names.push(check.name);
+      break;
+    }
+  }
+  return names;
+}
 
 function walk(dir) {
   return walkFiles(dir, {
@@ -111,10 +142,35 @@ function isEnvFile(relativePath) {
   );
 }
 
+/**
+ * Files git does not track yet and does not ignore: what the next `git add`
+ * could pick up. Undefined outside a git checkout (an unpacked archive).
+ */
+function untrackedFiles() {
+  try {
+    const output = execFileSync("git", ["ls-files", "-z", "--others", "--exclude-standard"], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 256 * 1024 * 1024,
+    });
+    return output
+      .split("\0")
+      .filter(Boolean)
+      .filter((file) => !ignoredFiles.has(file) && !file.startsWith(".env."))
+      .filter((file) => !file.split("/").some((part) => ignoredDirs.has(part)))
+      .map((file) => path.join(root, file));
+  } catch {
+    return undefined;
+  }
+}
+
 function filesToScan() {
   const files = new Map();
 
-  for (const file of walk(root)) {
+  // A file git ignores cannot be committed, and a local checkout holds many
+  // (scratch notes, a test wallet hub's own code, build output). Only without
+  // git is the whole folder walked.
+  for (const file of untrackedFiles() ?? walk(root)) {
     files.set(path.relative(root, file), file);
   }
 
@@ -129,50 +185,47 @@ function filesToScan() {
 // GitHub. Tracked files only: gitignored local notes may keep absolute paths.
 const HOME_FOLDER_PATH = /(?<![\w.-])(?:\/Users\/|\/home\/|[A-Za-z]:\\Users\\)[\w.-]+/;
 
-const findings = [];
+function scan() {
+  const findings = [];
 
-for (const file of trackedFiles()) {
-  const relativePath = path.relative(root, file);
-  if (!existsSync(file)) continue;
-  if (isEnvFile(relativePath)) {
-    findings.push(`${relativePath}: tracked env file is forbidden`);
-  }
-  let text;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    continue;
-  }
-  const homePath = text.match(HOME_FOLDER_PATH);
-  if (homePath !== null) {
-    findings.push(`${relativePath}: home folder path ${homePath[0]} (use a repo-relative path)`);
-  }
-}
-
-for (const file of filesToScan()) {
-  let text;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    continue;
-  }
-
-  for (const check of secretPatterns) {
-    // Check every occurrence: an allowlisted example secret earlier in the
-    // file must not shadow a real secret later in the same file.
-    for (const match of text.matchAll(check.pattern)) {
-      const hexSecret = match[0].match(/(?:secret=|["'])([0-9a-fA-F]{32,64})/);
-      if (hexSecret !== null && KNOWN_EXAMPLE_SECRETS.has(hexSecret[1].toLowerCase())) continue;
-      findings.push(`${path.relative(root, file)}: ${check.name}`);
-      break;
+  for (const file of trackedFiles()) {
+    const relativePath = path.relative(root, file);
+    if (!existsSync(file)) continue;
+    if (isEnvFile(relativePath)) {
+      findings.push(`${relativePath}: tracked env file is forbidden`);
+    }
+    let text;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const homePath = text.match(HOME_FOLDER_PATH);
+    if (homePath !== null) {
+      findings.push(`${relativePath}: home folder path ${homePath[0]} (use a repo-relative path)`);
     }
   }
+
+  for (const file of filesToScan()) {
+    let text;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+
+    for (const name of secretFindings(text)) {
+      findings.push(`${path.relative(root, file)}: ${name}`);
+    }
+  }
+
+  if (findings.length > 0) {
+    console.error("Potential secrets found:");
+    for (const finding of findings) console.error(`- ${finding}`);
+    process.exit(1);
+  }
+
+  console.log("Secret scan passed.");
 }
 
-if (findings.length > 0) {
-  console.error("Potential secrets found:");
-  for (const finding of findings) console.error(`- ${finding}`);
-  process.exit(1);
-}
-
-console.log("Secret scan passed.");
+if (process.argv[1] === fileURLToPath(import.meta.url)) scan();

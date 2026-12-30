@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { COMPOSER_PACKAGES } from "../release/composer-release.mjs";
 
 const root = process.cwd();
 const workflowDirectory = ".github/workflows";
@@ -186,6 +187,10 @@ const npmPushText = "npm-release.mjs publish";
 const composerPublishWorkflow = "publish-composer.yml";
 const composerPublishEnvironment = "packagist";
 const composerPushText = "composer-release.mjs publish";
+// One deploy key per split repository the release tool pushes to.
+const composerDeployKeys = COMPOSER_PACKAGES.map(
+  (pkg) => `COMPOSER_${pkg.short.toUpperCase()}_SSH_KEY`,
+);
 // The Subversion commit to WordPress.org: the SVN password lives in the
 // `wordpress-org` environment and only this workflow may run the publisher.
 const wordpressPublishWorkflow = "publish-wordpress.yml";
@@ -303,6 +308,20 @@ function containerImage(job) {
   return undefined;
 }
 
+// A job that holds an environment or an OIDC token leaves no checkout token in .git/config.
+function checkGatedCheckouts(relativePath, workflow) {
+  for (const [jobName, job] of Object.entries(workflow.jobs ?? {})) {
+    if (job.environment === undefined && job.permissions?.["id-token"] !== "write") continue;
+    for (const step of job.steps ?? []) {
+      if (typeof step.uses !== "string" || !step.uses.startsWith("actions/checkout@")) continue;
+      expect(
+        step.with?.["persist-credentials"] === false,
+        `${relativePath}: ${jobName} holds an environment or an OIDC token, so its checkout must set persist-credentials: false`,
+      );
+    }
+  }
+}
+
 function checkActionPins(relativePath, workflow, text) {
   const jobs = workflow.jobs === undefined ? {} : workflow.jobs;
   for (const [jobName, job] of Object.entries(jobs)) {
@@ -326,6 +345,46 @@ function checkActionPins(relativePath, workflow, text) {
       /#\s*v\d/.test(line),
       `${relativePath}: "${line.trim()}" must keep a "# vX" comment naming the pinned version`,
     );
+  }
+}
+
+// A local composite action runs inside every workflow that uses it, so the
+// rules for a workflow's own steps hold for its steps too: each action it
+// uses is pinned to a commit, and it carries none of the text that only one
+// workflow may hold. Until 0.6.19 the pin check stopped at `uses: ./…` and
+// never opened the action behind it.
+function checkLocalActions() {
+  const directory = ".github/actions";
+  if (!existsSync(path.join(root, directory))) return;
+  for (const entry of readdirSync(path.join(root, directory), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const filename =
+      ["action.yml", "action.yaml"].find((name) =>
+        existsSync(path.join(root, directory, entry.name, name)),
+      ) ?? "action.yml";
+    const relativePath = `${directory}/${entry.name}/${filename}`;
+    const { text, workflow: action } = readWorkflow(relativePath);
+    expect(
+      action.runs?.using === "composite",
+      `${relativePath}: a local action must be a composite action`,
+    );
+    checkActionPins(relativePath, { jobs: { steps: { steps: action.runs?.steps } } }, text);
+    for (const forbidden of [
+      ...forbiddenText,
+      ...liveCodeText,
+      "secrets.",
+      gemPushText,
+      composerPushText,
+      wordpressPushText,
+      npmPushText,
+      ...pypiPushTexts,
+      nugetPushText,
+    ]) {
+      expect(
+        !text.includes(forbidden),
+        `${relativePath}: forbidden text ${forbidden} (a local action runs in every workflow that uses it)`,
+      );
+    }
   }
 }
 
@@ -606,12 +665,17 @@ function checkComposerPublishWorkflow(relativePath, workflow) {
     const publisher = job.steps?.find((step) =>
       step.run?.includes("tools/release/composer-release.mjs publish"),
     );
-    for (const secret of ["COMPOSER_OPENRECEIVE_SSH_KEY", "COMPOSER_LARAVEL_SSH_KEY"]) {
+    for (const secret of composerDeployKeys) {
       expect(
         publisher?.env?.[secret] === `\${{ secrets.${secret} }}`,
         `${relativePath}: ${jobName} must wire the ${secret} environment secret`,
       );
     }
+    // The keys and the bootstrap switch, and no other value, reach the step.
+    expect(
+      Object.keys(publisher?.env ?? {}).length === composerDeployKeys.length + 1,
+      `${relativePath}: ${jobName} publish step must receive the ${composerDeployKeys.length} deploy keys, COMPOSER_BOOTSTRAP and nothing else`,
+    );
     expect(
       publisher?.env?.COMPOSER_BOOTSTRAP ===
         // biome-ignore lint/suspicious/noTemplateCurlyInString: Literal GitHub Actions expression.
@@ -896,9 +960,12 @@ for (const [fileName, requiredCommands] of Object.entries(requiredWorkflows)) {
   }
 
   checkActionPins(relativePath, workflow, text);
+  checkGatedCheckouts(relativePath, workflow);
   checkContainerLanes(relativePath, workflow);
   checkNodeSetup(relativePath, workflow);
 }
+
+checkLocalActions();
 
 const ciWorkflow = readWorkflow(`${workflowDirectory}/ci.yml`).workflow;
 // The gate ci.yml runs must exist, and must still contain the checker that

@@ -165,6 +165,7 @@ export function requiredWheelEntries() {
   const entries = [
     "openreceive/__init__.py",
     "openreceive/_version.py",
+    "openreceive/py.typed",
     "openreceive/cli.py",
     "openreceive/fastapi/router.py",
     "openreceive/fastapi/lifespan.py",
@@ -181,6 +182,7 @@ export function requiredWheelEntries() {
   return [
     ...entries,
     "openreceive/django/migrations/0001_initial.py",
+    "openreceive/django/migrations/0002_mysql_exact_references.py",
     "openreceive/django/static/openreceive/MANIFEST.json",
     "openreceive/django/static/openreceive/openreceive-checkout.js",
   ];

@@ -961,6 +961,7 @@
         "sanitizeEvent",
         "ServiceError",
         "unquotedFiatCurrencyMessage",
+        "walletErrorMessage",
         "WalletPreflightError"
       ],
       "types": [

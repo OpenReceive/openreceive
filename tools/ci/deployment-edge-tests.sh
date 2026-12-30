@@ -28,8 +28,10 @@ MODE="${1:-all}"
 ZONE="${EDGE_DB_ZONE:-tokyo}"
 PG_PORT="${EDGE_PG_PORT:-59471}"
 MYSQL_PORT="${EDGE_MYSQL_PORT:-59472}"
+MARIADB_PORT="${EDGE_MARIADB_PORT:-59473}"
 PG_NAME="ortrial-edge-pg-${ZONE}"
 MYSQL_NAME="ortrial-edge-mysql-${ZONE}"
+MARIADB_NAME="ortrial-edge-mariadb-${ZONE}"
 PHP_IMAGE="${EDGE_PHP_IMAGE:-ortrial-edge-php}"
 RUBY_IMAGE="${EDGE_RUBY_IMAGE:-ortrial-edge-ruby}"
 HOST_TZ="America/New_York"
@@ -37,7 +39,7 @@ HOST_TZ="America/New_York"
 declare -a FAILED=()
 
 cleanup() {
-  docker rm -f "$PG_NAME" "$MYSQL_NAME" >/dev/null 2>&1 || true
+  docker rm -f "$PG_NAME" "$MYSQL_NAME" "$MARIADB_NAME" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -71,15 +73,20 @@ start_databases() {
     pg_args=(-c timezone=Asia/Tokyo)
     mysql_args=(--default-time-zone=+09:00)
   fi
-  docker rm -f "$PG_NAME" "$MYSQL_NAME" >/dev/null 2>&1 || true
+  docker rm -f "$PG_NAME" "$MYSQL_NAME" "$MARIADB_NAME" >/dev/null 2>&1 || true
   docker run -d --name "$PG_NAME" -e POSTGRES_USER=openreceive -e POSTGRES_PASSWORD=openreceive \
     -e POSTGRES_DB=openreceive_test -p "127.0.0.1:${PG_PORT}:5432" postgres:18-alpine \
     -c max_connections=200 "${pg_args[@]}" >/dev/null
   docker run -d --name "$MYSQL_NAME" -e MYSQL_ROOT_PASSWORD=openreceive -e MYSQL_DATABASE=openreceive_test \
     -p "127.0.0.1:${MYSQL_PORT}:3306" mysql:8.4 --max-connections=300 "${mysql_args[@]}" >/dev/null
+  # MariaDB is not MySQL: it has no REGEXP_LIKE and keeps JSON as text. The
+  # Rails suites run on it too (OPENRECEIVE_TEST_MARIADB_URL).
+  docker run -d --name "$MARIADB_NAME" -e MARIADB_ROOT_PASSWORD=openreceive -e MARIADB_DATABASE=openreceive_test \
+    -p "127.0.0.1:${MARIADB_PORT}:3306" mariadb:11.4 --max-connections=300 "${mysql_args[@]}" >/dev/null
   for _ in $(seq 1 120); do
     if docker exec "$PG_NAME" pg_isready -U openreceive -d openreceive_test >/dev/null 2>&1 &&
-      docker exec "$MYSQL_NAME" mysqladmin ping -h127.0.0.1 -popenreceive --silent >/dev/null 2>&1; then
+      docker exec "$MYSQL_NAME" mysqladmin ping -h127.0.0.1 -popenreceive --silent >/dev/null 2>&1 &&
+      docker exec "$MARIADB_NAME" healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; then
       break
     fi
     sleep 2
@@ -138,6 +145,7 @@ rails_suites() {
   docker run --rm --name "ortrial-edge-rubytest-$$" --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e TZ="$HOST_TZ" \
     -e OPENRECEIVE_TEST_PGSQL_URL="postgresql://openreceive:openreceive@127.0.0.1:${PG_PORT}/openreceive_test" \
     -e OPENRECEIVE_TEST_MYSQL_URL="mysql://root:openreceive@127.0.0.1:${MYSQL_PORT}/openreceive_test" \
+    -e OPENRECEIVE_TEST_MARIADB_URL="mysql://root:openreceive@127.0.0.1:${MARIADB_PORT}/openreceive_test" \
     -v "$REPO:/repo:ro" -w /repo "$RUBY_IMAGE" \
     bash -c 'for test in non_utc_database repository_dialects rails; do
       ruby -Ipackages/ruby/openreceive/lib -Ipackages/ruby/openreceive-server/lib -Ipackages/ruby/openreceive-rails/lib \
