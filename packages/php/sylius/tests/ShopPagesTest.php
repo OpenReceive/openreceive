@@ -199,7 +199,7 @@ final class ShopPagesTest extends PluginTestCase
     /** The refund screen on the order's own page says its address brings the customer back. */
     private static function ownPageRefundScreen(OrderInterface $order, string $hash): string
     {
-        return str_replace('"></openreceive-checkout>', '" resumable="true"></openreceive-checkout>', self::refundScreen($order, $hash));
+        return str_replace(' resumable="false">', ' resumable="true">', self::refundScreen($order, $hash));
     }
 
     public function testACancelledOrdersOwnPageShowsTheRefundScreen(): void

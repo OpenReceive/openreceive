@@ -291,10 +291,14 @@ abstract class PluginTestCase extends WebTestCase
         return $hash;
     }
 
-    /** The refund screen of one swap, as a page prints it. */
+    /**
+     * The refund screen of one swap, as the pay page and the thank-you page print it. It says in
+     * so many words that the page's address does not bring the customer back (the thank-you page
+     * shows once per visit): a checkout left to decide for itself may take the page for the way back.
+     */
     protected static function refundScreen(OrderInterface $order, string $hash): string
     {
-        return '<openreceive-checkout refund-only reference="' . $order->getId() . '" prefix="/openreceive" resume-payment-hash="' . $hash . '"></openreceive-checkout>';
+        return '<openreceive-checkout refund-only reference="' . $order->getId() . '" prefix="/openreceive" resume-payment-hash="' . $hash . '" resumable="false"></openreceive-checkout>';
     }
 
     /** Mints the order's invoice through the checkout's own route, as the element does. */
