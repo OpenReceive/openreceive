@@ -22,8 +22,8 @@ use OpenReceive\Testing\FakeWallet;
 abstract class TestCase extends BaseTestCase
 {
     // DatabaseMigrations, not RefreshDatabase: the latter wraps each test in an
-    // open transaction, and the engine's settlement path opens its own on the
-    // same PDO — the same reason a host must not wrap onPaid in DB::transaction().
+    // open transaction, and OpenReceive refuses to run inside a transaction the
+    // application opened (its payment rows must commit on their own).
     use DatabaseMigrations;
 
     protected FakeWallet $wallet;

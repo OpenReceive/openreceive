@@ -7,7 +7,7 @@
 <section class="card">
   <p class="muted">Your order</p>
   <h1>@order.ProductName</h1>
-  <p class="price">$@order.Amount @order.Currency</p>
+  <p id="price" class="price">$@order.Amount @order.Currency</p>
   <p id="status" class="status@(order.Paid ? " paid" : "")" role="status">@(order.Paid ? "Paid, thank you." : "Awaiting payment")</p>
   <p class="muted">Bookmark this page to come back to your order.</p>
 </section>
@@ -24,10 +24,18 @@
     @* OnPaidAsync has marked the order paid by the time the checkout reports settlement,
        so the status line follows the event. *@
     <script type="module">
-      document.getElementById("checkout").addEventListener("openreceive-settled", () => {
+      const checkout = document.getElementById("checkout");
+      checkout.addEventListener("openreceive-settled", () => {
         const status = document.getElementById("status");
         status.textContent = "Paid, thank you.";
         status.classList.add("paid");
+        document.getElementById("price").hidden = false;
+      });
+      // A swap screen shows one amount, the one to send: the order's price
+      // leaves the page while the payer's attempt is a swap, and comes back
+      // when they choose Lightning or the payment arrives.
+      checkout.addEventListener("openreceive-state", ({ detail: { state } }) => {
+        document.getElementById("price").hidden = state.rail === "swap" && !state.settled;
       });
     </script>
   }

@@ -45,8 +45,9 @@ running it every minute settles a payer who pays and leaves a quiet shop.
 `openreceive help` lists the other commands.
 
 Without Docker, use the .NET 10 SDK. Unpack the release's
-`standalone-checkout-<version>.tar.gz` into `wwwroot/openreceive-checkout/`,
-keep the codes in user-secrets, and run:
+`standalone-checkout-<version>.tar.gz` into `wwwroot/openreceive-checkout/`
+(`tar -xz --strip-components=1 -C wwwroot/openreceive-checkout`: the files sit
+in one top folder inside the tarball), keep the codes in user-secrets, and run:
 
 ```sh
 dotnet user-secrets set NWC_URI "nostr+walletconnect://..."
@@ -55,13 +56,15 @@ dotnet run
 
 `dotnet run -- openreceive doctor` prints the same report.
 
-### Once the packages are on NuGet
+### With the packages from NuGet
 
 `AspNetCoreStarter.csproj` references `OpenReceive.AspNetCore` by its path in
-this repository. When the packages are published,
-`dotnet add package OpenReceive.AspNetCore` replaces that `ProjectReference`,
-the folder builds on its own, and the Dockerfile's build context becomes the
-folder itself.
+this repository, so the starter runs the code beside it. Both packages are on
+[nuget.org](https://www.nuget.org/packages/OpenReceive.AspNetCore). To build
+this folder on its own, replace that `ProjectReference` with
+`dotnet add package OpenReceive.AspNetCore`. The Dockerfile then no longer
+needs the `packages/dotnet` and `skills` copy lines, and its build context can
+be this folder.
 
 ## How it fits together
 

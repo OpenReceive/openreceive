@@ -28,7 +28,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ refer
           {paid ? "Paid" : "Awaiting payment"}
         </p>
         <dl>
-          <div>
+          <div id="order-total">
             <dt>Total</dt>
             <dd>{total}</dd>
           </div>

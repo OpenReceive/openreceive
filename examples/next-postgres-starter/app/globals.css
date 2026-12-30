@@ -378,6 +378,10 @@ h1 {
   gap: 12px;
 }
 
+.summary dl div[hidden] {
+  display: none;
+}
+
 .summary dt {
   color: var(--muted);
 }

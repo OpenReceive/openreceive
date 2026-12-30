@@ -1,7 +1,7 @@
-# Build from the repository root (compose.yml sets the context): until the
-# OpenReceive packages are on NuGet, the app references the engine's projects
-# by path. Once they are, `dotnet add package OpenReceive.AspNetCore` replaces
-# the reference and this folder builds on its own.
+# Build from the repository root (compose.yml sets the context): the starter
+# references the engine's projects by path, so it runs the code beside it. With
+# `dotnet add package OpenReceive.AspNetCore` in place of that reference, this
+# folder builds on its own.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY packages/dotnet/Directory.Build.props packages/dotnet/OpenReceive.Packaging.props packages/dotnet/icon.png packages/dotnet/

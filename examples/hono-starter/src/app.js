@@ -123,7 +123,7 @@ export function createApp({ pool, nwc, sessionSecret }) {
         order.product_name,
         html`
       <h1>${order.product_name}</h1>
-      <p id="status">$${order.amount} ${order.currency} · ${paid ? "Paid, thank you." : "Awaiting payment"}</p>
+      <p id="status"><span id="price">$${order.amount} ${order.currency} · </span>${paid ? "Paid, thank you." : "Awaiting payment"}</p>
       <openreceive-checkout id="checkout" reference="${order.id}" prefix="/openreceive" resumable
         resume-payment-hash="${savedSwapHash}"></openreceive-checkout>
       ${
@@ -134,6 +134,10 @@ export function createApp({ pool, nwc, sessionSecret }) {
         let saved = checkout.getAttribute("resume-payment-hash");
         // A new swap's hash goes to the order row, so a refund is reachable from any browser.
         checkout.addEventListener("openreceive-state", ({ detail: { state } }) => {
+          // A swap screen shows one amount, the one to send: the order's price
+          // leaves the page while the payer's attempt is a swap.
+          const price = document.getElementById("price");
+          if (price) price.hidden = state.rail === "swap" && !state.settled;
           if (state.rail !== "swap" || !state.payment_hash || state.payment_hash === saved) return;
           saved = state.payment_hash;
           fetch(location.pathname + "/swap-hash", {

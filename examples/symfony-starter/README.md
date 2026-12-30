@@ -38,7 +38,9 @@ docker compose exec web bin/console openreceive:doctor
 Without Docker, use PHP 8.2 or newer with the `gmp` and `sodium` extensions:
 `composer install`, `bin/console doctrine:migrations:migrate`, unpack the
 release's `standalone-checkout-<version>.tar.gz` into
-`public/openreceive-checkout/`, then `php -S 127.0.0.1:8000 -t public`.
+`public/openreceive-checkout/`, then `php -S 127.0.0.1:8000 -t public`. The
+files sit in one top folder inside the tarball, so unpack with
+`tar -xz --strip-components=1 -C public/openreceive-checkout`.
 
 ## How it fits together
 

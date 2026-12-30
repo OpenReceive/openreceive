@@ -34,6 +34,14 @@ export function OrderCheckout({ reference, paid }: { reference: string; paid: bo
       reference={reference}
       prefix="/openreceive"
       theme="system"
+      onState={(state) => {
+        // A swap screen shows one amount, the one to send: the order's total
+        // (the page's `#order-total` row) leaves the page while the payer's
+        // attempt is a swap, and comes back when they choose Lightning or the
+        // payment arrives.
+        const total = document.getElementById("order-total");
+        if (total) total.hidden = state.rail === "swap" && !state.settled;
+      }}
       onSettled={() => router.refresh()}
     />
   );

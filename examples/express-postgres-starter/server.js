@@ -130,12 +130,20 @@ app.get("/orders/:id", async (req, res) => {
     page(
       order.product_name,
       `<h1>${escapeHtml(order.product_name)}</h1>
-<p>$${escapeHtml(order.amount)} ${escapeHtml(order.currency)} · <span id="order-status">Awaiting payment</span></p>
+<p><span id="price">$${escapeHtml(order.amount)} ${escapeHtml(order.currency)} · </span><span id="order-status">Awaiting payment</span></p>
 <openreceive-checkout reference="${escapeHtml(order.id)}" prefix="/openreceive"></openreceive-checkout>
 <script type="module">
+  const checkout = document.querySelector("openreceive-checkout");
   // onPaid has marked the order paid by the time the checkout shows settlement.
-  document.querySelector("openreceive-checkout").addEventListener("openreceive-settled", () => {
+  checkout.addEventListener("openreceive-settled", () => {
     document.getElementById("order-status").textContent = "Paid, thank you.";
+    document.getElementById("price").hidden = false;
+  });
+  // A swap screen shows one amount, the one to send: the order's price
+  // leaves the page while the payer's attempt is a swap, and comes back
+  // when they choose Lightning or the payment arrives.
+  checkout.addEventListener("openreceive-state", ({ detail: { state } }) => {
+    document.getElementById("price").hidden = state.rail === "swap" && !state.settled;
   });
 </script>`,
     ),

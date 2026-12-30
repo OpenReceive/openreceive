@@ -6,12 +6,20 @@
 {# Nothing is left to pay, and the checkout would only fail to start. #}
 <p>${{ order.amount }} {{ order.currency }} · Paid, thank you.</p>
 {% else %}
-<p>${{ order.amount }} {{ order.currency }} · <span id="order-status">Awaiting payment</span></p>
+<p><span id="price">${{ order.amount }} {{ order.currency }} · </span><span id="order-status">Awaiting payment</span></p>
 <openreceive-checkout reference="{{ order.id }}" prefix="/openreceive" csrf-header="X-CSRFToken"></openreceive-checkout>
 <script type="module">
+  const checkout = document.querySelector("openreceive-checkout");
   // on_paid has marked the order paid by the time the checkout shows settlement.
-  document.querySelector("openreceive-checkout").addEventListener("openreceive-settled", () => {
+  checkout.addEventListener("openreceive-settled", () => {
     document.getElementById("order-status").textContent = "Paid, thank you.";
+    document.getElementById("price").hidden = false;
+  });
+  // A swap screen shows one amount, the one to send: the order's price
+  // leaves the page while the payer's attempt is a swap, and comes back
+  // when they choose Lightning or the payment arrives.
+  checkout.addEventListener("openreceive-state", ({ detail: { state } }) => {
+    document.getElementById("price").hidden = state.rail === "swap" && !state.settled;
   });
 </script>
 {% endif %}
