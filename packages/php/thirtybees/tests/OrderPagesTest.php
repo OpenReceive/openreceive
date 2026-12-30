@@ -193,7 +193,7 @@ final class OrderPagesTest extends TestCase
         $order = $this->order(7);
         $swap = $this->swap(7, 'USDT_TRON');
         $invoice = $this->lightning(7, 'the invoice the customer switched to');
-        $refund = ['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap];
+        $refund = ['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap, 'resumable' => 'true'];
         $checkout = ['reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $invoice, 'resume-payment-rail' => 'lightning', 'resumable' => 'true'];
 
         $html = $this->confirmation($order);
@@ -210,7 +210,7 @@ final class OrderPagesTest extends TestCase
         $swap = $this->swap(7, 'USDT_TRON');
         $this->settle($this->lightning(7, 'the invoice that was paid'));
         $paid = $this->moveTo(7, self::PAID);
-        $expected = [['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap]];
+        $expected = [['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap, 'resumable' => 'true']];
 
         $html = $this->confirmation($paid);
         $this->assertSame($expected, self::checkouts($html));
@@ -234,7 +234,7 @@ final class OrderPagesTest extends TestCase
         $swap = $this->swap(7, 'USDT_TRON');
         $html = $this->accountPage($this->moveTo(7, self::CANCELED));
 
-        $this->assertSame([['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap]], self::checkouts($html));
+        $this->assertSame([['refund-only' => '', 'reference' => '7', 'prefix' => self::PREFIX, 'resume-payment-hash' => $swap, 'resumable' => 'true']], self::checkouts($html));
         $this->assertSame('', trim(strip_tags((string) preg_replace('#<script>.*?</script>#s', '', $html))));
         $this->assertTrue(self::granted(7));
     }
