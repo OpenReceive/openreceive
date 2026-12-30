@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace OpenReceive\WP;
 defined('ABSPATH') || exit;
 
+use OpenReceive\Rates\Rates;
 use OpenReceive\Rates\StaticPriceProvider;
 use OpenReceive\Server\Service;
 use OpenReceive\Testing\FakeWallet;
@@ -51,7 +52,9 @@ final class DemoWallet
     public static function service(): Service
     {
         $demo = self::$instance ??= new self();
-        return new Service($demo->wallet, new StaticPriceProvider(), [$demo->swap], Plugin::priceCurrencies());
+        // The static table quotes two currencies. Asked for one it does not quote, the rates route fails for all of them.
+        $quoted = array_values(array_filter(Plugin::priceCurrencies(), static fn (string $currency): bool => isset(Rates::STATIC_BTC_FIAT_RATES['bitcoin'][strtolower($currency)])));
+        return new Service($demo->wallet, new StaticPriceProvider(), [$demo->swap], $quoted);
     }
 
     public static function routes(): void
