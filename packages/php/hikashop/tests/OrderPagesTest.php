@@ -246,6 +246,27 @@ final class OrderPagesTest extends TestCase
         $this->assertFalse(\JoomlaFixture::session()->has('session.token'));
     }
 
+    /**
+     * HikaShop prints the order page's hook inside that page's own form. A
+     * browser drops a form written inside another one, and the refund screen's
+     * address form would go with it: nothing would answer its button.
+     */
+    public function testTheOrdersPageMovesItsCheckoutOutOfHikaShopsForm(): void
+    {
+        $unpaid = $this->order(7);
+        $this->order(8);
+        $this->swap(8, 'USDT_TRON');
+        $cancelled = $this->moveTo(8, 'cancelled');
+        $moved = '#\A<div data-openreceive-order-page>.*<openreceive-checkout\b[^>]*></openreceive-checkout>\s*</div>\s*<script>.*\.closest\(\'form\'\).*\.insertBefore\(.*</script>\z#s';
+
+        $this->assertMatchesRegularExpression($moved, trim($this->orderPage($unpaid)), 'the checkout of an unpaid order');
+        $this->assertMatchesRegularExpression($moved, trim($this->orderPage($cancelled)), 'the refund screen of a cancelled order');
+        // The thank-you page prints the same elements outside any form.
+        $this->assertStringNotContainsString('data-openreceive-order-page', $this->thankYou($unpaid)['html']);
+        $this->assertStringNotContainsString('data-openreceive-order-page', $this->thankYou($cancelled)['html']);
+        $this->assertStringNotContainsString('<script>', $this->thankYou($cancelled)['html']);
+    }
+
     /** The same event runs for the back office's order page and for every order email. */
     public function testOnlyTheStorefrontsOrderPageIsPrintedOn(): void
     {

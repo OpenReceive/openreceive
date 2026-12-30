@@ -642,6 +642,32 @@ final class Runtime
     }
 
     /**
+     * The checkout's HTML for a place inside a form of the page: HikaShop
+     * prints the order page's hook inside that page's own form. A browser
+     * drops a form written inside another one, and the refund screen's
+     * address form would go with it, leaving a button that does nothing. So
+     * the checkout is moved to just after that form, before its script draws
+     * it. '' stays ''.
+     */
+    public static function outsideForm(string $html): string
+    {
+        if ($html === '') {
+            return '';
+        }
+        return <<<HTML
+            <div data-openreceive-order-page>
+            {$html}
+            </div>
+            <script>
+                (function (box) {
+                    var form = box && box.closest('form');
+                    if (form && form.parentNode) { form.parentNode.insertBefore(box, form.nextSibling); }
+                })(document.currentScript.previousElementSibling);
+            </script>
+            HTML;
+    }
+
+    /**
      * Lets this browser use the checkout's routes for the order, in Joomla's
      * session, and returns the form token the checkout sends back on every
      * write.

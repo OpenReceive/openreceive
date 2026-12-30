@@ -107,14 +107,15 @@ class plgHikashoppaymentOpenreceive extends hikashopPaymentPlugin
      * The order's page in the customer's account, which HikaShop shows only
      * to its signed-in customer, or for the token of an order placed without
      * an account. Never the back office's page or an email, which run the
-     * same event.
+     * same event. HikaShop runs it inside that page's own form, so the
+     * checkout moves itself out of it (Runtime::outsideForm).
      */
     public function onAfterOrderProductsListingDisplay(&$order, $type)
     {
         if ($type !== 'order_front_show' || empty($order->order_id) || @$order->order_payment_method !== $this->name) {
             return;
         }
-        echo $this->checkoutFor((int) $order->order_id);
+        echo Runtime::outsideForm($this->checkoutFor((int) $order->order_id));
     }
 
     /**
