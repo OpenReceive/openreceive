@@ -29,6 +29,7 @@ import {
   WaitingState,
 } from "./components.ts";
 import { useStepFocus } from "./hooks.ts";
+import { CheckoutRefundOnly } from "./refund-only.ts";
 import { ThemeToggle, useTheme } from "./theme.ts";
 import { TransactionDetails } from "./transaction-details.ts";
 import type { CheckoutProps } from "./types.ts";
@@ -49,6 +50,9 @@ import { PaymentWizard } from "./wizard.ts";
  * - Opt into `/checkout/:reference` History API sync with `syncUrl` (skipped when
  *   `routeReference` is set — e.g. Next.js already owns the route). Order resume data
  *   remains owned by the host application.
+ * - Refund-only mode (`refundOnly`, with `reference` and `resumePaymentHash`): only the
+ *   refund screens of that swap attempt, from `${prefix}/swaps/status` alone, and nothing
+ *   rendered when no refund is owed. For an order that takes no payment any more.
  */
 export function Checkout(props: CheckoutProps): React.ReactElement {
   // The mode boundary, shared with the element wrappers (G6a): one error when
@@ -65,7 +69,29 @@ export function Checkout(props: CheckoutProps): React.ReactElement {
     routeReference: props.routeReference,
     resumePaymentHash: props.resumePaymentHash,
     resumePaymentRail: props.resumePaymentRail,
+    refundOnly: props.refundOnly,
   });
+  // Refund-only is checked before anything that could start a payment. The
+  // validator above already refused it without a reference or an attempt.
+  if (
+    props.refundOnly === true &&
+    props.reference !== undefined &&
+    props.resumePaymentHash !== undefined
+  ) {
+    const prefix = props.prefix ?? OPENRECEIVE_DEFAULT_PREFIX;
+    return React.createElement(CheckoutRefundOnly, {
+      ...props,
+      reference: props.reference,
+      resumePaymentHash: props.resumePaymentHash,
+      prefix,
+      key: JSON.stringify([
+        "refund-only",
+        props.reference,
+        prefix.replace(/\/+$/, ""),
+        props.resumePaymentHash,
+      ]),
+    });
+  }
   const { checkout, ...createProps } = props;
   // A snapshot with no payer invoice yet (from `prepareCheckout`) still has its
   // Lightning mint ahead of it, so it runs as create mode, as the element does.
@@ -424,6 +450,8 @@ function CheckoutView(
     // so it never reaches the rendered <section> as an attribute.
     resumePaymentHash: _resumePaymentHash,
     resumePaymentRail: _resumePaymentRail,
+    // The dispatcher's: a view is only rendered with it off.
+    refundOnly: _refundOnly,
     resumable,
     onRequestLightning,
     onSwapStarted,
