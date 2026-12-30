@@ -103,6 +103,72 @@ public sealed class ReceiveOnlyNwcClientTests
         Assert.NotNull(report.RelayRoundTrip);
     }
 
+    // ---- the relay is not trusted: only an event the wallet signed for this request is read ----
+
+    private static string GetInfoReply(params string[] methods) => new JsonObject
+    {
+        ["result_type"] = "get_info",
+        ["result"] = new JsonObject { ["methods"] = new JsonArray(methods.Select(m => (JsonNode?)m).ToArray()) },
+    }.ToJsonString();
+
+    /// <summary>The plugin's client over the production relay transport and a scripted relay.</summary>
+    private static (NwcConnectionState State, ReceiveOnlyNwcClient Client) Over(global::OpenReceive.Tests.FakeRelayWallet relay, TimeSpan? requestTimeout = null)
+    {
+        var state = new NwcConnectionState(relay.Uri, false, relay.Transport(requestTimeout), new InMemoryInvoiceStore(), () => DateTimeOffset.UtcNow.ToUnixTimeSeconds(), NullLogger.Instance);
+        return (state, new ReceiveOnlyNwcClient(state, Network.RegTest, NullLogger.Instance));
+    }
+
+    [Theory]
+    [InlineData(global::OpenReceive.Tests.FakeRelayWallet.Forgery.SignedByAnotherKey)]
+    [InlineData(global::OpenReceive.Tests.FakeRelayWallet.Forgery.IdDoesNotMatchContent)]
+    [InlineData(global::OpenReceive.Tests.FakeRelayWallet.Forgery.AnswersAnotherRequest)]
+    public async Task A_reply_the_wallet_did_not_sign_for_this_request_is_not_read(global::OpenReceive.Tests.FakeRelayWallet.Forgery forgery)
+    {
+        // The forged event says the code can spend; the wallet's own reply, which follows it, says it cannot.
+        var relay = new global::OpenReceive.Tests.FakeRelayWallet
+        {
+            ForgedReplyFirst = forgery,
+            ForgedReply = _ => GetInfoReply("make_invoice", "list_transactions", "get_info", "pay_invoice"),
+        };
+        relay.Reply = (_, _) => GetInfoReply("make_invoice", "list_transactions", "get_info");
+
+        var (state, client) = Over(relay);
+        await using (state.Transport as IAsyncDisposable)
+        {
+            var report = await client.PreflightAsync(CancellationToken.None);
+            Assert.True(report.Ok, report.Message);
+            Assert.DoesNotContain("pay_invoice", state.Capabilities!.Methods);
+            Assert.False(state.Capabilities.SpendCapabilityAdvertised);
+        }
+
+        // With nothing else to read, the forged event is still not an answer.
+        relay.WithholdTheWalletsReply = true;
+        var (unanswered, waiting) = Over(relay, TimeSpan.FromMilliseconds(400));
+        await using (unanswered.Transport as IAsyncDisposable)
+        {
+            var report = await waiting.PreflightAsync(CancellationToken.None);
+            Assert.False(report.Ok);
+            Assert.Equal("relay_unreachable", report.Code);
+            Assert.Null(unanswered.Capabilities);
+        }
+    }
+
+    [Fact]
+    public async Task An_info_event_that_names_the_wallet_but_is_not_signed_by_it_is_not_the_wallets()
+    {
+        // A newer info event with the wallet's pubkey as its author, signed by another key,
+        // naming NIP-04 only and pay_invoice. The wallet's own names NIP-44 and no spending.
+        var relay = new global::OpenReceive.Tests.FakeRelayWallet { RelayServesAnInfoEventForgedInTheWalletsName = true };
+        var (state, client) = Over(relay);
+        await using (state.Transport as IAsyncDisposable)
+        {
+            var report = await client.PreflightAsync(CancellationToken.None);
+            Assert.True(report.Ok, report.Message);
+            Assert.Equal("nip44_v2", state.Capabilities!.Encryption);
+            Assert.DoesNotContain("pay_invoice", state.Capabilities.Methods);
+        }
+    }
+
     [Fact]
     public async Task Validate_negotiates_nip04_when_that_is_all_the_wallet_speaks()
     {

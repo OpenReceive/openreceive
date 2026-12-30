@@ -35,6 +35,14 @@ public static partial class PaymentsSchema
     /// <summary>The binary collation SQL Server identity columns use.</summary>
     public const string SqlServerBinaryCollation = "Latin1_General_100_BIN2";
 
+    /// <summary>
+    /// MySQL and MariaDB table options, the same as the JS engine's DDL: InnoDB for the row
+    /// locks, and a binary collation so a reference is compared exactly, as PostgreSQL and SQLite
+    /// compare it, instead of ignoring case and accents (the server default). A table an older
+    /// release created keeps its collation; the repository filters on the exact reference too.
+    /// </summary>
+    public const string MySqlTableOptions = "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
+
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
     private static partial Regex Identifier();
 
@@ -99,12 +107,12 @@ public static partial class PaymentsSchema
                 + $"  KEY index_{table}_on_client_ip_and_inserted_at (client_ip, inserted_at),\n"
                 + $"  CONSTRAINT {table}_status_check CHECK (status IN ({statusList})),\n"
                 + $"  CONSTRAINT {table}_payment_hash_check CHECK (payment_hash REGEXP '^[0-9a-f]{{64}}$')\n"
-                + ")",
+                + $") {MySqlTableOptions}",
                 $"CREATE TABLE IF NOT EXISTS {metaTable} (\n"
                 + "  `key` VARCHAR(191) NOT NULL PRIMARY KEY,\n"
                 + "  value MEDIUMTEXT NOT NULL,\n"
                 + "  rev BIGINT NOT NULL DEFAULT 0\n"
-                + ")",
+                + $") {MySqlTableOptions}",
                 $"INSERT IGNORE INTO {metaTable} (`key`, value, rev) VALUES ('schema_version', '{version}', 0)",
             },
             SqlDialect.Sqlite => new[]

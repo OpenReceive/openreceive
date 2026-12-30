@@ -57,9 +57,10 @@ public static class OpenReceiveServiceCollectionExtensions
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             if (!runtime.Options.RunNotificationsWorker) return;
+            var logger = loggers?.CreateLogger("OpenReceive");
             try
             {
-                var engine = await runtime.GetEngineAsync(stoppingToken).ConfigureAwait(false);
+                var engine = await EngineAsync(logger, stoppingToken).ConfigureAwait(false);
                 await engine.NotificationsWorker(runtime.Environment()).RunAsync(stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -67,7 +68,35 @@ public static class OpenReceiveServiceCollectionExtensions
             }
             catch (Exception e)
             {
-                loggers?.CreateLogger("OpenReceive").LogError("[openreceive] the notifications worker stopped: {Error}", Reconciler.SanitizeFailureMessage(e));
+                logger?.LogError("[openreceive] the notifications worker stopped: {Error}", Reconciler.SanitizeFailureMessage(e));
+            }
+        }
+
+        /// <summary>
+        /// The engine, waited for. With EagerStart off nothing has checked the wallet when this
+        /// starts, and a wallet that cannot be reached at that moment must not leave the worker
+        /// off until the next restart. It asks again after a wait that doubles from one second up
+        /// to a minute, as the routes do; a call inside the runtime's own wait gets the remembered
+        /// refusal and asks the wallet nothing.
+        /// </summary>
+        private async Task<Engine> EngineAsync(ILogger? logger, CancellationToken stoppingToken)
+        {
+            var wait = 0d;
+            while (true)
+            {
+                try
+                {
+                    return await runtime.GetEngineAsync(stoppingToken).ConfigureAwait(false);
+                }
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested && e is not ObjectDisposedException)
+                {
+                    if (wait == 0)
+                    {
+                        logger?.LogWarning("[openreceive] the notifications worker is waiting for the engine and tries again until it starts: {Error}", Reconciler.SanitizeFailureMessage(e));
+                    }
+                    wait = Math.Min(Math.Max(2 * wait, OpenReceiveRuntime.WalletRetryFirstSeconds), OpenReceiveRuntime.WalletRetryMaxSeconds);
+                    await runtime.WorkerRetryDelay(TimeSpan.FromSeconds(wait), stoppingToken).ConfigureAwait(false);
+                }
             }
         }
     }

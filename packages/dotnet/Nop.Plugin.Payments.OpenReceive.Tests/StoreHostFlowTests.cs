@@ -49,7 +49,7 @@ public sealed class StoreHostFlowTests : IAsyncLifetime
             SwapProviders = Array.Empty<ISwapProvider>(),
             Environment = new Dictionary<string, string?>(),
         });
-        var host = new StoreHost(_services, _accessor, () => currencies);
+        var host = new StoreHost(_services, _accessor, () => currencies, () => _database);
         _engine = new Engine(host, new SqlPaymentRepository(_database), service, new EngineOptions { Prefix = OpenReceiveDefaults.ApiPrefix });
         _orders.Add(OrderRulesTests.NewOrder(id: 7, total: 10m));
         _orders.CurrentCustomerId = 41;
@@ -193,7 +193,7 @@ public sealed class StoreHostFlowTests : IAsyncLifetime
         Assert.Equal(1, _orders.MarkPaidCalls);
         Assert.Single(_orders.Notes[7], Completion.PaidNote(hash));
         // A second completion for the same payment finds the order paid and does nothing.
-        Assert.False(await Completion.CompleteAsync(_orders, 7, hash));
+        Assert.False(await Completion.CompleteAsync(_orders, _database, 7, hash));
         Assert.Equal(0, await Completion.RepairAsync(_orders, _database, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
         Assert.Equal(1, _orders.MarkPaidCalls);
     }
@@ -252,10 +252,118 @@ public sealed class StoreHostFlowTests : IAsyncLifetime
         Assert.Equal(0, _orders.MarkPaidCalls);
     }
 
+    // ---- a payment marks the order paid only when its invoice was made for what the order costs now ----
+
+    [Fact]
+    public async Task AnInvoiceMadeBeforeTheTotalChangedDoesNotMarkTheOrderPaid()
+    {
+        // The invoice is made for $10.00; the store then changes the pending order to $16.00
+        // (an admin edit, a fee a plugin adds). The earlier invoice stays payable in the wallet.
+        var hash = await CreateAsync();
+        _orders.Orders[7].OrderTotal = 16m;
+        // The engine's row settles: the money did arrive.
+        Assert.True(await SettleAsync(hash));
+        Assert.Equal("settled", (await new SqlPaymentRepository(_database).FindByPaymentHashAsync(hash))!.Status);
+        // The order does not show paid; the owner is told once, with both prices and the payment.
+        Assert.Equal(PaymentStatus.Pending, _orders.Orders[7].PaymentStatus);
+        Assert.Equal(OrderStatus.Pending, _orders.Orders[7].OrderStatus);
+        Assert.Equal(0, _orders.MarkPaidCalls);
+        var note = Assert.Single(_orders.Notes[7]);
+        Assert.Equal(Completion.OtherTotalNote(hash, "10.00 USD", "16.00 USD"), note);
+        Assert.Contains("left awaiting payment", note);
+        Assert.Contains(hash, Assert.Single(_orders.Warnings));
+
+        // Every later pass (a replayed settlement, the scheduled repair, the pay page) adds nothing.
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        Assert.False(await SettleAsync(hash));
+        Assert.False(await Completion.CompleteAsync(_orders, _database, 7, hash));
+        Assert.Equal(0, await Completion.RepairAsync(_orders, _database, now));
+        Assert.Equal(0, await Completion.RepairAsync(_orders, _database, now, orderId: 7));
+        Assert.Single(_orders.Notes[7]);
+        Assert.Single(_orders.Warnings);
+
+        // Once told, it is the owner's to settle: a total put back later is not marked paid behind them.
+        _orders.Orders[7].OrderTotal = 10m;
+        Assert.Equal(0, await Completion.RepairAsync(_orders, _database, now));
+        Assert.Equal(PaymentStatus.Pending, _orders.Orders[7].PaymentStatus);
+        Assert.Equal(0, _orders.MarkPaidCalls);
+    }
+
+    [Fact]
+    public async Task AnInvoiceForMoreThanTheOrderNowCostsDoesNotMarkItPaidEither()
+    {
+        var hash = await CreateAsync();
+        _orders.Orders[7].OrderTotal = 9.99m;
+        Assert.True(await SettleAsync(hash));
+        Assert.Equal(PaymentStatus.Pending, _orders.Orders[7].PaymentStatus);
+        Assert.Equal(Completion.OtherTotalNote(hash, "10.00 USD", "9.99 USD"), Assert.Single(_orders.Notes[7]));
+        Assert.Equal(0, _orders.MarkPaidCalls);
+    }
+
+    [Fact]
+    public async Task AnInvoiceMadeInAnotherCurrencyThanTheOrderNowHasDoesNotMarkItPaid()
+    {
+        // A$20.00 when the invoice is made (US$12.50 at 1.6); the order is then moved to euros
+        // at a rate that makes the number the same: EUR 20.00 is not A$20.00.
+        _orders.Add(OrderRulesTests.NewOrder(id: 8, total: 12.50m, currency: "AUD", rate: 1.6m));
+        var hash = await CreateAsync("8");
+        _orders.Orders[8].CustomerCurrencyCode = "EUR";
+        Assert.True(await SettleAsync(hash));
+        Assert.Equal(PaymentStatus.Pending, _orders.Orders[8].PaymentStatus);
+        Assert.Equal(0, _orders.MarkPaidCalls);
+        Assert.Equal(Completion.OtherTotalNote(hash, "20.00 AUD", "20.00 EUR"), Assert.Single(_orders.Notes[8]));
+        Assert.Equal(0, await Completion.RepairAsync(_orders, _database, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        Assert.Single(_orders.Notes[8]);
+    }
+
+    [Fact]
+    public async Task AnInvoiceInTheCustomersCurrencyDoesNotMarkTheOrderPaidAfterItsRateChanged()
+    {
+        _orders.Add(OrderRulesTests.NewOrder(id: 8, total: 12.50m, currency: "AUD", rate: 1.6m));
+        var hash = await CreateAsync("8");
+        _orders.Orders[8].CurrencyRate = 1.5m;
+        Assert.True(await SettleAsync(hash));
+        Assert.Equal(PaymentStatus.Pending, _orders.Orders[8].PaymentStatus);
+        Assert.Equal(Completion.OtherTotalNote(hash, "20.00 AUD", "18.75 AUD"), Assert.Single(_orders.Notes[8]));
+    }
+
+    [Fact]
+    public async Task AnUnchangedOrderIsMarkedPaidInEitherCurrency()
+    {
+        _orders.Add(OrderRulesTests.NewOrder(id: 8, total: 12.50m, currency: "AUD", rate: 1.6m));
+        var usd = await CreateAsync("7");
+        var aud = await CreateAsync("8");
+        Assert.True(await SettleAsync(usd));
+        Assert.True(await SettleAsync(aud));
+        Assert.Equal(PaymentStatus.Paid, _orders.Orders[7].PaymentStatus);
+        Assert.Equal(PaymentStatus.Paid, _orders.Orders[8].PaymentStatus);
+        Assert.Equal(new[] { Completion.PaidNote(usd) }, _orders.Notes[7]);
+        Assert.Equal(new[] { Completion.PaidNote(aud) }, _orders.Notes[8]);
+        Assert.Empty(_orders.Warnings);
+        // A second pass does nothing more.
+        Assert.False(await SettleAsync(usd));
+        Assert.Equal(0, await Completion.RepairAsync(_orders, _database, DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
+        Assert.Equal(2, _orders.MarkPaidCalls);
+        Assert.Single(_orders.Notes[7]);
+    }
+
+    [Fact]
+    public async Task AChangeThatLeavesThePriceTheSameStillMarksTheOrderPaid()
+    {
+        // The order moved on (a status the store sets by itself) and its total was rewritten
+        // with more decimals than a price has: still $10.00.
+        var hash = await CreateAsync();
+        _orders.Orders[7].OrderStatus = OrderStatus.Processing;
+        _orders.Orders[7].OrderTotal = 10.004m;
+        Assert.True(await SettleAsync(hash));
+        Assert.Equal(PaymentStatus.Paid, _orders.Orders[7].PaymentStatus);
+        Assert.Equal(new[] { Completion.PaidNote(hash) }, _orders.Notes[7]);
+    }
+
     [Fact]
     public async Task OnPaidWritesNothingInsideTheSettlementTransaction()
     {
-        var host = new StoreHost(_services, _accessor, () => new[] { "USD" });
+        var host = new StoreHost(_services, _accessor, () => new[] { "USD" }, () => _database);
         await host.OnPaidAsync(new global::OpenReceive.PaymentSettlement("7", new string('a', 64), 1, null), CancellationToken.None);
         Assert.Equal(0, _orders.MarkPaidCalls);
         Assert.Empty(_orders.Notes);

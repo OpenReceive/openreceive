@@ -93,7 +93,12 @@ public sealed class Reconciler
             await RequeueAbsenceClosuresOnceAsync(observedAt, cancellationToken).ConfigureAwait(false);
             var attempts = await _repository.ReconcilableAttemptsAsync(null, SqlPaymentRepository.ReconcileBatchSize, cancellationToken).ConfigureAwait(false);
             if (attempts.Count == 0) return ReconcilePass.Of("no_pending");
-            var claim = await _repository.ClaimReconcileGateAsync(observedAt, GateIntervalSeconds(attempts, observedAt), 10, cancellationToken).ConfigureAwait(false);
+            // The pass may run for the scan timeout, and the gate counts whole seconds: claimed
+            // late in a second, a pass that ends inside its bound reads one second more. The lease
+            // covers both, with a second for the storage calls on either side, or the last
+            // checkpoint of a pass that used its whole time would find the lease over.
+            var leaseSeconds = (int)Math.Ceiling(_scanTimeoutSeconds) + 2;
+            var claim = await _repository.ClaimReconcileGateAsync(observedAt, GateIntervalSeconds(attempts, observedAt), leaseSeconds, cancellationToken).ConfigureAwait(false);
             if (claim is null) return ReconcilePass.Of("gate_busy");
             var scheduler = claim.Scheduler;
             if (scheduler["windows"] is not JsonArray windows)

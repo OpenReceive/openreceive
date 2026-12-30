@@ -194,7 +194,10 @@ public sealed partial class Service : IAsyncDisposable
         var unreachable = catalog.Count == 0;
         foreach (var asset in SwapAssets.List())
         {
-            options.Add(SwapCatalogOption(asset, normalized, catalog.GetValueOrDefault(asset.PayInAsset), unreachable));
+            // An asset the catalog does not list has no entry. GetValueOrDefault would hand over
+            // an empty pair that reads as an entry, and the option would fail on it.
+            (SwapProviderAsset Asset, string Provider)? entry = catalog.TryGetValue(asset.PayInAsset, out var listed) ? listed : null;
+            options.Add(SwapCatalogOption(asset, normalized, entry, unreachable));
         }
         return options;
     }
@@ -717,9 +720,40 @@ public sealed partial class Service : IAsyncDisposable
             denial.Provider, denial.Path, denial.Reason);
     }
 
-    /// <summary>Primary-only while healthy; backup only when primary is down, never to fill gaps for assets the primary omits.</summary>
+    /// <summary>
+    /// The provider a quote or an order goes to. First the provider whose whole catalog answers
+    /// now (currencies and rates): the one the payment-method list shows the payer, so the quote
+    /// and the order come from the provider whose options they chose from. The currency list
+    /// alone cannot say a provider is there: it is cached for a day and served for two more
+    /// after a failed refresh. When no provider answers in full: primary-only while healthy;
+    /// backup only when primary is down, never to fill gaps for assets the primary omits.
+    /// </summary>
     private async Task<ISwapProvider> SelectProviderAsync(string asset, CancellationToken cancellationToken)
     {
+        for (var index = 0; index < SwapProviders.Count; index++)
+        {
+            var provider = SwapProviders[index];
+            IReadOnlyList<SwapProviderAsset> catalog;
+            try
+            {
+                catalog = await provider.PayInAssetCatalogAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                continue;
+            }
+            if (catalog.Any(item => item.PayAsset == asset))
+            {
+                if (index > 0)
+                {
+                    _logger?.LogWarning("swap.provider.failover: Primary swap provider unavailable; using backup. provider={Provider} pay_in_asset={Asset} failed_providers={Failed}",
+                        provider.Name, asset, string.Join(",", SwapProviders.Take(index).Select(failed => failed.Name)));
+                }
+                return provider;
+            }
+            // A provider that answers and omits the asset settles nothing here; the rule below decides.
+            break;
+        }
         foreach (var provider in SwapProviders)
         {
             IReadOnlySet<string> supported;

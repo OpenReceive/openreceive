@@ -48,6 +48,12 @@ public static partial class Money
 {
     private const long SatsPerBtc = 100_000_000;
 
+    /// <summary>The longest price a feed may send. A real price is a few dozen characters (the Go engine's maxDecimalLength).</summary>
+    public const int MaxDecimalLength = 100;
+
+    /// <summary>The largest power of ten a feed's JSON number may carry, either way: no price has more.</summary>
+    public const int MaxJsonExponent = 40;
+
     [GeneratedRegex("^[0-9]+(?:\\.[0-9]+)?$")]
     private static partial Regex DecimalPattern();
 
@@ -134,14 +140,23 @@ public static partial class Money
     /// </summary>
     public static ExactDecimal ParseJsonNumber(string text)
     {
-        var match = JsonNumberPattern().Match(text.Trim());
+        text = text.Trim();
+        // The length and exponent limits stop 1e999999999 from asking for a gigabyte of
+        // zeros, and ten megabytes of digits from minutes of arithmetic.
+        var exponentAt = text.AsSpan().IndexOfAny('e', 'E');
+        if ((exponentAt < 0 ? text.Length : exponentAt) > MaxDecimalLength) throw new ArgumentException("the number is too long");
+        var match = JsonNumberPattern().Match(text);
         if (!match.Success) throw new ArgumentException($"not a JSON number: {text}");
         var frac = match.Groups["frac"].Success ? match.Groups["frac"].Value : "";
         var units = BigInteger.Parse(match.Groups["int"].Value + frac, CultureInfo.InvariantCulture);
         var scale = frac.Length;
         if (match.Groups["exp"].Success)
         {
-            var exponent = int.Parse(match.Groups["exp"].Value, CultureInfo.InvariantCulture);
+            if (!int.TryParse(match.Groups["exp"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var exponent) ||
+                exponent < -MaxJsonExponent || exponent > MaxJsonExponent)
+            {
+                throw new ArgumentException("the exponent is too large");
+            }
             scale -= exponent;
         }
         if (scale < 0)

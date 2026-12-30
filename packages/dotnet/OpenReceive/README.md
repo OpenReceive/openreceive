@@ -34,10 +34,10 @@ engine also backs the BTCPay Server and nopCommerce plugins in the
 
 ## Quickstart (ASP.NET Core)
 
-1. Route the `openreceive` commands, then scaffold:
+1. Route the `openreceive` commands in `Program.cs`, after `builder.Build()`
+   and before `app.Run()`, then scaffold:
 
    ```csharp
-   app.MapOpenReceive("/openreceive");
    if (await app.TryRunOpenReceiveCommandAsync(args)) return;
    ```
 
@@ -81,11 +81,19 @@ engine also backs the BTCPay Server and nopCommerce plugins in the
    Implement `IAfterPaid` as well for work that must run after the commit
    (mail, events).
 
-3. Register:
+3. Register the host, then mount the routes just before the command line from
+   step 1. `MapOpenReceive` throws until `AddOpenReceive` has registered the
+   host, which is why it is not in step 1:
 
    ```csharp
    builder.Services.AddOpenReceive<OpenReceiveHost>(o =>
        o.UseConnection(_ => new SqlConnection(builder.Configuration.GetConnectionString("Shop"))));
+
+   var app = builder.Build();
+   // ...
+   app.MapOpenReceive("/openreceive");
+   if (await app.TryRunOpenReceiveCommandAsync(args)) return;
+   app.Run();
    ```
 
    `dotnet run -- openreceive doctor` checks the result.

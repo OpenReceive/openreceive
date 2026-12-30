@@ -134,6 +134,12 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
                 {
                     throw new NwcRequestException(method, response.Error.Code ?? "OTHER", response.Error.Message ?? string.Empty);
                 }
+                // A reply that is no result is not an empty history: read as "the wallet has
+                // nothing", it would let a scan past expiry and grace close unpaid attempts.
+                if (response.Result is null && method == "list_transactions")
+                {
+                    throw new NwcTransportException("NWC list_transactions: the wallet's reply carried no result.");
+                }
                 return response.Result;
             }
         }
@@ -259,7 +265,7 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
             await client.CreateSubscription(subscriptionId, new[] { filter }, cancellationToken).ConfigureAwait(false);
             await foreach (var evt in events.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (evt.Kind != kind || evt.PublicKey != _uri.WalletPubkey) continue;
+                if (evt.Kind != kind || evt.PublicKey != _uri.WalletPubkey || !IsSigned(evt)) continue;
                 string decrypted;
                 try
                 {
@@ -270,7 +276,18 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
                     _logger.LogWarning("nwc.notification.decrypt_failed wallet={Wallet} error={Error}", _uri.WalletPubkey, SecretSafeDiagnostics.Text(e.Message));
                     continue;
                 }
-                if (JsonNode.Parse(decrypted) is not JsonObject envelope) continue;
+                JsonNode? parsed;
+                try
+                {
+                    parsed = JsonNode.Parse(decrypted);
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    // One notification that is not JSON is passed over; it must not end the subscription.
+                    _logger.LogWarning("nwc.notification.unreadable wallet={Wallet} error=not_json", _uri.WalletPubkey);
+                    continue;
+                }
+                if (parsed is not JsonObject envelope) continue;
                 yield return envelope;
             }
         }
@@ -323,9 +340,9 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
             if (args.subscriptionId != subscriptionId) return;
             foreach (var received in args.events)
             {
-                // The relay's filter is a courtesy; the binding is checked here. NNostr only
-                // emits events whose signature verifies, so an event by the wallet pubkey IS
-                // the wallet's: anyone else on a public relay can tag an event with our
+                // The relay's filter is a courtesy; the binding is checked here. Only an
+                // event whose id and signature check out under the wallet pubkey IS the
+                // wallet's: anyone else on a public relay can tag an event with our
                 // request id and our pubkey, and with NIP-04 the decryption key would even
                 // follow the forger's key. The e tag (inside the signed payload) ties the
                 // reply to THIS request, so a relay cannot serve an older wallet reply either.
@@ -348,16 +365,37 @@ public sealed class NwcRelayTransport : IReceiveNwcTransport
         }
     }
 
-    /// <summary>The wallet's own NIP-47 info event (NNostr only emits events whose signature verifies).</summary>
+    /// <summary>The wallet's own NIP-47 info event.</summary>
     internal bool IsServiceInfo(NostrEvent received) =>
         received.Kind == NIP47.InfoEvent &&
-        string.Equals(received.PublicKey, _uri.WalletPubkey, StringComparison.OrdinalIgnoreCase);
+        string.Equals(received.PublicKey, _uri.WalletPubkey, StringComparison.OrdinalIgnoreCase) &&
+        IsSigned(received);
 
     /// <summary>A NIP-47 response signed by the wallet and addressed to the given request event.</summary>
     internal bool IsReplyToRequest(NostrEvent received, string requestId) =>
         received.Kind == NIP47.ResponseEventKind &&
         string.Equals(received.PublicKey, _uri.WalletPubkey, StringComparison.OrdinalIgnoreCase) &&
-        received.GetTaggedData("e").Contains(requestId, StringComparer.OrdinalIgnoreCase);
+        received.GetTaggedData("e").Contains(requestId, StringComparer.OrdinalIgnoreCase) &&
+        IsSigned(received);
+
+    /// <summary>
+    /// The event's id is the hash of what it carries (author, kind, tags, content) and its
+    /// signature is the author's over that id. NNostr's socket client drops an event that
+    /// fails this before it reaches a subscriber; it is checked here too, so that reading
+    /// only the wallet's own events does not rest on which client the relay session is.
+    /// </summary>
+    private static bool IsSigned(NostrEvent received)
+    {
+        try
+        {
+            return received.Verify();
+        }
+        catch (Exception)
+        {
+            // An id, key or signature that is not even well formed.
+            return false;
+        }
+    }
 
     private async Task<string> DecryptAsync(NostrEvent evt, NIP47.EncryptionScheme scheme)
     {

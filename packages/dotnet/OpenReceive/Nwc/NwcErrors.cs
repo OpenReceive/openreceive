@@ -77,6 +77,13 @@ public static class NwcErrors
         ["CONFLICT"] = "NWC wallet service reported a conflicting request.",
     };
 
+    /// <summary>
+    /// The fixed sentence for an error code. A wallet's or a relay's own words can name the
+    /// relay or quote the wallet node's internals, so a response to a payer carries this
+    /// sentence and the server's log carries the words.
+    /// </summary>
+    public static string MessageFor(string code) => Messages.TryGetValue(code, out var message) ? message : Messages["OTHER"];
+
     /// <summary>Normalize a raw error envelope (a NIP-47 <c>error</c> object, a library error, or a bare string).</summary>
     public static NwcWalletError Normalize(JsonNode rawError)
     {

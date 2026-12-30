@@ -25,6 +25,8 @@ public sealed class TransientSwapCache
         public long? FetchedAt;
         public long? FailedAt;
         public string? Error;
+        /// <summary>The failure itself, kept beside its words: the service tells a provider outage from a bug by its type.</summary>
+        public Exception? Failure;
     }
 
     private readonly Dictionary<string, State> _states = new();
@@ -65,25 +67,31 @@ public sealed class TransientSwapCache
             {
                 return StaleOrThrow(key, state, now, options, null);
             }
-            if (_inflight.TryGetValue(key, out var active))
+            if (_inflight.TryGetValue(key, out var active) && !active.IsCompleted)
             {
                 work = (Task<T>)active;
             }
             else
             {
-                work = RefreshAsync(key, state, now, options, cancellationToken);
+                // The fetch runs on its own lifetime, as the wallet memo's walk does: the callers
+                // share it, and one that gives up (a payer who closed the page) stops waiting
+                // without cancelling it under everyone else. The transport bounds each request.
+                work = RefreshAsync(key, state, now, options, CancellationToken.None);
+                // Observed even when every caller walked away before it failed.
+                _ = work.ContinueWith(static failed => _ = failed.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 _inflight[key] = work;
             }
         }
         try
         {
-            return await work.ConfigureAwait(false);
+            return await work.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             lock (_gate)
             {
-                if (_inflight.TryGetValue(key, out var current) && ReferenceEquals(current, work))
+                // Only a finished fetch is forgotten: one a caller walked away from is still shared.
+                if (work.IsCompleted && _inflight.TryGetValue(key, out var current) && ReferenceEquals(current, work))
                 {
                     _inflight.Remove(key);
                 }
@@ -111,6 +119,7 @@ public sealed class TransientSwapCache
                 FetchedAt = previous?.FetchedAt,
                 FailedAt = now,
                 Error = Nwc.SecretSafeDiagnostics.Text(error.Message),
+                Failure = error,
             };
             lock (_gate)
             {
@@ -129,6 +138,10 @@ public sealed class TransientSwapCache
             return stale;
         }
         if (cause is not null) throw cause;
+        // Inside the claim window there is no new failure, only the remembered one. A plain
+        // exception made from its text would no longer be a provider failure to the swap
+        // routes, and would reach the payer as a 500.
+        if (state.Failure is not null) throw state.Failure;
         throw new InvalidOperationException(state.Error ?? "Swap provider cache refresh failed.");
     }
 }

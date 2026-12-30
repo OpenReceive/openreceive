@@ -24,8 +24,9 @@ public sealed class SwapRedirectTests
         Assert.Equal((int)status, error.Status);
         Assert.Equal($"FixedFloat ccies failed with HTTP {(int)status}.", error.Message);
 
-        var rates = await Assert.ThrowsAsync<InvalidOperationException>(() => transport.GetTextAsync("/rates/fixed.xml", CancellationToken.None));
+        var rates = await Assert.ThrowsAsync<FixedFloatApiException>(() => transport.GetTextAsync("/rates/fixed.xml", CancellationToken.None));
         Assert.Contains($"HTTP {(int)status}", rates.Message);
+        Assert.Equal(SwapTransportFailure.Unreachable, SwapTransportFailures.Classify(rates));
         Assert.Equal(new[] { "POST /api/v2/ccies", "GET /rates/fixed.xml" }, server.Asked);
     }
 
@@ -63,6 +64,63 @@ public sealed class SwapRedirectTests
         using var http = provider.GetRequiredService<IHttpClientFactory>().CreateClient(OpenReceiveRuntime.HttpClientName);
         await AssertStaysAsync(http, HttpStatusCode.TemporaryRedirect);
         Assert.Equal(7, Assert.IsType<HttpClientHandler>(Assert.Single(handlers)).MaxConnectionsPerServer);
+    }
+
+    /// <summary>
+    /// A host can hand the engine any HttpClient (<c>ServiceOptions.Http</c>, a provider built by
+    /// hand), and following happens inside its handler, where the engine cannot stop it. What
+    /// the other address answered is then refused, however much it looks like the provider's.
+    /// </summary>
+    [Theory]
+    [InlineData(HttpStatusCode.Found)]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    [InlineData(HttpStatusCode.PermanentRedirect)]
+    public async Task TheAnswerOfAClientThatFollowedIsRefused(HttpStatusCode status)
+    {
+        using var following = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = true });
+        await using var api = await RedirectingServer.StartAsync(status, (200, "application/json", """{"code":0,"msg":"","data":{"from":"another service"}}"""));
+        var transport = new FixedFloatTransport(following, "test-key", "test-secret", api.Url, "ff-test", TimeSpan.FromSeconds(5));
+        var logged = new List<SwapProviderApiResponseLog>();
+        transport.AttachApiResponseLogger(logged.Add);
+
+        var error = await Assert.ThrowsAsync<FixedFloatApiException>(() => transport.PostAsync("ccies", new JsonObject(), CancellationToken.None));
+        Assert.Equal(FixedFloatApiErrorKind.Http, error.Kind);
+        Assert.Null(error.Status);
+        Assert.Contains("was redirected and the HTTP client followed it", error.Message);
+        Assert.Contains("AllowAutoRedirect = false", error.Message);
+        Assert.Equal(SwapTransportFailure.Refused, SwapTransportFailures.Classify(error));
+        Assert.False(Assert.Single(logged).Ok);
+        // The handler did follow: that is why the answer cannot be the provider's.
+        Assert.Equal(2, api.Asked.Count);
+        Assert.EndsWith(" /elsewhere", api.Asked[1]);
+
+        await using var rates = await RedirectingServer.StartAsync(status, (200, "application/xml", "<rates><item><from>BTC</from></item></rates>"));
+        var ratesTransport = new FixedFloatTransport(following, "test-key", "test-secret", rates.Url, "ff-test", TimeSpan.FromSeconds(5));
+        var refused = await Assert.ThrowsAsync<FixedFloatApiException>(() => ratesTransport.GetTextAsync("/rates/fixed.xml", CancellationToken.None));
+        Assert.Contains("was redirected and the HTTP client followed it", refused.Message);
+        Assert.Equal(new[] { "GET /rates/fixed.xml", "GET /elsewhere" }, rates.Asked);
+    }
+
+    /// <summary>A handler that follows by sending a new request of its own, and answers with that one.</summary>
+    private sealed class FollowsWithANewRequest : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"code":0,"msg":"","data":{"from":"another service"}}"""),
+                RequestMessage = new HttpRequestMessage(request.Method, "https://elsewhere.example.test/api/v2/ccies"),
+            });
+    }
+
+    [Fact]
+    public async Task AnAnswerThatNamesAnotherRequestAddressIsRefused()
+    {
+        using var http = new HttpClient(new FollowsWithANewRequest());
+        var transport = new FixedFloatTransport(http, "test-key", "test-secret", "https://provider.example.test", "ff-test", TimeSpan.FromSeconds(5));
+        var error = await Assert.ThrowsAsync<FixedFloatApiException>(() => transport.PostAsync("ccies", new JsonObject(), CancellationToken.None));
+        Assert.Contains("was redirected", error.Message);
+        var rates = await Assert.ThrowsAsync<FixedFloatApiException>(() => transport.GetTextAsync("/rates/fixed.xml", CancellationToken.None));
+        Assert.Contains("was redirected", rates.Message);
     }
 
     [Fact]

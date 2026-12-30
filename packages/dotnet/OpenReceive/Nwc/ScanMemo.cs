@@ -58,6 +58,10 @@ public delegate Task<LookupResult> LookupInvoiceFallback(string paymentHash, Can
 /// failed page left it rather than starting over, so a long history cannot keep it from finishing.
 /// A resumed walk proves nothing absent: a hash it did not find stays watched and unreached, and
 /// the next refresh walks for it again from the start.
+/// A row of unknown age is outside every later window walk (the window starts at the oldest
+/// row whose age is known), so its expiry alone never closes it: at its expiry plus grace it
+/// gets one more unbounded walk, and it leaves the set only when the wallet was asked about
+/// that hash at or after that moment and still showed it unpaid.
 /// </summary>
 public sealed class ScanMemo
 {
@@ -83,6 +87,12 @@ public sealed class ScanMemo
         /// when a walk finds the hash or runs uninterrupted to the end of the history.
         /// </summary>
         public bool DeepWalked;
+        /// <summary>
+        /// A row of unknown age only: the wallet's whole history was walked for it at or after
+        /// its expiry plus grace and did not show it paid. Without this, no walk since its first
+        /// one looked where the row is, and its expiry would close an invoice that was paid.
+        /// </summary>
+        public bool ClosingProven;
     }
 
     /// <summary>
@@ -317,12 +327,14 @@ public sealed class ScanMemo
         HashSet<string> expected;
         HashSet<string> unknown;
         HashSet<string> deep;
+        HashSet<string> closing;
         long? oldest = null;
         lock (_gate)
         {
             expected = new HashSet<string>(StringComparer.Ordinal);
             unknown = new HashSet<string>(StringComparer.Ordinal);
             deep = new HashSet<string>(StringComparer.Ordinal);
+            closing = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (hash, watch) in _watched)
             {
                 if (absent.Contains(hash)) continue; // the wallet says it is not there: leaves the set below
@@ -337,7 +349,11 @@ public sealed class ScanMemo
                     // Never a window bound: one such row would otherwise drag every walk back
                     // to the start of the wallet's history.
                     unknown.Add(hash);
-                    if (!watch.DeepWalked && !lookedUp.Contains(hash)) deep.Add(hash);
+                    // Due to close, and no walk since its first one looked where this row is:
+                    // the window below starts at the oldest row of known age, which may be newer.
+                    var due = known && !watch.ClosingProven && ClosesAt(row!, watch) <= now;
+                    if (due) closing.Add(hash);
+                    if ((!watch.DeepWalked || due) && !lookedUp.Contains(hash)) deep.Add(hash);
                 }
                 expected.Add(hash);
             }
@@ -346,7 +362,7 @@ public sealed class ScanMemo
         {
             lock (_gate)
             {
-                Prune(now, walkComplete: true, provenAbsent: absent);
+                Prune(now, walkComplete: true, provenAbsent: absent, reached: lookedUp);
                 _unreached = 0;
                 _complete = true;
                 _refreshedAt = _clock();
@@ -382,6 +398,10 @@ public sealed class ScanMemo
             if (unpaid is not null) foreach (var row in unpaid.ByPaymentHash.Values) Learn(row, now);
             foreach (var row in settled.ByPaymentHash.Values) Upsert(row);
         }
+        // The hashes this refresh asked the wallet about and got an answer for: shown by a walk,
+        // answered by lookup_invoice, or covered by an uninterrupted unbounded walk.
+        var reached = expected.Where(hash => !missing.Contains(hash)).ToHashSet(StringComparer.Ordinal);
+        reached.UnionWith(lookedUp);
 
         // Whatever the bounded walk could not reach: the wallet's single-hash path when it is
         // granted (D3), else one unbounded targeted walk for a hash of unknown age (D4).
@@ -392,6 +412,7 @@ public sealed class ScanMemo
                 var result = await _lookup(hash, CancellationToken.None).ConfigureAwait(false);
                 if (result.Outcome == LookupOutcome.Unavailable) break; // not granted: the same answer for every hash
                 lookups += 1;
+                reached.Add(hash);
                 if (result.Outcome == LookupOutcome.Found && result.Row is not null)
                 {
                     lock (_gate) Upsert(result.Row.PaymentHash is null ? result.Row with { PaymentHash = hash } : result.Row);
@@ -426,6 +447,7 @@ public sealed class ScanMemo
         {
             var targets = cursor.Hashes.Where(hash => missing.Contains(hash) && !cursor.Seen.Contains(hash)).ToHashSet(StringComparer.Ordinal);
             var deepTruncated = false;
+            var shown = new HashSet<string>(StringComparer.Ordinal);
             // Each answered page is kept as it arrives, with the cursor on that page: a later
             // failure resumes there (re-reading one page) instead of walking the history again.
             void Keep(IReadOnlyList<NwcTransaction> rows, int pageStart, bool unpaidView)
@@ -436,7 +458,9 @@ public sealed class ScanMemo
                     {
                         if (unpaidView) Learn(row, now);
                         else Upsert(row);
-                        if (cursor.Hashes.Contains(row.PaymentHash!)) cursor.Seen.Add(row.PaymentHash!);
+                        if (!cursor.Hashes.Contains(row.PaymentHash!)) continue;
+                        cursor.Seen.Add(row.PaymentHash!);
+                        shown.Add(row.PaymentHash!);
                     }
                     cursor.Offset = pageStart;
                 }
@@ -472,7 +496,14 @@ public sealed class ScanMemo
                 foreach (var hash in cursor.Hashes)
                 {
                     if (!proven && targets.Contains(hash)) continue;
-                    if (_watched.TryGetValue(hash, out var watch)) watch.DeepWalked = true;
+                    _watched.TryGetValue(hash, out var watch);
+                    if (watch is not null) watch.DeepWalked = true;
+                    // Proof for closing is this refresh's own answer: an uninterrupted walk, or a
+                    // page of this refresh that showed the row. A page an earlier refresh read,
+                    // before the walk was interrupted, says nothing about the row now.
+                    if (!proven && !shown.Contains(hash)) continue;
+                    reached.Add(hash);
+                    if (watch is not null && closing.Contains(hash)) watch.ClosingProven = true;
                 }
                 _deep = null;
             }
@@ -491,7 +522,7 @@ public sealed class ScanMemo
         var unreached = truncated ? missing.Count : 0;
         lock (_gate)
         {
-            Prune(now, walkComplete: !truncated, provenAbsent: absent);
+            Prune(now, walkComplete: !truncated, provenAbsent: absent, reached);
             _unreached = unreached;
             _complete = unreached == 0;
             _refreshedAt = _clock();
@@ -517,11 +548,14 @@ public sealed class ScanMemo
     /// <summary>
     /// Watched hashes leave the set when terminal, when proven absent, or — only after a
     /// complete walk — when the walk ran at or after their expiry plus grace and still showed
-    /// them unpaid (a local clock alone never drops a watched invoice). Rows nobody watches are
+    /// them unpaid (a local clock alone never drops a watched invoice). A row of unknown age is
+    /// in no window, so a complete window walk says nothing about it: it leaves on expiry only
+    /// when this refresh reached it (<paramref name="reached"/>) or an unbounded walk at or
+    /// after its expiry plus grace already did. Rows nobody watches are
     /// forgotten once untouched for <see cref="Window"/>, so a long-lived process does not grow
     /// with the wallet's history.
     /// </summary>
-    private void Prune(long now, bool walkComplete, HashSet<string>? provenAbsent)
+    private void Prune(long now, bool walkComplete, HashSet<string>? provenAbsent, HashSet<string> reached)
     {
         foreach (var (hash, watch) in _watched.ToList())
         {
@@ -536,12 +570,10 @@ public sealed class ScanMemo
                 {
                     _watched.Remove(hash);
                 }
-                else if (walkComplete)
+                else if (walkComplete && ClosesAt(row, watch) <= now
+                         && (row.CreatedAt is not null || watch.ClosingProven || reached.Contains(hash)))
                 {
-                    var closesAt = row.ExpiresAt is { } expiresAt
-                        ? expiresAt + ExpiryGraceSeconds
-                        : (row.CreatedAt ?? watch.WatchedAt) + (long)Window.TotalSeconds;
-                    if (closesAt <= now) _watched.Remove(hash);
+                    _watched.Remove(hash);
                 }
             }
             else if (walkComplete && watch.WatchedAt + (long)Window.TotalSeconds <= now)
@@ -557,6 +589,11 @@ public sealed class ScanMemo
             _settledAnnounced.Remove(hash);
         }
     }
+
+    /// <summary>When a live row stops being walked for: its expiry plus grace, or <see cref="Window"/> after it was made (or first watched) when it has no expiry.</summary>
+    private static long ClosesAt(NwcTransaction row, WatchEntry watch) => row.ExpiresAt is { } expiresAt
+        ? expiresAt + ExpiryGraceSeconds
+        : (row.CreatedAt ?? watch.WatchedAt) + (long)Window.TotalSeconds;
 
     private static bool IsTerminal(NwcTransaction row) =>
         Settlement.IsSettled(row) || Settlement.IsExpired(row) || Settlement.IsFailed(row);

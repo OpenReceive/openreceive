@@ -95,23 +95,22 @@ public sealed class GreenfieldOpenReceiveController : ControllerBase
         var nwc = string.IsNullOrWhiteSpace(request.NwcUri)
             ? request.AllowSpendCapableWallet is null ? null : current?.NwcUri
             : request.NwcUri;
-        var walletAfter = current is not null;
+        // A wallet named in this request counts for the swap checks; saving it comes after them.
+        var walletAfter = current is not null || nwc is not null;
+        var swapsEnabled = request.SwapsEnabled ?? (request.LscPrimary is null ? (bool?)null : lscPrimary is not null);
+        if (swapsEnabled is true && !walletAfter)
+            return UnprocessableEntity(new { code = "wallet_required", message = "Swaps settle into your OpenReceive wallet. Connect a receive-only NWC code first." });
+        if (swapsEnabled is true && string.IsNullOrWhiteSpace(lscPrimary))
+            return UnprocessableEntity(new { code = "lsc_required", message = "Swaps need a Lightning Swap Connect code." });
         if (nwc is not null)
         {
+            // The first write, and the last thing that can refuse: a refused swap field above
+            // used to come back after the wallet had already been saved.
             var error = await _settings.UseAsLightningNodeAsync(store, nwc, request.AllowSpendCapableWallet ?? current?.AllowSpendCapableWallet ?? false, User);
             if (error is not null) return UnprocessableEntity(new { code = "wallet_refused", message = error });
             store = await _stores.FindStore(storeId) ?? store;
-            walletAfter = true;
         }
-        var swapsEnabled = request.SwapsEnabled ?? (request.LscPrimary is null ? (bool?)null : lscPrimary is not null);
-        if (swapsEnabled is { } enabled)
-        {
-            if (enabled && !walletAfter)
-                return UnprocessableEntity(new { code = "wallet_required", message = "Swaps settle into your OpenReceive wallet. Connect a receive-only NWC code first." });
-            if (enabled && string.IsNullOrWhiteSpace(lscPrimary))
-                return UnprocessableEntity(new { code = "lsc_required", message = "Swaps need a Lightning Swap Connect code." });
-            settings.SwapsEnabled = enabled;
-        }
+        if (swapsEnabled is { } enabled) settings.SwapsEnabled = enabled;
         settings.LscPrimary = lscPrimary;
         settings.LscBackup = lscBackup;
         await _settings.SetAsync(store.Id, settings);

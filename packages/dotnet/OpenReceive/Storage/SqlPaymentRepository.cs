@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
 using OpenReceive.Server;
 using OpenReceive.Support;
 
@@ -96,6 +97,9 @@ public sealed partial class SqlPaymentRepository : IPaymentRepository, IAbsenceC
 
     public MetaStore Meta { get; }
     public IOpenReceiveDatabase Database => _db;
+
+    /// <summary>Where a pending row that cannot be read is reported. The engine sets its own logger when none is set.</summary>
+    public ILogger? Logger { get; set; }
     public string Table => _table;
 
     public SqlPaymentRepository(IOpenReceiveDatabase db, Func<long>? clock = null, string table = PaymentsSchema.DefaultTable, string metaTable = PaymentsSchema.DefaultMetaTable)
@@ -251,20 +255,41 @@ public sealed partial class SqlPaymentRepository : IPaymentRepository, IAbsenceC
     public async Task<IReadOnlyList<PendingAttempt>> ReconcilableAttemptsAsync(JsonObject? after = null, int limit = ReconcileBatchSize, CancellationToken cancellationToken = default)
     {
         await Meta.AssertSupportedSchemaAsync(cancellationToken).ConfigureAwait(false);
-        var where = "";
-        var args = new List<object?>();
-        if (after is not null)
-        {
-            where = " AND (created_at > ? OR (created_at = ? AND payment_hash > ?))";
-            var stamp = new DbTimestamp(Json.Long(after["created_at"]) ?? 0);
-            args.AddRange(new object?[] { stamp, stamp, Json.String(after["payment_hash"]) ?? "" });
-        }
+        (DbTimestamp Stamp, string Hash)? cursor = after is null
+            ? null
+            : (new DbTimestamp(Json.Long(after["created_at"]) ?? 0), Json.String(after["payment_hash"]) ?? "");
         var bounded = Math.Max(1, Math.Min(ReconcileBatchSize, limit));
-        var sql = Limit($"payment_hash, created_at, checkout_data FROM {_table} WHERE status = 'pending'{where} ORDER BY created_at ASC, payment_hash ASC", bounded);
         return await WithSession(async session =>
         {
-            var rows = await session.QueryAsync(sql, args.ToArray(), cancellationToken).ConfigureAwait(false);
-            return (IReadOnlyList<PendingAttempt>)rows.Select(AttemptFromRow).ToList();
+            var attempts = new List<PendingAttempt>(bounded);
+            while (true)
+            {
+                var wanted = bounded - attempts.Count;
+                var where = cursor is null ? "" : " AND (created_at > ? OR (created_at = ? AND payment_hash > ?))";
+                var args = cursor is { } at ? new object?[] { at.Stamp, at.Stamp, at.Hash } : Array.Empty<object?>();
+                var sql = Limit($"payment_hash, created_at, checkout_data FROM {_table} WHERE status = 'pending'{where} ORDER BY created_at ASC, payment_hash ASC", wanted);
+                var rows = await session.QueryAsync(sql, args, cancellationToken).ConfigureAwait(false);
+                foreach (var row in rows)
+                {
+                    try
+                    {
+                        attempts.Add(AttemptFromRow(row));
+                    }
+                    catch (InvalidOperationException e)
+                    {
+                        // One row that cannot be read must not keep every other payment from being
+                        // found. It is passed over and stays pending, for a person to look at. The
+                        // message names the column and the payment hash, never the value.
+                        Logger?.LogError("[openreceive] payment.reconcile.unreadable_row: a pending payment attempt cannot be checked: {Error}", e.Message);
+                    }
+                }
+                // The scheduler reads a batch shorter than the batch size as the end of the ledger,
+                // so the rows passed over are made up for from the rows after them: a full page
+                // with an unreadable row in it is not the end of the list.
+                if (rows.Count < wanted || attempts.Count >= bounded) return (IReadOnlyList<PendingAttempt>)attempts;
+                var last = rows[^1];
+                cursor = (new DbTimestamp(Timestamps.FromDb(last["created_at"], "created_at")), (string)last["payment_hash"]!);
+            }
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -429,7 +454,15 @@ public sealed partial class SqlPaymentRepository : IPaymentRepository, IAbsenceC
             }
             finally
             {
-                await bare.QueryAsync("SELECT RELEASE_LOCK(?) AS released", new object?[] { lockName }, CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    await bare.QueryAsync("SELECT RELEASE_LOCK(?) AS released", new object?[] { lockName }, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // The release fails only on a session that is gone, and MySQL frees a session's
+                    // locks when it ends. What the transaction did, or its own error, is the outcome.
+                }
             }
         }
         return await InTransaction(connection, work, async tx =>
@@ -511,7 +544,10 @@ public sealed partial class SqlPaymentRepository : IPaymentRepository, IAbsenceC
     {
         var rows = await session.QueryAsync($"SELECT * FROM {_table} WHERE reference = ? ORDER BY created_at DESC, payment_hash DESC",
             new object?[] { reference }, cancellationToken).ConfigureAwait(false);
-        return rows.Select(RecordFromRow).ToList();
+        // Only the exact reference counts. A MySQL table made before the binary collation matches
+        // "Order-1" to "order-1", and MySQL and SQL Server both match a trailing space; taken as
+        // one order, the second could not check out and was shown as paid when the first had paid.
+        return rows.Where(row => string.Equals(row["reference"] as string, reference, StringComparison.Ordinal)).Select(RecordFromRow).ToList();
     }
 
     private async Task<PaymentRecord?> FindByHash(DbSession session, string hash, CancellationToken cancellationToken)

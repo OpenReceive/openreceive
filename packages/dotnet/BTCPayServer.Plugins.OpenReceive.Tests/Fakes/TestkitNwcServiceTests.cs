@@ -261,10 +261,8 @@ public class TestkitNwcServiceTests
 
     [Theory]
     [InlineData("""{"method":"get_info","params":{}}""")]
-    [InlineData("""{"method":"get_info","params":null}""")]
-    [InlineData("""{"method":"get_info"}""")]
     [InlineData("""{"method":"list_transactions","params":{}}""")]
-    public async Task A_request_with_an_object_null_or_no_params_runs(string json)
+    public async Task A_request_whose_params_is_an_object_runs(string json)
     {
         var (service, _) = NewService();
         var request = JsonNode.Parse(json)!.AsObject();
@@ -275,8 +273,13 @@ public class TestkitNwcServiceTests
 
     // PHP writes an empty array as []. From 0.6.8 through 0.6.10 the PHP engine sent get_info that
     // way; this wallet read it as no params, so every trial passed, and Rizful refused it until it
-    // chose on 2026-12-16 to read an empty [] as no params. This wallet stays strict.
+    // chose on 2026-12-16 to read an empty [] as no params. This wallet stays strict: null and
+    // no params at all are refused too, as the Go suite's test wallet refuses them.
     [Theory]
+    [InlineData("""{"method":"get_info","params":null}""")]
+    [InlineData("""{"method":"get_info"}""")]
+    [InlineData("""{"method":"list_transactions","params":null}""")]
+    [InlineData("""{"method":"make_invoice"}""")]
     [InlineData("""{"method":"get_info","params":[]}""")]
     [InlineData("""{"method":"list_transactions","params":[]}""")]
     [InlineData("""{"method":"make_invoice","params":[21000]}""")]

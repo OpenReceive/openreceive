@@ -65,9 +65,21 @@ public sealed class EfSwapStore : ISwapStore
     public async Task<IAsyncDisposable> LockAsync(string key, CancellationToken cancellationToken)
     {
         var context = _factory.CreateContext(o => o.ExecutionStrategy(d => new Microsoft.EntityFrameworkCore.Storage.NonRetryingExecutionStrategy(d)));
-        var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({key}))", cancellationToken);
-        return new AdvisoryLock(context, transaction);
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+        try
+        {
+            transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+            await context.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({key}))", cancellationToken);
+            return new AdvisoryLock(context, transaction);
+        }
+        catch
+        {
+            // A caller that gave up while waiting for the lock (or a database error) must not
+            // leave the transaction and its connection open until the context is collected.
+            if (transaction is not null) await transaction.DisposeAsync();
+            await context.DisposeAsync();
+            throw;
+        }
     }
 
     private sealed class AdvisoryLock : IAsyncDisposable
@@ -81,9 +93,16 @@ public sealed class EfSwapStore : ISwapStore
         }
         public async ValueTask DisposeAsync()
         {
-            await _transaction.CommitAsync();
-            await _transaction.DisposeAsync();
-            await _context.DisposeAsync();
+            try
+            {
+                await _transaction.CommitAsync();
+            }
+            finally
+            {
+                // Disposing ends the transaction (and so the lock) even when the commit failed.
+                await _transaction.DisposeAsync();
+                await _context.DisposeAsync();
+            }
         }
     }
 

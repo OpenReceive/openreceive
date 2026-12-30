@@ -53,6 +53,8 @@ public sealed class Engine : IAsyncDisposable
         Host = host;
         Repository = repository;
         Service = service;
+        // A pending row the repository cannot read is reported where the engine reports.
+        if (repository is SqlPaymentRepository { Logger: null } sql) sql.Logger = _logger;
         if (_options.RateLimiting is not null && _options.RateLimit is not null)
         {
             throw new ConfigurationException("Set either RateLimiting or a custom RateLimit hook, not both: RateLimiting is the built-in per-IP limiter, RateLimit replaces it with your own policy. https://openreceive.org/guides/rate-limiting.md");

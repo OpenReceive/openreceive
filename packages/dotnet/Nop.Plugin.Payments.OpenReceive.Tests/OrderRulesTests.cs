@@ -37,6 +37,51 @@ public sealed class OrderRulesTests
     public void AReferenceIsAPositiveOrderId(string reference, int? expected) => Assert.Equal(expected, OrderRules.OrderId(reference));
 
     [Fact]
+    public void TwoPricesAreOneOnlyInTheSameCurrencyAndAmount()
+    {
+        static global::OpenReceive.OpenReceivePrice Price(string currency, string value) => global::OpenReceive.OpenReceivePrice.Of(currency, value);
+        Assert.True(OrderRules.SamePrice(Price("USD", "7.00"), Price("USD", "7")));
+        Assert.True(OrderRules.SamePrice(Price("USD", "7.5"), Price("USD", "7.50")));
+        Assert.False(OrderRules.SamePrice(Price("USD", "7.00"), Price("USD", "7.01")));
+        Assert.False(OrderRules.SamePrice(Price("USD", "7.00"), Price("EUR", "7.00")));
+        Assert.False(OrderRules.SamePrice(Price("USD", "7.00"), Price("usd", "7.00")));
+        // Missing or unreadable on either side is never a match.
+        Assert.False(OrderRules.SamePrice(null, Price("USD", "7.00")));
+        Assert.False(OrderRules.SamePrice(Price("USD", "7.00"), null));
+        Assert.False(OrderRules.SamePrice(null, null));
+        Assert.False(OrderRules.SamePrice(Price("USD", "seven"), Price("USD", "seven")));
+        Assert.False(OrderRules.SamePrice(Price("USD", "7e0"), Price("USD", "7")));
+    }
+
+    [Fact]
+    public void ThePaidPriceIsReadFromTheAttemptsCommittedCheckout()
+    {
+        var checkout = System.Text.Json.Nodes.JsonNode.Parse("""{"fiat_quote":{"fiat":{"currency":"USD","value":"10.00"},"btc_fiat_price":"50000.00"}}""")!.AsObject();
+        var paid = OrderRules.PaidPrice(checkout);
+        Assert.Equal("USD", paid!.Currency);
+        Assert.Equal("10.00", paid.Value);
+        Assert.Equal("10.00 USD", OrderRules.PriceLabel(paid));
+        Assert.Null(OrderRules.PaidPrice(null));
+        Assert.Null(OrderRules.PaidPrice(new System.Text.Json.Nodes.JsonObject()));
+        Assert.Null(OrderRules.PaidPrice(System.Text.Json.Nodes.JsonNode.Parse("""{"fiat_quote":{"fiat":{"currency":"USD","value":10}}}""")!.AsObject()));
+        Assert.Equal("an unknown amount", OrderRules.PriceLabel(null));
+    }
+
+    [Fact]
+    public void AnOrderIsPricedInItsOwnTwoCurrenciesOnly()
+    {
+        var order = NewOrder(total: 12.50m, currency: "AUD", rate: 1.6m);
+        Assert.Equal("20.00", OrderRules.PriceIn(order, "USD", "AUD")!.Value);
+        Assert.Equal("12.50", OrderRules.PriceIn(order, "USD", "USD")!.Value);
+        Assert.Null(OrderRules.PriceIn(order, "USD", "EUR"));
+        Assert.Null(OrderRules.PriceIn(order, "USD", null));
+        // Whatever its status: a settled payment is compared with the order as it is.
+        order.PaymentStatus = PaymentStatus.Paid;
+        Assert.Equal("20.00", OrderRules.PriceIn(order, "USD", "AUD")!.Value);
+        Assert.Null(OrderRules.PriceIn(NewOrder(total: 0m), "USD", "USD"));
+    }
+
+    [Fact]
     public void TheReferenceIsTheOrderId() => Assert.Equal("7", OrderRules.Reference(NewOrder()));
 
     [Fact]

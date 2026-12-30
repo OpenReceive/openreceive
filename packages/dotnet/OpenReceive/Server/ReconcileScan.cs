@@ -234,7 +234,10 @@ public static class ReconcileScan
                 };
                 if (observation is not null)
                 {
-                    checkedResult["details"] = new JsonObject { ["transaction"] = new JsonObject { ["transaction_state"] = observation["transaction_state"]?.DeepClone() } };
+                    // The contract's PaymentDetails: observed_at is required, a whole number.
+                    var transaction = new JsonObject { ["payment_hash"] = hash };
+                    if (observation["transaction_state"] is { } state) transaction["transaction_state"] = state.DeepClone();
+                    checkedResult["details"] = new JsonObject { ["observed_at"] = Json.Long(window["started_at"]), ["transaction"] = transaction };
                 }
                 results[hash] = checkedResult;
             }

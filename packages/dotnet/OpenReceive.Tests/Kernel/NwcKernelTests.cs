@@ -54,6 +54,37 @@ public sealed class NwcKernelTests
     }
 
     [Fact]
+    public void ATimestampIsReadTheSameWayOnAnInvoiceAndOnAHistoryRow()
+    {
+        JsonObject Invoice(JsonNode? createdAt, JsonNode? expiresAt) => new()
+        {
+            ["invoice"] = "lnbc1test",
+            ["payment_hash"] = new string('a', 64),
+            ["amount"] = 21_000,
+            ["created_at"] = createdAt,
+            ["expires_at"] = expiresAt,
+        };
+        // Some wallets count in fractions of a second: read as the whole second, on both replies.
+        var minted = NwcNormalize.MakeInvoice(Invoice(1717171717.5, 1717175317.9));
+        Assert.Equal(1717171717, minted.CreatedAt);
+        Assert.Equal(1717175317, minted.ExpiresAt);
+        var row = NwcNormalize.Transaction(new JsonObject { ["created_at"] = 1717171717.5, ["expires_at"] = 1717175317.9, ["settled_at"] = 1717171800.25 });
+        Assert.Equal((1717171717L, 1717175317L, 1717171800L), (row.CreatedAt!.Value, row.ExpiresAt!.Value, row.SettledAt!.Value));
+
+        // A number no clock ever showed is refused, never clamped to the largest integer.
+        foreach (var field in new[] { "created_at", "expires_at", "settled_at" })
+        {
+            Assert.Throws<NwcNormalizeException>(() => NwcNormalize.Transaction(new JsonObject { [field] = 1e30 }));
+            Assert.Throws<NwcNormalizeException>(() => NwcNormalize.Transaction(new JsonObject { [field] = 9007199254740993.0 }));
+        }
+        Assert.Throws<NwcNormalizeException>(() => NwcNormalize.MakeInvoice(Invoice(1e30, null)));
+        Assert.Throws<NwcNormalizeException>(() => NwcNormalize.MakeInvoice(Invoice(1717171717, 1e30)));
+        Assert.Throws<NwcNormalizeException>(() => NwcNormalize.MakeInvoice(Invoice(-1, null)));
+        Assert.Throws<NwcNormalizeException>(() => NwcNormalize.MakeInvoice(Invoice("1717171717", null)));
+        Assert.Equal(9007199254740991, NwcNormalize.Transaction(new JsonObject { ["created_at"] = 9007199254740991 }).CreatedAt);
+    }
+
+    [Fact]
     public void NotificationCarriesTheHashEvenWhenThePayloadIsMalformed()
     {
         var ok = NwcNormalize.Notification(new JsonObject

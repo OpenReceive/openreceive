@@ -18,8 +18,10 @@ public sealed class RedirectingServer(WebApplication app, ConcurrentQueue<string
     /// <summary>Method and path of each request, in order.</summary>
     public IReadOnlyList<string> Asked => asked.ToArray();
 
-    public static async Task<RedirectingServer> StartAsync(HttpStatusCode status)
+    /// <param name="elsewhere">What <c>/elsewhere</c> answers, for a client that followed: a 403 unless given.</param>
+    public static async Task<RedirectingServer> StartAsync(HttpStatusCode status, (int Status, string ContentType, string Body)? elsewhere = null)
     {
+        var other = elsewhere ?? (403, "application/json", """{"code":403,"msg":"a note from another service"}""");
         var asked = new ConcurrentQueue<string>();
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -30,9 +32,9 @@ public sealed class RedirectingServer(WebApplication app, ConcurrentQueue<string
             asked.Enqueue($"{context.Request.Method} {context.Request.Path}");
             if (context.Request.Path == "/elsewhere")
             {
-                context.Response.StatusCode = 403;
-                context.Response.ContentType = "application/json";
-                await context.Response.WriteAsync("""{"code":403,"msg":"a note from another service"}""");
+                context.Response.StatusCode = other.Status;
+                context.Response.ContentType = other.ContentType;
+                await context.Response.WriteAsync(other.Body);
                 return;
             }
             context.Response.StatusCode = (int)status;

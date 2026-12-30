@@ -115,6 +115,135 @@ public sealed class RepositoryTests
 
     [Theory]
     [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task ReferencesThatDifferOnlyInCaseOrATrailingSpaceAreDifferentOrders(string dialect)
+    {
+        await using var db = await TestDb.CreateAsync(dialect);
+        long now = 1000;
+        var repo = db.Repository(() => now);
+        // MySQL's default collation calls these three one value, and so does SQL Server for the
+        // trailing space. Taken as one order, the second could not check out while the first had
+        // a live invoice, and was shown as paid once the first had paid.
+        var references = new[] { "ab3X", "AB3x", "ab3X " };
+        var hashes = references.Select((_, index) => TestDb.Counter(index + 1)).ToArray();
+        for (var i = 0; i < references.Length; i++)
+        {
+            await repo.CommitAttemptAsync(references[i], hashes[i], TestDb.Checkout(references[i], hashes[i], 1000, 1600));
+        }
+        for (var i = 0; i < references.Length; i++)
+        {
+            Assert.Equal(new[] { hashes[i] }, (await repo.ListForReferenceAsync(references[i])).Select(r => r.PaymentHash));
+            Assert.Equal(hashes[i], (await repo.SelectedForAsync(references[i], "checkout.create"))!.PaymentHash);
+        }
+        Assert.Empty(await repo.ListForReferenceAsync("AB3X"));
+        // One is paid: the others are not, and each still fulfills on its own payment.
+        Assert.True(await repo.MarkPaidOnceAsync(hashes[0], 1100, null, _ => Task.CompletedTask));
+        Assert.Equal("pending", Assert.Single(await repo.ListForReferenceAsync(references[1])).Status);
+        Assert.Equal(hashes[2], (await repo.SelectedForAsync(references[2], "checkout.create"))!.PaymentHash);
+        Assert.True(await repo.MarkPaidOnceAsync(hashes[1], 1100, null, _ => Task.CompletedTask));
+        Assert.True(await repo.MarkPaidOnceAsync(hashes[2], 1100, null, _ => Task.CompletedTask));
+        foreach (var reference in references)
+        {
+            var paid = Assert.Single(await repo.ListForReferenceAsync(reference));
+            Assert.Equal(("settled", (string?)null), (paid.Status, paid.StatusReason));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task APendingRowThatCannotBeReadDoesNotKeepTheOthersFromBeingChecked(string dialect)
+    {
+        await using var db = await TestDb.CreateAsync(dialect);
+        long now = 1000;
+        var repo = db.Repository(() => now);
+        var logger = new ListLogger();
+        repo.Logger = logger;
+        var broken = TestDb.Counter(1);
+        var good = TestDb.Counter(2);
+        await repo.CommitAttemptAsync("broken", broken, TestDb.Checkout("broken", broken, 1000, 1600));
+        await repo.CommitAttemptAsync("good", good, TestDb.Checkout("good", good, 1001, 1601));
+        await db.ExecuteAsync($"UPDATE {db.Table} SET checkout_data = ? WHERE payment_hash = ?", "{\"reference\": \"brok", broken);
+
+        // The unreadable row is passed over and named in the log (its hash and column, never its value).
+        Assert.Equal(new[] { good }, (await repo.ReconcilableAttemptsAsync()).Select(a => a.PaymentHash));
+        Assert.Contains(logger.Lines, line => line.Contains(broken) && line.Contains("checkout_data") && !line.Contains("\"reference\""));
+
+        // A whole batch of unreadable rows is not the end of the list either.
+        var insert = $"INSERT INTO {db.Table} (reference, payment_hash, status, expires_at, checkout_data, inserted_at, created_at, updated_at) VALUES (?, ?, 'pending', ?, ?, ?, ?, ?)";
+        var early = new DbTimestamp(900);
+        for (var i = 0; i < SqlPaymentRepository.ReconcileBatchSize; i++)
+        {
+            await db.ExecuteAsync(insert, "junk-" + i, TestDb.Counter(1000 + i), new DbTimestamp(1600), "not json", early, early, early);
+        }
+        Assert.Equal(new[] { good }, (await repo.ReconcilableAttemptsAsync()).Select(a => a.PaymentHash));
+        Assert.Empty(await repo.ReconcilableAttemptsAsync(new JsonObject { ["created_at"] = 1001, ["payment_hash"] = good }));
+    }
+
+    /// <summary>
+    /// The scheduler reads a batch shorter than the batch size as the end of the ledger. A full
+    /// page with one unreadable row in it came back one short, so the pending rows after that
+    /// page were not read at all.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task AFullPageWithAnUnreadableRowIsNotTheEndOfTheList(string dialect)
+    {
+        await using var db = await TestDb.CreateAsync(dialect);
+        long now = 1000;
+        var repo = db.Repository(() => now);
+        repo.Logger = new ListLogger();
+        const int batch = SqlPaymentRepository.ReconcileBatchSize;
+        var early = Enumerable.Range(0, batch).Select(i => TestDb.Counter(1000 + i)).ToArray();
+        var later = Enumerable.Range(0, 5).Select(i => TestDb.Counter(5000 + i)).ToArray();
+        foreach (var hash in early) await repo.CommitAttemptAsync("early-" + hash[^6..], hash, TestDb.Checkout("early-" + hash[^6..], hash, 900, 1500));
+        foreach (var hash in later) await repo.CommitAttemptAsync("later-" + hash[^6..], hash, TestDb.Checkout("later-" + hash[^6..], hash, 1001, 1601));
+        var broken = early[57];
+        await db.ExecuteAsync($"UPDATE {db.Table} SET checkout_data = ? WHERE payment_hash = ?", "{\"reference\": \"brok", broken);
+
+        // The row passed over is made up for from the rows after the page: the batch is full.
+        var first = await repo.ReconcilableAttemptsAsync();
+        Assert.Equal(batch, first.Count);
+        Assert.DoesNotContain(first, attempt => attempt.PaymentHash == broken);
+        Assert.Equal(later.Order(StringComparer.Ordinal).First(), first[^1].PaymentHash);
+
+        // And the walk goes on from the last row it handed out to the rest.
+        var rest = await repo.ReconcilableAttemptsAsync(new JsonObject { ["created_at"] = first[^1].CreatedAt, ["payment_hash"] = first[^1].PaymentHash });
+        Assert.Equal(later.Order(StringComparer.Ordinal).Skip(1), rest.Select(attempt => attempt.PaymentHash));
+        Assert.Equal(early.Where(hash => hash != broken).Concat(later).Order(StringComparer.Ordinal), first.Concat(rest).Select(attempt => attempt.PaymentHash).Order(StringComparer.Ordinal));
+    }
+
+    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Lines { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Lines) Lines.Add(formatter(state, exception));
+        }
+    }
+
+    /// <summary>
+    /// The session that held the MySQL lock is gone (a dropped connection), so the release
+    /// fails. MySQL frees a session's locks when it ends; the caller must still get the
+    /// transaction's own outcome: its result when it committed, its own error when it did not.
+    /// </summary>
+    [Fact]
+    public async Task AFailedMysqlLockReleaseDoesNotReplaceWhatTheTransactionDid()
+    {
+        var db = new MySqlSessionThatIsGoneAtRelease();
+        var repo = new SqlPaymentRepository(db);
+        Assert.Equal("committed", await repo.WithReferenceLockAsync("order-1", _ => Task.FromResult("committed")));
+        var refusal = await Assert.ThrowsAsync<ConflictException>(() =>
+            repo.WithReferenceLockAsync<string>("order-1", _ => throw new ConflictException("This order is already paid.")));
+        Assert.Equal("This order is already paid.", refusal.Message);
+        // The release is still attempted each time.
+        Assert.Equal(2, db.Statements.Count(sql => sql.Contains("RELEASE_LOCK")));
+        Assert.Equal(2, db.Statements.Count(sql => sql.Contains("GET_LOCK")));
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
     public async Task TheGateAdmitsOneScannerPerInterval(string dialect)
     {
         await using var db = await TestDb.CreateAsync(dialect);
@@ -233,6 +362,8 @@ public sealed class RepositoryTests
         Assert.Contains("  checkout_data MEDIUMTEXT NOT NULL,", mySql);
         Assert.Contains("  swap_data MEDIUMTEXT,", mySql);
         Assert.Contains("  value MEDIUMTEXT NOT NULL,", mySql);
+        // A binary collation on both tables: a reference is compared exactly, as in the JS DDL.
+        Assert.Equal(2, mySql.Split(") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin").Length - 1);
         Assert.Throws<ArgumentException>(() => PaymentsSchema.Statements(SqlDialect.Sqlite, "bad name"));
     }
 

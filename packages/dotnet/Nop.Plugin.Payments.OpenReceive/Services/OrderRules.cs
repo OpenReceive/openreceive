@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
 using OpenReceive;
@@ -46,26 +47,62 @@ public static class OrderRules
         if (!IsPayable(order)) return null;
         var customerCurrency = Normalize(order!.CustomerCurrencyCode);
         var primary = Normalize(primaryCurrency);
-        decimal total;
-        string currency;
         if (customerCurrency is not null && order.CurrencyRate > 0 && priceCurrencies.Contains(customerCurrency))
         {
-            currency = customerCurrency;
-            total = customerCurrency == primary ? order.OrderTotal : order.OrderTotal * order.CurrencyRate;
+            return PriceIn(order, primary, customerCurrency);
         }
-        else if (primary is not null && priceCurrencies.Contains(primary))
-        {
-            currency = primary;
-            total = order.OrderTotal;
-        }
-        else
-        {
-            return null;
-        }
+        return primary is not null && priceCurrencies.Contains(primary) ? PriceIn(order, primary, primary) : null;
+    }
+
+    /// <summary>
+    /// What the order costs in one currency, whatever its status: its total in the primary
+    /// store currency, or in the currency the customer checked out in at the rate nopCommerce
+    /// used. Null in any other currency, and for a non-positive total. Both the invoice and
+    /// the check of a settled payment against the order (<see cref="Completion"/>) price here.
+    /// </summary>
+    public static OpenReceivePrice? PriceIn(Order order, string? primaryCurrency, string? currency)
+    {
+        var wanted = Normalize(currency);
+        if (wanted is null) return null;
+        decimal total;
+        if (wanted == Normalize(primaryCurrency)) total = order.OrderTotal;
+        else if (wanted == Normalize(order.CustomerCurrencyCode) && order.CurrencyRate > 0) total = order.OrderTotal * order.CurrencyRate;
+        else return null;
         var rounded = Math.Round(total, 2, MidpointRounding.AwayFromZero);
         if (rounded <= 0) return null;
-        return OpenReceivePrice.Of(currency, rounded.ToString("0.00", CultureInfo.InvariantCulture), "Order " + DisplayNumber(order));
+        return OpenReceivePrice.Of(wanted, rounded.ToString("0.00", CultureInfo.InvariantCulture), "Order " + DisplayNumber(order));
     }
+
+    /// <summary>
+    /// What an invoice was made for, from the attempt's committed checkout: the fiat value and
+    /// currency the engine quoted. Null when the attempt carries none.
+    /// </summary>
+    public static OpenReceivePrice? PaidPrice(JsonObject? checkout)
+    {
+        if (checkout?["fiat_quote"]?["fiat"] is not JsonObject fiat) return null;
+        return fiat["currency"] is JsonValue currency && currency.TryGetValue<string>(out var code)
+            && fiat["value"] is JsonValue value && value.TryGetValue<string>(out var amount)
+            ? OpenReceivePrice.Of(code.ToUpperInvariant(), amount)
+            : null;
+    }
+
+    /// <summary>
+    /// Whether two prices are one: the same currency and the same amount ("7.00" and "7" are
+    /// one amount). A price that is missing or unreadable on either side is never a match.
+    /// </summary>
+    public static bool SamePrice(OpenReceivePrice? paid, OpenReceivePrice? now)
+    {
+        if (paid?.Currency is not { } paidCurrency || now?.Currency is not { } currency) return false;
+        return string.Equals(paidCurrency, currency, StringComparison.Ordinal)
+            && Amount(paid.Value) is { } paidAmount && Amount(now.Value) is { } amount && paidAmount == amount;
+    }
+
+    /// <summary>A price for an order note: "10.00 USD", or words for one that could not be read.</summary>
+    public static string PriceLabel(OpenReceivePrice? price) =>
+        price?.Currency is { } currency && price.Value is { } value ? $"{value} {currency}" : "an unknown amount";
+
+    private static decimal? Amount(string? value) =>
+        decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ? amount : null;
 
     /// <summary>The number the customer knows the order by.</summary>
     public static string DisplayNumber(Order order) =>

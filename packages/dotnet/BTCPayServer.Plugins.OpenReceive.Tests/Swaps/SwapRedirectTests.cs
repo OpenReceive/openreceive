@@ -29,7 +29,8 @@ public sealed class SwapRedirectTests
         var error = await Assert.ThrowsAsync<FixedFloatApiException>(() => transport.PostAsync("ccies", new JsonObject(), CancellationToken.None));
         Assert.Equal((int)status, error.Status);
         Assert.Equal($"FixedFloat ccies failed with HTTP {(int)status}.", error.Message);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => transport.GetTextAsync("/rates/fixed.xml", CancellationToken.None));
+        var rates = await Assert.ThrowsAsync<FixedFloatApiException>(() => transport.GetTextAsync("/rates/fixed.xml", CancellationToken.None));
+        Assert.Contains($"HTTP {(int)status}", rates.Message);
         Assert.Equal(new[] { "POST /api/v2/ccies", "GET /rates/fixed.xml" }, server.Asked);
     }
 }

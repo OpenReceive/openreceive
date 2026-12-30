@@ -322,13 +322,31 @@ public sealed partial class RequestHandler
         var body = new JsonObject
         {
             ["code"] = http.Code,
-            ["message"] = SecretSafeDiagnostics.Text(http.Message),
+            ["message"] = error is WalletFailureException ? WalletFailureMessage(http, requestId) : SecretSafeDiagnostics.Text(http.Message),
         };
         if (http.Retryable is { } retryable) body["retryable"] = retryable;
         body["request_id"] = requestId;
         var headers = Headers(requestId);
         if (http.RetryAfterSeconds is { } retryAfter) headers["retry-after"] = Math.Max(1, retryAfter).ToString(CultureInfo.InvariantCulture);
         return new OpenReceiveHttpResponse(http.Status, headers, body);
+    }
+
+    /// <summary>
+    /// What a payer is told about a failed wallet call: the fixed sentence for its code. The
+    /// error's own message is the wallet's or the relay's words ("timed out … on wss://…", a
+    /// node's internal error line): they go to the server's log, redacted, never to the payer.
+    /// </summary>
+    private string WalletFailureMessage(OpenReceiveHttpException failure, string requestId)
+    {
+        try
+        {
+            _logger?.LogWarning("[openreceive] wallet.call.failed code={Code} request_id={RequestId}: {Error}", failure.Code, requestId, SecretSafeDiagnostics.Text(failure.Message));
+        }
+        catch (Exception)
+        {
+            // Diagnostics never affect the response.
+        }
+        return NwcErrors.MessageFor(failure.Code);
     }
 
     private async Task<JsonObject> CheckedViaWallet(string hash, JsonObject checkout, CancellationToken ct)
@@ -581,10 +599,11 @@ public sealed partial class RequestHandler
         return reference;
     }
 
-    private static JsonNode? ValidatedMemo(JsonObject body)
+    /// <summary>The body's memo. One that is not a string counts as no memo, as in the other engines.</summary>
+    private static string? ValidatedMemo(JsonObject body)
     {
-        var memo = body["memo"];
-        if (Json.String(memo) is { } text && text.EnumerateRunes().Count() > MaxMemoLength) throw new ValidationException($"memo must be {MaxMemoLength} characters or fewer.");
+        if (Json.String(body["memo"]) is not { } memo) return null;
+        if (memo.EnumerateRunes().Count() > MaxMemoLength) throw new ValidationException($"memo must be {MaxMemoLength} characters or fewer.");
         return memo;
     }
 
@@ -592,8 +611,8 @@ public sealed partial class RequestHandler
     private static JsonNode? MintMemo(JsonObject body, JsonObject resolved)
     {
         var memo = ValidatedMemo(body);
-        var blank = memo is null || (Json.String(memo) is { } text && text.Trim().Length == 0);
-        return blank ? (ResolvedDescription(resolved) is { } description ? JsonValue.Create(description) : null) : memo!.DeepClone();
+        var chosen = memo is null || memo.Trim().Length == 0 ? ResolvedDescription(resolved) : memo;
+        return chosen is null ? null : JsonValue.Create(chosen);
     }
 
     /// <summary>What the payer is buying, in the host's own words; never read from a request body. Blank is absent.</summary>

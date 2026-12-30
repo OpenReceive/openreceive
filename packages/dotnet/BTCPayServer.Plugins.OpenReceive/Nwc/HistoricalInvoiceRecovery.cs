@@ -92,6 +92,17 @@ public sealed class HistoricalInvoiceRecovery : IPeriodicTask
                 var recorded = match.Invoice.GetPayments(false).SingleOrDefault(p => p.Id == row.PaymentHash && p.PaymentMethodId == match.Method);
                 if (recorded?.Status == PaymentStatus.Settled && recorded.Value == row.AmountMsats / 100_000_000_000m)
                 {
+                    if (match.Invoice.Status == BTCPayServer.Client.Models.InvoiceStatus.Settled)
+                    {
+                        // The host holds the exact payment and shows the invoice settled: nothing
+                        // is left to replay. Left open, every paid invoice was read again each
+                        // hour for good, and that work grew with the store's history.
+                        row.HostUpdateRequired = false;
+                        row.RecoveryClosedAt = now;
+                        row.RecoveryReason = "host_invoice_settled";
+                        await _minted.UpdateAsync(row, cancellationToken);
+                        continue;
+                    }
                     // The exact host acknowledgment suffices to replay accounting even if
                     // the original account was removed. Never ask a different wallet about it.
                     row.HostUpdateRequired = true;

@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <Compile Include="../OpenReceive.Tests/Support/RedirectingServer.cs" Link="Fakes/RedirectingServer.cs" />
+    <Compile Include="../OpenReceive.Tests/Support/FakeRelayWallet.cs" Link="Fakes/FakeRelayWallet.cs" />
   </ItemGroup>
 
   <ItemGroup>

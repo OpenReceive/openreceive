@@ -96,8 +96,10 @@ public static class NwcNormalize
         // amount_msats is read BEFORE the optional timestamps so a wallet returning several
         // malformed fields still hears about the amount — the field that decides what is owed — first.
         var amountMsats = ToInteger(First(result, "amount_msats", "amount"), "amount_msats");
-        var createdAt = OptionalInteger(First(result, "created_at", "createdAt"), "created_at");
-        var expiresAt = OptionalInteger(First(result, "expires_at", "expiresAt"), "expires_at");
+        // Read as on a history row: both replies describe the same invoice, and a wallet that
+        // counts in fractions of a second does so on both.
+        var createdAt = OptionalUnixSeconds(First(result, "created_at", "createdAt"), "created_at");
+        var expiresAt = OptionalUnixSeconds(First(result, "expires_at", "expiresAt"), "expires_at");
         return new MakeInvoiceResult
         {
             Invoice = invoice,
@@ -172,10 +174,13 @@ public static class NwcNormalize
             throw new NwcNormalizeException("payment_hash must be 64 hexadecimal characters");
         }
 
+        // JSON null is how a wallet writes "no value" (`fees_paid: null` on an incoming payment), so
+        // it is absent here as it is for the timestamps below and in the other engines; only a value
+        // the wallet did send must be a number.
         long? amountMsats = null;
-        if (result.ContainsKey("amount_msats") || result.ContainsKey("amount"))
+        if (First(result, "amount_msats", "amount") is { } amount)
         {
-            amountMsats = ToInteger(First(result, "amount_msats", "amount"), "amount_msats");
+            amountMsats = ToInteger(amount, "amount_msats");
         }
 
         // Map common wallet-library field spellings to the normalized transaction_state.
@@ -187,9 +192,9 @@ public static class NwcNormalize
         var settledAt = OptionalUnixSeconds(First(result, "settled_at", "settledAt"), "settled_at");
 
         long? feesPaid = null;
-        if (result.ContainsKey("fees_paid") || result.ContainsKey("feesPaid"))
+        if (First(result, "fees_paid", "feesPaid") is { } fees)
         {
-            feesPaid = ToInteger(First(result, "fees_paid", "feesPaid"), "fees_paid");
+            feesPaid = ToInteger(fees, "fees_paid");
         }
 
         return new NwcTransaction
@@ -274,21 +279,20 @@ public static class NwcNormalize
     private static string RequiredString(JsonNode? value, string fieldName) =>
         NonEmptyString(value) ?? throw new NwcNormalizeException($"{fieldName} must be a non-empty string");
 
-    /// <summary>Absent stays absent; anything present must be a non-negative safe integer.</summary>
-    private static long? OptionalInteger(JsonNode? value, string fieldName)
-    {
-        if (value is null) return null;
-        if (TryNumber(value, out var number) && IsSafeInteger(number) && number >= 0) return (long)number;
-        throw new NwcNormalizeException($"{fieldName} must be a non-negative safe integer");
-    }
-
-    /// <summary>Absent stays absent; present must be a non-negative number. Fractional seconds floor.</summary>
+    /// <summary>
+    /// Absent stays absent; present must be a non-negative number of seconds no larger than a safe
+    /// integer. Fractional seconds floor. A larger number is refused, never converted: the
+    /// conversion would clamp it to the largest integer, and an expiry plus its grace would wrap.
+    /// </summary>
     private static long? OptionalUnixSeconds(JsonNode? value, string fieldName)
     {
         if (value is null) return null;
-        if (TryNumber(value, out var number) && double.IsFinite(number) && number >= 0) return (long)Math.Floor(number);
+        if (TryNumber(value, out var number) && number >= 0 && number <= MaxSafeInteger) return (long)Math.Floor(number);
         throw new NwcNormalizeException($"{fieldName} must be a non-negative number of Unix seconds");
     }
+
+    /// <summary>2^53 - 1: the largest whole number a JSON number carries exactly.</summary>
+    private const double MaxSafeInteger = 9_007_199_254_740_991d;
 
     /// <summary>A JSON number that is a safe integer, or a string of digits.</summary>
     private static long ToInteger(JsonNode? value, string fieldName)

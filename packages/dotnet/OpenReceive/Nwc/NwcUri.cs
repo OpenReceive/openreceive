@@ -24,7 +24,10 @@ public sealed class NwcUri
     private static readonly Regex Hex64 = new("^[0-9a-fA-F]{64}$", RegexOptions.Compiled);
     private static readonly Regex SchemePrefix = new("^[A-Za-z][A-Za-z0-9+.\\-]*:", RegexOptions.Compiled);
 
-    /// <summary>64 hex characters, as written in the URI.</summary>
+    /// <summary>
+    /// 64 hex characters, in lowercase however the URI wrote them: relays and wallets write a
+    /// public key in lowercase, and every filter and author check here uses this value.
+    /// </summary>
     public string WalletPubkey { get; }
     /// <summary>The wss relays, in URI order.</summary>
     public IReadOnlyList<Uri> Relays { get; }
@@ -33,7 +36,7 @@ public sealed class NwcUri
     /// <summary>The client secret: 64 hex characters. Never log it.</summary>
     public string Secret { get; }
     public string? Lud16 { get; }
-    /// <summary>The URI with every secret value replaced by <see cref="RedactedSecret"/>.</summary>
+    /// <summary>The URI with every secret value replaced by <see cref="RedactedSecret"/> and the wallet public key in lowercase.</summary>
     public string Redacted { get; }
     /// <summary>The URI as given. Never log it; use <see cref="Redacted"/>.</summary>
     public string Raw { get; }
@@ -41,12 +44,15 @@ public sealed class NwcUri
     private NwcUri(string raw, string walletPubkey, IReadOnlyList<string> relayUrls, string secret, string? lud16)
     {
         Raw = raw;
-        WalletPubkey = walletPubkey;
+        WalletPubkey = walletPubkey.ToLowerInvariant();
         RelayUrls = relayUrls;
         Relays = relayUrls.Select(url => new Uri(url, UriKind.Absolute)).ToArray();
         Secret = secret;
         Lud16 = lud16;
-        Redacted = Redact(raw);
+        // The key stands before the query, which is all that redaction rewrites.
+        var redacted = Redact(raw);
+        var at = redacted.IndexOf(walletPubkey, StringComparison.Ordinal);
+        Redacted = at == -1 ? redacted : redacted[..at] + WalletPubkey + redacted[(at + walletPubkey.Length)..];
     }
 
     /// <summary>The client's signing key (NIP-47 requests are signed and encrypted with it).</summary>

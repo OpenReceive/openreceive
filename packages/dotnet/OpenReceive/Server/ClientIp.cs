@@ -5,8 +5,9 @@ namespace OpenReceive.Server;
 
 /// <summary>
 /// Client-IP bucketing shared by rate limiting and attempt-row stamping; ports the JS
-/// clientIpBucket exactly. IPv4-mapped IPv6 collapses to the IPv4; IPv6 buckets to its /64;
-/// IPv4 and already-bucketed values pass through; unparsable input passes through as-is.
+/// clientIpBucket exactly. IPv4-mapped IPv6 collapses to the IPv4 in every spelling
+/// (<c>::ffff:a.b.c.d</c>, <c>::ffff:cb00:7109</c>, the zero groups written out); IPv6 buckets to
+/// its /64; IPv4 and already-bucketed values pass through; unparsable input passes through as-is.
 /// </summary>
 public static partial class ClientIp
 {
@@ -26,7 +27,8 @@ public static partial class ClientIp
         if (!value.Contains(':') || value.EndsWith("/64", StringComparison.Ordinal)) return value;
         var address = value.Split('%', 2)[0];
         var hextets = ExpandIpv6(address);
-        return hextets is null ? value : string.Join(':', hextets.Take(4)) + "::/64";
+        if (hextets is null) return value;
+        return MappedIpv4(hextets) ?? string.Join(':', hextets.Take(4)) + "::/64";
     }
 
     /// <summary>
@@ -39,27 +41,43 @@ public static partial class ClientIp
     {
         var address = value.Trim().ToLowerInvariant();
         if (address.StartsWith("::ffff:", StringComparison.Ordinal) && address.Contains('.')) address = address["::ffff:".Length..];
-        if (!address.Contains(':'))
-        {
-            if (!DottedQuad().IsMatch(address)) return true;
-            var octets = address.Split('.').Select(part => int.Parse(part, CultureInfo.InvariantCulture)).ToArray();
-            if (octets.Max() > 255) return true;
-            var (a, b) = (octets[0], octets[1]);
-            return !(a == 0
-                || a == 10
-                || a == 127
-                || (a == 100 && b >= 64 && b <= 127)
-                || (a == 169 && b == 254)
-                || (a == 172 && b >= 16 && b <= 31)
-                || (a == 192 && b == 168));
-        }
+        if (!address.Contains(':')) return IsPayerIpv4(address);
         var withoutZone = address.Split('%', 2)[0];
         var hextets = ExpandIpv6(withoutZone.EndsWith("/64", StringComparison.Ordinal) ? withoutZone[..^3] : withoutZone);
         if (hextets is null) return true;
+        if (MappedIpv4(hextets) is { } mapped) return IsPayerIpv4(mapped);
         // :: and ::1 (a /64 bucket of either is all zeros in its first four groups).
         if (hextets.Take(7).All(h => h == "0") && hextets[7] is "0" or "1") return false;
         var first = int.Parse(hextets[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         return !((first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80);
+    }
+
+    private static bool IsPayerIpv4(string address)
+    {
+        if (!DottedQuad().IsMatch(address)) return true;
+        var octets = address.Split('.').Select(part => int.Parse(part, CultureInfo.InvariantCulture)).ToArray();
+        if (octets.Max() > 255) return true;
+        var (a, b) = (octets[0], octets[1]);
+        return !(a == 0
+            || a == 10
+            || a == 127
+            || (a == 100 && b >= 64 && b <= 127)
+            || (a == 169 && b == 254)
+            || (a == 172 && b >= 16 && b <= 31)
+            || (a == 192 && b == 168));
+    }
+
+    /// <summary>
+    /// The IPv4 address inside an IPv4-mapped IPv6 address (<c>::ffff:0:0/96</c>), from its eight
+    /// groups. <c>::ffff:cb00:7109</c> and <c>0:0:0:0:0:ffff:203.0.113.9</c> are 203.0.113.9 too;
+    /// read as IPv6 they would share the all-zero /64, which is never counted.
+    /// </summary>
+    private static string? MappedIpv4(List<string> hextets)
+    {
+        if (hextets.Count != 8 || hextets[5] != "ffff" || !hextets.Take(5).All(group => group == "0")) return null;
+        var high = int.Parse(hextets[6], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        var low = int.Parse(hextets[7], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return string.Create(CultureInfo.InvariantCulture, $"{high >> 8}.{high & 0xff}.{low >> 8}.{low & 0xff}");
     }
 
     private static List<string>? ExpandIpv6(string value)

@@ -73,6 +73,49 @@ public sealed class ScanSafetyTests
         Assert.True(status == "expired" ? checks.Count == 1 && Json.String(checks[0]["status"]) == "not_found" : checks.Count == 0, label);
     }
 
+    /// <summary>
+    /// The walk before a new invoice asks the wallet for the attempts' own window: it ends at
+    /// the wallet's expiry plus the grace, by the wallet's clock, and never at this host's time.
+    /// A wallet whose clock runs ahead lists a payment after the host's "now".
+    /// </summary>
+    [Fact]
+    public async Task TheWalkBeforeAMintEndsByTheWalletsClock()
+    {
+        const long createdAt = 10_000; // by the wallet's clock, three minutes ahead of the host's
+        const long paidAt = createdAt + 20;
+        const long hostNow = createdAt - 180 + 30;
+        var requests = new List<JsonObject>();
+        // The wallet lists a payment at the time it was paid, as Alby Hub does.
+        JsonNode? List(JsonObject request)
+        {
+            requests.Add(request);
+            var inside = (Json.Long(request["offset"]) ?? 0) == 0 && (Json.Long(request["from"]) ?? 0) <= paidAt && paidAt <= (Json.Long(request["until"]) ?? long.MaxValue);
+            var row = Settled(Ours);
+            row["created_at"] = createdAt;
+            row["settled_at"] = paidAt;
+            return ScriptedWallet.Page(inside ? new[] { row } : Array.Empty<JsonObject>());
+        }
+        await using var db = await TestDb.CreateAsync("sqlite");
+        var repo = db.Repository(() => hostNow);
+        await repo.CommitAttemptAsync("order", Ours, TestDb.Checkout("order", Ours, createdAt, createdAt + 600, "wallet"));
+        var service = await Service.CreateAsync(new ScriptedWallet(List), new ServiceOptions { DisablePrices = true, SwapProviders = Array.Empty<ISwapProvider>(), Clock = () => hostNow });
+        var reconciler = new Reconciler(service, repo, (e, ct) => repo.MarkPaidOnceAsync(e.PaymentHash, e.PaidAt, e.Details, _ => Task.CompletedTask, ct), OpportunisticReconcileOptions.Disabled, null, () => hostNow);
+
+        var timed = new PendingAttempt(Ours, createdAt, "wallet", createdAt + 600);
+        var walk = await reconciler.ReconcileAttemptsAsync(new[] { timed }, Clocks.Monotonic() + 5);
+        Assert.Equal("settled", Json.String(Assert.Single(walk.Checks)["status"]));
+        Assert.Equal(createdAt - 60, Json.Long(requests[0]["from"]));
+        Assert.Equal(createdAt + 600 + Reconciliation.ExpiryGraceSeconds, Json.Long(requests[0]["until"]));
+        Assert.Equal(("settled", (long?)paidAt), ((await repo.FindByPaymentHashAsync(Ours))!.Status, (await repo.FindByPaymentHashAsync(Ours))!.PaidAt));
+
+        // An invoice the host timed has no end the wallet gave: the walk has none.
+        requests.Clear();
+        var hosted = new PendingAttempt(Ours, hostNow - 30, "host", hostNow + 570);
+        await reconciler.ReconcileAttemptsAsync(new[] { hosted }, Clocks.Monotonic() + 5);
+        Assert.NotEmpty(requests);
+        Assert.All(requests, request => Assert.False(request.ContainsKey("until")));
+    }
+
     [Fact]
     public async Task ADroppedRowStillLetsTheScanSettleWhatItRead()
     {

@@ -39,14 +39,14 @@ Quickstart: <https://openreceive.org/guides/quickstart-aspnetcore.md>
 dotnet add package OpenReceive.AspNetCore
 ```
 
-Route the `openreceive` commands in `Program.cs`, after `builder.Build()`:
+Route the `openreceive` commands in `Program.cs`, after `builder.Build()` and
+before `app.Run()`:
 
 ```csharp
 using OpenReceive.AspNetCore;
 
 var app = builder.Build();
 // ...
-app.MapOpenReceive("/openreceive");
 if (await app.TryRunOpenReceiveCommandAsync(args)) return;
 app.Run();
 ```
@@ -60,12 +60,19 @@ dotnet run -- openreceive install
 It writes `OpenReceiveHost.cs` (your three hooks, `AuthorizeAsync`,
 `AmountForAsync` and `OnPaidAsync`, as marked placeholders) and either an EF
 Core migration (when the app has a `DbContext`; `dotnet ef database update`
-applies it) or a SQL file for your own migration tool, and prints the
-registration line:
+applies it) or a SQL file for your own migration tool, and prints the lines to
+add to `Program.cs`. Add them now, not before: `MapOpenReceive` throws until
+`AddOpenReceive` has registered the host class that `install` writes.
 
 ```csharp
 builder.Services.AddOpenReceive<OpenReceiveHost>(options =>
     options.UseConnection(_ => new NpgsqlConnection(connectionString)));
+
+var app = builder.Build();
+// ...
+app.MapOpenReceive("/openreceive");   // before the command line, so the doctor sees the mount
+if (await app.TryRunOpenReceiveCommandAsync(args)) return;
+app.Run();
 ```
 
 `dotnet run -- openreceive doctor` reports every code as set or unset (never

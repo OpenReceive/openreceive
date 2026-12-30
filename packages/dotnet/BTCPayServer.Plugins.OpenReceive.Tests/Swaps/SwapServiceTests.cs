@@ -888,6 +888,34 @@ public sealed class SwapServiceTests
     }
 
     [Fact]
+    public async Task Availability_tries_the_backup_in_the_same_answer_when_the_primary_fails()
+    {
+        var h = new Harness();
+        h.Settings.Settings.LscBackup = LscPrimary.Replace("fake-lsc.test", "second-lsc.test");
+        var providers = await h.Pool.ProvidersAsync(StoreId, CancellationToken.None);
+        Assert.Equal(2, providers.Count);
+        h.Core.RateLimitNext(1); // the primary refuses its catalog
+
+        var availability = await h.Availability();
+
+        // The payer who found the primary down is offered the backup's assets now, not on the
+        // next page load; new orders go to the backup while the primary is marked down.
+        Assert.True(availability.Offered);
+        Assert.NotEmpty(availability.Assets);
+        Assert.All(availability.Assets, offer => Assert.True(offer.Available, offer.Reason));
+        Assert.Same(providers[1], await h.Pool.SelectForCreateAsync(StoreId, CancellationToken.None));
+        Assert.Single(h.Logger.Event("swap.catalog.failed"));
+
+        // Both down: one answer, every asset unavailable, each provider asked once.
+        h.Now += SwapProviderPool.PrimaryDownSeconds + TransientSwapCache.RatesRefreshSeconds + 3_600;
+        h.TimesOut = true;
+        var none = await h.Availability(h.Invoice());
+        Assert.True(none.Offered);
+        Assert.All(none.Assets, offer => Assert.Equal("provider_unreachable", offer.Reason));
+        Assert.Equal(3, h.Logger.Event("swap.catalog.failed").Count);
+    }
+
+    [Fact]
     public async Task Provider_rate_limit_during_create_is_a_503_and_backs_the_provider_off()
     {
         var h = new Harness();

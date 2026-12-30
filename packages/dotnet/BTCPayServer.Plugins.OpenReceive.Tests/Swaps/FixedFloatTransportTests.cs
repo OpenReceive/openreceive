@@ -256,7 +256,10 @@ public class FixedFloatTransportTests
 
         Assert.Equal("<rates/>", await transport.GetTextAsync("/rates/fixed.xml", CancellationToken.None));
         Assert.Equal("application/xml, text/xml, */*", handler.Requests[0].Message.Headers.Accept.ToString());
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => transport.GetTextAsync("/rates/float.xml", CancellationToken.None));
+        var error = await Assert.ThrowsAsync<FixedFloatApiException>(() => transport.GetTextAsync("/rates/float.xml", CancellationToken.None));
         Assert.Equal("FixedFloat rates float.xml failed with HTTP 502.", error.Message);
+        // A rates feed that is down is the provider being down: the swap routes answer it as an outage.
+        Assert.Equal("rates/float.xml", error.Path);
+        Assert.Equal(SwapTransportFailure.Unreachable, SwapTransportFailures.Classify(error));
     }
 }

@@ -880,6 +880,100 @@ public sealed class ScanMemoTests
         Assert.True(memo.Complete);
     }
 
+    /// <summary>
+    /// An invoice of unknown age (the wallet gave no created_at) on a wallet that lists an
+    /// invoice only once it is paid, and by the time it was made. Its one unbounded walk ran
+    /// while it was unpaid; a newer wallet-timed invoice then holds the window.
+    /// </summary>
+    private static async Task<(ScanMemo Memo, ScriptedWallet Wallet)> HostClockInvoiceBehindANewerWindow(Func<long> clock, Action<long> setClock)
+    {
+        var (memo, wallet) = NewMemo(clock);
+        Mint(memo, Pending(Hash(1)) with { CreatedAt = null }); // expires at T0 + 600
+        await memo.RefreshAsync(force: true, CancellationToken.None); // the unbounded walk: nothing yet
+        Assert.True(memo.IsWatched(Hash(1)));
+        Assert.True(memo.Complete);
+
+        setClock(T0 + 100);
+        var newer = Pending(Hash(2), createdAt: T0 + 100) with { ExpiresAt = T0 + 7_200 };
+        Mint(memo, newer);
+        wallet.Rows.Add(newer);
+        return (memo, wallet);
+    }
+
+    [Fact]
+    public async Task A_host_clock_invoice_paid_after_its_unbounded_walk_is_not_closed_at_expiry_plus_grace()
+    {
+        var now = T0;
+        var (memo, wallet) = await HostClockInvoiceBehindANewerWindow(() => now, value => now = value);
+        wallet.Rows.Add(Settled(Hash(1), settledAt: T0 + 200, createdAt: T0 - 10)); // paid, and made before the window
+
+        now = T0 + 203;
+        await memo.RefreshAsync(force: true, CancellationToken.None);
+        // The window starts at the newer invoice (T0 + 40): the paid row is outside it.
+        Assert.All(wallet.Requests.TakeLast(2), request => Assert.Equal(T0 + 40, request.From));
+        Assert.True(memo.IsWatched(Hash(1)));
+
+        now = T0 + 1_500; // its expiry plus grace
+        wallet.Requests.Clear();
+        await memo.RefreshAsync(force: true, CancellationToken.None);
+
+        // No walk since the first one looked where this row is, so its expiry gets it one more
+        // unbounded walk instead of closing it: the payment is found, never dropped as unpaid.
+        Assert.Contains(wallet.Requests, request => request.From is null);
+        Assert.True(Settlement.IsSettled(memo.Lookup(Hash(1))!));
+        Assert.Equal(Hash(1), Assert.Single(memo.DrainNewlySettled()).PaymentHash);
+        Assert.False(memo.IsWatched(Hash(1)));
+        Assert.True(memo.Complete);
+    }
+
+    [Fact]
+    public async Task A_host_clock_invoice_still_unpaid_closes_after_one_more_unbounded_walk()
+    {
+        var now = T0;
+        var (memo, wallet) = await HostClockInvoiceBehindANewerWindow(() => now, value => now = value);
+
+        now = T0 + 1_497; // a moment before its expiry plus grace: no extra walk yet
+        wallet.Requests.Clear();
+        await memo.RefreshAsync(force: true, CancellationToken.None);
+        Assert.DoesNotContain(wallet.Requests, request => request.From is null);
+        Assert.True(memo.IsWatched(Hash(1)));
+
+        now = T0 + 1_500;
+        wallet.Requests.Clear();
+        await memo.RefreshAsync(force: true, CancellationToken.None);
+        // Settled view and unpaid view of the whole history, once each (the unpaid view shows
+        // the newer invoice, then the empty page that ends it): still unpaid, so it leaves.
+        Assert.Equal(new bool?[] { false, true, true }, wallet.Requests.Where(request => request.From is null).Select(request => request.Unpaid ?? false).Cast<bool?>().ToArray());
+        Assert.False(memo.IsWatched(Hash(1)));
+        Assert.True(memo.IsWatched(Hash(2)));
+        Assert.True(memo.Complete);
+        Assert.Empty(memo.DrainNewlySettled());
+
+        now = T0 + 1_503;
+        wallet.Requests.Clear();
+        await memo.RefreshAsync(force: true, CancellationToken.None);
+        Assert.DoesNotContain(wallet.Requests, request => request.From is null);
+    }
+
+    [Fact]
+    public async Task A_host_clock_invoice_whose_closing_walk_fails_stays_watched_until_one_succeeds()
+    {
+        var now = T0;
+        var (memo, wallet) = await HostClockInvoiceBehindANewerWindow(() => now, value => now = value);
+        wallet.Rows.Add(Settled(Hash(1), settledAt: T0 + 200, createdAt: T0 - 10));
+
+        now = T0 + 1_500;
+        wallet.FailWhen = request => request.From is null;
+        await Assert.ThrowsAsync<NwcTransportException>(() => memo.RefreshAsync(force: true, CancellationToken.None));
+        Assert.True(memo.IsWatched(Hash(1)));
+
+        now = T0 + 1_503;
+        wallet.FailWhen = null;
+        await memo.RefreshAsync(force: true, CancellationToken.None);
+        Assert.Equal(Hash(1), Assert.Single(memo.DrainNewlySettled()).PaymentHash);
+        Assert.False(memo.IsWatched(Hash(1)));
+    }
+
     // ---- Failures ----
 
     [Fact]

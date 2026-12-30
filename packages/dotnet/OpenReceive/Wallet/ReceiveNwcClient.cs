@@ -95,9 +95,11 @@ public sealed class NwcReceiveClient : IReceiveNwcClient, IAsyncDisposable
         {
             getInfo = await _transport.RequestAsync("get_info", new JsonObject(), cancellationToken).ConfigureAwait(false);
         }
-        catch (NwcRequestException)
+        catch (NwcRequestException e) when (NwcErrors.NormalizeCode(e.Code) == "NOT_IMPLEMENTED")
         {
-            // A wallet without get_info: the info event's list stands in below.
+            // A wallet without get_info: the info event's list stands in below. Any other
+            // refusal (this connection is not allowed, the wallet failed) is a failed check,
+            // as it is in the Go and Python clients.
         }
         // NIP-47 keeps two lists apart. get_info.methods is what THIS connection may call; the
         // kind-13194 info event advertises the wallet service at large (a hub that also serves

@@ -24,6 +24,16 @@ public sealed class NwcUriTests
     }
 
     [Fact]
+    public void RedactionNeverThrowsOnAMalformedPercentEscape()
+    {
+        // %ZZ is no escape; the key is compared as written and the secret is still covered.
+        var uri = $"nostr+walletconnect://{Pubkey}?%ZZ=1&relay=%E0%A4%A&secret={Secret}&sec%72et={Secret}&%";
+        var redacted = NwcUri.Redact(uri);
+        Assert.Equal($"nostr+walletconnect://{Pubkey}?%ZZ=1&relay=%E0%A4%A&secret=[REDACTED]&sec%72et=[REDACTED]&%", redacted);
+        Assert.DoesNotContain(Secret, redacted);
+    }
+
+    [Fact]
     public void MultipleSecretsAreRejected()
     {
         var uri = $"nostr+walletconnect://{Pubkey}?relay=wss%3A%2F%2Frelay.example.com&secret={Secret}&secret={Secret}";

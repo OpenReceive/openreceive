@@ -125,6 +125,7 @@ public static partial class Rates
             if (v.GetValueKind() == JsonValueKind.String)
             {
                 var text = v.GetValue<string>();
+                if (text.Length > Money.MaxDecimalLength) throw new ArgumentException($"{field} is longer than {Money.MaxDecimalLength} characters");
                 Money.Decimal(text, field);
                 return text;
             }
@@ -151,7 +152,9 @@ public static partial class Rates
     {
         primaryUrl ??= PrimaryPriceFeedUrl;
         fallbackUrl ??= FallbackPriceFeedUrl;
-        http ??= new HttpClient();
+        // The client the engine itself reads prices with: one shared client that follows no
+        // redirect, instead of a new redirect-following one for each feed built without a client.
+        http ??= Server.Service.SharedHttp;
         return new CachedPriceFeed(
             currencies,
             new HttpSimplePriceProvider(primaryUrl, "primary", http, primaryTimeoutMs ?? PriceFeedPrimaryTimeoutMs),
@@ -188,6 +191,9 @@ public sealed class StaticPriceProvider : IPriceProvider
 /// </summary>
 public sealed class HttpSimplePriceProvider(string url, string source, HttpClient http, int? timeoutMs = null)
 {
+    /// <summary>Most bytes read of a feed's answer; a longer one is a failed fetch.</summary>
+    public const int MaxBodyBytes = 1 << 20;
+
     public string Url { get; } = url;
     public string Source { get; } = source;
     public int? TimeoutMs { get; } = timeoutMs;
@@ -204,7 +210,7 @@ public sealed class HttpSimplePriceProvider(string url, string source, HttpClien
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
             var status = (int)response.StatusCode;
             if (status < 200 || status > 299) throw new PriceFeedException($"price source {Source} returned HTTP {status}");
-            body = await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            body = await BoundedBody.ReadTextAsync(response, MaxBodyBytes, cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
         {

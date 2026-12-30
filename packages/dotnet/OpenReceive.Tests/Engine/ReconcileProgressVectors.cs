@@ -457,6 +457,32 @@ public sealed class ReconcileProgressVectors
         Assert.Equal(("settled", (long?)settledAt, 1), (stored.Status, stored.PaidAt, _fulfilled));
     }
 
+    /// <summary>
+    /// The lease outlasts the longest pass. A pass may use its whole scan timeout (9 s), and the
+    /// gate counts whole seconds, so its last checkpoint can read 10 seconds after the claim: a
+    /// 10-second lease was over by then and the payment the wallet had just reported went unrecorded.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDb.Dialects), MemberType = typeof(TestDb))]
+    public async Task APassThatUsedItsWholeTimeStillRecordsWhatTheWalletReported(string dialect)
+    {
+        await using var db = await TestDb.CreateAsync(dialect);
+        var repo = db.Repository(() => _now);
+        var hash = TestDb.Hash("whole-time");
+        await repo.CommitAttemptAsync("order-whole-time", hash, TestDb.Checkout("order-whole-time", hash, _now - 30, _now + 570, "wallet"));
+        var claimedAt = _now;
+        JsonNode? List(JsonObject request)
+        {
+            // The wallet answers at the end of the pass's time, read one whole second later.
+            _now = claimedAt + (long)Math.Ceiling(Reconciler.ReconcileScanTimeoutSeconds) + 1;
+            return Page(new[] { Paid(hash, claimedAt - 30) }, request);
+        }
+
+        await (await ReconcilerAsync(repo, List)).Reconciler.ReconcileAsync();
+
+        Assert.Equal(("settled", 1), ((await repo.FindByPaymentHashAsync(hash))!.Status, _fulfilled));
+    }
+
     /// <summary>Closes an attempt the way a pre-0.6.10 pass did when its window left the payment out.</summary>
     private static async Task<string> CloseAsNotFound(SqlPaymentRepository repo, string name, long createdAt, string source = "wallet", string reason = "not_found_after_expiry")
     {

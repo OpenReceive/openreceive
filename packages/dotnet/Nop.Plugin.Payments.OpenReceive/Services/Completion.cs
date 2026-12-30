@@ -13,6 +13,14 @@ namespace Nop.Plugin.Payments.OpenReceive.Services;
 /// retried by <see cref="RepairAsync"/> (the scheduled task and every pay page view) until
 /// the order shows paid. An order someone moved to Cancelled first is left as it is, with
 /// a note naming the payment.
+/// <para>
+/// A store can change a pending order after its invoice exists (an admin edits the total, a
+/// plugin adds a fee), and the earlier invoice stays payable in the wallet until it expires.
+/// So a payment marks an order paid only when its invoice was made for what the order costs
+/// at that moment, amount and currency both, compared under the same gate as the write.
+/// Otherwise the order stays awaiting payment with a note for the owner, and nothing marks
+/// it paid for that payment later.
+/// </para>
 /// </summary>
 public static class Completion
 {
@@ -23,8 +31,22 @@ public static class Completion
 
     public static string LeftAloneNote(string paymentHash) => $"Bitcoin Lightning payment settled (OpenReceive), but the order could no longer be marked paid, so it was left as it is. Payment hash: {paymentHash}";
 
-    /// <summary>Marks the order paid for <paramref name="paymentHash"/>; true when this call marked it.</summary>
-    public static async Task<bool> CompleteAsync(IStoreOrders orders, int orderId, string paymentHash, CancellationToken cancellationToken = default)
+    private const string OtherTotalLead = "A Bitcoin Lightning payment arrived for this order (OpenReceive), but its invoice was made for ";
+
+    /// <summary>The order note for a paid invoice that was made for another price than the order has now.</summary>
+    public static string OtherTotalNote(string paymentHash, string paid, string now) =>
+        $"{OtherTotalLead}{paid} and the order now costs {now}. The order was left awaiting payment. The money is in your wallet: settle the difference with the customer and mark the order paid, or refund the payment. Payment hash: {paymentHash}";
+
+    /// <summary>Whether a note is <see cref="OtherTotalNote"/> for this payment, whatever prices it names.</summary>
+    public static bool IsOtherTotalNote(string note, string paymentHash) =>
+        note.StartsWith(OtherTotalLead, StringComparison.Ordinal) && note.EndsWith("Payment hash: " + paymentHash, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Marks the order paid for <paramref name="paymentHash"/>; true when this call marked it.
+    /// <paramref name="database"/> is where the engine keeps the attempt, which says what the
+    /// paid invoice was made for.
+    /// </summary>
+    public static async Task<bool> CompleteAsync(IStoreOrders orders, IOpenReceiveDatabase database, int orderId, string paymentHash, CancellationToken cancellationToken = default)
     {
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -45,6 +67,21 @@ public static class Completion
                     await orders.AddNoteAsync(order, leftAlone).ConfigureAwait(false);
                     await orders.WarningAsync($"OpenReceive: order {OrderRules.DisplayNumber(order)} was paid (payment {paymentHash}) but is {order.OrderStatus} / {order.PaymentStatus}; it was left as it is.").ConfigureAwait(false);
                 }
+                return false;
+            }
+            // Told once; the owner settles it by hand from here.
+            if (notes.Any(note => IsOtherTotalNote(note, paymentHash))) return false;
+            var attempt = await new SqlPaymentRepository(database).FindByPaymentHashAsync(paymentHash, cancellationToken).ConfigureAwait(false);
+            var paidFor = OrderRules.PaidPrice(attempt?.Checkout);
+            var primaryCurrency = await orders.PrimaryCurrencyCodeAsync().ConfigureAwait(false);
+            // The order as it is now, in the currency the invoice was made in.
+            var costsNow = OrderRules.PriceIn(order, primaryCurrency, paidFor?.Currency);
+            if (!OrderRules.SamePrice(paidFor, costsNow))
+            {
+                // Not one of the order's currencies any more: name the order's own price.
+                costsNow ??= OrderRules.PriceIn(order, primaryCurrency, order.CustomerCurrencyCode) ?? OrderRules.PriceIn(order, primaryCurrency, primaryCurrency);
+                await orders.AddNoteAsync(order, OtherTotalNote(paymentHash, OrderRules.PriceLabel(paidFor), OrderRules.PriceLabel(costsNow))).ConfigureAwait(false);
+                await orders.WarningAsync($"OpenReceive: order {OrderRules.DisplayNumber(order)} was paid (payment {paymentHash}) with an invoice made for {OrderRules.PriceLabel(paidFor)}, and the order now costs {OrderRules.PriceLabel(costsNow)}; it was left awaiting payment.").ConfigureAwait(false);
                 return false;
             }
             var paid = PaidNote(paymentHash);
@@ -105,7 +142,7 @@ public static class Completion
                 if (!OrderRules.IsOurs(order) || order.PaymentStatus != PaymentStatus.Pending) continue;
                 try
                 {
-                    if (await CompleteAsync(orders, order.Id, byId[order.Id], cancellationToken).ConfigureAwait(false)) completed++;
+                    if (await CompleteAsync(orders, database, order.Id, byId[order.Id], cancellationToken).ConfigureAwait(false)) completed++;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {

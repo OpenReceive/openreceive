@@ -212,6 +212,57 @@ public class FixedFloatProviderTests
     }
 
     [Fact]
+    public async Task A_caller_that_gives_up_does_not_fail_the_others_sharing_the_fetch()
+    {
+        var cache = new TransientSwapCache(() => 1_700_000_000);
+        var release = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fetches = 0;
+        var options = new TransientSwapCache.ResolveOptions<string>(15, 15, async token =>
+        {
+            Interlocked.Increment(ref fetches);
+            return await release.Task.WaitAsync(token);
+        });
+        using var gaveUp = new CancellationTokenSource();
+        var first = cache.ResolveAsync("rates", options, gaveUp.Token);
+        var second = cache.ResolveAsync("rates", options, CancellationToken.None);
+
+        // One payer closes the page while the shared fetch is under way: only that payer stops waiting.
+        gaveUp.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        release.SetResult("fetched");
+
+        Assert.Equal("fetched", await second);
+        Assert.Equal("fetched", await cache.ResolveAsync("rates", options, CancellationToken.None));
+        Assert.Equal(1, fetches);
+    }
+
+    [Theory]
+    [InlineData("<html><body>Checking your browser before accessing the site.</body></html>", "text/html")]
+    [InlineData("", "application/xml")]
+    [InlineData("<rates></rates>", "application/xml")]
+    public async Task A_rates_export_with_no_rate_in_it_is_a_failed_fetch_not_an_empty_market(string body, string mediaType)
+    {
+        // A maintenance or challenge page answered with 200. Read as an export with no pairs, it
+        // made every asset "temporarily unavailable" without an error, so no backup was tried.
+        var handler = new FakeSwapProviderHandler(request => request.Path switch
+        {
+            "/api/v2/ccies" => FakeSwapProviderHandler.Json(CciesJson),
+            "/rates/fixed.xml" => FakeSwapProviderHandler.Text(body, mediaType),
+            _ => FakeSwapProviderHandler.Json("""{"code":404,"msg":"unknown"}""", HttpStatusCode.NotFound),
+        });
+        var provider = new FixedFloatCompatibleProvider(
+            new FixedFloatCompatibleProvider.Options("ff-test", "key", "secret", "https://ff.test/"),
+            new HttpClient(handler),
+            () => 1_700_000_000);
+
+        var error = await Assert.ThrowsAsync<FixedFloatApiException>(() => provider.PayInAssetCatalogAsync(CancellationToken.None));
+
+        Assert.Equal("FixedFloat rates fixed.xml held no rate.", error.Message);
+        Assert.Equal(SwapTransportFailure.Unreachable, SwapTransportFailures.Classify(error));
+        await Assert.ThrowsAsync<FixedFloatApiException>(() => provider.QuoteAsync(new SwapQuoteInput("USDT_TRON", 10_000_000), CancellationToken.None));
+    }
+
+    [Fact]
     public void Options_are_validated_with_the_ported_messages()
     {
         var client = new HttpClient(new FakeSwapProviderHandler(_ => FakeSwapProviderHandler.Json("{}")));

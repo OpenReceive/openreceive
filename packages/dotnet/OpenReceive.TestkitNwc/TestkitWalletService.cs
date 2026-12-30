@@ -102,25 +102,24 @@ public sealed class TestkitWalletService
     // ---- request dispatch -------------------------------------------------------------------
 
     /// <summary>
-    /// Runs one decrypted request. The shape is checked first, the way Rizful checked it until
-    /// 2026-12-16: an absent or null <c>params</c> is "no params", an object is the params, and
-    /// anything else (a PHP client's <c>[]</c> above all) is refused before the method runs. This
-    /// wallet used to read every non-object as empty params, so a shop that sent
-    /// <c>"params":[]</c> passed every trial here and failed against the real wallet. Rizful now
-    /// reads an empty <c>[]</c> as no params; this wallet stays strict on purpose, because NIP-47's
-    /// params is an object and another wallet may check it the same way.
+    /// Runs one decrypted request. The shape is checked first: <c>params</c> is a JSON object,
+    /// and anything else (a PHP client's <c>[]</c> above all, and also <c>null</c> or no
+    /// <c>params</c> at all) is refused before the method runs, as the Go suite's test wallet
+    /// refuses it. This wallet used to read every non-object as empty params, so a shop that
+    /// sent <c>"params":[]</c> passed every trial here and failed against the real wallet.
+    /// Rizful now reads an empty <c>[]</c> as no params; this wallet stays strict on purpose,
+    /// because NIP-47's params is an object and another wallet may check it the same way.
     /// </summary>
     public async Task<JsonObject> HandleRequestAsync(JsonObject request, CancellationToken cancellationToken)
     {
         var method = Str(request["method"]);
         if (method is null)
             return Nip47Json.InvalidRequest();
-        if (request["params"] is not (null or JsonObject))
+        if (request["params"] is not JsonObject parameters)
         {
             Logger?.LogInformation("NWC {Method} refused: params is not a JSON object", method);
             return Nip47Json.InvalidRequest();
         }
-        var parameters = request["params"] as JsonObject ?? new JsonObject();
         var response = await DispatchAsync(method, parameters, cancellationToken);
         Logger?.LogInformation("NWC {Method} payment_hash={PaymentHash} -> {Outcome}", method,
             Str(parameters["payment_hash"]) ?? Str(response["result"]?["payment_hash"]) ?? "-",

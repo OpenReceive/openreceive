@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using OpenReceive;
+using OpenReceive.Storage;
 
 namespace Nop.Plugin.Payments.OpenReceive.Services;
 
@@ -18,14 +19,14 @@ namespace Nop.Plugin.Payments.OpenReceive.Services;
 /// include, so a write there would not roll back with the payment row. The committed
 /// settled row is the record.</item>
 /// <item>afterPaid: marks the order paid through nopCommerce once the row committed
-/// (<see cref="Completion"/>); the scheduled task and the pay page repair any order left
-/// unpaid by a failure in between.</item>
+/// (<see cref="Completion"/>), when the paid invoice was made for what the order costs then;
+/// the scheduled task and the pay page repair any order left unpaid by a failure in between.</item>
 /// </list>
 /// The engine is a singleton; nopCommerce's services are scoped, so each call uses the
 /// current request's scope (the API route, the pay page, the scheduled task's own request)
 /// or a new scope outside one.
 /// </summary>
-public sealed class StoreHost(IServiceProvider root, IHttpContextAccessor httpContextAccessor, Func<IReadOnlyList<string>> priceCurrencies) : IOpenReceiveHost, IAfterPaid
+public sealed class StoreHost(IServiceProvider root, IHttpContextAccessor httpContextAccessor, Func<IReadOnlyList<string>> priceCurrencies, Func<IOpenReceiveDatabase> database) : IOpenReceiveHost, IAfterPaid
 {
     public async Task<bool> AuthorizeAsync(AuthorizeContext context, CancellationToken cancellationToken)
     {
@@ -54,7 +55,7 @@ public sealed class StoreHost(IServiceProvider root, IHttpContextAccessor httpCo
     {
         if (OrderRules.OrderId(settlement.Reference) is { } orderId)
         {
-            await Completion.CompleteAsync(orders, orderId, settlement.PaymentHash, cancellationToken).ConfigureAwait(false);
+            await Completion.CompleteAsync(orders, database(), orderId, settlement.PaymentHash, cancellationToken).ConfigureAwait(false);
         }
         return true;
     });

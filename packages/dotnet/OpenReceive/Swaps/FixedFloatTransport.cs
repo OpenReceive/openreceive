@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using OpenReceive.Support;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -21,7 +22,7 @@ public enum FixedFloatApiErrorKind
     Api,
     /// <summary>A non-2xx HTTP status other than 429.</summary>
     Http,
-    /// <summary>The body was not JSON.</summary>
+    /// <summary>The body was not JSON, or the rates export held no rate at all.</summary>
     InvalidJson,
     /// <summary>No response was received.</summary>
     Network,
@@ -71,6 +72,11 @@ public sealed class FixedFloatTransport
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>Most bytes read of one API answer; a longer one is a failed call.</summary>
+    public const int MaxAnswerBytes = 4 << 20;
+    /// <summary>Most bytes read of the rates export, which lists every pair the provider trades; a longer one is a failed fetch.</summary>
+    public const int MaxRatesBytes = 64 << 20;
+
     /// <summary>Already stripped of trailing slashes; also the origin of the XML rates GET.</summary>
     public string BaseUrl { get; }
     public TimeSpan RequestTimeout { get; }
@@ -111,11 +117,14 @@ public sealed class FixedFloatTransport
         // token (status/refund bodies) is redacted before the entry leaves here.
         LogApiRequest(path, RedactedBodyJson(body));
 
+        HttpResponseMessage? answered = null;
         HttpResponseMessage response;
         string text;
+        bool redirected;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{BaseUrl}/api/v2/{path}");
+            var asked = request.RequestUri;
             request.Content = new ByteArrayContent(bodyBytes);
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "UTF-8" };
             // Accept is required: FixedFloat's own host answers 403 with an HTML
@@ -125,11 +134,15 @@ public sealed class FixedFloatTransport
             request.Headers.TryAddWithoutValidation("X-API-SIGN", Sign(bodyBytes));
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(RequestTimeout);
-            response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeout.Token).ConfigureAwait(false);
-            text = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            response = answered = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            redirected = FollowedRedirect(request, response, asked);
+            text = redirected ? "" : await BoundedBody.ReadTextAsync(response, MaxAnswerBytes, timeout.Token).ConfigureAwait(false);
         }
-        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        catch (Exception error)
         {
+            // Only the headers were read: an answer that is given up on is closed here.
+            answered?.Dispose();
+            if (error is OperationCanceledException && cancellationToken.IsCancellationRequested) throw;
             var apiError = FromTransportError(path, error);
             LogApiResponse(path, 0, false, null, apiError.Message);
             throw apiError;
@@ -137,6 +150,12 @@ public sealed class FixedFloatTransport
 
         using (response)
         {
+            if (redirected)
+            {
+                var message = $"FixedFloat {path} was redirected and the HTTP client followed it. {FollowedRedirectAdvice}";
+                LogApiResponse(path, 0, false, null, message);
+                throw new FixedFloatApiException(path, FixedFloatApiErrorKind.Http, message);
+            }
             var status = (int)response.StatusCode;
             JsonObject envelope;
             try
@@ -180,36 +199,51 @@ public sealed class FixedFloatTransport
         }
     }
 
-    /// <summary>GET <c>{baseUrl}{absolutePath}</c> as text (the public XML rates export).</summary>
+    /// <summary>
+    /// GET <c>{baseUrl}{absolutePath}</c> as text (the public XML rates export). A failure is a
+    /// provider failure like one of the signed calls, so the swap routes answer it with the 503
+    /// they declare, not a 500. Without its rates the provider cannot be reached for a quote,
+    /// whatever stopped the feed: no connection, no answer in time, or an error page (the Go
+    /// and Ruby clients rule the same). So every failure here is of a kind that classifies as
+    /// unreachable, and carries its HTTP status in the message only.
+    /// </summary>
     public async Task<string> GetTextAsync(string absolutePath, CancellationToken cancellationToken)
     {
         var name = absolutePath[(absolutePath.LastIndexOf('/') + 1)..];
+        var path = absolutePath.TrimStart('/');
         HttpResponseMessage response;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}{absolutePath}");
+            var asked = request.RequestUri;
             request.Headers.TryAddWithoutValidation("Accept", "application/xml, text/xml, */*");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(RequestTimeout);
-            response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeout.Token).ConfigureAwait(false);
+            response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             using (response)
             {
+                if (FollowedRedirect(request, response, asked))
+                {
+                    throw new FixedFloatApiException(path, FixedFloatApiErrorKind.Network, $"FixedFloat rates {name} was redirected and the HTTP client followed it. {FollowedRedirectAdvice}");
+                }
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new InvalidOperationException($"FixedFloat rates {name} failed with HTTP {(int)response.StatusCode}.");
+                    throw new FixedFloatApiException(path, FixedFloatApiErrorKind.Network, $"FixedFloat rates {name} failed with HTTP {(int)response.StatusCode}.");
                 }
-                return await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                return await BoundedBody.ReadTextAsync(response, MaxRatesBytes, timeout.Token).ConfigureAwait(false);
             }
         }
-        catch (Exception error) when (error is not InvalidOperationException &&
+        catch (Exception error) when (error is not FixedFloatApiException &&
                                       (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
         {
             var timedOut = IsTimeout(error);
-            throw new InvalidOperationException(
+            throw new FixedFloatApiException(
+                path,
+                timedOut ? FixedFloatApiErrorKind.Timeout : FixedFloatApiErrorKind.Network,
                 timedOut
                     ? $"FixedFloat rates {name} request timed out."
                     : $"FixedFloat rates {name} request failed before a response was received.",
-                error);
+                cause: error);
         }
     }
 
@@ -265,6 +299,20 @@ public sealed class FixedFloatTransport
         }
         return value.TryGetValue<double>(out var seconds) && double.IsFinite(seconds) && seconds > 0 ? seconds : null;
     }
+
+    private const string FollowedRedirectAdvice =
+        "The answer was not read. Give OpenReceive an HttpClient whose handler has AllowAutoRedirect = false.";
+
+    /// <summary>
+    /// Whether the answer came from another address than the one asked. A swap provider call
+    /// never follows a redirect, and the engine's own clients are built not to; but a host can
+    /// hand in an HttpClient, and following happens inside its handler, where nothing here can
+    /// stop it. A handler that followed leaves the last address of the chain on the request it
+    /// answers with, so the answer of that other address is refused instead of being read as
+    /// the provider's.
+    /// </summary>
+    private static bool FollowedRedirect(HttpRequestMessage request, HttpResponseMessage response, Uri? asked) =>
+        request.RequestUri != asked || (response.RequestMessage?.RequestUri is { } answered && answered != asked);
 
     private static bool IsTimeout(Exception error) =>
         error is OperationCanceledException ||

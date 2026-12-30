@@ -319,7 +319,15 @@ public sealed partial class FixedFloatCompatibleProvider : ISwapProvider
             var xml = await _transport.GetTextAsync(xmlPath, cancellationToken).ConfigureAwait(false);
             // Provider dumps include thousands of non-LN market pairs; OpenReceive only
             // ever pays out over Lightning, so drop everything else before caching.
-            var fetched = new FixedFloatRatesIndex(_now(), FixedFloatRates.RetainLightningPayoutPairs(FixedFloatRates.ParseRatesXml(xml)));
+            var listed = FixedFloatRates.ParseRatesXml(xml);
+            // A provider's export lists thousands of pairs. One with none at all is a maintenance
+            // or challenge page answered with 200, not an empty market: a failed fetch, so the
+            // caller can try the next configured provider instead of calling every asset unavailable.
+            if (listed.Count == 0)
+            {
+                throw new FixedFloatApiException(path, FixedFloatApiErrorKind.InvalidJson, "FixedFloat rates fixed.xml held no rate.", 200);
+            }
+            var fetched = new FixedFloatRatesIndex(_now(), FixedFloatRates.RetainLightningPayoutPairs(listed));
             var index = FixedFloatRates.RetainPairsForKeys(fetched, FixedFloatCurrencies.RatePairKeys(resolution));
             _transport.LogApiResponse(path, 200, true, null, $"pair_count={index.Pairs.Count}");
             return index;
@@ -327,7 +335,10 @@ public sealed partial class FixedFloatCompatibleProvider : ISwapProvider
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _transport.LogApiResponse(path, 0, false, null, error.Message);
-            throw;
+            if (error is FixedFloatApiException) throw;
+            // Whatever stopped the feed, the provider cannot be reached for a quote: raised as
+            // the provider failure the service answers with the retryable 503.
+            throw new FixedFloatApiException(path, FixedFloatApiErrorKind.Network, error.Message, cause: error);
         }
     }
 

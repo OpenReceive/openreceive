@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenReceive.Server;
 using OpenReceive.Storage;
+using OpenReceive.Support;
 using OpenReceive.Wallet;
 
 namespace OpenReceive.AspNetCore;
@@ -39,6 +41,19 @@ public sealed class OpenReceiveRuntime : IAsyncDisposable, IDisposable
     private readonly List<string> _mounts = new();
     private Engine? _engine;
     private bool _disposed;
+    private ExceptionDispatchInfo? _walletFailure;
+    private double _walletRetryAt;
+    private double _walletWait;
+
+    /// <summary>The first wait after a wallet check that failed, in seconds; it doubles up to <see cref="WalletRetryMaxSeconds"/>.</summary>
+    internal const double WalletRetryFirstSeconds = 1;
+    internal const double WalletRetryMaxSeconds = 60;
+
+    /// <summary>Monotonic seconds; a test moves it.</summary>
+    internal Func<double> Monotonic { get; set; } = Clocks.Monotonic;
+
+    /// <summary>How the notifications worker waits between wallet checks while it has no engine; a test replaces it.</summary>
+    internal Func<TimeSpan, CancellationToken, Task> WorkerRetryDelay { get; set; } = static (wait, cancellationToken) => Task.Delay(wait, cancellationToken);
 
     public OpenReceiveRuntime(IServiceProvider services, IOptions<OpenReceiveOptions> options, OpenReceiveHostType hostType)
     {
@@ -87,7 +102,16 @@ public sealed class OpenReceiveRuntime : IAsyncDisposable, IDisposable
         return env;
     }
 
-    public async Task<Engine> GetEngineAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The engine, built on first use. A wallet check that failed is made again by the first
+    /// call after a wait that doubles from one second up to a minute; the calls in between get
+    /// the same refusal at once and ask the wallet nothing. There is no timer, so an idle
+    /// process asks the wallet nothing either.
+    /// </summary>
+    public Task<Engine> GetEngineAsync(CancellationToken cancellationToken = default) => GetEngineAsync(checkNow: false, cancellationToken);
+
+    /// <summary><paramref name="checkNow"/> asks the wallet whatever an earlier check found (the doctor).</summary>
+    private async Task<Engine> GetEngineAsync(bool checkNow, CancellationToken cancellationToken)
     {
         if (_engine is { } built) return built;
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -95,12 +119,28 @@ public sealed class OpenReceiveRuntime : IAsyncDisposable, IDisposable
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return _engine ??= await BuildAsync(cancellationToken).ConfigureAwait(false);
+            if (_engine is { } again) return again;
+            if (!checkNow && _walletFailure is { } failure && Monotonic() < _walletRetryAt) failure.Throw();
+            var engine = await BuildAsync(cancellationToken).ConfigureAwait(false);
+            if (_walletFailure is not null) _logger.LogInformation("[openreceive] wallet.reachable: the wallet check passed");
+            _walletFailure = null;
+            _walletWait = 0;
+            return _engine = engine;
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>Called under the gate when the wallet check inside the build failed.</summary>
+    private void RememberWalletFailure(Exception failure)
+    {
+        _walletFailure = ExceptionDispatchInfo.Capture(failure);
+        _walletWait = Math.Min(Math.Max(2 * _walletWait, WalletRetryFirstSeconds), WalletRetryMaxSeconds);
+        _walletRetryAt = Monotonic() + _walletWait;
+        _logger.LogError("[openreceive] wallet.unavailable: checkouts are off until the wallet check passes; next check in {Seconds}s: {Error}",
+            _walletWait, Reconciler.SanitizeFailureMessage(failure));
     }
 
     /// <summary>Disposes the engine, if one was built: its wallet client's relay sockets close.</summary>
@@ -138,7 +178,7 @@ public sealed class OpenReceiveRuntime : IAsyncDisposable, IDisposable
     {
         var host = new ScopedHost(_services, _hostType);
         var mounts = MountedAt;
-        Func<CancellationToken, Task<Service>>? walletCheck = checkWallet ? async ct => (await GetEngineAsync(ct).ConfigureAwait(false)).Service : null;
+        Func<CancellationToken, Task<Service>>? walletCheck = checkWallet ? async ct => (await GetEngineAsync(checkNow: true, ct).ConfigureAwait(false)).Service : null;
         return await Doctor.ReportAsync(Environment(), host, walletCheck, mounts.Count == 0 ? null : string.Join(", ", mounts), cancellationToken).ConfigureAwait(false);
     }
 
@@ -208,11 +248,13 @@ public sealed class OpenReceiveRuntime : IAsyncDisposable, IDisposable
                 Http = http,
             }, cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception e)
         {
             // No engine took the client this runtime opened (a failed preflight): close its
-            // relay sockets now. A host's own client stays the host's; the next request retries with it.
+            // relay sockets now. A host's own client stays the host's; the next check uses it again.
             if (_options.WalletClient is null && client is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
+            // A caller that gave up says nothing about the wallet.
+            if (!cancellationToken.IsCancellationRequested) RememberWalletFailure(e);
             throw;
         }
         var clientIp = _options.ClientIp ?? (static context => context.Connection.RemoteIpAddress?.ToString());

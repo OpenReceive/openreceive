@@ -83,27 +83,44 @@ public sealed class SwapService
         if (amountMsats <= 0) return SwapAvailability.NotOffered("top_up_invoice");
 
         var provider = await _providers.SelectForCreateAsync(invoice.StoreId, cancellationToken) ?? providers[0];
-        var minimumSeconds = provider.InvoiceExpirySeconds;
-        var remaining = invoice.ExpiresAt - _clock();
-        if (remaining < minimumSeconds)
-        {
-            return new SwapAvailability(false, "invoice_expires_too_soon", Array.Empty<SwapAssetOffer>(), bolt11, paymentHash, amountMsats, minimumSeconds);
-        }
-
         var enabled = OpenReceiveTables.SwapPayInAssets;
+        var asked = new HashSet<string>(StringComparer.Ordinal);
+        int minimumSeconds;
         IReadOnlyList<SwapProviderAsset> catalog;
-        try
+        while (true)
         {
-            catalog = await ThroughProviderAsync(provider, () => provider.PayInAssetCatalogAsync(cancellationToken));
-            _providers.MarkHealthy(provider);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            _providers.MarkFailed(provider);
-            _logger.LogWarning("swap.catalog.failed provider={Provider} error={Error}", provider.Name, SecretSafeDiagnostics.Text(e.Message));
-            var failure = SwapTransportFailures.Classify(e) == SwapTransportFailure.RateLimited ? "provider_rate_limited" : "provider_unreachable";
-            var unavailable = enabled.Select(asset => Offer(asset, false, failure, FixedFloatQuote.AvailabilityMessage(failure))).ToList();
-            return new SwapAvailability(true, null, unavailable, bolt11, paymentHash, amountMsats, minimumSeconds);
+            asked.Add(provider.Name);
+            minimumSeconds = provider.InvoiceExpirySeconds;
+            var remaining = invoice.ExpiresAt - _clock();
+            if (remaining < minimumSeconds)
+            {
+                return new SwapAvailability(false, "invoice_expires_too_soon", Array.Empty<SwapAssetOffer>(), bolt11, paymentHash, amountMsats, minimumSeconds);
+            }
+            var current = provider;
+            try
+            {
+                catalog = await ThroughProviderAsync(current, () => current.PayInAssetCatalogAsync(cancellationToken));
+                _providers.MarkHealthy(current);
+                break;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _providers.MarkFailed(current);
+                _logger.LogWarning("swap.catalog.failed provider={Provider} error={Error}", current.Name, SecretSafeDiagnostics.Text(e.Message));
+                // The pool now names the backup ("backup only while the primary is down"), and it
+                // is asked in this same answer: the payer who found the primary down would
+                // otherwise see every asset unavailable until the page was loaded again. Each
+                // provider is asked once.
+                var next = await _providers.SelectForCreateAsync(invoice.StoreId, cancellationToken);
+                if (next is not null && !asked.Contains(next.Name))
+                {
+                    provider = next;
+                    continue;
+                }
+                var failure = SwapTransportFailures.Classify(e) == SwapTransportFailure.RateLimited ? "provider_rate_limited" : "provider_unreachable";
+                var unavailable = enabled.Select(asset => Offer(asset, false, failure, FixedFloatQuote.AvailabilityMessage(failure))).ToList();
+                return new SwapAvailability(true, null, unavailable, bolt11, paymentHash, amountMsats, minimumSeconds);
+            }
         }
         var offers = new List<SwapAssetOffer>();
         foreach (var asset in enabled)

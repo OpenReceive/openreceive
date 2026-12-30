@@ -107,6 +107,33 @@ public sealed class RateLimitVectors
         }
     }
 
+    /// <summary>
+    /// An IPv4 address written as IPv6 is one client however it is spelled. Read as IPv6 it
+    /// bucketed to the all-zero /64, which is never counted, so such a client had no limit.
+    /// </summary>
+    [Fact]
+    public void AnIpv4MappedAddressIsTheIpv4AddressInEverySpelling()
+    {
+        foreach (var mapped in new[]
+        {
+            "::ffff:203.0.113.9", "::FFFF:203.0.113.9", "::ffff:cb00:7109", "0:0:0:0:0:ffff:203.0.113.9",
+            "0:0:0:0:0:ffff:cb00:7109", "0000:0000:0000:0000:0000:ffff:cb00:7109",
+        })
+        {
+            Assert.Equal("203.0.113.9", ClientIp.Bucket(mapped));
+            Assert.True(ClientIp.IsPayer(mapped), mapped);
+        }
+        // The proxy's own address stays the proxy's own address.
+        foreach (var mapped in new[] { "::ffff:7f00:1", "0:0:0:0:0:ffff:10.0.0.7", "::ffff:c0a8:101" })
+        {
+            Assert.False(ClientIp.IsPayer(mapped), mapped);
+            Assert.False(ClientIp.IsPayer(ClientIp.Bucket(mapped)), mapped);
+        }
+        Assert.Equal("127.0.0.1", ClientIp.Bucket("::ffff:7f00:1"));
+        // Not mapped: an ordinary IPv6 address that only happens to hold ffff.
+        Assert.Equal("2001:db8:0:0::/64", ClientIp.Bucket("2001:db8::ffff:cb00:7109"));
+    }
+
     [Fact]
     public async Task TheBuiltInLimiterCountsMintsPerPayerAndNeverAProxy()
     {
