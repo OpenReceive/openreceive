@@ -224,6 +224,14 @@ leads, after the order is paid or cancelled. In Paymenter, FOSSBilling and Grav
 the refund screen is on the order's pay page, and only while the order is
 unpaid.
 
+The Magento and Shopware plugins show it on the order's pay page, also after
+the order is paid or cancelled. LiteCart shows it on the payment page, and for
+a paid order on the order's own page, where the payment page then leads.
+HikaShop shows it on the thank-you page and on the order's page, unpaid or not.
+PrestaShop and thirty bees show it on the order confirmation and on the order's
+page in the customer's account, unpaid or not, and never in guest tracking,
+which an order reference and an email open.
+
 ## Related
 
 - [Headless checkout → Refunds](headless-checkout.md#refunds)
