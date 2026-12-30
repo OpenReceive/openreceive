@@ -229,7 +229,8 @@ final class CancelledOrderSettlementTest extends TestCase
 
     public function testAnAccountsClosedWooCommerceOrderShowsItsRefundScreenToThatCustomerOnly(): void
     {
-        foreach (['view-order', 'order-received'] as $endpoint) {
+        // The pay link carries the same key as the order-received link, so it follows the same rule.
+        foreach (['view-order', 'order-received', 'order-pay'] as $endpoint) {
             $page = self::$results['wooReturnPages']['owned_' . $endpoint];
             self::assertTrue($page['refund_screens'], $endpoint);
             self::assertSame([], $page['cookie'], 'the routes authorize the signed-in owner without a cookie');
@@ -238,9 +239,6 @@ final class CancelledOrderSettlementTest extends TestCase
             self::assertSame(self::NOTHING, self::$results['wooReturnPages']['owned_' . $endpoint . '_signed_out'], $endpoint);
         }
         self::assertSame(self::NOTHING, self::$results['wooReturnPages']['owned_order_received_wrong_key']);
-        $pay = self::$results['wooReturnPages']['owned_order_pay'];
-        self::assertTrue($pay['refund_screens'], 'the pay page is opened with the order key, as for an order that can be paid');
-        self::assertSame(['openreceive_pay_5'], $pay['cookie']);
     }
 
     public function testAnEddReceiptResumesTheNewestAttemptWithTheEarlierSwapsRefundScreenAboveTheCheckout(): void

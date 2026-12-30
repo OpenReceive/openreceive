@@ -178,7 +178,8 @@ final class Gateway extends \WC_Payment_Gateway
      * not for. The pay page and the order-received page are opened with the
      * order's key. An order that belongs to an account is shown on its
      * order-received page and on its My Account page only to that customer,
-     * signed in, whom the routes authorize without a cookie.
+     * signed in, whom the routes authorize without a cookie; so is its pay
+     * page once the order takes no payment any more.
      *
      * @return array{0: ?\WC_Order, 1: bool}
      */
@@ -186,7 +187,13 @@ final class Gateway extends \WC_Payment_Gateway
     {
         if (is_checkout_pay_page()) {
             $order = self::keyedOrder('order-pay');
-            return [$order, $order !== null];
+            if ($order === null) { return [null, false]; }
+            // An order that takes no payment any more has only a refund to show. The pay link and the
+            // order-received link carry the same key, so an account's order follows the same rule on both.
+            if ($order->get_customer_id() > 0 && !$order->needs_payment()) {
+                return $order->get_customer_id() === get_current_user_id() ? [$order, false] : [null, false];
+            }
+            return [$order, true];
         }
         if (function_exists('is_order_received_page') && is_order_received_page()) {
             $order = self::keyedOrder('order-received');

@@ -368,7 +368,7 @@ $ownedRef = (string) $owned->get_id();
 $ownedSwap = $swapFor($ownedRef, 'USDT_TRON');
 $owned->update_status('cancelled');
 $otherCustomer = wp_create_user('or-test-' . wp_generate_uuid4(), wp_generate_password(), 'or-' . wp_generate_uuid4() . '@example.test');
-foreach (['My Account order page' => $owned->get_view_order_url(), 'order-received page' => $owned->get_checkout_order_received_url()] as $name => $url) {
+foreach (['My Account order page' => $owned->get_view_order_url(), 'order-received page' => $owned->get_checkout_order_received_url(), 'pay page' => $owned->get_checkout_payment_url(true)] as $name => $url) {
     $page = $visit($url, $signedIn($customer));
     $check($page['status'] === 200 && $refundScreen($page['html'], $ownedSwap) && $refundScreens($page['html']) === 1 && $files($page['html']) && str_contains($page['html'], '<meta name="csrf-token"'), "the {$name} shows the signed-in owner the refund screen");
     $check(!isset($page['cookies']['openreceive_pay_' . $ownedRef]), "the {$name} sets no cookie for a signed-in owner");

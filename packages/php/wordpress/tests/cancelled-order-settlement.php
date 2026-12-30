@@ -705,7 +705,7 @@ namespace {
         $owned = Store::$wc[5] = new WC_Order(5, 'pending');
         $ownedSwap = $shop->swap('5', 'USDT_TRON');
         $owned->status = 'cancelled';
-        foreach (['view-order' => '', 'order-received' => $key(5)] as $endpoint => $link) {
+        foreach (['view-order' => '', 'order-received' => $key(5), 'order-pay' => $key(5)] as $endpoint => $link) {
             $page = wooPage($endpoint, 5, $link, 77, true);
             $result['owned_' . $endpoint] = ['refund_screens' => refundScreens($page['html']) === [$ownedSwap], 'cookie' => array_keys($page['cookies']), 'files' => $page['files']];
             // Another customer, and a visitor who is not signed in: even if WooCommerce showed them the page.
@@ -713,9 +713,6 @@ namespace {
             $result['owned_' . $endpoint . '_signed_out'] = wooPage($endpoint, 5, $link, 0, true);
         }
         $result['owned_order_received_wrong_key'] = wooPage('order-received', 5, 'wc_order_notthekey', 77, false);
-        // The pay page is opened with the order's key, as it is for an order that can be paid.
-        $page = wooPage('order-pay', 5, $key(5), 0, true);
-        $result['owned_order_pay'] = ['refund_screens' => refundScreens($page['html']) === [$ownedSwap], 'cookie' => array_keys($page['cookies'])];
         return $result;
     }
 
