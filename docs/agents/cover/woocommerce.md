@@ -1,4 +1,4 @@
-# OpenReceive agent directions: WordPress + WooCommerce (0.6.19)
+# OpenReceive agent directions: WordPress + WooCommerce (0.6.20)
 
 These directions are 25 KB. Download them with your shell, then read openreceive-directions.md and follow it from Step 0:
 

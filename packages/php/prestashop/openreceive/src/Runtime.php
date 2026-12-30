@@ -21,7 +21,7 @@ use OpenReceive\Swap\LscUri;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.19';
+    public const VERSION = '0.6.20';
 
     /** The module's name: its folder is modules/openreceive. */
     public const MODULE = 'openreceive';

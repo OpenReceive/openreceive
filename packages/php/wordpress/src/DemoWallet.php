@@ -52,9 +52,9 @@ final class DemoWallet
     public static function service(): Service
     {
         $demo = self::$instance ??= new self();
-        // The static table quotes two currencies. Asked for one it does not quote, the rates route fails for all of them.
-        $quoted = array_values(array_filter(Plugin::priceCurrencies(), static fn (string $currency): bool => isset(Rates::STATIC_BTC_FIAT_RATES['bitcoin'][strtolower($currency)])));
-        return new Service($demo->wallet, new StaticPriceProvider(), [$demo->swap], $quoted);
+        // The fixed price table quotes only these; a currency it cannot price is not offered, as before.
+        $priced = array_map('strtoupper', array_keys(Rates::STATIC_BTC_FIAT_RATES['bitcoin']));
+        return new Service($demo->wallet, new StaticPriceProvider(), [$demo->swap], array_values(array_unique([...StoreHost::currencies(), ...$priced])));
     }
 
     public static function routes(): void

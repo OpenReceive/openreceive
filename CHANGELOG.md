@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.20 - 2026-12-30
 
 ### Security
 
@@ -287,6 +287,10 @@
 
 ### Changed
 
+- **BTCPay Server plugin 0.4.17.** The plugin keeps its own version and
+  changelog (`packages/dotnet/CHANGELOG.md`). It has the BTCPay fixes listed
+  above. It reaches the BTCPay plugin directory through Plugin Builder, apart
+  from this release.
 - **The .NET test wallets refuse a request whose `params` is `null` or
   missing,** as a strict wallet does (`OpenReceive.TestkitNwc` and the test
   suite's scripted wallet).

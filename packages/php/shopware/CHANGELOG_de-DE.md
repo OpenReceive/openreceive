@@ -1,3 +1,8 @@
+# 0.6.20
+
+- Eine Zahlung für einen älteren Gesamtbetrag markiert die Bestellung nicht mehr als vollständig bezahlt. Eine Rechnung bleibt zahlbar, auch wenn sich die Bestellung danach geändert hat; das Plugin vergleicht jetzt Betrag und Währung der Rechnung mit der Bestellung zum Zeitpunkt des Zahlungseingangs. Weichen sie ab, wird die Transaktion auf „Teilweise bezahlt“ gesetzt, und die Zahlung wird weiterhin erfasst.
+- Ein dauerhaft laufender Message-Worker übernimmt einen geänderten Wallet-Code ohne Neustart.
+
 # 0.6.19
 
 - Keine Änderungen am Plugin selbst. Veröffentlicht zusammen mit allen Paketen der Version 0.6.19.

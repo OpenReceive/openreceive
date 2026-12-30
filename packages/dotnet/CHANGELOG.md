@@ -1,5 +1,27 @@
 # BTCPay Server plugin changelog
 
+## 0.4.17 — 2026-12-30
+
+- **A wallet that refuses the connection check for any reason other than "not
+  supported" fails the wallet check.** A refusal such as "unauthorized" passed
+  it, and the store looked ready with a wallet that could not answer.
+- **An invoice whose wallet gave no creation time is not closed as unpaid
+  without one last full read of the wallet history.** Such an invoice, paid
+  after its first check, could be closed for good.
+- **A wallet reply to a history request that carries no result fails the
+  check.** It read as "nothing was paid". A wallet row with `fees_paid: null`
+  is read; it was skipped as unreadable.
+- **Swaps: a provider that answers its rates address with a web page or an
+  empty list counts as down, and the backup provider takes over.** The payment
+  methods show the backup provider coins in the same answer.
+- **Answers from swap providers and price feeds are read up to a fixed size**
+  (4 MiB, 64 MiB for the rates list, 1 MiB for prices).
+- **A settings request refused for its swap fields no longer saves the wallet
+  first.** Settled invoices are no longer re-read every hour.
+- The plugin wallet client checks the id and signature of every wallet event
+  itself. An invoice time with a fraction of a second and a wallet key written
+  in capital letters are read.
+
 ## 0.4.16 — 2026-12-28
 
 - **A swap provider call no longer follows a redirect.** On a shared server a

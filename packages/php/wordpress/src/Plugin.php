@@ -325,6 +325,7 @@ final class Plugin
         if (self::testkit()) { return DemoWallet::service(); }
         $env = Secrets::environment($settings);
         // A wallet code that can no longer be read says so, rather than "no code".
+        // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The message is plain text for the log and WP-CLI; every page that prints it escapes it.
         if (in_array('NWC_URI', Secrets::unreadable($settings), true)) { throw new \RuntimeException(Secrets::unreadableMessage(['NWC_URI'])); }
         $currencies = self::priceCurrencies();
         $key = static fn (): string => hash_hmac('sha256', trim($env['NWC_URI']), wp_salt('auth'));

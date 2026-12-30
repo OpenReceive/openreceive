@@ -23,7 +23,7 @@ use OpenReceive\Swap\LscUri;
  */
 final class Runtime
 {
-    public const VERSION = '0.6.19';
+    public const VERSION = '0.6.20';
 
     /** The path the plugin's routes live under, from the site's root. */
     public const PREFIX = '/openreceive';

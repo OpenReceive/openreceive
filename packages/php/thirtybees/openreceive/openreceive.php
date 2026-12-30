@@ -30,7 +30,7 @@ class OpenReceive extends PaymentModule
     {
         $this->name = 'openreceive';
         $this->tab = 'payments_gateways';
-        $this->version = '0.6.19';
+        $this->version = '0.6.20';
         $this->author = 'OpenReceive';
         $this->author_uri = 'https://openreceive.org/integrations/thirtybees';
         $this->need_instance = 0;
