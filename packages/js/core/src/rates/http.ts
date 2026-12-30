@@ -64,8 +64,12 @@ export class HttpSimplePriceProvider implements SourcedPriceProvider, AvailableR
   // its headers and then stalls must not hold the quote open forever.
   async #fetchJson(): Promise<unknown> {
     const headers = { accept: "application/json" };
+    // A bare call on a local, never `this.#fetch(...)`: a host may hand over
+    // the runtime's own fetch, and Cloudflare Workers and browsers refuse it
+    // when it is called as a method of another object.
+    const fetcher = this.#fetch;
     if (this.timeoutMs === undefined) {
-      return this.#readJson(await this.#fetch(this.url, { headers }));
+      return this.#readJson(await fetcher(this.url, { headers }));
     }
 
     const controller = new AbortController();
@@ -86,7 +90,7 @@ export class HttpSimplePriceProvider implements SourcedPriceProvider, AvailableR
     try {
       return await Promise.race([
         (async () =>
-          this.#readJson(await this.#fetch(this.url, { headers, signal: controller.signal })))(),
+          this.#readJson(await fetcher(this.url, { headers, signal: controller.signal })))(),
         timeout,
       ]);
     } finally {

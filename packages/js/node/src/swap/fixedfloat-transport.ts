@@ -126,8 +126,12 @@ export class FixedFloatTransport {
     const timeout = setTimeout(() => controller.abort(), this.requestTimeoutMs);
     let response: Response;
     let text: string;
+    // A bare call on a local, never `this.fetcher(...)`: Cloudflare Workers and
+    // browsers refuse a fetch that is called as a method of another object
+    // ("Illegal invocation"). Node's fetch does not mind.
+    const fetcher = this.fetcher;
     try {
-      response = await this.fetcher(`${this.baseUrl}/api/v2/${path}`, {
+      response = await fetcher(`${this.baseUrl}/api/v2/${path}`, {
         method: "POST",
         // Accept is sent by name: FixedFloat's own host answers 403 with an
         // HTML page to a request that carries none. Node's fetch adds one, but

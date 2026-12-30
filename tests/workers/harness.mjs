@@ -1,9 +1,10 @@
-import { spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { makeCertificates, startTlsFront } from "../../tools/live-nwc-test/tls-front.mjs";
 import { startFakeWallet } from "./fake-wallet.mjs";
 
@@ -81,11 +82,95 @@ export async function startTlsWallet(relayUrl, scratch) {
   return {
     wallet,
     ca: certificates.ca,
+    certificates,
     close() {
       wallet.close();
       front.server.close();
     },
   };
+}
+
+const repo = fileURLToPath(new URL("../..", import.meta.url));
+const SWAP_PROVIDER_IMAGE = "openreceive-workers-test-swap-provider";
+
+export function dockerAvailable() {
+  return spawnSync("docker", ["version"], { stdio: "ignore" }).status === 0;
+}
+
+/**
+ * The repository's test swap provider (packages/dotnet/OpenReceive.FakeLsc: a
+ * FixedFloat-compatible API with fixed prices, which nothing pays out of) in
+ * its own container, built from this tree. A swap provider code always means
+ * https, so the provider sits behind the TLS front too; `certificates` are
+ * the ones the wallet's front uses. `lscUri` is the code for the Worker.
+ */
+export async function startSwapProvider(certificates) {
+  const docker = (...args) =>
+    execFileSync("docker", args, { encoding: "utf8", stdio: "pipe", timeout: 60_000 }).trim();
+  // The first build takes minutes, and the wallet beside it must keep
+  // answering its relay meanwhile: not a blocking call. Host networking for
+  // the build only, as the trial wallet stack builds this image.
+  await promisify(execFile)(
+    "docker",
+    [
+      "build",
+      "--quiet",
+      "--network",
+      "host",
+      "-f",
+      path.join(repo, "packages/dotnet/OpenReceive.FakeLsc/Dockerfile"),
+      "-t",
+      SWAP_PROVIDER_IMAGE,
+      path.join(repo, "packages/dotnet"),
+    ],
+    { timeout: 900_000 },
+  );
+  const container = `openreceive-workers-swap-provider-${process.pid}`;
+  const key = "workers-test-key";
+  const secret = "workers-test-secret";
+  docker(
+    "run",
+    "-d",
+    "--rm",
+    "--name",
+    container,
+    "-p",
+    "127.0.0.1::7788",
+    SWAP_PROVIDER_IMAGE,
+    "--key",
+    key,
+    "--secret",
+    secret,
+  );
+  const stop = () => spawnSync("docker", ["rm", "-f", container], { stdio: "ignore" });
+  try {
+    const upstream = new URL(`http://${docker("port", container, "7788/tcp").split("\n")[0]}`);
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      const up = await fetch(new URL("/__testkit/health", upstream)).then(
+        (response) => response.ok,
+        () => false,
+      );
+      if (up) break;
+      if (Date.now() > deadline) {
+        throw new Error(`the test swap provider did not answer:\n${docker("logs", container)}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    const front = await startTlsFront(certificates, upstream);
+    return {
+      lscUri: `lightning+swapconnect://localhost:${front.port}/?key=${key}&secret=${secret}`,
+      /** What the provider was asked, one line per call. */
+      log: () => docker("logs", container),
+      close() {
+        front.server.close();
+        stop();
+      },
+    };
+  } catch (error) {
+    stop();
+    throw error;
+  }
 }
 
 /**

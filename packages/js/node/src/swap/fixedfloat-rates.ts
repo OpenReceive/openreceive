@@ -68,8 +68,11 @@ export async function fetchFixedFloatRatesIndex(input: {
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   let xml = "";
+  // A bare call on a local, never `input.fetch(...)`: Cloudflare Workers and
+  // browsers refuse a fetch that is called as a method of another object.
+  const fetcher = input.fetch;
   try {
-    response = await input.fetch(url, {
+    response = await fetcher(url, {
       method: "GET",
       // A redirect is an answer here, as it is for the signed calls.
       redirect: "manual",
