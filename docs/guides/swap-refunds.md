@@ -218,6 +218,12 @@ cancelled, or paid by a later payment, it is on the order's own page: the pay
 link, the order-received page and the order under My Account in WooCommerce,
 and the receipt in Easy Digital Downloads.
 
+The Sylius plugin shows it on the order's pay page and thank-you page while
+the order can still be paid, and on the thank-you page, where the pay link then
+leads, after the order is paid or cancelled. In Paymenter, FOSSBilling and Grav
+the refund screen is on the order's pay page, and only while the order is
+unpaid.
+
 ## Related
 
 - [Headless checkout → Refunds](headless-checkout.md#refunds)
