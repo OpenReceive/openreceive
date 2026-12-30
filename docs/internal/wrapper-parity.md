@@ -32,6 +32,7 @@ element cannot: component slots, class-name slots, and render-prop children.
 | `routeReference` | – | yes | yes | **create only** |
 | `resumePaymentHash` | – | yes | yes | **create only** |
 | `resumePaymentRail` | `swap` | yes | yes | **create only** |
+| `refundOnly` | `false` | yes | yes | **refund only** |
 | `resumable` | inferred from `syncUrl` / `routeReference` | yes | yes | both |
 | `polling` / `pollIntervalMs` | on / engine default | yes | via `options` | both |
 | `fetch` (deprecated name: `createFetch`) | `globalThis.fetch` | yes | element-owned | both |
@@ -117,6 +118,57 @@ Mode rules:
   own. The shell writes `resume-payment-hash` and `resume-payment-rail="swap"`
   for it, so the element reopens that swap after the prepare. A host's own
   `resumePaymentHash` wins.
+
+## Refund-only mode
+
+`refundOnly` (the element's `refund-only` attribute) is a third mode. It shows
+the refund screens of ONE swap attempt on an order that takes no payment any
+more: paid through another attempt, cancelled, or expired. When that attempt
+has no refund to show, the checkout renders nothing.
+
+- It needs `reference` and `resumePaymentHash`, and takes `prefix` and
+  `csrfHeader` as every mode does. `validateCheckoutProps` raises one
+  `TypeError` when either is missing or a `checkout` snapshot is passed with
+  it. `resumePaymentRail`, `metadata`, `syncUrl`, `paymentWizard` and the order
+  slot (React's `children`) do nothing in this mode.
+- Requests: one `swaps/status` to open, through `openRefundOnlyCheckout`
+  (`packages/js/browser/src/internal/swap-http.ts`). Never
+  `checkouts/prepare`, `checkouts` or `payments/check`. On a paid order
+  `payments/check` answers `paid`, and the receipt would replace the refund
+  screen. The snapshot the helper returns has its invoice side closed
+  (`transaction_state: "expired"`), which is what keeps the stock status
+  fetcher on `swaps/status` alone. `tests/browser-status.test.mjs` pins that.
+- What shows: the swap panel's screen for `refund_required`, `refund_pending`
+  or `refunded`, and nothing around it. No method list, no Start over, no
+  breadcrumb, no amount, no theme toggle.
+- Every other provider state, and a first request that fails (403, 404, an
+  outage), shows nothing. There is no error screen and no retry. The element
+  empties its shadow root and sets `hidden` on itself; React renders `null`.
+  In this mode the element owns its `hidden` attribute: it sets it until a
+  refund screen is up and removes it then, so plain HTML may print `hidden`
+  beside `refund-only`. The wrapper shell `<section>` stays in the page and
+  paints nothing.
+- Polling: `swaps/status` every 15 seconds
+  (`OPENRECEIVE_REFUND_ONLY_POLL_INTERVAL_MS`) unless `pollIntervalMs` /
+  `poll-interval-ms` says otherwise, because the server answers each one from
+  the swap provider. It stops at `refunded`. A failed poll leaves the screen
+  that is up and reports through `onError`. A swap the provider moves out of
+  the three refund states takes the checkout off the page and ends the poll.
+- A confirmed refund is followed by one `swaps/status` read, so the pending
+  screen replaces the form without waiting for the next poll.
+- Events: `onError` for a failed poll or refund request. `onState` and
+  `onSettled` never fire, and the element writes no `status` or `expires-at`
+  attribute. A page that reloads on `openreceive-settled` is listening to the
+  order's own checkout, which may sit beside this one.
+- Changing the mode later: `refund-only` and, inside the mode,
+  `resume-payment-hash` select what the element opens, like `reference`. A
+  change to either on a live element drops what it had and starts again in
+  the new mode or on the new attempt; the same value written again starts
+  nothing. React keys the mode on order, mount and attempt, with the same
+  effect. Outside the mode `resume-payment-hash` is still read once, when the
+  checkout opens.
+- Tests and scripts select the order's real checkout with
+  `openreceive-checkout:not([refund-only])`.
 
 ## Where the prop list lives
 

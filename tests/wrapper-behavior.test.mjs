@@ -415,3 +415,117 @@ test("the Svelte wrapper compiles in a project that forces runes mode", async ()
     );
   }
 });
+
+// ---------------------------------------------------------------- refundOnly
+//
+// `refundOnly` reaches the element as `refund-only`: on an order that takes no
+// payment any more it shows a swap's refund screen or nothing, and asks
+// `swaps/status` alone. A wrapper that dropped the prop would mount an
+// ordinary checkout there, which starts with a prepare.
+
+const REFUND_ONLY_HASH = "9".repeat(64);
+
+/** A shop that answers `swaps/status` with one provider state, and nothing else. */
+function stubRefundOnlyShop(providerState) {
+  const calls = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input), "http://wrappers.local");
+    calls.push({ path: url.pathname, body: JSON.parse(init.body) });
+    if (!url.pathname.endsWith("/swaps/status")) {
+      throw new Error(`Unexpected request to ${url.pathname}`);
+    }
+    return Response.json({
+      payment_hash: REFUND_ONLY_HASH,
+      provider: "fixedfloat",
+      pay_in_asset: "SOL_SOL",
+      deposit_address: "SoLDeposit",
+      deposit_amount: "1.50",
+      provider_state: providerState,
+      provider_expires_at: Math.floor(Date.now() / 1000) - 3600,
+      checkout: { payment_hash: REFUND_ONLY_HASH, amount_msats: 5_000_000 },
+    });
+  };
+  return calls;
+}
+
+const refundOnlyMounts = {
+  async vue(container, props) {
+    const Checkout = await loadVueCheckout();
+    const { createApp } = await import("vue");
+    const app = createApp(Checkout, props);
+    app.mount(container);
+    return () => app.unmount();
+  },
+  async svelte(container, props) {
+    const Checkout = await loadSvelteCheckout();
+    const { mount, unmount } = await import(svelteClientUrl);
+    const component = mount(Checkout, { target: container, props });
+    return () => unmount(component);
+  },
+};
+
+for (const [wrapper, mountWrapper] of Object.entries(refundOnlyMounts)) {
+  test(`the ${wrapper} wrapper mounts a refundOnly checkout: the refund form, from swaps/status alone`, async () => {
+    const calls = stubRefundOnlyShop("refund_required");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const settled = [];
+    const dispose = await mountWrapper(container, {
+      reference: "order-closed",
+      resumePaymentHash: REFUND_ONLY_HASH,
+      refundOnly: true,
+      onSettled: (event) => settled.push(event),
+    });
+    try {
+      const element = container.querySelector("openreceive-checkout");
+      assert.ok(element, "the wrapper must render the checkout element");
+      assert.equal(element.getAttribute("refund-only"), "");
+      assert.equal(element.getAttribute("resume-payment-hash"), REFUND_ONLY_HASH);
+      await until(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+        timeoutMs: 4000,
+        stepMs: 5,
+        label: "the refund form",
+      });
+      assert.equal(element.hasAttribute("hidden"), false);
+      assert.deepEqual(calls, [
+        {
+          path: "/openreceive/swaps/status",
+          body: { reference: "order-closed", payment_hash: REFUND_ONLY_HASH },
+        },
+      ]);
+      assert.ok(
+        container.querySelector("openreceive-theme-toggle") === null,
+        "no theme toggle beside a refund-only checkout",
+      );
+      assert.equal(settled.length, 0);
+    } finally {
+      await dispose();
+      container.remove();
+    }
+  });
+
+  test(`the ${wrapper} wrapper leaves nothing to see when its refundOnly checkout owes nothing`, async () => {
+    const calls = stubRefundOnlyShop("expired");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const dispose = await mountWrapper(container, {
+      reference: "order-closed",
+      resumePaymentHash: REFUND_ONLY_HASH,
+      refundOnly: true,
+    });
+    try {
+      const element = container.querySelector("openreceive-checkout");
+      await until(() => calls.length === 1, { timeoutMs: 4000, stepMs: 5, label: "the request" });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(element.hasAttribute("hidden"), true);
+      assert.equal(element.shadowRoot?.childElementCount ?? 0, 0);
+      assert.equal(calls.length, 1);
+      // The shell around it: the element and nothing else.
+      assert.equal(container.textContent.trim(), "");
+      assert.ok(container.querySelector("openreceive-theme-toggle") === null);
+    } finally {
+      await dispose();
+      container.remove();
+    }
+  });
+}

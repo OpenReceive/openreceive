@@ -230,3 +230,76 @@ test("Angular input identity changes discard a delayed mint", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("the Angular component mounts a refundOnly checkout: the refund form, from swaps/status alone", async () => {
+  // `refundOnly` reaches the element as `refund-only`. A wrapper that dropped
+  // the input would mount an ordinary checkout, which starts with a prepare.
+  const hash = "9".repeat(64);
+  const calls = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input), "http://angular.local");
+    calls.push({ path: url.pathname, body: JSON.parse(init.body) });
+    if (!url.pathname.endsWith("/swaps/status")) {
+      throw new Error(`Unexpected request to ${url.pathname}`);
+    }
+    return Response.json({
+      payment_hash: hash,
+      provider: "fixedfloat",
+      pay_in_asset: "SOL_SOL",
+      deposit_address: "SoLDeposit",
+      deposit_amount: "1.50",
+      provider_state: "refund_required",
+      provider_expires_at: Math.floor(Date.now() / 1000) - 3600,
+      checkout: { payment_hash: hash, amount_msats: 5_000_000 },
+    });
+  };
+
+  const { createApplication } = await import("@angular/platform-browser");
+  const appRef = await createApplication({ providers: [provideZonelessChangeDetection()] });
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const componentRef = createComponent(CheckoutComponent, {
+    environmentInjector: appRef.injector,
+    hostElement: host,
+  });
+
+  try {
+    componentRef.setInput("reference", "order-ng-closed");
+    componentRef.setInput("resumePaymentHash", hash);
+    componentRef.setInput("refundOnly", true);
+    appRef.attachView(componentRef.hostView);
+    componentRef.changeDetectorRef.detectChanges();
+
+    const element = host.querySelector("openreceive-checkout");
+    assert.ok(element, "the wrapper must render the checkout element");
+    assert.equal(element.getAttribute("refund-only"), "");
+    assert.equal(element.getAttribute("resume-payment-hash"), hash);
+    await until(() => element.shadowRoot?.querySelector('input[name="refund_address"]'), {
+      timeoutMs: 4000,
+      stepMs: 5,
+      label: "the refund form",
+    });
+    assert.equal(element.hasAttribute("hidden"), false);
+    assert.deepEqual(calls, [
+      {
+        path: "/openreceive/swaps/status",
+        body: { reference: "order-ng-closed", payment_hash: hash },
+      },
+    ]);
+    assert.ok(
+      host.querySelector("openreceive-theme-toggle") === null,
+      "no theme toggle beside a refund-only checkout",
+    );
+    // A later change-detection pass rewrites the element's attributes; the
+    // screen the element put up must survive it.
+    componentRef.setInput("resumable", true);
+    componentRef.changeDetectorRef.detectChanges();
+    assert.equal(element.hasAttribute("hidden"), false);
+    assert.ok(element.shadowRoot.querySelector('input[name="refund_address"]') !== null);
+    assert.equal(calls.length, 1);
+  } finally {
+    componentRef.destroy();
+    appRef.destroy();
+    host.remove();
+  }
+});
