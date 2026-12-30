@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace OpenReceive\WP;
 defined('ABSPATH') || exit;
 
+use OpenReceive\Rates\Rates;
 use OpenReceive\Rates\StaticPriceProvider;
 use OpenReceive\Server\Service;
 use OpenReceive\Testing\FakeWallet;
@@ -51,7 +52,9 @@ final class DemoWallet
     public static function service(): Service
     {
         $demo = self::$instance ??= new self();
-        return new Service($demo->wallet, new StaticPriceProvider(), [$demo->swap], Plugin::priceCurrencies());
+        // The fixed price table quotes only these; a currency it cannot price is not offered, as before.
+        $priced = array_map('strtoupper', array_keys(Rates::STATIC_BTC_FIAT_RATES['bitcoin']));
+        return new Service($demo->wallet, new StaticPriceProvider(), [$demo->swap], array_values(array_unique([...StoreHost::currencies(), ...$priced])));
     }
 
     public static function routes(): void
