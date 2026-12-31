@@ -229,6 +229,11 @@ const ASSET_TYPES = {
   ".mp4": "video/mp4",
 };
 const assetPath = (file) => `/assets/${file.slice(ASSETS_ROOT.length)}`;
+// A README a registry publishes must link by full URL (check:release), so it
+// names a file of this repository by its raw GitHub address. Under
+// docs/assets/ that is the same file as the relative form: the site serves it.
+const REPOSITORY_RAW = "https://raw.githubusercontent.com/OpenReceive/openreceive/master/";
+const isRepositoryAsset = (ref) => ref.startsWith(`${REPOSITORY_RAW}${ASSETS_ROOT}`);
 function embeddedAssets(page) {
   const markdown = readFileSync(path.join(root, page.source), "utf8");
   // Embedded media must live under docs/assets/; a link (an <a href> or a
@@ -242,8 +247,12 @@ function embeddedAssets(page) {
     ...[...markdown.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)].map((m) => m[1]),
     ...[...markdown.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)/g)].map((m) => m[1]),
   ];
-  const resolve = (ref) => path.normalize(path.join(path.dirname(page.source), ref));
-  const isRemote = (ref) => /^(https?:)?\/\//.test(ref) || ref.startsWith("#");
+  const resolve = (ref) =>
+    isRepositoryAsset(ref)
+      ? path.normalize(ref.slice(REPOSITORY_RAW.length))
+      : path.normalize(path.join(path.dirname(page.source), ref));
+  const isRemote = (ref) =>
+    !isRepositoryAsset(ref) && (/^(https?:)?\/\//.test(ref) || ref.startsWith("#"));
   const refs = [
     ...embedded.filter((ref) => !isRemote(ref)),
     ...linked.filter((ref) => !isRemote(ref) && resolve(ref).startsWith(ASSETS_ROOT)),
@@ -1248,6 +1257,13 @@ for (const page of PLUGIN_PAGES) {
     }),
   });
   const pageAssets = embeddedAssets(page);
+  // The site shows a plugin page with its screenshots from its own /assets/.
+  // A README whose images all point elsewhere would leave the page with none.
+  if (pageAssets.length === 0) {
+    throw new Error(
+      `${TARGET}: ${page.source} embeds no image under ${ASSETS_ROOT} (by relative path or by ${REPOSITORY_RAW}${ASSETS_ROOT}…); the site shows ${page.path} with its own copies.`,
+    );
+  }
   for (const source of page.video ? [page.video.source, page.video.poster] : []) {
     if (!pageAssets.some((asset) => asset.source === source)) {
       pageAssets.push({

@@ -221,7 +221,10 @@ something new.
    resolves each `<img src>` against the source path and maps anything under
    `docs/assets/` to `/assets/<rest>`. Do this in the page and in the markdown
    twin alike. The generator refuses any image outside `docs/assets/`, so that
-   rule covers every case.
+   rule covers every case. A README that a registry publishes links by full
+   URL, so it names the same file as
+   `https://raw.githubusercontent.com/OpenReceive/openreceive/master/docs/assets/<rest>`:
+   map that to `/assets/<rest>` too. The WordPress README does this.
 9. Publish nothing in `never_publish[]`. Those are contributor docs: release
    keys, unreleased internals, forbidden-change lists.
 10. Render one landing page per `frameworks[]` row at `/integrations/<id>`:
